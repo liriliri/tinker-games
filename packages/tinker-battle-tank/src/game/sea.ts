@@ -137,20 +137,20 @@ const waterFragmentShader = /* glsl */ `
   uniform sampler2D uSandMap;
   uniform vec2 uSandRepeat;
   uniform float uSeaSize;
+  uniform int uOctaves;
 
   varying vec3 vWorld;
   varying float vShoreDist;
 
-  const int ITER_FRAGMENT = 4;
   const float SEA_HEIGHT = 0.18;
   const float SEA_CHOPPY = 2.8;
   const float SEA_SPEED = 1.15;
   const float SEA_FREQ = 0.42;
+  const mat2 octave_m = mat2(1.6, 1.2, -1.2, 1.6);
   // Pre-ACES values: grade + OutputPass lift these into deep blue.
   const vec3 SEA_BASE = vec3(0.001, 0.02, 0.11);
   const vec3 SEA_WATER_COLOR = vec3(0.005, 0.08, 0.28);
   const float WATER_LEVEL = 0.0;
-  const mat2 octave_m = mat2(1.6, 1.2, -1.2, 1.6);
 
   float hash(vec2 p) {
     float h = dot(p, vec2(127.1, 311.7));
@@ -178,7 +178,10 @@ const waterFragmentShader = /* glsl */ `
     return pow(1.0 - pow(wv.x * wv.y, 0.65), choppy);
   }
 
-  float seaHeight(vec2 p) {
+  // The wave height field. Each octave is roughly a quarter of the
+  // amplitude of the one before it but adds a comparable share of the
+  // surface slope, so dropping octaves visibly flattens the water.
+  float waveHeight(vec2 p, int octaves) {
     vec2 uv = p;
     uv.x *= 0.75;
     float freq = SEA_FREQ;
@@ -186,10 +189,12 @@ const waterFragmentShader = /* glsl */ `
     float choppy = SEA_CHOPPY;
     float seaTime = uTime * SEA_SPEED;
     float h = 0.0;
-    for (int i = 0; i < ITER_FRAGMENT; i++) {
-      float d = sea_octave((uv + seaTime) * freq, choppy);
-      d += sea_octave((uv - seaTime) * freq, choppy);
-      h += d * amp;
+    for (int i = 0; i < 4; i++) {
+      if (i < octaves) {
+        float d = sea_octave((uv + seaTime) * freq, choppy);
+        d += sea_octave((uv - seaTime) * freq, choppy);
+        h += d * amp;
+      }
       uv *= octave_m;
       freq *= 1.9;
       amp *= 0.22;
@@ -198,17 +203,14 @@ const waterFragmentShader = /* glsl */ `
     return h;
   }
 
-  float map_detailed(vec3 p) {
-    return p.y - seaHeight(p.xz) * 1.15;
-  }
-
-  vec3 getNormal(vec3 p, float eps) {
-    vec3 n;
-    n.y = map_detailed(p);
-    n.x = map_detailed(vec3(p.x + eps, p.y, p.z)) - n.y;
-    n.z = map_detailed(vec3(p.x, p.y, p.z + eps)) - n.y;
-    n.y = eps;
-    return normalize(n);
+  // Surface normal from finite differences of the height field. The step
+  // has to stay small: a larger one averages the chop away.
+  vec3 waveNormal(vec2 p) {
+    float e = 0.029;
+    float h = waveHeight(p, uOctaves);
+    float hx = waveHeight(p + vec2(e, 0.0), uOctaves);
+    float hz = waveHeight(p + vec2(0.0, e), uOctaves);
+    return normalize(vec3(-(hx - h) * 1.15, e, -(hz - h) * 1.15));
   }
 
   float diffuse(vec3 n, vec3 l, float p) {
@@ -227,9 +229,7 @@ const waterFragmentShader = /* glsl */ `
 
     vec3 p = vWorld;
     vec3 eye = normalize(p - uEye);
-    vec3 dist = p - uEye;
-    float eps = max(0.02, length(dist) * 0.0012);
-    vec3 n = getNormal(p, eps);
+    vec3 n = waveNormal(p.xz);
     vec3 light = normalize(uSunDir);
 
     float fresnel = 1.0 - max(dot(n, -eye), 0.0);
@@ -283,41 +283,50 @@ const waterFragmentShader = /* glsl */ `
     color += glitter;
 
     // Shore foam — mostly fine lace; density = more threads, not thick blobs.
+    // The filaments are expensive noise and foam only shows along the
+    // waterline, so skip them across the open sea.
     float along = atan(p.z, p.x);
-    float foamPatch =
-      sea_octave(vec2(along * 1.4, length(p.xz) * 0.1) + uTime * 0.1, 1.4);
-    float density = smoothstep(0.28, 0.72, foamPatch);
-    // Keep the band narrow; dense arcs only a little wider.
-    float foamOuter = mix(0.55, 0.9, density);
-    float foamMask =
+    float foam = 0.0;
+    float laceFine = 0.0;
+    float foamBand =
       smoothstep(-0.05, 0.12, vShoreDist) *
-      (1.0 - smoothstep(0.18, foamOuter, vShoreDist));
-    // High-frequency filaments — thin white threads.
-    float threadA =
-      sea_octave(p.xz * 42.0 + vec2(uTime * 2.2, -uTime * 1.5), 3.2);
-    float threadB =
-      sea_octave(p.zx * 58.0 + vec2(-uTime * 2.8, uTime * 1.9), 3.4);
-    float threadC =
-      sea_octave(p.xz * 78.0 + vec2(uTime * 3.4, uTime * 2.1) + along * 2.0, 3.6);
-    // Sharp ridges → hairline foam; raise threshold in sparse zones.
-    float thrLo = mix(0.62, 0.48, density);
-    float thrHi = mix(0.88, 0.72, density);
-    float lace =
-      smoothstep(thrLo, thrHi, threadA) *
-      mix(0.35, 1.0, smoothstep(thrLo, thrHi, threadB));
-    float laceFine =
-      smoothstep(0.7, 0.92, threadC) * mix(0.25, 0.85, density);
-    // Soft waterline film under the threads (subtle, not a white slab).
-    float film =
-      foamMask * 0.18 * mix(0.35, 0.75, density) *
-      (0.55 + 0.45 * sea_octave(p.xz * 8.0 + uTime * 0.6, 1.8));
-    float foamFlick =
-      mix(0.75, 1.15, smoothstep(0.35, 0.85, sea_octave(p.xz * 14.0 - uTime * 3.6, 2.4)));
-    float foam = clamp(
-      foamMask * (film + lace * 0.95 + laceFine * 0.7) * foamFlick,
-      0.0,
-      1.0
-    );
+      (1.0 - smoothstep(0.18, 0.9, vShoreDist));
+    if (foamBand > 0.002) {
+      float foamPatch =
+        sea_octave(vec2(along * 1.4, length(p.xz) * 0.1) + uTime * 0.1, 1.4);
+      float density = smoothstep(0.28, 0.72, foamPatch);
+      // Keep the band narrow; dense arcs only a little wider.
+      float foamOuter = mix(0.55, 0.9, density);
+      float foamMask =
+        smoothstep(-0.05, 0.12, vShoreDist) *
+        (1.0 - smoothstep(0.18, foamOuter, vShoreDist));
+      // High-frequency filaments — thin white threads.
+      float threadA =
+        sea_octave(p.xz * 42.0 + vec2(uTime * 2.2, -uTime * 1.5), 3.2);
+      float threadB =
+        sea_octave(p.zx * 58.0 + vec2(-uTime * 2.8, uTime * 1.9), 3.4);
+      float threadC =
+        sea_octave(p.xz * 78.0 + vec2(uTime * 3.4, uTime * 2.1) + along * 2.0, 3.6);
+      // Sharp ridges → hairline foam; raise threshold in sparse zones.
+      float thrLo = mix(0.62, 0.48, density);
+      float thrHi = mix(0.88, 0.72, density);
+      float lace =
+        smoothstep(thrLo, thrHi, threadA) *
+        mix(0.35, 1.0, smoothstep(thrLo, thrHi, threadB));
+      laceFine =
+        smoothstep(0.7, 0.92, threadC) * mix(0.25, 0.85, density);
+      // Soft waterline film under the threads (subtle, not a white slab).
+      float film =
+        foamMask * 0.18 * mix(0.35, 0.75, density) *
+        (0.55 + 0.45 * sea_octave(p.xz * 8.0 + uTime * 0.6, 1.8));
+      float foamFlick =
+        mix(0.75, 1.15, smoothstep(0.35, 0.85, sea_octave(p.xz * 14.0 - uTime * 3.6, 2.4)));
+      foam = clamp(
+        foamMask * (film + lace * 0.95 + laceFine * 0.7) * foamFlick,
+        0.0,
+        1.0
+      );
+    }
     vec3 foamColor = mix(vec3(0.98, 1.05, 1.12), vec3(1.2, 1.24, 1.28), laceFine);
     color = mix(color, foamColor, foam * 0.88);
 
@@ -480,6 +489,11 @@ export function createSea(options: {
     uSandMap: { value: sandMap },
     uSandRepeat: { value: sandMap.repeat.clone() },
     uSeaSize: { value: size },
+    // How many octaves of the wave field are differentiated per pixel.
+    // Four is the original detail level; three is the default because the
+    // finest octave costs a measurable share of the frame on high-resolution
+    // displays while adding little that reads at play distance.
+    uOctaves: { value: 3 },
   }
 
   const waterMaterial = new THREE.ShaderMaterial({

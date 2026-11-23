@@ -71,6 +71,23 @@ const SPAWN_DROP_HEIGHT = 1.4
 /** Fraction of spawnProgress spent flashing in mid-air before the fall. */
 const SPAWN_FLASH_END = 0.22
 
+/** Rendering resolution is capped here — beyond 2x there is nothing to gain. */
+const MAX_PIXEL_RATIO = 2
+/** Floor for the render resolution, as a fraction of the display's own. */
+const MIN_RENDER_SCALE = 0.75
+/** Small enough that a step is not visible, large enough to escape a bad state quickly. */
+const PIXEL_RATIO_STEP = 0.15
+/** Frame time (ms) that no longer fits in a single 60Hz vsync. */
+const MISSED_VSYNC_MS = 20
+/** Frame time (ms) that leaves room to spare — only then can we add pixels. */
+const FRAME_HEADROOM_MS = 13.5
+/** A one-second window keeps the reaction to a GPU slowdown responsive. */
+const ADAPT_WINDOW = 60
+/** Misses in a window that cost a step — one or two are just noise. */
+const ADAPT_MISSED = 3
+/** Frames to ignore before adapting — startup compiles shaders and uploads textures. */
+const ADAPT_WARMUP_FRAMES = 60
+
 interface MuzzleLocal {
   x: number
   y: number
@@ -169,6 +186,14 @@ export class BattleScene {
   private readonly muzzleWorld = new THREE.Vector3()
   /** Orthographic zoom — 1 fits the whole field; higher = closer. */
   private viewZoom = 1
+  /** Render resolution in device pixels per CSS pixel. */
+  private renderRatio = this.deviceRatio()
+  /** Frame counter — the adaptation ignores the first ADAPT_WARMUP_FRAMES. */
+  private frames = 0
+  /** Sampling window for the adaptive resolution. */
+  private windowFrames = 0
+  private windowMisses = 0
+  private windowTime = 0
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
@@ -633,12 +658,11 @@ export class BattleScene {
       }
     }
 
-    for (let i = treeIndex; i < maxTrees; i += 1) {
-      this.treeMesh.setMatrixAt(i, this.hiddenMatrix)
-    }
-    for (let i = wallIndex; i < maxWalls; i += 1) {
-      this.riverWallMesh.setMatrixAt(i, this.hiddenMatrix)
-    }
+    // Only the instances actually placed need to be drawn — the trees are
+    // ~300 triangles each, so the unused slots were ~450k wasted triangles
+    // every frame.
+    this.treeMesh.count = treeIndex
+    this.riverWallMesh.count = wallIndex
 
     this.wetGround?.setRiverCells(field.rivers)
     // Share the arena river mask so the water sheet clips to one continuous surface.
@@ -1300,7 +1324,9 @@ export class BattleScene {
     const width = Math.max(1, Math.round(rect.width || window.innerWidth))
     const height = Math.max(1, Math.round(rect.height || window.innerHeight))
 
-    this.renderer.setPixelRatio(clamp(window.devicePixelRatio, 0, 2))
+    // Never render above the display's own resolution.
+    this.renderRatio = Math.min(this.renderRatio, this.deviceRatio())
+    this.renderer.setPixelRatio(this.renderRatio)
     // `false` keeps the CSS size in charge of the layout; the drawing buffer
     // is still scaled by the pixel ratio so the render stays sharp.
     this.renderer.setSize(width, height, false)
@@ -1332,7 +1358,50 @@ export class BattleScene {
     this.composer.setPixelRatio(this.renderer.getPixelRatio())
   }
 
+  /** The resolution the display would like us to render at. */
+  private deviceRatio() {
+    return clamp(window.devicePixelRatio || 1, 0.5, MAX_PIXEL_RATIO)
+  }
+
+  /**
+   * Adaptive resolution: trade pixels for frames when the GPU falls behind.
+   * The decision counts missed vsyncs instead of averaging frame time,
+   * because a display locked to 60fps reports the same 16.7ms whether it is
+   * smooth or dropping every third frame. Climbing back up therefore needs
+   * frames that land well inside the vsync interval — a 60Hz display keeps
+   * the resolution it settled on rather than probing upward and stuttering,
+   * while a 120Hz display has the headroom and climbs back on its own.
+   */
+  private adaptResolution(dt: number) {
+    this.frames += 1
+    if (this.frames < ADAPT_WARMUP_FRAMES) return
+
+    this.windowFrames += 1
+    this.windowTime += dt
+    if (dt > MISSED_VSYNC_MS) this.windowMisses += 1
+    if (this.windowFrames < ADAPT_WINDOW) return
+
+    const missed = this.windowMisses
+    const average = this.windowTime / this.windowFrames
+    this.windowFrames = 0
+    this.windowTime = 0
+    this.windowMisses = 0
+
+    const floor = this.deviceRatio() * MIN_RENDER_SCALE
+    if (missed >= ADAPT_MISSED && this.renderRatio > floor) {
+      this.renderRatio = Math.max(floor, this.renderRatio - PIXEL_RATIO_STEP)
+      this.resize()
+    } else if (missed === 0 && average < FRAME_HEADROOM_MS) {
+      this.renderRatio = Math.min(
+        this.deviceRatio(),
+        this.renderRatio + PIXEL_RATIO_STEP,
+      )
+      this.resize()
+    }
+  }
+
   render(dt: number, time: number) {
+    this.adaptResolution(dt)
     this.updateExplosions(dt)
     this.riverWater.uniforms.uTime.value = time / 1000
     this.riverWater.uniforms.uEye.value.copy(this.camera.position)
