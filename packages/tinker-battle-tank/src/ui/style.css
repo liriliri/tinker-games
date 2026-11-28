@@ -76,7 +76,6 @@ canvas {
   background: var(--panel);
   border: 1px solid var(--edge);
   border-radius: 999px;
-  backdrop-filter: blur(6px);
   letter-spacing: 0.14em;
   font-size: 11px;
 }
@@ -109,7 +108,6 @@ canvas {
   background: var(--panel);
   border: 1px solid var(--edge);
   border-radius: 14px;
-  backdrop-filter: blur(6px);
 }
 
 .player-name {
