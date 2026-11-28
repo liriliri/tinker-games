@@ -22,6 +22,8 @@ export {
   createConcreteMaterial,
 } from './concrete'
 export type { ConcreteMaps } from './concrete'
+export { createCraterMaps, createCraterMaterial } from './crater'
+export type { CraterMaps } from './crater'
 export { createTreeGeometry, createTreeMaterial } from './tree'
 export {
   RIVER_DEPTH,

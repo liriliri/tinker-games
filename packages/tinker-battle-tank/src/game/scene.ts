@@ -29,6 +29,8 @@ import {
   createBulletModel,
   createConcreteMaps,
   createConcreteMaterial,
+  createCraterMaps,
+  createCraterMaterial,
   createEagleModel,
   createGroundPlane,
   createPowerUpModel,
@@ -50,6 +52,7 @@ import {
   TANK_PALETTES,
   applyCamoMap,
   type ConcreteMaps,
+  type CraterMaps,
   type TankPalette,
 } from './models'
 
@@ -97,6 +100,16 @@ interface Explosion {
   duration: number
 }
 
+/** Scorch scar left on the deck after a tank blows up. */
+interface Crater {
+  mesh: THREE.Mesh
+  material: THREE.MeshStandardMaterial
+  baseScaleX: number
+  baseScaleZ: number
+  age: number
+  duration: number
+}
+
 interface MuzzleFlash {
   group: THREE.Group
   sparks: THREE.Mesh[]
@@ -104,6 +117,11 @@ interface MuzzleFlash {
   age: number
   duration: number
 }
+
+/** How long a tank-kill crater lingers before fully fading (ms). */
+const CRATER_DURATION = 7000
+/** World size of the shared crater decal plane. */
+const CRATER_SIZE = 1.15
 
 interface PowerUpVisual {
   group: THREE.Group
@@ -141,6 +159,8 @@ export class BattleScene {
   private wetGround?: WetGroundSystem
   private sea?: SeaSystem
   private arenaConcrete?: ConcreteMaps
+  private craterMaps?: CraterMaps
+  private craterGeometry?: THREE.PlaneGeometry
   /** Island plateau height — all battlefield props sit on this. */
   private groundY = 0
 
@@ -160,6 +180,7 @@ export class BattleScene {
   private readonly bulletVisuals = new Map<number, THREE.Group>()
   private readonly powerUpVisuals = new Map<number, PowerUpVisual>()
   private readonly explosions: Explosion[] = []
+  private readonly craters: Crater[] = []
   private readonly muzzleFlashes: MuzzleFlash[] = []
   private readonly resizeObserver?: ResizeObserver
 
@@ -967,6 +988,61 @@ export class BattleScene {
     this.powerUpVisuals.delete(id)
   }
 
+  /**
+   * Tiny omnidirectional spark burst — used when two bullets cancel each other.
+   * `x`/`y` are cell centres.
+   */
+  spawnBulletSparks(x: number, y: number) {
+    const group = new THREE.Group()
+    const world = cellToWorld(x, y)
+    group.position.set(world.x, this.groundY + 0.38, world.z)
+
+    const flash = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 6, 5),
+      new THREE.MeshStandardMaterial({
+        color: 0xfff4c0,
+        emissive: 0xffcc55,
+        emissiveIntensity: 2.6,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+        roughness: 1,
+      }),
+    )
+    group.add(flash)
+
+    const sparks: THREE.Mesh[] = []
+    const sparkCount = 9
+    for (let i = 0; i < sparkCount; i += 1) {
+      const hot = i % 2 === 0
+      const material = new THREE.MeshStandardMaterial({
+        color: hot ? 0xffe08a : 0xff6a22,
+        emissive: hot ? 0xffaa22 : 0xff4400,
+        emissiveIntensity: 2.2,
+        transparent: true,
+        opacity: 1,
+        roughness: 1,
+        depthWrite: false,
+      })
+      const spark = new THREE.Mesh(
+        new THREE.BoxGeometry(0.03, 0.03, 0.045),
+        material,
+      )
+      const angle = (i / sparkCount) * Math.PI * 2 + random(0, 0.5, true)
+      const speed = random(1.4, 3.2, true)
+      spark.userData.velocity = new THREE.Vector3(
+        Math.cos(angle) * speed,
+        random(1.0, 2.6, true),
+        Math.sin(angle) * speed,
+      )
+      group.add(spark)
+      sparks.push(spark)
+    }
+
+    this.scene.add(group)
+    this.muzzleFlashes.push({ group, sparks, flash, age: 0, duration: 180 })
+  }
+
   /** Brief muzzle flare + sparks at the tank's gun tip. */
   spawnMuzzleFlash(tankId: number, direction: Direction) {
     const tip = this.getMuzzleWorld(tankId)
@@ -1036,6 +1112,41 @@ export class BattleScene {
     this.muzzleWorld.set(x, y, z)
     visual.group.localToWorld(this.muzzleWorld)
     return this.muzzleWorld
+  }
+
+  /**
+   * Textured blast scar on the concrete after a tank explodes.
+   * `x`/`y` are cell centres. Fades out over several seconds.
+   */
+  spawnCrater(x: number, y: number, scale = 1) {
+    if (!this.craterMaps) this.craterMaps = createCraterMaps(256)
+    if (!this.craterGeometry) {
+      this.craterGeometry = new THREE.PlaneGeometry(CRATER_SIZE, CRATER_SIZE)
+      this.craterGeometry.rotateX(-Math.PI / 2)
+    }
+
+    const material = createCraterMaterial(this.craterMaps)
+    const mesh = new THREE.Mesh(this.craterGeometry, material)
+    const world = cellToWorld(x, y)
+    // Sit just above the arena slab to avoid z-fighting.
+    mesh.position.set(world.x, this.groundY + 0.022, world.z)
+    mesh.rotation.y = random(0, Math.PI * 2, true)
+    // Slight oval so scars don't look stamped from one cookie cutter.
+    const stretch = 0.86 + random(0, 0.22, true)
+    const sx = scale * stretch
+    const sz = scale / stretch
+    mesh.scale.set(sx, 1, sz)
+    mesh.renderOrder = 1
+
+    this.scene.add(mesh)
+    this.craters.push({
+      mesh,
+      material,
+      baseScaleX: sx,
+      baseScaleZ: sz,
+      age: 0,
+      duration: CRATER_DURATION,
+    })
   }
 
   /**
@@ -1192,6 +1303,39 @@ export class BattleScene {
     }
 
     this.updateMuzzleFlashes(dt)
+    this.updateCraters(dt)
+  }
+
+  private updateCraters(dt: number) {
+    for (let i = this.craters.length - 1; i >= 0; i -= 1) {
+      const crater = this.craters[i]
+      crater.age += dt
+      const t = crater.age / crater.duration
+
+      if (t >= 1) {
+        this.disposeCrater(crater)
+        this.craters.splice(i, 1)
+        continue
+      }
+
+      // Hold full strength briefly, then ease out so the scar "settles" away.
+      const fade = t < 0.2 ? 0 : (t - 0.2) / 0.8
+      const opacity = 1 - fade * fade * (3 - 2 * fade)
+      crater.material.opacity = 0.92 * opacity
+      // Soft shrink near the end so the pit doesn't pop off as a hard disc.
+      const shrink = 1 - fade * 0.12
+      crater.mesh.scale.set(
+        crater.baseScaleX * shrink,
+        1,
+        crater.baseScaleZ * shrink,
+      )
+    }
+  }
+
+  private disposeCrater(crater: Crater) {
+    this.scene.remove(crater.mesh)
+    // Shared geometry / maps — only the per-instance material is owned here.
+    crater.material.dispose()
   }
 
   private updateMuzzleFlashes(dt: number) {
@@ -1281,6 +1425,8 @@ export class BattleScene {
       this.scene.remove(explosion.group)
     }
     this.explosions.length = 0
+    for (const crater of this.craters) this.disposeCrater(crater)
+    this.craters.length = 0
     for (const flash of this.muzzleFlashes) {
       this.scene.remove(flash.group)
     }

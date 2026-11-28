@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { PowerUpName } from '../types'
 import { standardMaterial } from './camo'
+import { createSteelMaps, createSteelMaterial } from './steel'
 
 const POWER_UP_COLORS: Record<PowerUpName, number> = {
   tank: 0x35c46a,
@@ -9,6 +10,17 @@ const POWER_UP_COLORS: Record<PowerUpName, number> = {
   timer: 0x49b7e8,
   helmet: 0xe8eef5,
   shovel: 0xb3742c,
+}
+
+/** Shared field-steel look for the shovel power-up (not the outer quay rail). */
+let shovelSteelMaterial: THREE.MeshStandardMaterial | null = null
+
+function getShovelSteelMaterial() {
+  if (!shovelSteelMaterial) {
+    // Same maps / near-white tint as battlefield steel tiles.
+    shovelSteelMaterial = createSteelMaterial(createSteelMaps(128))
+  }
+  return shovelSteelMaterial
 }
 
 function box(
@@ -212,18 +224,59 @@ export function createEagleModel() {
   return group
 }
 
-/** Colour encodes the power-up kind. */
+/** Flat 5-point star extruded into a chunky pickup emblem. */
+function createStarGeometry(
+  outer = 0.3,
+  inner = 0.13,
+  points = 5,
+  depth = 0.14,
+) {
+  const shape = new THREE.Shape()
+  for (let i = 0; i < points * 2; i += 1) {
+    const radius = i % 2 === 0 ? outer : inner
+    const angle = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2
+    const x = Math.cos(angle) * radius
+    const y = Math.sin(angle) * radius
+    if (i === 0) shape.moveTo(x, y)
+    else shape.lineTo(x, y)
+  }
+  shape.closePath()
+
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.025,
+    bevelSize: 0.02,
+    bevelSegments: 1,
+  })
+  // Extrude along Z → lay flat on the deck so the silhouette reads top-down.
+  geometry.rotateX(-Math.PI / 2)
+  geometry.translate(0, depth / 2, 0)
+  return geometry
+}
+
+/** Colour encodes the power-up kind; shovel / star get distinctive cores. */
 export function createPowerUpModel(name: PowerUpName) {
   const group = new THREE.Group()
   const color = POWER_UP_COLORS[name]
 
-  const core = box(
-    0.42,
-    0.42,
-    0.42,
-    standardMaterial(color, { roughness: 0.45 }),
-  )
-  group.add(core)
+  if (name === 'star') {
+    const starMat = standardMaterial(color, {
+      roughness: 0.35,
+      metalness: 0.35,
+      emissive: color,
+      emissiveIntensity: 0.22,
+    })
+    group.add(new THREE.Mesh(createStarGeometry(0.17, 0.075, 5, 0.09), starMat))
+  } else if (name === 'shovel') {
+    // Squat plate like in-field steel tiles (createSteelGeometry proportions).
+    const plate = box(0.3, 0.22, 0.3, getShovelSteelMaterial())
+    plate.position.y = 0.02
+    group.add(plate)
+  } else {
+    // Compact core so the wireframe frame still frames it with air around.
+    group.add(box(0.3, 0.3, 0.3, standardMaterial(color, { roughness: 0.45 })))
+  }
 
   const frame = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(0.56, 0.56, 0.56)),
@@ -235,14 +288,17 @@ export function createPowerUpModel(name: PowerUpName) {
   )
   group.add(frame)
 
-  const marker = box(
-    0.16,
-    0.16,
-    0.16,
-    standardMaterial(0xffffff, { roughness: 0.4 }),
-  )
-  marker.position.y = 0.3
-  group.add(marker)
+  // Star / shovel already read clearly — skip the extra white nub on top.
+  if (name !== 'star' && name !== 'shovel') {
+    const marker = box(
+      0.11,
+      0.11,
+      0.11,
+      standardMaterial(0xffffff, { roughness: 0.4 }),
+    )
+    marker.position.y = 0.22
+    group.add(marker)
+  }
 
   group.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) {

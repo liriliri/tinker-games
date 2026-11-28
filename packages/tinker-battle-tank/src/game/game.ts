@@ -942,11 +942,14 @@ export class Game {
       return true
     }
 
-    // Bullet-bullet: both vanish without exploding (reference shouldExplode).
+    // Bullet-bullet: both cancel with a small spark (no terrain splash).
     for (const other of this.bullets) {
       if (other.id === bullet.id) continue
       if (this.removedBullets.has(other.id)) continue
       if (!testCollide(bulletRect(other.x, other.y), swept)) continue
+      const cx = (bullet.x + other.x) * 0.5 + BULLET_SIZE / 2
+      const cy = (bullet.y + other.y) * 0.5 + BULLET_SIZE / 2
+      this.scene.spawnBulletSparks(cx, cy)
       this.removedBullets.add(other.id)
       return true
     }
@@ -1039,7 +1042,10 @@ export class Game {
     this.botBrains.delete(tank.id)
 
     const palette = tank.side === 'player' ? 0xf5b642 : 0xff9a3c
-    this.scene.spawnExplosion(tank.x + 0.5, tank.y + 0.5, palette, 1.2, 0.35)
+    const cx = tank.x + 0.5
+    const cy = tank.y + 0.5
+    this.scene.spawnExplosion(cx, cy, palette, 1.2, 0.35)
+    this.scene.spawnCrater(cx, cy, 1.05)
     this.audio.play('explosion_1')
 
     if (tank.side === 'bot') {
