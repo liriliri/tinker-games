@@ -6,8 +6,6 @@ interface Messages {
   twoPlayers: string
   p1Controls: string
   p2Controls: string
-  playerOne: string
-  playerTwo: string
   p1: string
   p2: string
   stage: string
@@ -33,8 +31,6 @@ const messages: Record<Locale, Messages> = {
     twoPlayers: '2 PLAYERS',
     p1Controls: 'P1 · WASD MOVE · J FIRE',
     p2Controls: 'P2 · ARROWS MOVE · / FIRE',
-    playerOne: 'PLAYER 1',
-    playerTwo: 'PLAYER 2',
     p1: 'P1',
     p2: 'P2',
     stage: 'STAGE',
@@ -58,8 +54,6 @@ const messages: Record<Locale, Messages> = {
     twoPlayers: '双人游戏',
     p1Controls: 'P1 · WASD 移动 · J 开火',
     p2Controls: 'P2 · 方向键移动 · / 开火',
-    playerOne: '玩家 1',
-    playerTwo: '玩家 2',
     p1: 'P1',
     p2: 'P2',
     stage: '关卡',

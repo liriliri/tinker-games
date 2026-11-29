@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import contain from 'licia/contain'
+import isArr from 'licia/isArr'
 import random from 'licia/random'
 
 /** Mean water height — matches sea.ts WATER_Y. */
@@ -74,9 +76,7 @@ export function createSeaFloats(options: {
     const z = Math.sin(ang) * rad + random(-0.6, 0.6, true)
     const d = islandDist(x, z)
     if (d < inner || d > outer) continue
-    if (
-      placed.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 4)
-    ) {
+    if (placed.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 4)) {
       continue
     }
 
@@ -91,7 +91,7 @@ export function createSeaFloats(options: {
         mesh.receiveShadow = true
         mesh.renderOrder = 3
         const m = mesh.material
-        if (m && !Array.isArray(m) && !materials.includes(m)) materials.push(m)
+        if (m && !isArr(m) && !contain(materials, m)) materials.push(m)
       }
     })
     group.add(root)

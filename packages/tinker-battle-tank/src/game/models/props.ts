@@ -10,6 +10,8 @@ const EAGLE_MODEL_URL = 'models/eagle.glb'
 /** Fit the eagle inside the 1×1 HQ cell with a little margin. */
 const EAGLE_TARGET_SPAN = 0.9
 const EAGLE_GOLD = 0xe8b23f
+/** Baseline emissive when the HQ is alive (pulsed slightly in the scene). */
+export const EAGLE_GLOW_ALIVE = 0.22
 
 let eagleTemplate: THREE.Group | null = null
 let eagleSource: THREE.Object3D | null = null
@@ -215,7 +217,6 @@ export function createBulletModel() {
   return group
 }
 
-/** Load and cache the HQ eagle GLB (call once at boot). */
 export async function preloadEagleModel() {
   try {
     if (!eagleSource) {
@@ -267,7 +268,7 @@ function normalizeEagleModel(root: THREE.Object3D) {
   const goldMat = new THREE.MeshStandardMaterial({
     color: EAGLE_GOLD,
     emissive: new THREE.Color(0xffb84a),
-    emissiveIntensity: 0.22,
+    emissiveIntensity: EAGLE_GLOW_ALIVE,
     roughness: 0.55,
     metalness: 0.08,
     side: THREE.DoubleSide,
@@ -290,10 +291,12 @@ export function createEagleModel() {
   return createProceduralEagleFallback()
 }
 
-/** Placeholder if the GLB failed to load. */
 function createProceduralEagleFallback() {
   const group = new THREE.Group()
-  const gold = standardMaterial(EAGLE_GOLD, { roughness: 0.42, metalness: 0.15 })
+  const gold = standardMaterial(EAGLE_GOLD, {
+    roughness: 0.42,
+    metalness: 0.15,
+  })
   const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 0), gold)
   body.scale.set(0.9, 0.85, 1.2)
   body.position.y = 0.28
@@ -405,7 +408,10 @@ function createTimerModel() {
     emissive: 0x1a5070,
     emissiveIntensity: 0.2,
   })
-  const faceMat = standardMaterial(0xe8f4fc, { roughness: 0.55, metalness: 0.1 })
+  const faceMat = standardMaterial(0xe8f4fc, {
+    roughness: 0.55,
+    metalness: 0.1,
+  })
   const handMat = standardMaterial(0x1a3040, { roughness: 0.4, metalness: 0.2 })
 
   const caseMesh = new THREE.Mesh(

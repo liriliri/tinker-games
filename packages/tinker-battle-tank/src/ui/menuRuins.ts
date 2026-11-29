@@ -1,14 +1,6 @@
 /** Menu parallax: back = sparse war-damaged towers; front = blasted wall + tank silhouettes. */
 
-function mulberry32(seed: number) {
-  let t = seed >>> 0
-  return () => {
-    t += 0x6d2b79f5
-    let r = Math.imul(t ^ (t >>> 15), 1 | t)
-    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r)
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296
-  }
-}
+import seedRandom from 'licia/seedRandom'
 
 /** Classic top-down Battle City tank, drawn as a side/front silhouette facing `dir`. */
 function drawTank(
@@ -46,7 +38,7 @@ function paintFrontWall(
   fill: string,
   seed: number,
 ) {
-  const rand = mulberry32(seed)
+  const rand = seedRandom(seed, 0, 1, true)
   const ground = Math.floor(height * 0.32)
   const baseY = height - ground
 
@@ -82,7 +74,8 @@ function paintFrontWall(
     const steps = 2 + Math.floor(rand() * 3)
     let px = x
     for (let i = 0; i <= steps; i++) {
-      const nx = i === steps ? x + span : x + ((i + 0.4 + rand() * 0.5) * span) / steps
+      const nx =
+        i === steps ? x + span : x + ((i + 0.4 + rand() * 0.5) * span) / steps
       const top = baseY - wallH + rand() * (wallH * 0.28)
       ctx.lineTo(px, top)
       ctx.lineTo(Math.min(nx, x + span), top)
@@ -101,7 +94,15 @@ function paintFrontWall(
         const px2 = x + 4 + rand() * (span - 8)
         const py = baseY - 6 - rand() * (wallH * 0.7)
         ctx.beginPath()
-        ctx.ellipse(px2, py, 1.5 + rand() * 3, 1.2 + rand() * 2.5, 0, 0, Math.PI * 2)
+        ctx.ellipse(
+          px2,
+          py,
+          1.5 + rand() * 3,
+          1.2 + rand() * 2.5,
+          0,
+          0,
+          Math.PI * 2,
+        )
         ctx.fill()
       }
       ctx.restore()
@@ -144,7 +145,14 @@ function paintFrontWall(
     if (rand() < 0.35) {
       const wx = tx + (70 + rand() * 40) * (rand() < 0.5 ? 1 : -1)
       if (wx > 20 && wx < width - 20) {
-        drawTank(ctx, wx, baseY + 4, 1.15 + rand() * 0.3, dir === 1 ? -1 : 1, fill)
+        drawTank(
+          ctx,
+          wx,
+          baseY + 4,
+          1.15 + rand() * 0.3,
+          dir === 1 ? -1 : 1,
+          fill,
+        )
       }
     }
   }
@@ -158,7 +166,7 @@ function paintBackTowers(
   fill: string,
   seed: number,
 ) {
-  const rand = mulberry32(seed)
+  const rand = seedRandom(seed, 0, 1, true)
   const ground = Math.floor(height * 0.22)
   const baseY = height - ground
 
@@ -223,7 +231,7 @@ function paintBackTowers(
   }
 
   // Low haze of distant rubble between towers
-  for (let i = 0; i < width; ) {
+  for (let i = 0; i < width;) {
     const rw = 14 + rand() * 40
     if (rand() > 0.55) {
       const rh = 6 + rand() * 16

@@ -1,5 +1,7 @@
 import $class from 'licia/$class'
+import contain from 'licia/contain'
 import each from 'licia/each'
+import lpad from 'licia/lpad'
 import { t } from '../lib/i18n'
 import { STAGES } from '../game/stages'
 import { MenuRuins } from './menuRuins'
@@ -155,15 +157,18 @@ export class Hud {
     const count = STAGES.length
     this.selectedStage = ((index % count) + count) % count
     if (this.menuStageValue) {
-      this.menuStageValue.textContent = String(this.selectedStage + 1).padStart(
+      this.menuStageValue.textContent = lpad(
+        String(this.selectedStage + 1),
         2,
         '0',
       )
     }
   }
 
-  /** Fills every static label with the active language. */
   applyTranslations() {
+    document.title = t('title')
+    const banner = document.querySelector<HTMLImageElement>('.menu-banner')
+    if (banner) banner.alt = t('title')
     each(document.querySelectorAll('[data-i18n]'), (element) => {
       const key = element.getAttribute('data-i18n') as Parameters<typeof t>[0]
       element.textContent = t(key)
@@ -290,7 +295,7 @@ export class Hud {
 
   private setMenuFocus(focus: MenuFocus) {
     const order = this.menuFocusOrder()
-    this.menuFocus = order.includes(focus) ? focus : order[0]
+    this.menuFocus = contain(order, focus) ? focus : order[0]
     each(this.menuOptions, (option) => {
       if (option.dataset.menuFocus === this.menuFocus) {
         $class.add(option, 'is-focused')

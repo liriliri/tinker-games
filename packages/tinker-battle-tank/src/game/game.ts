@@ -12,6 +12,7 @@ import some from 'licia/some'
 import sum from 'licia/sum'
 import trim from 'licia/trim'
 import { AudioManager } from '../lib/audio'
+import { t } from '../lib/i18n'
 import { GameInput } from '../lib/input'
 import { Hud } from '../ui/hud'
 import { BotBrain, type AiContext } from './ai'
@@ -80,12 +81,7 @@ import {
 } from './values'
 
 type Phase =
-  | 'menu'
-  | 'stage-intro'
-  | 'playing'
-  | 'stage-clear'
-  | 'game-over'
-  | 'paused'
+  'menu' | 'stage-intro' | 'playing' | 'stage-clear' | 'game-over' | 'paused'
 
 /** Why the run ended. */
 type GameOverReason = 'eagle' | 'dead' | 'victory'
@@ -214,7 +210,7 @@ export class Game {
 
     // Curtain first — keep the canvas hidden until terrain exists under it.
     this.hud.hideHud()
-    this.hud.showCurtain(`STAGE ${clamped + 1}`, { instant: true })
+    this.hud.showCurtain(`${t('stage')} ${clamped + 1}`, { instant: true })
     this.hud.hideOverlay({ revealCanvas: false })
     this.loadStage(clamped)
     this.hud.revealCanvas()
@@ -242,7 +238,7 @@ export class Game {
 
   private loadStage(index: number) {
     // Cover first so teardown / rebuild never flash an empty deck.
-    this.hud.showCurtain(`STAGE ${index + 1}`, { instant: true })
+    this.hud.showCurtain(`${t('stage')} ${index + 1}`, { instant: true })
     this.teardownStage()
 
     const stage = STAGES[index]
@@ -1291,45 +1287,60 @@ export class Game {
 
   /** Fortify the eagle surround with steel (reference `convertToSteels`). */
   private applyShovelSteels() {
-    const box = this.field.eagleSurroundingBox()
-    const eagle = this.field.eagleRect()
-    if (!box || !eagle) return
-
-    this.field.forEachBrick(box, (index) => {
-      if (!this.field.bricks[index]) return
-      this.field.bricks[index] = 0
-      this.scene.hideBrick(index)
-    })
-
-    this.field.forEachSteel(box, (index) => {
-      const rect = this.field.steelRect(index)
-      // Do not place steel on top of the eagle itself or living tanks.
-      if (testCollide(eagle, rect, -0.1)) return
-      if (this.anyTankBlocksRect(rect)) return
-      this.field.steels[index] = 1
-      this.scene.showSteel(index, this.field)
+    this.convertEagleSurround({
+      clear: 'brick',
+      place: 'steel',
     })
   }
 
   /** Restore brick walls around the eagle (reference `convertToBricks`). */
   private applyShovelBricks() {
+    this.convertEagleSurround({
+      clear: 'steel',
+      place: 'brick',
+    })
+  }
+
+  private convertEagleSurround(opts: {
+    clear: 'brick' | 'steel'
+    place: 'brick' | 'steel'
+  }) {
     const box = this.field.eagleSurroundingBox()
     const eagle = this.field.eagleRect()
     if (!box || !eagle) return
 
-    this.field.forEachSteel(box, (index) => {
-      if (!this.field.steels[index]) return
-      this.field.steels[index] = 0
-      this.scene.hideSteel(index)
-    })
+    if (opts.clear === 'brick') {
+      this.field.forEachBrick(box, (index) => {
+        if (!this.field.bricks[index]) return
+        this.field.bricks[index] = 0
+        this.scene.hideBrick(index)
+      })
+    } else {
+      this.field.forEachSteel(box, (index) => {
+        if (!this.field.steels[index]) return
+        this.field.steels[index] = 0
+        this.scene.hideSteel(index)
+      })
+    }
 
-    this.field.forEachBrick(box, (index) => {
-      const rect = this.field.brickRect(index)
-      if (testCollide(eagle, rect, -0.1)) return
-      if (this.anyTankBlocksRect(rect)) return
-      this.field.bricks[index] = 1
-      this.scene.showBrick(index)
-    })
+    if (opts.place === 'steel') {
+      this.field.forEachSteel(box, (index) => {
+        const rect = this.field.steelRect(index)
+        // Skip eagle footprint and living tanks.
+        if (testCollide(eagle, rect, -0.1)) return
+        if (this.anyTankBlocksRect(rect)) return
+        this.field.steels[index] = 1
+        this.scene.showSteel(index, this.field)
+      })
+    } else {
+      this.field.forEachBrick(box, (index) => {
+        const rect = this.field.brickRect(index)
+        if (testCollide(eagle, rect, -0.1)) return
+        if (this.anyTankBlocksRect(rect)) return
+        this.field.bricks[index] = 1
+        this.scene.showBrick(index)
+      })
+    }
   }
 
   private anyTankBlocksRect(rect: Rect) {

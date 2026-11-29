@@ -11,7 +11,7 @@ export function hash2(x: number, y: number, seed: number) {
 }
 
 /** Value noise; set `period` for seamless tiling. */
-export function valueNoise(x: number, y: number, seed: number, period = 0) {
+function valueNoise(x: number, y: number, seed: number, period = 0) {
   const wrap = (v: number) => {
     if (!period) return v
     return ((v % period) + period) % period

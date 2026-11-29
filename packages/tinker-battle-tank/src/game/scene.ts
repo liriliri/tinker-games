@@ -32,6 +32,7 @@ import {
   createCraterMaps,
   createCraterMaterial,
   createEagleModel,
+  EAGLE_GLOW_ALIVE,
   createGroundPlane,
   createPowerUpModel,
   createShieldModel,
@@ -844,7 +845,9 @@ export class BattleScene {
 
   setEagleAlive(alive: boolean) {
     if (this.eagleMesh) this.eagleMesh.visible = alive
-    if (this.eagleGlow) this.eagleGlow.emissiveIntensity = alive ? 0.22 : 0
+    if (this.eagleGlow) {
+      this.eagleGlow.emissiveIntensity = alive ? EAGLE_GLOW_ALIVE : 0
+    }
     if (this.eagleLight) {
       this.eagleLight.visible = alive
       this.eagleLight.intensity = alive ? 1.2 : 0
@@ -1606,7 +1609,8 @@ export class BattleScene {
     if (this.eagleMesh?.visible) {
       const wave = Math.sin(time * 0.0042)
       if (this.eagleGlow) {
-        this.eagleGlow.emissiveIntensity = 0.16 + wave * 0.1
+        this.eagleGlow.emissiveIntensity =
+          EAGLE_GLOW_ALIVE * 0.75 + wave * (EAGLE_GLOW_ALIVE * 0.45)
       }
       if (this.eagleLight) {
         this.eagleLight.intensity = 1.0 + wave * 0.35

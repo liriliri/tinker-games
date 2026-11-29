@@ -264,7 +264,7 @@ const waterFragmentShader = /* glsl */ `
     color *= mix(clamp(ripple, 0.45, 1.1), 1.0, sandShow * 0.4);
     color *= 0.68;
 
-    // 波光粼粼 — sun specular + left/overhead fill so glitter isn't pinned to one corner.
+    // Sun specular + left/overhead fill so glitter isn't pinned to one corner.
     vec3 halfDir = normalize(light + (-eye));
     float spec = pow(max(dot(n, halfDir), 0.0), 160.0);
     // Mirror sun across X so the left side gets a matching lobe under top-down view.
