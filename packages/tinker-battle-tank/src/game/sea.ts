@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createSeaFloats } from './floats'
 import { createBeachRocks } from './rocks'
 
 /**
@@ -530,6 +531,16 @@ export function createSea(options: {
   })
   group.add(rocks.group)
 
+  // Near-shore clutter — swim rings / buoys just past the waterline (in view).
+  const floats = createSeaFloats({
+    quayHalf,
+    beachWidth: BEACH_WIDTH,
+    seaSize: size,
+    shore,
+    islandDist: (x, z) => islandDist(x, z, quayHalf),
+  })
+  group.add(floats.group)
+
   let elapsed = 0
 
   return {
@@ -539,8 +550,10 @@ export function createSea(options: {
       elapsed += 1 / 60
       uniforms.uTime.value = elapsed
       uniforms.uEye.value.copy(camera.position)
+      floats.update()
     },
     dispose() {
+      floats.dispose()
       rocks.dispose()
       sandGeometry.dispose()
       sandMaterial.dispose()

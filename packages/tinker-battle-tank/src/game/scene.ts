@@ -99,7 +99,7 @@ interface MuzzleLocal {
 
 interface TankVisual {
   group: THREE.Group
-  shield: THREE.Mesh
+  shield: THREE.Group
   level: TankLevel
   /** Body/light/dark meshes that flash for armor HP and power-up carriers. */
   tintMeshes: THREE.Mesh[]
@@ -191,6 +191,7 @@ export class BattleScene {
   private snowMesh?: THREE.InstancedMesh
   private treeMesh?: THREE.InstancedMesh
   private eagleMesh?: THREE.Group
+  private eagleGlow?: THREE.MeshStandardMaterial
   private eagleLight?: THREE.PointLight
 
   private readonly tankVisuals = new Map<number, TankVisual>()
@@ -716,9 +717,13 @@ export class BattleScene {
       eagle.position.set(world.x, this.groundY, world.z)
       this.scene.add(eagle)
       this.eagleMesh = eagle
+      const glow = eagle.userData.glowMaterial
+      if (glow instanceof THREE.MeshStandardMaterial) this.eagleGlow = glow
 
-      const light = new THREE.PointLight(0xffd98a, 1.6, 5)
-      light.position.set(world.x, this.groundY + 0.9, world.z)
+      // Soft fill high above the emblem — warms the pad without washing out
+      // sun shading on the mesh (grazing lights caused teal/red fringe).
+      const light = new THREE.PointLight(0xffd98a, 1.2, 5, 2)
+      light.position.set(world.x, this.groundY + 1.5, world.z)
       this.scene.add(light)
       this.eagleLight = light
     }
@@ -839,7 +844,11 @@ export class BattleScene {
 
   setEagleAlive(alive: boolean) {
     if (this.eagleMesh) this.eagleMesh.visible = alive
-    if (this.eagleLight) this.eagleLight.intensity = alive ? 1.6 : 0
+    if (this.eagleGlow) this.eagleGlow.emissiveIntensity = alive ? 0.22 : 0
+    if (this.eagleLight) {
+      this.eagleLight.visible = alive
+      this.eagleLight.intensity = alive ? 1.2 : 0
+    }
   }
 
   addTank(tank: Tank) {
@@ -894,7 +903,7 @@ export class BattleScene {
     const world = cellToWorld(tank.x + 0.5, tank.y + 0.5)
     visual.group.rotation.y = directionRotation(tank.direction)
     visual.group.scale.setScalar(1)
-    visual.shield.visible = tank.helmetDuration > 0
+    this.updateShieldVisual(visual.shield, tank.helmetDuration, clockMs)
 
     // Flash into existence high above the cell, then drop onto the deck.
     if (tank.spawnProgress >= 1) {
@@ -929,6 +938,44 @@ export class BattleScene {
         visual.group.rotation.y,
       )
     }
+  }
+
+  private updateShieldVisual(
+    shield: THREE.Group,
+    helmetDuration: number,
+    clockMs: number,
+  ) {
+    const active = helmetDuration > 0
+    shield.visible = active
+    if (!active) return
+
+    const t = clockMs / 1000
+    // Soft breath + counter-rotating rings so the dome never looks static.
+    const pulse = 0.94 + Math.sin(t * 5.2) * 0.06
+    shield.scale.setScalar(pulse)
+    const ringA = shield.getObjectByName('shieldRingA')
+    const ringB = shield.getObjectByName('shieldRingB')
+    if (ringA) ringA.rotation.z = t * 1.8
+    if (ringB) {
+      ringB.rotation.y = -t * 2.4
+      ringB.rotation.z = 0.4 + t * 1.1
+    }
+    for (let i = 0; i < 3; i++) {
+      const arc = shield.getObjectByName(`shieldArc${i}`)
+      if (arc) arc.rotation.y = (i / 3) * Math.PI * 2 + t * 1.35
+    }
+
+    const shellMat = shield.userData.shellMat as THREE.MeshStandardMaterial
+    const rimMat = shield.userData.rimMat as THREE.MeshStandardMaterial
+    const ringMat = shield.userData.ringMat as THREE.MeshBasicMaterial
+    const arcMat = shield.userData.arcMat as THREE.MeshBasicMaterial
+    // Urgency flicker when the helmet is about to expire.
+    const low = helmetDuration < 1800
+    const flicker = low ? 0.55 + Math.sin(t * 18) * 0.45 : 1
+    if (shellMat) shellMat.opacity = 0.08 + Math.sin(t * 3.4) * 0.04 * flicker
+    if (rimMat) rimMat.opacity = 0.12 + Math.sin(t * 4.1 + 1) * 0.05 * flicker
+    if (ringMat) ringMat.opacity = 0.22 + Math.sin(t * 6) * 0.1 * flicker
+    if (arcMat) arcMat.opacity = 0.14 + Math.sin(t * 5 + 0.5) * 0.06 * flicker
   }
 
   private paletteFor(tank: Tank, clockMs: number): TankPalette {
@@ -1435,6 +1482,7 @@ export class BattleScene {
       this.scene.remove(this.eagleMesh)
       this.eagleMesh = undefined
     }
+    this.eagleGlow = undefined
     if (this.eagleLight) {
       this.scene.remove(this.eagleLight)
       this.eagleLight = undefined
@@ -1555,6 +1603,15 @@ export class BattleScene {
     this.treeFoliage.uniforms.uLightDirection.value
       .copy(this.sunPosition)
       .normalize()
+    if (this.eagleMesh?.visible) {
+      const wave = Math.sin(time * 0.0042)
+      if (this.eagleGlow) {
+        this.eagleGlow.emissiveIntensity = 0.16 + wave * 0.1
+      }
+      if (this.eagleLight) {
+        this.eagleLight.intensity = 1.0 + wave * 0.35
+      }
+    }
     this.wetGround?.update(this.renderer, this.scene, this.camera, time / 1000)
     this.sea?.update(this.camera)
     this.composer.render()

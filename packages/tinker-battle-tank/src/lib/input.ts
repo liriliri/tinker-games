@@ -17,8 +17,8 @@ interface KeyBinding {
 }
 
 /**
- * Player 1 uses WASD and fires with J or Space, player 2 uses the arrow keys
- * and fires with Slash. These follow the reference implementation.
+ * Player 1 uses WASD and fires with J; player 2 uses the arrow keys and fires
+ * with Slash.
  */
 const KEY_BINDINGS: Record<string, KeyBinding> = {
   KeyW: { player: 0, action: 'up' },
@@ -26,13 +26,11 @@ const KEY_BINDINGS: Record<string, KeyBinding> = {
   KeyS: { player: 0, action: 'down' },
   KeyD: { player: 0, action: 'right' },
   KeyJ: { player: 0, action: 'fire' },
-  Space: { player: 0, action: 'fire' },
   ArrowUp: { player: 1, action: 'up' },
   ArrowLeft: { player: 1, action: 'left' },
   ArrowDown: { player: 1, action: 'down' },
   ArrowRight: { player: 1, action: 'right' },
   Slash: { player: 1, action: 'fire' },
-  ShiftRight: { player: 1, action: 'fire' },
 }
 
 const GAMEPAD_DEADZONE = 0.28

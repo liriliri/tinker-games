@@ -86,7 +86,6 @@ type Phase =
   | 'stage-clear'
   | 'game-over'
   | 'paused'
-  | 'preview'
 
 /** Why the run ended. */
 type GameOverReason = 'eagle' | 'dead' | 'victory'
@@ -144,7 +143,6 @@ export class Game {
     this.audio = new AudioManager()
     this.hud = new Hud({
       onStart: (count, stageIndex) => this.startGame(count, stageIndex),
-      onPreview: (stageIndex) => this.startPreview(stageIndex),
       onRestart: () => this.startGame(this.playerCount, this.startStageIndex),
       onMenu: () => this.toMenu(),
       onResume: () => this.resume(),
@@ -212,38 +210,14 @@ export class Game {
     this.hud.setPlayerCount(playerCount)
     this.input.createTouchControls(playerCount)
     this.input.setEnabled(true)
-    this.hud.hideOverlay()
-    this.hud.showHud()
     this.scene.setViewZoom(1)
+
+    // Curtain first — keep the canvas hidden until terrain exists under it.
+    this.hud.hideHud()
+    this.hud.showCurtain(`STAGE ${clamped + 1}`, { instant: true })
+    this.hud.hideOverlay({ revealCanvas: false })
     this.loadStage(clamped)
-  }
-
-  /** Dev-only: show stage terrain / materials with no tanks or AI. */
-  private startPreview(stageIndex = 0) {
-    const clamped = clamp(stageIndex, 0, STAGES.length - 1)
-    this.stageIndex = clamped
-    this.players = []
-    this.remainingBots = []
-    this.pendingSpawns = 0
-    this.botSpawnTimer = 0
-    this.botFrozenTimer = 0
-    this.shovel = null
-    this.input.setEnabled(true)
-    this.input.removeTouchControls()
-    this.hud.hideOverlay()
-    this.hud.hideCurtain()
-    this.hud.showHud({ preview: true })
-    this.hud.setStage(clamped + 1)
-    this.hud.setEnemyCount(0)
-
-    this.teardownStage()
-    this.scene.setViewZoom(1)
-    const stage = STAGES[clamped]
-    this.field = Battlefield.fromStage(stage)
-    this.scene.buildTerrain(this.field)
-    this.scene.setEagleAlive(true)
-    this.scene.reshuffleWetGround()
-    this.phase = 'preview'
+    this.hud.revealCanvas()
   }
 
   private toMenu() {
@@ -267,6 +241,8 @@ export class Game {
   }
 
   private loadStage(index: number) {
+    // Cover first so teardown / rebuild never flash an empty deck.
+    this.hud.showCurtain(`STAGE ${index + 1}`, { instant: true })
     this.teardownStage()
 
     const stage = STAGES[index]
@@ -294,14 +270,14 @@ export class Game {
 
     this.phase = 'stage-intro'
     this.phaseTimer = STAGE_INTRO_DURATION
-    this.hud.showCurtain(`STAGE ${index + 1}`)
     this.audio.play('stage_start')
   }
 
   private beginStage() {
     this.phase = 'playing'
-    this.hud.hideCurtain()
+    this.hud.showHud()
     this.hud.setEnemyCount(this.remainingBots.length)
+    this.hud.hideCurtain()
   }
 
   private resume() {
@@ -329,15 +305,18 @@ export class Game {
     if (this.input.consumePauseRequest()) {
       if (this.phase === 'playing') this.pause()
       else if (this.phase === 'paused') this.resume()
-      else if (this.phase === 'preview') this.toMenu()
     }
 
     this.update(dt)
-    this.scene.render(dt, this.clock)
+    // Skip rendering the empty battlefield under the solid menu.
+    if (this.phase !== 'menu') this.scene.render(dt, this.clock)
   }
 
   private update(dt: number) {
     switch (this.phase) {
+      case 'menu':
+        this.hud.updateMenu()
+        break
       case 'stage-intro':
         this.phaseTimer -= dt
         if (this.phaseTimer <= 0) this.beginStage()
@@ -1406,8 +1385,12 @@ export class Game {
 
   private destroyEagle() {
     if (!this.field.eagle) return
+    const cx = this.field.eagle.x + 0.5
+    const cy = this.field.eagle.y + 0.5
     this.field.eagle = null
     this.scene.setEagleAlive(false)
+    this.scene.spawnExplosion(cx, cy, 0xffd98a, 1.45, 0.4)
+    this.scene.spawnCrater(cx, cy, 1.25)
     this.audio.play('explosion_2')
     this.endGame('eagle')
   }
@@ -1423,11 +1406,9 @@ export class Game {
   }
 
   private updatePlayerHud(player: PlayerState) {
-    const tank = this.tanks.find((item) => item.id === player.activeTankId)
     this.hud.setPlayerStats(player.index, {
       lives: player.lives,
       score: player.score,
-      level: tank ? tank.level : 'basic',
     })
   }
 
@@ -1481,12 +1462,15 @@ export class Game {
   }
 
   private advanceStage() {
-    this.hud.hideOverlay()
     if (this.stageIndex + 1 >= STAGES.length) {
+      this.hud.hideOverlay()
       this.endGame('victory')
       return
     }
+    this.hud.hideOverlay({ revealCanvas: false })
+    this.hud.hideHud()
     this.loadStage(this.stageIndex + 1)
+    this.hud.revealCanvas()
   }
 
   private endGame(reason: GameOverReason) {

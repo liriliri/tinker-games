@@ -1,14 +1,11 @@
 import $class from 'licia/$class'
-import clamp from 'licia/clamp'
 import each from 'licia/each'
-import { t, tankLevelName } from '../lib/i18n'
+import { t } from '../lib/i18n'
 import { STAGES } from '../game/stages'
-import type { TankLevel } from '../game/types'
+import { MenuRuins } from './menuRuins'
 
 interface HudCallbacks {
   onStart(playerCount: 1 | 2, stageIndex: number): void
-  /** Dev-only: load stage terrain with no gameplay. */
-  onPreview?(stageIndex: number): void
   onRestart(): void
   onMenu(): void
   onResume(): void
@@ -17,8 +14,11 @@ interface HudCallbacks {
 interface PlayerStats {
   lives: number
   score: number
-  level: TankLevel
 }
+
+type MenuFocus = 'stage' | 'one' | 'two'
+
+const GAMEPAD_DEADZONE = 0.45
 
 /** Drives the DOM overlay: menu, HUD read-outs and the end-of-stage screens. */
 export class Hud {
@@ -28,9 +28,12 @@ export class Hud {
   private readonly curtainText = document.getElementById(
     'curtain-text',
   ) as HTMLElement
-  private readonly stageGrid = document.getElementById(
-    'stage-grid',
-  ) as HTMLElement
+  private readonly menuStage = document.getElementById(
+    'menu-stage',
+  ) as HTMLElement | null
+  private readonly menuStageValue = document.getElementById(
+    'menu-stage-value',
+  ) as HTMLElement | null
 
   private readonly panels = {
     menu: document.getElementById('panel-menu') as HTMLElement,
@@ -57,10 +60,6 @@ export class Hud {
     document.getElementById('p1-score') as HTMLElement,
     document.getElementById('p2-score') as HTMLElement,
   ]
-  private readonly playerLevels = [
-    document.getElementById('p1-level') as HTMLElement,
-    document.getElementById('p2-level') as HTMLElement,
-  ]
   private readonly clearDetail = document.getElementById(
     'clear-detail',
   ) as HTMLElement
@@ -70,42 +69,53 @@ export class Hud {
 
   private selectedStage = 0
   private playerCount = 1
-  private readonly stageButtons: HTMLButtonElement[] = []
-  private readonly previewButton = document.getElementById(
-    'button-preview',
-  ) as HTMLButtonElement | null
-  private readonly previewChip = document.getElementById(
-    'preview-chip',
-  ) as HTMLElement | null
-  private readonly previewChipLabel = this.previewChip?.querySelector(
-    '.chip-label',
-  ) as HTMLElement | null
+  private readonly onePlayerButton = document.getElementById(
+    'button-one-player',
+  ) as HTMLButtonElement
+  private readonly twoPlayersButton = document.getElementById(
+    'button-two-players',
+  ) as HTMLButtonElement
   private readonly enemiesChip = document.querySelector(
     '.chip--enemies',
   ) as HTMLElement | null
   private readonly stageChip = document.getElementById(
     'stage-chip',
   ) as HTMLElement | null
+  private readonly menuOptions = Array.from(
+    document.querySelectorAll<HTMLElement>('.fc-option[data-menu-focus]'),
+  )
+
+  private readonly callbacks: HudCallbacks
+  private menuActive = false
+  private menuFocus: MenuFocus = 'stage'
+  private prevPad = {
+    up: false,
+    down: false,
+    left: false,
+    right: false,
+    confirm: false,
+  }
+  private readonly menuRuins: MenuRuins | null
 
   constructor(callbacks: HudCallbacks) {
-    this.buildStageGrid()
+    this.callbacks = callbacks
+    const ruinsCanvas = document.getElementById(
+      'menu-ruins-canvas',
+    ) as HTMLCanvasElement | null
+    this.menuRuins = ruinsCanvas ? new MenuRuins(ruinsCanvas) : null
+    this.selectStage(this.selectedStage)
 
-    document
-      .getElementById('button-one-player')!
-      .addEventListener('click', () => {
-        callbacks.onStart(1, this.selectedStage)
-      })
-    document
-      .getElementById('button-two-players')!
-      .addEventListener('click', () => {
-        callbacks.onStart(2, this.selectedStage)
-      })
-    if (import.meta.env.DEV && this.previewButton && callbacks.onPreview) {
-      this.previewButton.hidden = false
-      this.previewButton.addEventListener('click', () => {
-        callbacks.onPreview?.(this.selectedStage)
-      })
-    }
+    this.onePlayerButton.addEventListener('click', () => {
+      callbacks.onStart(1, this.selectedStage)
+    })
+    this.twoPlayersButton.addEventListener('click', () => {
+      callbacks.onStart(2, this.selectedStage)
+    })
+    this.menuStage?.querySelector('button')?.addEventListener('click', () => {
+      this.setMenuFocus('stage')
+      // Click cycles forward so mouse users can change stage without keys.
+      this.selectStage(this.selectedStage + 1)
+    })
     document.getElementById('button-restart')!.addEventListener('click', () => {
       callbacks.onRestart()
     })
@@ -123,35 +133,31 @@ export class Hud {
         callbacks.onMenu()
       })
 
+    each(this.menuOptions, (option) => {
+      option.addEventListener('mouseenter', () => {
+        if (!this.menuActive) return
+        const focus = option.dataset.menuFocus as MenuFocus | undefined
+        if (focus) this.setMenuFocus(focus)
+      })
+    })
+
+    window.addEventListener('keydown', this.onMenuKeyDown)
     this.applyTranslations()
   }
 
-  private buildStageGrid() {
-    this.stageGrid.replaceChildren()
-    this.stageButtons.length = 0
-    for (let i = 0; i < STAGES.length; i += 1) {
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.className = 'stage-cell'
-      button.textContent = String(i + 1)
-      button.setAttribute('role', 'option')
-      button.setAttribute('aria-label', `${t('stage')} ${i + 1}`)
-      button.addEventListener('click', () => this.selectStage(i))
-      this.stageGrid.appendChild(button)
-      this.stageButtons.push(button)
-    }
-    this.selectStage(this.selectedStage)
+  /** Poll gamepad while the main menu is open (called from the game loop). */
+  updateMenu() {
+    if (!this.menuActive) return
+    this.pollMenuGamepad()
   }
 
   private selectStage(index: number) {
-    this.selectedStage = clamp(index, 0, STAGES.length - 1)
-    for (let i = 0; i < this.stageButtons.length; i += 1) {
-      if (i === this.selectedStage)
-        $class.add(this.stageButtons[i], 'is-selected')
-      else $class.remove(this.stageButtons[i], 'is-selected')
-      this.stageButtons[i].setAttribute(
-        'aria-selected',
-        i === this.selectedStage ? 'true' : 'false',
+    const count = STAGES.length
+    this.selectedStage = ((index % count) + count) % count
+    if (this.menuStageValue) {
+      this.menuStageValue.textContent = String(this.selectedStage + 1).padStart(
+        2,
+        '0',
       )
     }
   }
@@ -162,9 +168,6 @@ export class Hud {
       const key = element.getAttribute('data-i18n') as Parameters<typeof t>[0]
       element.textContent = t(key)
     })
-    each(this.stageButtons, (button, i) => {
-      button.setAttribute('aria-label', `${t('stage')} ${i + 1}`)
-    })
   }
 
   setPlayerCount(count: number) {
@@ -172,22 +175,16 @@ export class Hud {
     this.playerCards[1].hidden = count < 2
   }
 
-  showHud(options?: { preview?: boolean }) {
+  showHud() {
     this.hud.hidden = false
-    const previewing = !!options?.preview
-    if (this.previewChip) this.previewChip.hidden = !previewing
-    if (this.previewChipLabel && previewing) {
-      this.previewChipLabel.textContent = t('previewHint')
-    }
     if (this.stageChip) this.stageChip.hidden = false
-    if (this.enemiesChip) this.enemiesChip.hidden = previewing
-    this.playerCards[0].hidden = previewing
-    this.playerCards[1].hidden = previewing || this.playerCount < 2
+    if (this.enemiesChip) this.enemiesChip.hidden = false
+    this.playerCards[0].hidden = false
+    this.playerCards[1].hidden = this.playerCount < 2
   }
 
   hideHud() {
     this.hud.hidden = true
-    if (this.previewChip) this.previewChip.hidden = true
     if (this.stageChip) this.stageChip.hidden = false
   }
 
@@ -202,15 +199,19 @@ export class Hud {
   setPlayerStats(index: 0 | 1, stats: PlayerStats) {
     this.playerLives[index].textContent = String(stats.lives)
     this.playerScores[index].textContent = String(stats.score)
-    this.playerLevels[index].textContent = tankLevelName(stats.level)
   }
 
-  showCurtain(text: string) {
+  showCurtain(text: string, options?: { instant?: boolean }) {
     this.curtainText.textContent = text
+    if (options?.instant) $class.add(this.curtain, 'is-instant')
+    else $class.remove(this.curtain, 'is-instant')
     $class.add(this.curtain, 'is-visible')
   }
 
   hideCurtain() {
+    // Allow the fade-out transition after an instant show.
+    $class.remove(this.curtain, 'is-instant')
+    void this.curtain.offsetWidth
     $class.remove(this.curtain, 'is-visible')
   }
 
@@ -229,20 +230,27 @@ export class Hud {
   }
 
   showMenu() {
+    this.menuActive = true
+    document.body.classList.add('is-menu')
     this.selectStage(this.selectedStage)
+    this.setMenuFocus('stage')
     this.showPanel('menu')
+    this.menuRuins?.start()
   }
 
   showPause() {
+    this.stopMenu()
     this.showPanel('pause')
   }
 
   showStageClear(stage: number, score: number) {
+    this.stopMenu()
     this.clearDetail.textContent = `${t('nextStage')} ${stage + 1} · ${t('score')} ${score}`
     this.showPanel('clear')
   }
 
   showGameOver(reason: 'eagle' | 'dead' | 'victory', score: number) {
+    this.stopMenu()
     const detail =
       reason === 'victory'
         ? t('allCleared')
@@ -251,7 +259,143 @@ export class Hud {
     this.showPanel('over')
   }
 
-  hideOverlay() {
+  /**
+   * Dismiss menu / pause panels.
+   * Pass `revealCanvas: false` when a stage curtain already covers the screen
+   * so the empty battlefield never flashes before terrain is ready.
+   */
+  hideOverlay(options?: { revealCanvas?: boolean }) {
+    this.menuActive = false
+    this.menuRuins?.stop()
+    if (options?.revealCanvas !== false) {
+      document.body.classList.remove('is-menu')
+    }
     this.hidePanels()
+  }
+
+  /** Allow the WebGL stage to paint (usually under an opaque curtain). */
+  revealCanvas() {
+    document.body.classList.remove('is-menu')
+  }
+
+  private stopMenu() {
+    this.menuActive = false
+    this.menuRuins?.stop()
+    document.body.classList.remove('is-menu')
+  }
+
+  private menuFocusOrder(): MenuFocus[] {
+    return ['stage', 'one', 'two']
+  }
+
+  private setMenuFocus(focus: MenuFocus) {
+    const order = this.menuFocusOrder()
+    this.menuFocus = order.includes(focus) ? focus : order[0]
+    each(this.menuOptions, (option) => {
+      if (option.dataset.menuFocus === this.menuFocus) {
+        $class.add(option, 'is-focused')
+      } else {
+        $class.remove(option, 'is-focused')
+      }
+    })
+  }
+
+  private moveMenuFocus(delta: number) {
+    const order = this.menuFocusOrder()
+    const index = order.indexOf(this.menuFocus)
+    const next = order[(index + delta + order.length) % order.length]
+    this.setMenuFocus(next)
+  }
+
+  private confirmMenuFocus() {
+    switch (this.menuFocus) {
+      case 'one':
+      case 'stage':
+        this.callbacks.onStart(1, this.selectedStage)
+        break
+      case 'two':
+        this.callbacks.onStart(2, this.selectedStage)
+        break
+    }
+  }
+
+  private onMenuKeyDown = (event: KeyboardEvent) => {
+    if (!this.menuActive) return
+    switch (event.code) {
+      case 'ArrowUp':
+      case 'KeyW':
+        event.preventDefault()
+        this.moveMenuFocus(-1)
+        break
+      case 'ArrowDown':
+      case 'KeyS':
+        event.preventDefault()
+        this.moveMenuFocus(1)
+        break
+      case 'ArrowLeft':
+      case 'KeyA':
+        event.preventDefault()
+        if (this.menuFocus === 'stage') this.selectStage(this.selectedStage - 1)
+        break
+      case 'ArrowRight':
+      case 'KeyD':
+        event.preventDefault()
+        if (this.menuFocus === 'stage') this.selectStage(this.selectedStage + 1)
+        break
+      case 'Enter':
+      case 'Space':
+      case 'KeyJ':
+        event.preventDefault()
+        this.confirmMenuFocus()
+        break
+      default:
+        break
+    }
+  }
+
+  private pollMenuGamepad() {
+    const pads = navigator.getGamepads?.()
+    if (!pads) return
+
+    let up = false
+    let down = false
+    let left = false
+    let right = false
+    let confirm = false
+
+    for (const pad of pads) {
+      if (!pad) continue
+      let x = pad.axes[0] ?? 0
+      let y = pad.axes[1] ?? 0
+      if (Math.abs(x) < GAMEPAD_DEADZONE) x = 0
+      if (Math.abs(y) < GAMEPAD_DEADZONE) y = 0
+      if (pad.buttons[14]?.pressed) x = -1
+      if (pad.buttons[15]?.pressed) x = 1
+      if (pad.buttons[12]?.pressed) y = -1
+      if (pad.buttons[13]?.pressed) y = 1
+      if (y < 0) up = true
+      if (y > 0) down = true
+      if (x < 0) left = true
+      if (x > 0) right = true
+      if (
+        pad.buttons[0]?.pressed ||
+        pad.buttons[1]?.pressed ||
+        pad.buttons[9]?.pressed
+      ) {
+        confirm = true
+      }
+    }
+
+    if (up && !this.prevPad.up) this.moveMenuFocus(-1)
+    if (down && !this.prevPad.down) this.moveMenuFocus(1)
+    if (left && !this.prevPad.left && this.menuFocus === 'stage') {
+      this.selectStage(this.selectedStage - 1)
+    }
+    if (right && !this.prevPad.right && this.menuFocus === 'stage') {
+      this.selectStage(this.selectedStage + 1)
+    }
+    if (confirm && !this.prevPad.confirm) this.confirmMenuFocus()
+
+    this.prevPad = { up, down, left, right, confirm }
   }
 }

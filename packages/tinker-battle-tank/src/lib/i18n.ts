@@ -2,13 +2,10 @@ type Locale = 'en' | 'zh-CN'
 
 interface Messages {
   title: string
-  subtitle: string
   onePlayer: string
   twoPlayers: string
-  selectStage: string
-  previewMap: string
-  previewHint: string
-  controls: string
+  p1Controls: string
+  p2Controls: string
   playerOne: string
   playerTwo: string
   p1: string
@@ -17,7 +14,6 @@ interface Messages {
   enemies: string
   lives: string
   score: string
-  level: string
   stageClear: string
   gameOver: string
   eagleDestroyed: string
@@ -28,22 +24,15 @@ interface Messages {
   menu: string
   paused: string
   resume: string
-  tankBasic: string
-  tankFast: string
-  tankPower: string
-  tankArmor: string
 }
 
 const messages: Record<Locale, Messages> = {
   en: {
     title: 'BATTLE TANK',
-    subtitle: 'Defend the eagle. Upgrade your tank. Outplay the enemy.',
     onePlayer: '1 PLAYER',
     twoPlayers: '2 PLAYERS',
-    selectStage: 'SELECT STAGE',
-    previewMap: 'PREVIEW MAP',
-    previewHint: 'PREVIEW · ESC',
-    controls: 'CONTROLS',
+    p1Controls: 'P1 · WASD MOVE · J FIRE',
+    p2Controls: 'P2 · ARROWS MOVE · / FIRE',
     playerOne: 'PLAYER 1',
     playerTwo: 'PLAYER 2',
     p1: 'P1',
@@ -52,7 +41,6 @@ const messages: Record<Locale, Messages> = {
     enemies: 'ENEMY',
     lives: 'LIVES',
     score: 'SCORE',
-    level: 'LEVEL',
     stageClear: 'STAGE CLEAR',
     gameOver: 'GAME OVER',
     eagleDestroyed: 'The eagle has fallen',
@@ -63,20 +51,13 @@ const messages: Record<Locale, Messages> = {
     menu: 'MENU',
     paused: 'PAUSED',
     resume: 'RESUME',
-    tankBasic: 'BASIC',
-    tankFast: 'FAST',
-    tankPower: 'POWER',
-    tankArmor: 'ARMOR',
   },
   'zh-CN': {
     title: '坦克大战',
-    subtitle: '守护老鹰基地，升级坦克，与电脑敌军一决高下。',
     onePlayer: '单人游戏',
     twoPlayers: '双人游戏',
-    selectStage: '选择关卡',
-    previewMap: '预览地图',
-    previewHint: '预览中 · ESC 返回',
-    controls: '操作说明',
+    p1Controls: 'P1 · WASD 移动 · J 开火',
+    p2Controls: 'P2 · 方向键移动 · / 开火',
     playerOne: '玩家 1',
     playerTwo: '玩家 2',
     p1: 'P1',
@@ -85,7 +66,6 @@ const messages: Record<Locale, Messages> = {
     enemies: '敌军',
     lives: '生命',
     score: '得分',
-    level: '等级',
     stageClear: '过关',
     gameOver: '游戏结束',
     eagleDestroyed: '老鹰基地被摧毁',
@@ -96,10 +76,6 @@ const messages: Record<Locale, Messages> = {
     menu: '主菜单',
     paused: '已暂停',
     resume: '继续游戏',
-    tankBasic: '普通',
-    tankFast: '快速',
-    tankPower: '火力',
-    tankArmor: '装甲',
   },
 }
 
@@ -122,17 +98,4 @@ export async function initLanguage(): Promise<void> {
 
 export function t(key: keyof Messages): string {
   return messages[locale][key]
-}
-
-export function tankLevelName(level: 'basic' | 'fast' | 'power' | 'armor') {
-  switch (level) {
-    case 'fast':
-      return t('tankFast')
-    case 'power':
-      return t('tankPower')
-    case 'armor':
-      return t('tankArmor')
-    default:
-      return t('tankBasic')
-  }
 }

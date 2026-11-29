@@ -5,6 +5,7 @@ export {
   createBulletModel,
   createEagleModel,
   createPowerUpModel,
+  preloadEagleModel,
 } from './props'
 export {
   createBrickGeometry,

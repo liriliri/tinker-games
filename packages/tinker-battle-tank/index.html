@@ -7,8 +7,29 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <title>Battle Tank</title>
+    <!-- Inline so the first paint is black before CSS/JS modules arrive. -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        background: #000;
+      }
+      #boot-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: #000;
+        pointer-events: none;
+      }
+      body:not(.is-booting) #boot-screen {
+        display: none;
+      }
+    </style>
   </head>
-  <body>
+  <body class="is-booting">
+    <div id="boot-screen" aria-hidden="true"></div>
     <canvas id="stage"></canvas>
 
     <div id="hud" class="hud" hidden>
@@ -20,9 +41,6 @@
         <div class="chip chip--enemies">
           <span class="chip-label" data-i18n="enemies">ENEMY</span>
           <span class="chip-value" id="enemy-count">20</span>
-        </div>
-        <div class="chip chip--preview" id="preview-chip" hidden>
-          <span class="chip-label" data-i18n="previewHint">PREVIEW · ESC</span>
         </div>
       </div>
 
@@ -38,10 +56,6 @@
               <i data-i18n="score">SCORE</i>
               <b id="p1-score">0</b>
             </span>
-            <span class="stat">
-              <i data-i18n="level">LEVEL</i>
-              <b id="p1-level">BASIC</b>
-            </span>
           </div>
         </div>
         <div class="player-card" id="player-card-2" hidden>
@@ -55,10 +69,6 @@
               <i data-i18n="score">SCORE</i>
               <b id="p2-score">0</b>
             </span>
-            <span class="stat">
-              <i data-i18n="level">LEVEL</i>
-              <b id="p2-level">BASIC</b>
-            </span>
           </div>
         </div>
       </div>
@@ -66,55 +76,71 @@
 
     <div id="curtain" class="curtain"><span id="curtain-text"></span></div>
 
-    <div id="overlay" class="overlay">
-      <section class="panel panel--menu" id="panel-menu">
-        <h1 class="title" data-i18n="title">BATTLE TANK</h1>
-        <p class="subtitle" data-i18n="subtitle"></p>
-        <div class="stage-select">
-          <p class="stage-select-label" data-i18n="selectStage">SELECT STAGE</p>
-          <div class="stage-grid" id="stage-grid" role="listbox"></div>
-        </div>
-        <div class="button-row">
-          <button
-            class="button"
-            id="button-one-player"
-            type="button"
-            data-i18n="onePlayer"
-          >
-            1 PLAYER
-          </button>
-          <button
-            class="button"
-            id="button-two-players"
-            type="button"
-            data-i18n="twoPlayers"
-          >
-            2 PLAYERS
-          </button>
-          <button
-            class="button button--ghost"
-            id="button-preview"
-            type="button"
-            data-i18n="previewMap"
-            hidden
-          >
-            PREVIEW MAP
-          </button>
-        </div>
-        <div class="controls">
-          <p class="controls-title" data-i18n="controls">CONTROLS</p>
-          <div class="controls-grid">
-            <div>
-              <strong data-i18n="playerOne">PLAYER 1</strong>
-              <span>WASD</span>
-              <span>J / SPACE</span>
-            </div>
-            <div>
-              <strong data-i18n="playerTwo">PLAYER 2</strong>
-              <span>ARROWS</span>
-              <span>SLASH</span>
-            </div>
+    <div id="overlay" class="overlay" hidden>
+      <section
+        class="panel panel--menu"
+        id="panel-menu"
+        hidden
+        style="--menu-cursor-image: url(images/menu_cursor.png)"
+      >
+        <div class="menu-main">
+          <img
+            class="menu-banner"
+            src="images/title_banner.png"
+            alt="BATTLE TANK"
+            draggable="false"
+          />
+          <div class="menu-body fc-menu">
+            <ul class="fc-options" role="menu">
+              <li
+                class="fc-option"
+                id="menu-stage"
+                data-menu-focus="stage"
+                role="none"
+              >
+                <span class="fc-cursor" aria-hidden="true"></span>
+                <button class="fc-label fc-stage" type="button" role="menuitem">
+                  <span data-i18n="stage">STAGE</span>
+                  <span id="menu-stage-value">01</span>
+                </button>
+              </li>
+              <li class="fc-option" data-menu-focus="one" role="none">
+                <span class="fc-cursor" aria-hidden="true"></span>
+                <button
+                  class="fc-label"
+                  id="button-one-player"
+                  type="button"
+                  role="menuitem"
+                  data-i18n="onePlayer"
+                >
+                  1 PLAYER
+                </button>
+              </li>
+              <li class="fc-option" data-menu-focus="two" role="none">
+                <span class="fc-cursor" aria-hidden="true"></span>
+                <button
+                  class="fc-label"
+                  id="button-two-players"
+                  type="button"
+                  role="menuitem"
+                  data-i18n="twoPlayers"
+                >
+                  2 PLAYERS
+                </button>
+              </li>
+            </ul>
           </div>
+        </div>
+        <footer class="fc-controls">
+          <p class="fc-controls-line fc-controls-line--p1" data-i18n="p1Controls">
+            P1 · WASD MOVE · J FIRE
+          </p>
+          <p class="fc-controls-line fc-controls-line--p2" data-i18n="p2Controls">
+            P2 · ARROWS MOVE · / FIRE
+          </p>
+        </footer>
+        <div class="menu-ruins" aria-hidden="true">
+          <canvas id="menu-ruins-canvas" class="menu-ruins-canvas"></canvas>
         </div>
       </section>
 
