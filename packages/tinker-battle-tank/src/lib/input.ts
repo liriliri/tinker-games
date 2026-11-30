@@ -2,6 +2,8 @@ import $class from 'licia/$class'
 import each from 'licia/each'
 import startWith from 'licia/startWith'
 import type { Direction } from '../game/types'
+import { DRIVE_GAMEPAD_DEADZONE, readPadAxes } from './gamepad'
+import { t } from './i18n'
 
 interface PlayerInput {
   /** Direction the player wants to face, or null when no key is held. */
@@ -32,8 +34,6 @@ const KEY_BINDINGS: Record<string, KeyBinding> = {
   ArrowRight: { player: 1, action: 'right' },
   Slash: { player: 1, action: 'fire' },
 }
-
-const GAMEPAD_DEADZONE = 0.28
 
 /** True on devices with a touch screen. */
 function isTouchDevice() {
@@ -155,7 +155,7 @@ export class GameInput {
           <div class="touch-stick-ring"></div>
           <div class="touch-stick-knob"></div>
         </div>
-        <button class="touch-fire" type="button" aria-label="Fire">FIRE</button>
+        <button class="touch-fire" type="button" aria-label="${t('fire')}">${t('fire')}</button>
       `
       document.body.appendChild(container)
       this.stickElements[player] = container.querySelector(
@@ -281,17 +281,9 @@ export class GameInput {
       const matches = isPlayerTwo ? pad.index % 2 === 1 : pad.index % 2 === 0
       if (!matches) continue
 
-      let x = pad.axes[0] ?? 0
-      let y = pad.axes[1] ?? 0
-      if (Math.abs(x) < GAMEPAD_DEADZONE) x = 0
-      if (Math.abs(y) < GAMEPAD_DEADZONE) y = 0
+      const { x, y } = readPadAxes(pad, DRIVE_GAMEPAD_DEADZONE)
 
       const buttons = pad.buttons
-      if (buttons[14]?.pressed) x = -1
-      if (buttons[15]?.pressed) x = 1
-      if (buttons[12]?.pressed) y = -1
-      if (buttons[13]?.pressed) y = 1
-
       let direction: Direction | null = null
       if (x !== 0 || y !== 0) {
         direction =
@@ -319,12 +311,11 @@ export class GameInput {
 }
 
 /**
- * Picks a single direction when several are held at once; the most recently
- * pressed horizontal direction wins over the vertical one, matching how the
- * original game handles diagonal input.
+ * Picks a single direction when several are held at once: the most recently
+ * read source wins. Touch sticks are read after the keyboard and the gamepad,
+ * so a stick drag overrides a held key.
  */
 function pickDirection(directions: Direction[]): Direction | null {
   if (directions.length === 0) return null
-  const last = directions[directions.length - 1]
-  return last
+  return directions[directions.length - 1]
 }

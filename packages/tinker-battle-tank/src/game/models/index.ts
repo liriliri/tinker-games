@@ -1,5 +1,4 @@
 export { TANK_PALETTES, resolveBotPalette, powerUpFlashAmount } from './palette'
-export type { TankPalette } from './palette'
 export {
   createShieldModel,
   createBulletModel,
@@ -19,12 +18,7 @@ export {
   createSteelMaps,
   createSteelMaterial,
 } from './steel'
-export {
-  createGroundPlane,
-  createConcreteMaps,
-  createConcreteMaterial,
-} from './concrete'
-export type { ConcreteMaps } from './concrete'
+export { createConcreteMaps, createConcreteMaterial } from './concrete'
 export {
   createSlabMaps,
   createSlabMaterial,
@@ -37,9 +31,7 @@ export {
   createSnowMaskTexture,
   createSnowMaterial,
 } from './snow'
-export type { SnowMaps } from './snow'
 export { createCraterMaps, createCraterMaterial } from './crater'
-export type { CraterMaps } from './crater'
 export { createTreeGeometry, createTreeMaterial } from './tree'
 export {
   RIVER_DEPTH,

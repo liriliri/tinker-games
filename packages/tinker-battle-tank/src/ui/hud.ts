@@ -4,6 +4,7 @@ import each from 'licia/each'
 import lpad from 'licia/lpad'
 import { stageSelectCount } from '../game/randomStage'
 import { STAGES } from '../game/stages'
+import { MENU_GAMEPAD_DEADZONE, readPadAxes } from '../lib/gamepad'
 import { t } from '../lib/i18n'
 import { MenuRuins } from './menuRuins'
 
@@ -20,8 +21,6 @@ interface PlayerStats {
 }
 
 type MenuFocus = 'stage' | 'one' | 'two'
-
-const GAMEPAD_DEADZONE = 0.45
 
 /** Drives the DOM overlay: menu, HUD read-outs and the end-of-stage screens. */
 export class Hud {
@@ -75,12 +74,6 @@ export class Hud {
   private readonly twoPlayersButton = document.getElementById(
     'button-two-players',
   ) as HTMLButtonElement
-  private readonly enemiesChip = document.querySelector(
-    '.chip--enemies',
-  ) as HTMLElement | null
-  private readonly stageChip = document.getElementById(
-    'stage-chip',
-  ) as HTMLElement | null
   private readonly menuOptions = Array.from(
     document.querySelectorAll<HTMLElement>('.fc-option[data-menu-focus]'),
   )
@@ -176,15 +169,12 @@ export class Hud {
 
   showHud() {
     this.hud.hidden = false
-    if (this.stageChip) this.stageChip.hidden = false
-    if (this.enemiesChip) this.enemiesChip.hidden = false
     this.playerCards[0].hidden = false
     this.playerCards[1].hidden = this.playerCount < 2
   }
 
   hideHud() {
     this.hud.hidden = true
-    if (this.stageChip) this.stageChip.hidden = false
   }
 
   setStage(stage: number | string) {
@@ -361,14 +351,7 @@ export class Hud {
 
     for (const pad of pads) {
       if (!pad) continue
-      let x = pad.axes[0] ?? 0
-      let y = pad.axes[1] ?? 0
-      if (Math.abs(x) < GAMEPAD_DEADZONE) x = 0
-      if (Math.abs(y) < GAMEPAD_DEADZONE) y = 0
-      if (pad.buttons[14]?.pressed) x = -1
-      if (pad.buttons[15]?.pressed) x = 1
-      if (pad.buttons[12]?.pressed) y = -1
-      if (pad.buttons[13]?.pressed) y = 1
+      const { x, y } = readPadAxes(pad, MENU_GAMEPAD_DEADZONE)
       if (y < 0) up = true
       if (y > 0) down = true
       if (x < 0) left = true

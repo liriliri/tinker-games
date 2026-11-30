@@ -131,7 +131,6 @@ export function createTreeMaterial() {
   })
 
   material.onBeforeCompile = (shader) => {
-    material.userData.shader = shader
     shader.uniforms.uTime = uniforms.uTime
     shader.uniforms.uLightDirection = uniforms.uLightDirection
     shader.uniforms.uGradientStart = { value: -1 }

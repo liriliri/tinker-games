@@ -1,6 +1,7 @@
 import { TANK_KILL_SCORE, TANK_LEVELS } from '../game/constants'
 import type { StatisticsFrame, StatisticsLabels } from '../game/statisticsView'
 import type { TankLevel } from '../game/types'
+import { emptyTankLevels } from '../game/values'
 
 export interface StatisticsInput {
   stageLabel: string
@@ -75,8 +76,8 @@ export class StatisticsAnimator {
     ) as 1 | 2
     const players = []
     for (let p = 0; p < playerCount; p += 1) {
-      const counts = emptyShown()
-      const points = emptyShown()
+      const counts = emptyTankLevels(-1)
+      const points = emptyTankLevels(-1)
       for (const level of TANK_LEVELS) {
         const count = this.shownCount(p, level)
         counts[level] = count
@@ -242,8 +243,4 @@ export class StatisticsAnimator {
       }
     }
   }
-}
-
-function emptyShown(): Record<TankLevel, number> {
-  return { basic: -1, fast: -1, power: -1, armor: -1 }
 }

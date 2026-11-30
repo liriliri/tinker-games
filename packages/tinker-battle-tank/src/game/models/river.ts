@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { createRockMaps } from '../rocks'
-import { createConcreteMaterial, type ConcreteMaps } from './concrete'
+import type { SurfaceMaps } from '../../lib/texture'
+import { createConcreteMaterial } from './concrete'
 
 /** Channel depth below the concrete deck. */
 export const RIVER_DEPTH = 0.42
@@ -41,7 +42,7 @@ export function createRiverCurbMaterial() {
 }
 
 /** Darker fill so the recessed channel isn’t a void. */
-export function createRiverFloorMaterial(maps: ConcreteMaps) {
+export function createRiverFloorMaterial(maps: SurfaceMaps) {
   const mat = createConcreteMaterial(maps, {
     repeat: 4,
     color: 0x7e8792,

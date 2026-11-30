@@ -1,33 +1,20 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import { fbm, smoothstep } from '../../lib/noise'
-import { dataToTexture, heightToNormalData } from '../../lib/texture'
-
-/**
- * A flat tile that already lies in the XZ plane.
- *
- * Instanced meshes apply the instance matrix before the object's own
- * transform, so the rotation has to be baked into the geometry; otherwise the
- * instance position would be rotated along with the tile.
- */
-export function createGroundPlane() {
-  const geometry = new THREE.PlaneGeometry(1, 1)
-  geometry.rotateX(-Math.PI / 2)
-  return geometry
-}
-
-export interface ConcreteMaps {
-  map: THREE.DataTexture
-  roughnessMap: THREE.DataTexture
-  normalMap: THREE.DataTexture
-}
+import {
+  dataToTexture,
+  heightToNormalData,
+  writeGray,
+  writeRgba,
+  type SurfaceMaps,
+} from '../../lib/texture'
 
 /**
  * Generates a seamless concrete map set (albedo / roughness / normal).
  * One continuous pour — no slab joints — with tileable noise so UV repeats
  * do not show a grid.
  */
-export function createConcreteMaps(size = 512): ConcreteMaps {
+export function createConcreteMaps(size = 512): SurfaceMaps {
   const albedo = new Uint8Array(size * size * 4)
   const rough = new Uint8Array(size * size * 4)
   const height = new Float32Array(size * size)
@@ -99,10 +86,17 @@ export function createConcreteMaps(size = 512): ConcreteMaps {
       b = b * (1 - chip) + agB * chip
 
       const pixel = index * 4
-      albedo[pixel] = Math.round(clamp(r, 0, 1) * 255)
-      albedo[pixel + 1] = Math.round(clamp(g, 0, 1) * 255)
-      albedo[pixel + 2] = Math.round(clamp(b, 0, 1) * 255)
-      albedo[pixel + 3] = 255
+      writeRgba(
+        albedo,
+
+        pixel,
+
+        Math.round(clamp(r, 0, 1) * 255),
+
+        Math.round(clamp(g, 0, 1) * 255),
+
+        Math.round(clamp(b, 0, 1) * 255),
+      )
 
       const roughness =
         0.78 +
@@ -111,10 +105,7 @@ export function createConcreteMaps(size = 512): ConcreteMaps {
         chip * 0.06 -
         stain * 0.03
       const roughByte = Math.round(clamp(roughness, 0, 1) * 255)
-      rough[pixel] = roughByte
-      rough[pixel + 1] = roughByte
-      rough[pixel + 2] = roughByte
-      rough[pixel + 3] = 255
+      writeGray(rough, pixel, roughByte)
     }
   }
 
@@ -137,7 +128,7 @@ function cloneDataTexture(source: THREE.DataTexture) {
 }
 
 export function createConcreteMaterial(
-  maps: ConcreteMaps,
+  maps: SurfaceMaps,
   options: {
     repeat?: number
     color?: number

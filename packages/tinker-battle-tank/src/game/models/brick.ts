@@ -1,7 +1,12 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import { fbm, smoothstep } from '../../lib/noise'
-import { dataToTexture, heightToNormalData } from '../../lib/texture'
+import {
+  dataToTexture,
+  heightToNormalData,
+  writeGray,
+  writeRgba,
+} from '../../lib/texture'
 import { BRICK_SIZE } from '../constants'
 
 export function createBrickGeometry() {
@@ -90,10 +95,17 @@ export function createBrickMaps(size = 128): BrickMaps {
       b = b * (1 - mortar) + mb * mortar
 
       const pixel = index * 4
-      albedo[pixel] = Math.round(clamp(r, 0, 1) * 255)
-      albedo[pixel + 1] = Math.round(clamp(g, 0, 1) * 255)
-      albedo[pixel + 2] = Math.round(clamp(b, 0, 1) * 255)
-      albedo[pixel + 3] = 255
+      writeRgba(
+        albedo,
+
+        pixel,
+
+        Math.round(clamp(r, 0, 1) * 255),
+
+        Math.round(clamp(g, 0, 1) * 255),
+
+        Math.round(clamp(b, 0, 1) * 255),
+      )
 
       const roughness =
         0.82 +
@@ -103,17 +115,11 @@ export function createBrickMaps(size = 128): BrickMaps {
         chip * 0.06 +
         pit * 0.1
       const roughByte = Math.round(clamp(roughness, 0, 1) * 255)
-      rough[pixel] = roughByte
-      rough[pixel + 1] = roughByte
-      rough[pixel + 2] = roughByte
-      rough[pixel + 3] = 255
+      writeGray(rough, pixel, roughByte)
 
       const occlude = clamp(1 - mortar * 0.55 - pit * 0.35 - chip * 0.12, 0, 1)
       const aoByte = Math.round(occlude * 255)
-      ao[pixel] = aoByte
-      ao[pixel + 1] = aoByte
-      ao[pixel + 2] = aoByte
-      ao[pixel + 3] = 255
+      writeGray(ao, pixel, aoByte)
     }
   }
 

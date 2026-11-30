@@ -30,11 +30,26 @@ export const TANK_PALETTES: Record<
 }
 
 /** Flash schemes reuse the same muted paints so HP colour cycles stay readable. */
-const SCHEME_PALETTES: Record<'silver' | 'green' | 'yellow', TankPalette> = {
+type SchemeName = 'silver' | 'green' | 'yellow'
+
+const SCHEME_PALETTES: Record<SchemeName, TankPalette> = {
   silver: TANK_PALETTES.basic,
   green: TANK_PALETTES.player2,
   yellow: TANK_PALETTES.player,
 }
+
+/**
+ * Armour HP flash pairs, indexed by remaining HP. The primary colour holds
+ * for 3 of every 6 frames so a hit reads as a blink, not a hard 50/50 flicker.
+ */
+const ARMOR_HP_SCHEMES: Partial<Record<number, [SchemeName, SchemeName]>> = {
+  4: ['silver', 'green'],
+  3: ['silver', 'yellow'],
+  2: ['green', 'yellow'],
+}
+
+/** Frame weights of one 6-frame flash cycle. */
+const ARMOR_FLASH_CYCLE = [3, 1, 1, 1]
 
 /** Hot power-up flash — brighter than armour maroon so the red pulse reads. */
 const POWER_UP_RED: TankPalette = {
@@ -78,38 +93,13 @@ export function resolveBotPalette(
   if (level !== 'armor') {
     return TANK_PALETTES[level]
   }
-  if (hp >= 4) {
-    // silver f(3), green f(1), silver f(1), green f(1) → 6 frames
-    const cycle = [3, 1, 1, 1]
-    const colors: Array<'silver' | 'green'> = [
-      'silver',
-      'green',
-      'silver',
-      'green',
+  const scheme = hp >= 4 ? ARMOR_HP_SCHEMES[4] : ARMOR_HP_SCHEMES[hp]
+  if (scheme) {
+    const [primary, secondary] = scheme
+    const colors: SchemeName[] = [primary, secondary, primary, secondary]
+    return SCHEME_PALETTES[
+      pickTimedColor(clockMs, frameMs, ARMOR_FLASH_CYCLE, colors)
     ]
-    return SCHEME_PALETTES[pickTimedColor(clockMs, frameMs, cycle, colors)]
-  }
-  if (hp === 3) {
-    // silver f(3), yellow f(1), silver f(1), yellow f(1)
-    const cycle = [3, 1, 1, 1]
-    const colors: Array<'silver' | 'yellow'> = [
-      'silver',
-      'yellow',
-      'silver',
-      'yellow',
-    ]
-    return SCHEME_PALETTES[pickTimedColor(clockMs, frameMs, cycle, colors)]
-  }
-  if (hp === 2) {
-    // green f(3), yellow f(1), green f(1), yellow f(1)
-    const cycle = [3, 1, 1, 1]
-    const colors: Array<'green' | 'yellow'> = [
-      'green',
-      'yellow',
-      'green',
-      'yellow',
-    ]
-    return SCHEME_PALETTES[pickTimedColor(clockMs, frameMs, cycle, colors)]
   }
   return SCHEME_PALETTES.silver
 }
@@ -148,9 +138,10 @@ function pickTimedColor<T extends string>(
 ): T {
   const total = sum(...durations)
   let frame = Math.floor(clockMs / frameMs) % total
-  for (let index = 0; index < durations.length; index += 1) {
+  let index = 0
+  while (frame >= durations[index]) {
     frame -= durations[index]
-    if (frame < 0) return colors[index]
+    index += 1
   }
-  return colors[0]
+  return colors[index]
 }

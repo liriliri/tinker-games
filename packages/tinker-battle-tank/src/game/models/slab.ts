@@ -1,19 +1,19 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import { fbm, hash2, smoothstep } from '../../lib/noise'
-import { dataToTexture, heightToNormalData } from '../../lib/texture'
-
-export interface SlabMaps {
-  map: THREE.DataTexture
-  roughnessMap: THREE.DataTexture
-  normalMap: THREE.DataTexture
-}
+import {
+  dataToTexture,
+  heightToNormalData,
+  writeGray,
+  writeRgba,
+  type SurfaceMaps,
+} from '../../lib/texture'
 
 /**
  * Concrete panel slab (ironfrontier-inspired): soft seams, mottling, formwork
  * bands, light dirt. Each UV unit ≈ one world unit of panel.
  */
-export function createSlabMaps(size = 512): SlabMaps {
+export function createSlabMaps(size = 512): SurfaceMaps {
   const albedo = new Uint8Array(size * size * 4)
   const rough = new Uint8Array(size * size * 4)
   const height = new Float32Array(size * size)
@@ -110,10 +110,17 @@ export function createSlabMaps(size = 512): SlabMaps {
       b *= 1 - seam * 0.12 - cr * 0.1 - pits * 0.05
 
       const pixel = index * 4
-      albedo[pixel] = Math.round(clamp(r, 0, 1) * 255)
-      albedo[pixel + 1] = Math.round(clamp(gg, 0, 1) * 255)
-      albedo[pixel + 2] = Math.round(clamp(b, 0, 1) * 255)
-      albedo[pixel + 3] = 255
+      writeRgba(
+        albedo,
+
+        pixel,
+
+        Math.round(clamp(r, 0, 1) * 255),
+
+        Math.round(clamp(gg, 0, 1) * 255),
+
+        Math.round(clamp(b, 0, 1) * 255),
+      )
 
       const roughness = clamp(
         0.78 +
@@ -126,10 +133,7 @@ export function createSlabMaps(size = 512): SlabMaps {
         1,
       )
       const roughByte = Math.round(roughness * 255)
-      rough[pixel] = roughByte
-      rough[pixel + 1] = roughByte
-      rough[pixel + 2] = roughByte
-      rough[pixel + 3] = 255
+      writeGray(rough, pixel, roughByte)
     }
   }
 
@@ -149,7 +153,7 @@ export function createSlabMaps(size = 512): SlabMaps {
  * so long walls don't tile as one repeating stamp.
  */
 export function createSlabMaterial(
-  maps: SlabMaps,
+  maps: SurfaceMaps,
   options: { color?: number } = {},
 ) {
   const material = new THREE.MeshStandardMaterial({
@@ -281,9 +285,9 @@ export function createWorldUvRoundedBox(
     uv.setXY(i, uu + 0.5, vv + 0.5)
 
     c.set(
-      Math.max(-half[0] + r, Math.min(half[0] - r, v.x)),
-      Math.max(-half[1] + r, Math.min(half[1] - r, v.y)),
-      Math.max(-half[2] + r, Math.min(half[2] - r, v.z)),
+      clamp(v.x, -half[0] + r, half[0] - r),
+      clamp(v.y, -half[1] + r, half[1] - r),
+      clamp(v.z, -half[2] + r, half[2] - r),
     )
     n.subVectors(v, c)
     if (n.lengthSq() > 1e-10) {

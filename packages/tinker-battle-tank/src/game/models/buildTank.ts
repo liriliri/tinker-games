@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { TANK_TRACK_HALF_WIDTH } from '../constants'
 import type { TankLevel } from '../types'
 import { applyCamoMap, standardMaterial } from './camo'
+import { enableShadows } from './shadow'
 import { TANK_KITS } from './tanks'
 import type { TankKitSpec } from './types'
 import type { TankPalette } from './palette'
@@ -53,7 +54,9 @@ function box(
   return mesh
 }
 
-function cylX(
+/** Cylinder along the given world axis; `y` is the default Three.js axis. */
+function cyl(
+  axis: 'x' | 'y' | 'z',
   radius: number,
   length: number,
   material: THREE.Material,
@@ -63,33 +66,8 @@ function cylX(
     new THREE.CylinderGeometry(radius, radius, length, radial),
     material,
   )
-  mesh.rotation.z = Math.PI / 2
-  return mesh
-}
-
-function cylY(
-  radius: number,
-  length: number,
-  material: THREE.Material,
-  radial = 8,
-) {
-  return new THREE.Mesh(
-    new THREE.CylinderGeometry(radius, radius, length, radial),
-    material,
-  )
-}
-
-function cylZ(
-  radius: number,
-  length: number,
-  material: THREE.Material,
-  radial = 8,
-) {
-  const mesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius, radius, length, radial),
-    material,
-  )
-  mesh.rotation.x = Math.PI / 2
+  if (axis === 'x') mesh.rotation.z = Math.PI / 2
+  else if (axis === 'z') mesh.rotation.x = Math.PI / 2
   return mesh
 }
 
@@ -270,12 +248,7 @@ export function createTankModel(level: TankLevel, palette: TankPalette) {
     box(lowerW * 0.85, 0.035, 0.035, metalMat, 0, trackH * 0.7, hullL * 0.48),
   )
 
-  group.traverse((child) => {
-    if ((child as THREE.Mesh).isMesh) {
-      child.castShadow = true
-      child.receiveShadow = true
-    }
-  })
+  enableShadows(group, true)
 
   return group
 }
@@ -337,7 +310,7 @@ function buildTurret(
     )
   } else {
     pivot.add(box(tw * 0.85, th * 0.7, tl * 0.85, bodyMat, 0, th * 0.35, 0))
-    const drum = cylY(tw * 0.38, th * 0.45, lightMat, 10)
+    const drum = cyl('y', tw * 0.38, th * 0.45, lightMat, 10)
     drum.position.y = th * 0.55
     pivot.add(drum)
   }
@@ -359,14 +332,14 @@ function buildTurret(
 
   for (const side of [-1, 1] as const) {
     for (let i = 0; i < 3; i += 1) {
-      const tube = cylZ(0.018, 0.08, metalMat, 5)
+      const tube = cyl('z', 0.018, 0.08, metalMat, 5)
       tube.position.set(side * (tw * 0.42), th * 0.55, tl * 0.35 - i * 0.05)
       tube.rotation.x = -0.4
       pivot.add(tube)
     }
   }
 
-  const antenna = cylY(0.01, th * 1.6, metalMat, 4)
+  const antenna = cyl('y', 0.01, th * 1.6, metalMat, 4)
   antenna.position.set(tw * 0.3, th * 1.5, -tl * 0.25)
   pivot.add(antenna)
 
@@ -377,18 +350,18 @@ function buildTurret(
   const gunLen = spec.gun.length * gunWorld
   const boreZ = tl * 0.42 + gunLen * 0.92
   pivot.add(box(gunR * 4.2, gunR * 3.6, gunR * 3, lightMat, 0, gunY, tl * 0.42))
-  const sleeve = cylZ(gunR * 1.3, gunLen * 0.22, darkMat, 10)
+  const sleeve = cyl('z', gunR * 1.3, gunLen * 0.22, darkMat, 10)
   sleeve.position.set(0, gunY, tl * 0.42 + gunLen * 0.12)
   pivot.add(sleeve)
-  const barrel = cylZ(gunR, gunLen * 0.75, darkMat, 10)
+  const barrel = cyl('z', gunR, gunLen * 0.75, darkMat, 10)
   barrel.position.set(0, gunY, tl * 0.42 + gunLen * 0.52)
   pivot.add(barrel)
-  const bore = cylZ(gunR * 1.25, gunLen * 0.07, metalMat, 10)
+  const bore = cyl('z', gunR * 1.25, gunLen * 0.07, metalMat, 10)
   bore.position.set(0, gunY, boreZ)
   pivot.add(bore)
 
   if (spec.style === 'challenger') {
-    const mg = cylZ(0.012, 0.2, metalMat, 5)
+    const mg = cyl('z', 0.012, 0.2, metalMat, 5)
     mg.position.set(-tw * 0.15, th * 1.2, tl * 0.05)
     pivot.add(mg)
   }
@@ -496,16 +469,16 @@ function addRunningGear(
     for (let i = 0; i < wheels; i += 1) {
       const t = i / (wheels - 1)
       const z = -hullL * 0.38 + t * hullL * 0.76
-      const tire = cylX(wheelR, thick * 1.5, rubberMat, 9)
+      const tire = cyl('x', wheelR, thick * 1.5, rubberMat, 9)
       tire.position.set(side * trackX, wheelR + 0.01, z)
       group.add(tire)
-      const hub = cylX(wheelR * 0.5, thick * 1.7, darkMat, 7)
+      const hub = cyl('x', wheelR * 0.5, thick * 1.7, darkMat, 7)
       hub.position.set(side * trackX, wheelR + 0.01, z)
       group.add(hub)
     }
 
     for (const z of [-hullL * 0.46, hullL * 0.46]) {
-      const sprocket = cylX(wheelR * 0.95, thick * 1.4, darkMat, 8)
+      const sprocket = cyl('x', wheelR * 0.95, thick * 1.4, darkMat, 8)
       sprocket.position.set(side * trackX, wheelR * 1.05 + 0.015, z)
       group.add(sprocket)
       group.add(

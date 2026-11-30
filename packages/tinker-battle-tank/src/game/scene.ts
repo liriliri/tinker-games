@@ -65,11 +65,10 @@ import {
   resolveBotPalette,
   TANK_PALETTES,
   applyCamoMap,
-  type ConcreteMaps,
-  type CraterMaps,
-  type SnowMaps,
-  type TankPalette,
 } from './models'
+import type { TankPalette } from './models/palette'
+import type { SnowMaps } from './models/snow'
+import type { SurfaceMaps } from '../lib/texture'
 
 /** Camera tilt away from a perfect top-down view, in radians. */
 const CAMERA_TILT = (20 * Math.PI) / 180
@@ -181,9 +180,9 @@ export class BattleScene {
   private sunPosition = new THREE.Vector3(11, 13, 7)
   private wetGround?: WetGroundSystem
   private sea?: SeaSystem
-  private arenaConcrete?: ConcreteMaps
+  private arenaConcrete?: SurfaceMaps
   private snowMaps?: SnowMaps
-  private craterMaps?: CraterMaps
+  private craterMaps?: SurfaceMaps
   private craterGeometry?: THREE.PlaneGeometry
   /** Island plateau height — all battlefield props sit on this. */
   private groundY = 0
@@ -323,7 +322,6 @@ export class BattleScene {
       size: SEA_SIZE,
       quayHalf,
       sunDirection: this.sunPosition,
-      renderer: this.renderer,
     })
     this.scene.add(this.sea.mesh)
 

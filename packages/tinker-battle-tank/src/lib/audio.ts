@@ -36,7 +36,6 @@ const SOUND_FILES: Record<SoundName, string> = {
 export class AudioManager {
   private readonly sounds = new Map<SoundName, Howl>()
   private unlocked = false
-  private muted = false
 
   constructor() {
     for (const [name, file] of Object.entries(SOUND_FILES) as [
@@ -82,19 +81,6 @@ export class AudioManager {
     }
   }
 
-  setMuted(muted: boolean) {
-    this.muted = muted
-    if (muted) {
-      Howler.mute(true)
-    } else {
-      Howler.mute(false)
-    }
-  }
-
-  isMuted() {
-    return this.muted
-  }
-
   private unlock() {
     if (this.unlocked) return
     if (Howler.ctx?.state === 'suspended') {
@@ -103,12 +89,10 @@ export class AudioManager {
     this.unlocked = true
   }
 
-  play(name: SoundName, volume = 1, rate = 1) {
-    if (this.muted) return
+  play(name: SoundName, volume = 1) {
     const sound = this.sounds.get(name)
     if (!sound) return
     sound.volume(volume * this.volumeFor(name))
-    sound.rate(rate)
     sound.play()
   }
 
@@ -118,7 +102,6 @@ export class AudioManager {
    * without restarting the sample.
    */
   playLoop(name: SoundName, volumeScale = 1) {
-    if (this.muted) return
     const sound = this.sounds.get(name)
     if (!sound) return
     sound.volume(this.volumeFor(name) * volumeScale)

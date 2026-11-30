@@ -12,6 +12,7 @@ interface Messages {
   enemies: string
   lives: string
   score: string
+  fire: string
   gameOver: string
   eagleDestroyed: string
   allDead: string
@@ -39,6 +40,7 @@ const messages: Record<Locale, Messages> = {
     enemies: 'ENEMY',
     lives: 'LIVES',
     score: 'SCORE',
+    fire: 'FIRE',
     gameOver: 'GAME OVER',
     eagleDestroyed: 'The eagle has fallen',
     allDead: 'All tanks destroyed',
@@ -64,6 +66,7 @@ const messages: Record<Locale, Messages> = {
     enemies: '敌军',
     lives: '生命',
     score: '得分',
+    fire: '开火',
     gameOver: '游戏结束',
     eagleDestroyed: '老鹰基地被摧毁',
     allDead: '所有坦克被消灭',

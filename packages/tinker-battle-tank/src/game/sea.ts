@@ -417,8 +417,6 @@ export function createSea(options: {
   size: number
   quayHalf: number
   sunDirection: THREE.Vector3
-  /** Kept for call-site compatibility; no longer used for RT sim. */
-  renderer?: THREE.WebGLRenderer
 }): SeaSystem {
   const { size, quayHalf, sunDirection } = options
   const shore = shoreDistance(quayHalf)

@@ -1,6 +1,33 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 
+/** Albedo / roughness / normal set shared by the procedural surface maps. */
+export interface SurfaceMaps {
+  map: THREE.DataTexture
+  roughnessMap: THREE.DataTexture
+  normalMap: THREE.DataTexture
+}
+
+/** Writes one RGBA pixel into a byte buffer. */
+export function writeRgba(
+  data: Uint8Array,
+  pixel: number,
+  r: number,
+  g: number,
+  b: number,
+  a = 255,
+) {
+  data[pixel] = r
+  data[pixel + 1] = g
+  data[pixel + 2] = b
+  data[pixel + 3] = a
+}
+
+/** Writes one opaque grey pixel into an RGBA byte buffer. */
+export function writeGray(data: Uint8Array, pixel: number, value: number) {
+  writeRgba(data, pixel, value, value, value)
+}
+
 /** RGBA DataTexture with repeat + mipmaps for procedural albedo / maps. */
 export function dataToTexture(data: Uint8Array, size: number, srgb: boolean) {
   const texture = new THREE.DataTexture(

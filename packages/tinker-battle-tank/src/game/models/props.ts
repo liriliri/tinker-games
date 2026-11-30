@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { PowerUpName } from '../types'
 import { createTankModel } from './buildTank'
 import { standardMaterial } from './camo'
+import { enableShadows } from './shadow'
 
 /** Meshopt-compressed HQ emblem (public/models/eagle.glb). */
 const EAGLE_MODEL_URL = 'models/eagle.glb'
@@ -23,13 +24,22 @@ const POWER_UP_TANK_PALETTE = {
   dark: 0x9a9a9a,
 }
 
-const POWER_UP_COLORS: Record<PowerUpName, number> = {
-  tank: 0x35c46a,
+/** Accent colour per power-up kind — the single source for each emblem. */
+const POWER_UP_COLORS = {
   star: 0xf5c542,
   grenade: 0x4a9a3a,
-  timer: 0x49b7e8,
-  helmet: 0xe8eef5,
+  timer: 0x3a9fd0,
+  helmet: 0xd8eefc,
   shovel: 0xb3742c,
+} as const
+
+/** Re-centres a tilted sub-group on its own bounds, then lifts it clear. */
+function centerOnBounds(group: THREE.Object3D, lift: number) {
+  group.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(group)
+  const center = box.getCenter(new THREE.Vector3())
+  group.position.sub(center)
+  group.position.y += lift
 }
 
 function box(
@@ -205,11 +215,7 @@ export function createBulletModel() {
   group.add(flame)
   group.userData.flame = flame
 
-  group.traverse((child) => {
-    if ((child as THREE.Mesh).isMesh) {
-      child.castShadow = true
-    }
-  })
+  enableShadows(group)
   // Flame shouldn't cast heavy shadows.
   outer.castShadow = false
   core.castShadow = false
@@ -301,12 +307,7 @@ function createProceduralEagleFallback() {
   body.scale.set(0.9, 0.85, 1.2)
   body.position.y = 0.28
   group.add(body)
-  group.traverse((child) => {
-    if ((child as THREE.Mesh).isMesh) {
-      child.castShadow = true
-      child.receiveShadow = true
-    }
-  })
+  enableShadows(group, true)
   return group
 }
 
@@ -343,7 +344,7 @@ function createStarGeometry(
 
 function createGrenadeModel() {
   const group = new THREE.Group()
-  const bodyMat = standardMaterial(0x4a9a3a, {
+  const bodyMat = standardMaterial(POWER_UP_COLORS.grenade, {
     roughness: 0.45,
     metalness: 0.25,
     emissive: 0x1a4010,
@@ -390,11 +391,7 @@ function createGrenadeModel() {
   core.rotation.z = -0.95
   core.rotation.x = 0.35
   // Re-center after tilt so it sits in the wireframe frame.
-  core.updateMatrixWorld(true)
-  const box3 = new THREE.Box3().setFromObject(core)
-  const center = box3.getCenter(new THREE.Vector3())
-  core.position.sub(center)
-  core.position.y += 0.14
+  centerOnBounds(core, 0.14)
   group.add(core)
 
   return group
@@ -402,7 +399,7 @@ function createGrenadeModel() {
 
 function createTimerModel() {
   const group = new THREE.Group()
-  const caseMat = standardMaterial(0x3a9fd0, {
+  const caseMat = standardMaterial(POWER_UP_COLORS.timer, {
     roughness: 0.4,
     metalness: 0.35,
     emissive: 0x1a5070,
@@ -459,7 +456,7 @@ function createTimerModel() {
  */
 function createHelmetModel() {
   const group = new THREE.Group()
-  const gemMat = standardMaterial(0xd8eefc, {
+  const gemMat = standardMaterial(POWER_UP_COLORS.helmet, {
     roughness: 0.28,
     metalness: 0.35,
     emissive: 0x5aa8e0,
@@ -497,7 +494,10 @@ function createHelmetModel() {
 
 function createShovelModel() {
   const group = new THREE.Group()
-  const wood = standardMaterial(0xb3742c, { roughness: 0.7, metalness: 0.05 })
+  const wood = standardMaterial(POWER_UP_COLORS.shovel, {
+    roughness: 0.7,
+    metalness: 0.05,
+  })
   const bladeMat = standardMaterial(0xc8d0d8, {
     roughness: 0.35,
     metalness: 0.7,
@@ -545,11 +545,7 @@ function createShovelModel() {
   // Mild tilt so the full shovel silhouette reads from above.
   core.rotation.x = 0.4
   core.rotation.z = -0.55
-  core.updateMatrixWorld(true)
-  const box3 = new THREE.Box3().setFromObject(core)
-  const center = box3.getCenter(new THREE.Vector3())
-  core.position.sub(center)
-  core.position.y += 0.12
+  centerOnBounds(core, 0.12)
   group.add(core)
 
   return group
@@ -558,7 +554,6 @@ function createShovelModel() {
 /** Distinct pickup emblem for each power-up kind. */
 export function createPowerUpModel(name: PowerUpName) {
   const group = new THREE.Group()
-  const color = POWER_UP_COLORS[name]
 
   if (name === 'tank') {
     const mini = createTankModel('basic', POWER_UP_TANK_PALETTE)
@@ -566,6 +561,7 @@ export function createPowerUpModel(name: PowerUpName) {
     mini.position.y = 0.02
     group.add(mini)
   } else if (name === 'star') {
+    const color = POWER_UP_COLORS.star
     const starMat = standardMaterial(color, {
       roughness: 0.35,
       metalness: 0.35,
@@ -593,11 +589,7 @@ export function createPowerUpModel(name: PowerUpName) {
   )
   group.add(frame)
 
-  group.traverse((child) => {
-    if ((child as THREE.Mesh).isMesh) {
-      child.castShadow = true
-    }
-  })
+  enableShadows(group)
 
   return group
 }

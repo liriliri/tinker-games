@@ -1,19 +1,19 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import { fbm, smoothstep } from '../../lib/noise'
-import { dataToTexture, heightToNormalData } from '../../lib/texture'
-
-export interface CraterMaps {
-  map: THREE.DataTexture
-  roughnessMap: THREE.DataTexture
-  normalMap: THREE.DataTexture
-}
+import {
+  dataToTexture,
+  heightToNormalData,
+  writeGray,
+  writeRgba,
+  type SurfaceMaps,
+} from '../../lib/texture'
 
 /**
  * Procedural blast scar: soft-edged soot, ash rim, recessed bowl normals.
  * Alpha lives in the albedo so the decal blends into the concrete deck.
  */
-export function createCraterMaps(size = 256): CraterMaps {
+export function createCraterMaps(size = 256): SurfaceMaps {
   const albedo = new Uint8Array(size * size * 4)
   const rough = new Uint8Array(size * size * 4)
   const height = new Float32Array(size * size)
@@ -89,18 +89,24 @@ export function createCraterMaps(size = 256): CraterMaps {
       cb *= 1 - fleck * 0.35
 
       const pixel = (y * size + x) * 4
-      albedo[pixel] = Math.round(clamp(cr, 0, 1) * 255)
-      albedo[pixel + 1] = Math.round(clamp(cg, 0, 1) * 255)
-      albedo[pixel + 2] = Math.round(clamp(cb, 0, 1) * 255)
-      albedo[pixel + 3] = Math.round(alpha * 255)
+      writeRgba(
+        albedo,
+
+        pixel,
+
+        Math.round(clamp(cr, 0, 1) * 255),
+
+        Math.round(clamp(cg, 0, 1) * 255),
+
+        Math.round(clamp(cb, 0, 1) * 255),
+
+        Math.round(alpha * 255),
+      )
 
       const roughness =
         0.88 + (fine - 0.5) * 0.06 - bowl * 0.08 + lip * 0.05 - fleck * 0.04
       const roughByte = Math.round(clamp(roughness, 0, 1) * 255)
-      rough[pixel] = roughByte
-      rough[pixel + 1] = roughByte
-      rough[pixel + 2] = roughByte
-      rough[pixel + 3] = 255
+      writeGray(rough, pixel, roughByte)
     }
   }
 
@@ -121,7 +127,7 @@ export function createCraterMaps(size = 256): CraterMaps {
 }
 
 /** One transparent decal plane; maps are shared across crater instances. */
-export function createCraterMaterial(maps: CraterMaps) {
+export function createCraterMaterial(maps: SurfaceMaps) {
   return new THREE.MeshStandardMaterial({
     map: maps.map,
     roughnessMap: maps.roughnessMap,

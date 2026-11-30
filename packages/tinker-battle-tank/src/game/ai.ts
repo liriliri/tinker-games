@@ -127,17 +127,6 @@ export class BotBrain {
     return { direction, fire }
   }
 
-  /** Resets the plan, e.g. after the tank has been knocked around. */
-  reset() {
-    this.path = []
-    this.pathIndex = 0
-    this.stuckTimer = 0
-    this.goalTimer = 0
-    this.heldDirection = null
-    this.axisCommit = null
-    this.resetLoopAnchor()
-  }
-
   private updateStuck(dt: number) {
     const moved =
       Math.abs(this.tank.x - this.lastX) + Math.abs(this.tank.y - this.lastY)

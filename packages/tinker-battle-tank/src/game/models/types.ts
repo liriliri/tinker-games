@@ -5,7 +5,6 @@
  * buildTank normalises them into a single cell.
  */
 export interface TankKitSpec {
-  id: string
   /** Hull width / height / length in metres. */
   hull: { w: number; h: number; l: number }
   /** Turret size and centre offset on the hull roof (metres, +Z forward). */

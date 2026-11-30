@@ -1,7 +1,12 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import { fbm, smoothstep } from '../../lib/noise'
-import { dataToTexture, heightToNormalData } from '../../lib/texture'
+import {
+  dataToTexture,
+  heightToNormalData,
+  writeGray,
+  writeRgba,
+} from '../../lib/texture'
 import { STEEL_SIZE } from '../constants'
 
 export function createSteelGeometry() {
@@ -83,10 +88,17 @@ export function createSteelMaps(size = 128): SteelMaps {
       b = b * (1 - rivet) + 0.52 * rivet
 
       const pixel = index * 4
-      albedo[pixel] = Math.round(clamp(r, 0, 1) * 255)
-      albedo[pixel + 1] = Math.round(clamp(g, 0, 1) * 255)
-      albedo[pixel + 2] = Math.round(clamp(b, 0, 1) * 255)
-      albedo[pixel + 3] = 255
+      writeRgba(
+        albedo,
+
+        pixel,
+
+        Math.round(clamp(r, 0, 1) * 255),
+
+        Math.round(clamp(g, 0, 1) * 255),
+
+        Math.round(clamp(b, 0, 1) * 255),
+      )
 
       const roughness = clamp(
         0.28 +
@@ -99,10 +111,7 @@ export function createSteelMaps(size = 128): SteelMaps {
         1,
       )
       const roughByte = Math.round(roughness * 255)
-      rough[pixel] = roughByte
-      rough[pixel + 1] = roughByte
-      rough[pixel + 2] = roughByte
-      rough[pixel + 3] = 255
+      writeGray(rough, pixel, roughByte)
 
       const metalness = clamp(
         0.82 - wear * 0.12 - rim * 0.08 + scratch * 0.06 - rivet * 0.05,
@@ -110,10 +119,7 @@ export function createSteelMaps(size = 128): SteelMaps {
         1,
       )
       const metalByte = Math.round(metalness * 255)
-      metal[pixel] = metalByte
-      metal[pixel + 1] = metalByte
-      metal[pixel + 2] = metalByte
-      metal[pixel + 3] = 255
+      writeGray(metal, pixel, metalByte)
     }
   }
 

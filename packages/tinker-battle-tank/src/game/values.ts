@@ -72,6 +72,11 @@ export function isMaxLevel(level: TankLevel) {
   return level === 'armor'
 }
 
+/** A per-level tally map with every entry set to `value`. */
+export function emptyTankLevels(value: number): Record<TankLevel, number> {
+  return { basic: value, fast: value, power: value, armor: value }
+}
+
 export function emptyKills(): Record<TankLevel, number> {
-  return { basic: 0, fast: 0, power: 0, armor: 0 }
+  return emptyTankLevels(0)
 }
