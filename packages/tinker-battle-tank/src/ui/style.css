@@ -12,7 +12,6 @@
   --hud-radius: 4px;
   --font: 'Courier New', 'Lucida Console', Monaco, monospace;
   --hud-face: rgba(12, 10, 9, 0.82);
-  --hud-inset: inset 0 1px 0 rgba(255, 210, 140, 0.14);
 }
 
 * {
@@ -223,15 +222,10 @@ body.is-menu .overlay {
   display: none;
 }
 
+/* Shared panel layout only — each variant supplies its own chrome. */
 .panel {
   position: relative;
-  width: min(460px, 100%);
-  padding: 34px 28px 30px;
-  background: #100e0c;
-  border: 1px solid rgba(245, 182, 66, 0.34);
-  border-radius: 6px;
   text-align: center;
-  box-shadow: none;
   text-transform: uppercase;
 }
 
@@ -266,7 +260,7 @@ body.is-menu .overlay {
   justify-content: center;
   gap: clamp(12px, 4.5vmin, 48px);
   width: 100%;
-  /* Let options sit partly over the red ruins band. */
+  /* Let options sit partly over the ruins band. */
   padding-bottom: clamp(24px, 8vmin, 100px);
 }
 
@@ -409,9 +403,9 @@ body.is-menu .overlay {
   font-weight: 700;
   letter-spacing: 0.1em;
   line-height: 1.4;
-  color: #f0d0d0;
+  color: #a3acb8;
   text-transform: uppercase;
-  text-shadow: 0 1px 0 #3a0808;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7);
 }
 
 .fc-controls-line--p1 {
@@ -424,7 +418,7 @@ body.is-menu .overlay {
   text-align: right;
 }
 
-/* Blood-red dusk band + looping postwar skyline silhouette. */
+/* Neutral dusk band + looping postwar skyline silhouette. */
 .menu-ruins {
   position: absolute;
   left: 0;
@@ -432,21 +426,21 @@ body.is-menu .overlay {
   bottom: 0;
   z-index: 0;
   width: 100%;
-  /* Keep the red wash low so the title banner stays on black. */
+  /* Keep the wash low so the title banner stays on black. */
   height: clamp(180px, 34vh, 340px);
   overflow: hidden;
   pointer-events: none;
   background: linear-gradient(
     to top,
-    #120303 0%,
-    #2a0707 12%,
-    #4a0c0c 26%,
-    #6e1212 40%,
-    #8f1818 52%,
-    #a81c1c 62%,
-    rgba(168, 28, 28, 0.7) 72%,
-    rgba(140, 24, 24, 0.38) 82%,
-    rgba(80, 12, 12, 0.14) 90%,
+    #07080a 0%,
+    #0c0e12 12%,
+    #13161c 26%,
+    #1b1f26 40%,
+    #242932 52%,
+    #2d333d 62%,
+    rgba(45, 51, 61, 0.7) 72%,
+    rgba(34, 39, 47, 0.38) 82%,
+    rgba(22, 25, 31, 0.14) 90%,
     rgba(0, 0, 0, 0) 100%
   );
 }
@@ -481,97 +475,77 @@ body.is-menu .overlay {
   }
 }
 
-.title {
-  font-size: clamp(28px, 5.5vmin, 48px);
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  color: var(--amber);
-  text-shadow: 0 0 22px rgba(245, 182, 66, 0.35);
-}
+/* ---------------------------------------------------------------- popup menus
+   Pause / game-over read as an arcade screen, not a web card: no floating
+   rounded panel, no stacked buttons — just a title and a cursor-driven
+   option list drawn straight onto the dimmed battlefield. */
 
-.title--small {
-  margin-top: 6px;
-  font-size: clamp(22px, 4.2vmin, 34px);
-}
-
-.title--danger {
-  color: var(--danger);
-  text-shadow: 0 0 22px rgba(226, 96, 76, 0.4);
-}
-
-.subtitle {
-  margin-top: 14px;
-  font-size: clamp(11px, 1.8vmin, 14px);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  line-height: 1.7;
-  color: var(--ink-dim);
-}
-
-.button-row {
-  margin-top: 28px;
+.panel--popup {
+  position: relative;
+  width: min(460px, 100%);
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-  width: min(240px, 100%);
-  margin-left: auto;
-  margin-right: auto;
-}
-
-.button {
-  padding: 11px 22px;
-  font-family: var(--font);
-  font-size: clamp(11px, 1.7vmin, 13px);
-  font-weight: 700;
-  letter-spacing: 0.16em;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(14px, 3vmin, 30px);
+  text-align: center;
   text-transform: uppercase;
-  color: #1a1208;
-  background: var(--amber);
-  border: 1px solid #e0a030;
-  border-radius: var(--hud-radius);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 240, 200, 0.55),
-    0 3px 0 #8a5a12,
-    0 6px 14px rgba(0, 0, 0, 0.35);
-  cursor: pointer;
-  outline: none;
-  transition:
-    transform 0.08s ease,
-    filter 0.12s ease,
-    box-shadow 0.12s ease;
+  /* Pixel-crisp edges, monospace — never a soft web surface. */
+  font-family: 'Courier New', 'Lucida Console', Monaco, monospace;
+  image-rendering: pixelated;
 }
 
-.button:hover,
-.button:focus-visible {
-  filter: brightness(1.06);
+/* Dim the frozen battlefield instead of covering it with an opaque sheet. */
+body:not(.is-menu) .overlay {
+  background: rgba(4, 6, 10, 0.72);
 }
 
-.button:active {
-  transform: translateY(2px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 240, 200, 0.35),
-    0 1px 0 #8a5a12,
-    0 2px 8px rgba(0, 0, 0, 0.35);
-}
-
-.button--ghost {
+.popup-title {
+  margin: 0;
+  font-size: clamp(24px, 5vmin, 40px);
+  font-weight: 700;
+  letter-spacing: 0.26em;
+  /* Cancel trailing tracking so the title optically centres. */
+  margin-right: -0.26em;
   color: var(--ink);
-  background: rgba(20, 14, 12, 0.65);
-  border: 1px solid rgba(245, 182, 66, 0.28);
-  box-shadow: var(--hud-inset), 0 3px 0 rgba(0, 0, 0, 0.45);
+  text-shadow: none;
 }
 
-.button--ghost:hover,
-.button--ghost:focus-visible {
-  border-color: rgba(245, 182, 66, 0.55);
-  color: #fff;
-  filter: none;
+.popup-title--danger {
+  color: var(--danger);
 }
 
-.button--ghost:active {
-  transform: translateY(2px);
-  box-shadow: var(--hud-inset), 0 1px 0 rgba(0, 0, 0, 0.45);
+.popup-detail {
+  margin: 0;
+  font-size: clamp(10px, 1.7vmin, 13px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #98a1ad;
+}
+
+.fc-options--popup {
+  --fc-gutter: clamp(24px, 4.5vmin, 38px);
+  --fc-cursor: clamp(12px, 2.6vmin, 18px);
+  gap: clamp(9px, 1.8vmin, 14px);
+}
+
+.fc-options--popup .fc-label {
+  font-size: clamp(13px, 2.8vmin, 20px);
+}
+
+/* Solid block cursor — no tank sprite, just a classic arcade pointer. */
+.fc-cursor--block {
+  width: calc(var(--fc-cursor) * 0.72);
+  height: calc(var(--fc-cursor) * 0.72);
+  /* Re-centre for the smaller square (the base rule offsets by half a full cursor). */
+  margin-top: calc(var(--fc-cursor) * -0.36);
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
 .touch-controls {

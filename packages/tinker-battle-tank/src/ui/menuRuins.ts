@@ -85,7 +85,7 @@ function paintFrontWall(
     ctx.closePath()
     ctx.fill()
 
-    // Bullet / shell pockmarks (opaque darker bites carved then left as voids against red)
+    // Bullet / shell pockmarks (opaque darker bites carved then left as voids)
     if (span > 20 && rand() < 0.7) {
       ctx.save()
       ctx.globalCompositeOperation = 'destination-out'
@@ -312,7 +312,9 @@ export class MenuRuins {
   private layout() {
     const parent = this.canvas.parentElement
     if (!parent) return
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    // The strip is redrawn every frame, so its buffer is capped like the 3D
+    // scene's — past 1.5x the extra pixels only cost fill rate.
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
     const cssW = parent.clientWidth
     const cssH = parent.clientHeight
     if (cssW < 2 || cssH < 2) return
@@ -324,12 +326,12 @@ export class MenuRuins {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
     const stripW = Math.max(1200, Math.ceil(cssW * 1.6))
-    this.back = paintStrip(stripW, cssH, 0xb17d01, '#3a1010', 'back')
+    this.back = paintStrip(stripW, cssH, 0xb17d01, '#1b1f26', 'back')
     this.front = paintStrip(
       stripW,
       Math.floor(cssH * 0.68),
       0xc17f42,
-      '#050505',
+      '#0a0c10',
       'front',
     )
   }

@@ -77,10 +77,26 @@ export class Hud {
   private readonly menuOptions = Array.from(
     document.querySelectorAll<HTMLElement>('.fc-option[data-menu-focus]'),
   )
+  /** Pause / game-over option lists, keyed by the panel they belong to. */
+  private readonly popupOptions = {
+    pause: Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '#panel-pause .fc-option[data-popup-focus]',
+      ),
+    ),
+    over: Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '#panel-over .fc-option[data-popup-focus]',
+      ),
+    ),
+  }
 
   private readonly callbacks: HudCallbacks
   private menuActive = false
   private menuFocus: MenuFocus = 'stage'
+  /** Which popup (if any) currently owns the keyboard cursor. */
+  private popupActive: 'pause' | 'over' | null = null
+  private popupFocusIndex = 0
   private prevPad = {
     up: false,
     down: false,
@@ -131,6 +147,17 @@ export class Hud {
         if (!this.menuActive) return
         const focus = option.dataset.menuFocus as MenuFocus | undefined
         if (focus) this.setMenuFocus(focus)
+      })
+    })
+
+    // Hovering a popup option moves the same cursor the keyboard drives.
+    each([...this.popupOptions.pause, ...this.popupOptions.over], (option) => {
+      option.addEventListener('mouseenter', () => {
+        const panel = this.popupActive
+        if (!panel) return
+        const index = this.popupOptions[panel].indexOf(option)
+        if (index < 0) return
+        this.setPopupFocus(index)
       })
     })
 
@@ -207,13 +234,25 @@ export class Hud {
 
   private showPanel(name: keyof Hud['panels']) {
     this.overlay.hidden = false
+    // Switching panels always releases the popup cursor, so returning to the
+    // main menu hands the keyboard back to it. openPopup re-arms it.
+    this.closePopup()
     for (const [key, panel] of Object.entries(this.panels)) {
       panel.hidden = key !== name
     }
   }
 
+  /** Release the popup cursor and clear its highlight. */
+  private closePopup() {
+    this.popupActive = null
+    each([...this.popupOptions.pause, ...this.popupOptions.over], (option) => {
+      $class.remove(option, 'is-focused')
+    })
+  }
+
   private hidePanels() {
     this.overlay.hidden = true
+    this.closePopup()
     for (const panel of Object.values(this.panels)) {
       panel.hidden = true
     }
@@ -231,6 +270,7 @@ export class Hud {
   showPause() {
     this.stopMenu()
     this.showPanel('pause')
+    this.openPopup('pause')
   }
 
   showGameOver(reason: 'eagle' | 'dead' | 'victory', score: number) {
@@ -241,6 +281,38 @@ export class Hud {
         : t(reason === 'eagle' ? 'eagleDestroyed' : 'allDead')
     this.overDetail.textContent = `${detail} · ${t('score')} ${score}`
     this.showPanel('over')
+    this.openPopup('over')
+  }
+
+  /** Give a popup panel the keyboard cursor, starting on its first option. */
+  private openPopup(panel: 'pause' | 'over') {
+    this.popupActive = panel
+    this.setPopupFocus(0)
+  }
+
+  private setPopupFocus(index: number) {
+    const panel = this.popupActive
+    if (!panel) return
+    const options = this.popupOptions[panel]
+    if (options.length === 0) return
+    this.popupFocusIndex =
+      ((index % options.length) + options.length) % options.length
+    each(options, (option, optionIndex) => {
+      if (optionIndex === this.popupFocusIndex) {
+        $class.add(option, 'is-focused')
+      } else {
+        $class.remove(option, 'is-focused')
+      }
+    })
+  }
+
+  /** Trigger the popup option the cursor is on. */
+  private confirmPopupFocus() {
+    const panel = this.popupActive
+    if (!panel) return
+    const option = this.popupOptions[panel][this.popupFocusIndex]
+    const button = option?.querySelector('button')
+    if (button) button.click()
   }
 
   /**
@@ -306,6 +378,10 @@ export class Hud {
   }
 
   private onMenuKeyDown = (event: KeyboardEvent) => {
+    if (this.popupActive) {
+      this.onPopupKeyDown(event)
+      return
+    }
     if (!this.menuActive) return
     switch (event.code) {
       case 'ArrowUp':
@@ -333,6 +409,30 @@ export class Hud {
       case 'KeyJ':
         event.preventDefault()
         this.confirmMenuFocus()
+        break
+      default:
+        break
+    }
+  }
+
+  /** Popup panels drive their own cursor: up/down to move, enter to pick. */
+  private onPopupKeyDown(event: KeyboardEvent) {
+    switch (event.code) {
+      case 'ArrowUp':
+      case 'KeyW':
+        event.preventDefault()
+        this.setPopupFocus(this.popupFocusIndex - 1)
+        break
+      case 'ArrowDown':
+      case 'KeyS':
+        event.preventDefault()
+        this.setPopupFocus(this.popupFocusIndex + 1)
+        break
+      case 'Enter':
+      case 'Space':
+      case 'KeyJ':
+        event.preventDefault()
+        this.confirmPopupFocus()
         break
       default:
         break

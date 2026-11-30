@@ -88,10 +88,18 @@ const SPAWN_DROP_HEIGHT = 1.4
 /** Fraction of spawnProgress spent flashing in mid-air before the fall. */
 const SPAWN_FLASH_END = 0.22
 
-/** Rendering resolution is capped here — beyond 2x there is nothing to gain. */
-const MAX_PIXEL_RATIO = 2
-/** Floor for the render resolution, as a fraction of the display's own. */
-const MIN_RENDER_SCALE = 0.75
+/**
+ * Rendering resolution is capped here — beyond 1.5x there is nothing to gain.
+ * The GPU is the bottleneck (fill rate, not the CPU), and a 2x buffer renders
+ * ~78% more fragments than a 1.5x one for no visible sharpness gain.
+ */
+const MAX_PIXEL_RATIO = 1.5
+/**
+ * Floor for the render resolution, as a fraction of the display's own.
+ * On a 2x display this still keeps the buffer at ~1.05x, so the adaptive
+ * system can shed pixels without ever going visibly soft.
+ */
+const MIN_RENDER_SCALE = 0.7
 /** Small enough that a step is not visible, large enough to escape a bad state quickly. */
 const PIXEL_RATIO_STEP = 0.15
 /** Frame time (ms) that no longer fits in a single 60Hz vsync. */

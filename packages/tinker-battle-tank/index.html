@@ -151,51 +151,67 @@
         </div>
       </section>
 
-      <section class="panel panel--pause" id="panel-pause" hidden>
-        <h2 class="title title--small" data-i18n="paused">PAUSED</h2>
-        <div class="button-row">
-          <button
-            class="button"
-            id="button-resume"
-            type="button"
-            data-i18n="resume"
-          >
-            RESUME
-          </button>
-          <button
-            class="button button--ghost"
-            id="button-pause-menu"
-            type="button"
-            data-i18n="menu"
-          >
-            MENU
-          </button>
-        </div>
+      <section class="panel panel--popup" id="panel-pause" hidden>
+        <h2 class="popup-title" data-i18n="paused">PAUSED</h2>
+        <ul class="fc-options fc-options--popup" role="menu">
+          <li class="fc-option" data-popup-focus="resume" role="none">
+            <span class="fc-cursor fc-cursor--block" aria-hidden="true"></span>
+            <button
+              class="fc-label"
+              id="button-resume"
+              type="button"
+              role="menuitem"
+              data-i18n="resume"
+            >
+              RESUME
+            </button>
+          </li>
+          <li class="fc-option" data-popup-focus="menu" role="none">
+            <span class="fc-cursor fc-cursor--block" aria-hidden="true"></span>
+            <button
+              class="fc-label"
+              id="button-pause-menu"
+              type="button"
+              role="menuitem"
+              data-i18n="menu"
+            >
+              MENU
+            </button>
+          </li>
+        </ul>
       </section>
 
-      <section class="panel panel--over" id="panel-over" hidden>
-        <h2 class="title title--small title--danger" data-i18n="gameOver">
+      <section class="panel panel--popup" id="panel-over" hidden>
+        <h2 class="popup-title popup-title--danger" data-i18n="gameOver">
           GAME OVER
         </h2>
-        <p class="subtitle" id="over-detail"></p>
-        <div class="button-row">
-          <button
-            class="button"
-            id="button-restart"
-            type="button"
-            data-i18n="restart"
-          >
-            RESTART
-          </button>
-          <button
-            class="button button--ghost"
-            id="button-over-menu"
-            type="button"
-            data-i18n="menu"
-          >
-            MENU
-          </button>
-        </div>
+        <p class="popup-detail" id="over-detail"></p>
+        <ul class="fc-options fc-options--popup" role="menu">
+          <li class="fc-option" data-popup-focus="restart" role="none">
+            <span class="fc-cursor fc-cursor--block" aria-hidden="true"></span>
+            <button
+              class="fc-label"
+              id="button-restart"
+              type="button"
+              role="menuitem"
+              data-i18n="restart"
+            >
+              RESTART
+            </button>
+          </li>
+          <li class="fc-option" data-popup-focus="menu" role="none">
+            <span class="fc-cursor fc-cursor--block" aria-hidden="true"></span>
+            <button
+              class="fc-label"
+              id="button-over-menu"
+              type="button"
+              role="menuitem"
+              data-i18n="menu"
+            >
+              MENU
+            </button>
+          </li>
+        </ul>
       </section>
     </div>
 
