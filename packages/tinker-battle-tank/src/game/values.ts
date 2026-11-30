@@ -71,3 +71,7 @@ export function nextTankLevel(level: TankLevel): TankLevel {
 export function isMaxLevel(level: TankLevel) {
   return level === 'armor'
 }
+
+export function emptyKills(): Record<TankLevel, number> {
+  return { basic: 0, fast: 0, power: 0, armor: 0 }
+}

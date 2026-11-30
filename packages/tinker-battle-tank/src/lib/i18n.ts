@@ -12,12 +12,14 @@ interface Messages {
   enemies: string
   lives: string
   score: string
-  stageClear: string
   gameOver: string
   eagleDestroyed: string
   allDead: string
   allCleared: string
-  nextStage: string
+  player1: string
+  player2: string
+  pts: string
+  total: string
   restart: string
   menu: string
   paused: string
@@ -37,12 +39,14 @@ const messages: Record<Locale, Messages> = {
     enemies: 'ENEMY',
     lives: 'LIVES',
     score: 'SCORE',
-    stageClear: 'STAGE CLEAR',
     gameOver: 'GAME OVER',
     eagleDestroyed: 'The eagle has fallen',
     allDead: 'All tanks destroyed',
     allCleared: 'Every stage cleared!',
-    nextStage: 'NEXT STAGE',
+    player1: 'PLAYER I',
+    player2: 'PLAYER II',
+    pts: 'PTS',
+    total: 'TOTAL',
     restart: 'RESTART',
     menu: 'MENU',
     paused: 'PAUSED',
@@ -60,12 +64,14 @@ const messages: Record<Locale, Messages> = {
     enemies: '敌军',
     lives: '生命',
     score: '得分',
-    stageClear: '过关',
     gameOver: '游戏结束',
     eagleDestroyed: '老鹰基地被摧毁',
     allDead: '所有坦克被消灭',
     allCleared: '全部关卡已通过！',
-    nextStage: '下一关',
+    player1: 'PLAYER I',
+    player2: 'PLAYER II',
+    pts: 'PTS',
+    total: '合计',
     restart: '重新开始',
     menu: '主菜单',
     paused: '已暂停',

@@ -68,7 +68,6 @@ export const SHOVEL_FLASH_COUNT = 6
 export const BOT_FREEZE_DURATION = 5000
 export const PLAYER_FREEZE_DURATION = 1000
 export const POWER_UP_BLINK_INTERVAL = frame(8)
-export const STAGE_CLEAR_DELAY = 4000
 export const GAME_OVER_DELAY = 3000
 export const PLAYER_RESPAWN_DELAY = 1200
 /** Flash + drop before a tank becomes active (≈0.7s). */

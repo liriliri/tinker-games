@@ -15,6 +15,7 @@ import { AudioManager } from '../lib/audio'
 import { t } from '../lib/i18n'
 import { GameInput } from '../lib/input'
 import { Hud } from '../ui/hud'
+import { StatisticsAnimator, type StatisticsInput } from '../ui/statistics'
 import { BotBrain, type AiContext } from './ai'
 import {
   Battlefield,
@@ -55,7 +56,6 @@ import {
   SHOVEL_FLASH_INTERVAL,
   SPAWN_FLICKER_DURATION,
   SPAWN_HELMET_DURATION,
-  STAGE_CLEAR_DELAY,
   STAR_PICKED_BY_ARMOR_TANK_SCORE,
   STEEL_POWER,
   TANK_KILL_SCORE,
@@ -83,6 +83,7 @@ import {
   bulletLimit,
   bulletPower,
   bulletSpeed,
+  emptyKills,
   isMaxLevel,
   moveSpeed,
   nextTankLevel,
@@ -113,6 +114,7 @@ export class Game {
   private readonly input: GameInput
   private readonly audio: AudioManager
   private readonly hud: Hud
+  private readonly statsAnimator = new StatisticsAnimator()
 
   private phase: Phase = 'menu'
   private phaseTimer = 0
@@ -213,7 +215,7 @@ export class Game {
         index: index as 0 | 1,
         lives: PLAYER_START_LIVES,
         score: 0,
-        kills: { basic: 0, fast: 0, power: 0, armor: 0 },
+        kills: emptyKills(),
         activeTankId: -1,
         respawnTimer: 0,
         isSpawning: false,
@@ -239,11 +241,30 @@ export class Game {
     this.audio.stop('tank_move')
     this.input.setEnabled(false)
     this.input.removeTouchControls()
+    this.scene.hideStatistics()
     this.teardownStage()
     this.scene.setViewZoom(1)
     this.hud.hideHud()
     this.hud.hideCurtain()
     this.hud.showMenu()
+  }
+
+  private beginStatistics(input: StatisticsInput) {
+    this.statsAnimator.start(input)
+    this.scene.showStatistics()
+    this.syncStatisticsFrame()
+  }
+
+  private syncStatisticsFrame() {
+    this.scene.setStatisticsFrame(
+      this.statsAnimator.toFrame({
+        stage: t('stage'),
+        player1: t('player1'),
+        player2: t('player2'),
+        pts: t('pts'),
+        total: t('total'),
+      }),
+    )
   }
 
   private teardownStage() {
@@ -289,6 +310,8 @@ export class Game {
     this.shovel = null
 
     for (const player of this.players) {
+      // Per-stage tallies — reset like the reference StartStage killInfo clear.
+      player.kills = emptyKills()
       player.respawnTimer = 0
       player.isSpawning = false
       this.spawnPlayer(player)
@@ -357,10 +380,13 @@ export class Game {
       case 'playing':
         this.updatePlaying(dt)
         break
-      case 'stage-clear':
-        this.phaseTimer -= dt
-        if (this.phaseTimer <= 0) this.advanceStage()
+      case 'stage-clear': {
+        const done = this.statsAnimator.update(dt)
+        if (this.statsAnimator.consumeTick()) this.audio.play('statistics_1')
+        this.syncStatisticsFrame()
+        if (done) this.advanceStage()
         break
+      }
       case 'game-over':
         this.phaseTimer -= dt
         if (this.phaseTimer <= 0) this.showGameOver()
@@ -1532,12 +1558,19 @@ export class Game {
     if (botsLeft === 0 && !spawningBot) {
       this.reservePlayersForNextStage()
       this.phase = 'stage-clear'
-      this.phaseTimer = STAGE_CLEAR_DELAY
       this.audio.stop('tank_move')
-      this.audio.play('statistics_1')
-      const total = sum(...pluck(this.players, 'score'))
-      const nextDisplay = this.endless ? 0 : this.stageIndex + 2
-      this.hud.showStageClear(nextDisplay, total)
+      const stageLabel = this.endless
+        ? padStage(0)
+        : padStage(this.stageIndex + 1)
+      this.hud.hideHud()
+      this.hud.hideOverlay({ revealCanvas: true })
+      this.beginStatistics({
+        stageLabel,
+        players: this.players.map((player) => ({
+          score: player.score,
+          kills: { ...player.kills },
+        })),
+      })
       return
     }
 
@@ -1572,6 +1605,7 @@ export class Game {
   }
 
   private advanceStage() {
+    this.scene.hideStatistics()
     if (this.endless) {
       this.endlessRound += 1
       this.hud.hideOverlay({ revealCanvas: false })

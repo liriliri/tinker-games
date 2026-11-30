@@ -24,6 +24,7 @@ import type { WetGroundSystem } from './puddles'
 import { createSea, DECK_CLEARANCE, ISLAND_TOP_Y } from './sea'
 import type { SeaSystem } from './sea'
 import { createSkyDome } from './sky'
+import { StatisticsView, type StatisticsFrame } from './statisticsView'
 import type { Bullet, Direction, PowerUp, Tank, TankLevel } from './types'
 import {
   brickTintRgb,
@@ -208,6 +209,7 @@ export class BattleScene {
   private readonly muzzleFlashes: MuzzleFlash[] = []
   private brickDebris?: BrickDebrisSystem
   private explosionFx?: ExplosionSystem
+  private readonly statisticsView = new StatisticsView()
   private readonly resizeObserver?: ResizeObserver
 
   private readonly hiddenMatrix = new THREE.Matrix4().makeScale(0, 0, 0)
@@ -1456,6 +1458,19 @@ export class BattleScene {
     this.resize()
   }
 
+  showStatistics() {
+    this.statisticsView.show()
+    this.resize()
+  }
+
+  hideStatistics() {
+    this.statisticsView.hide()
+  }
+
+  setStatisticsFrame(frame: StatisticsFrame) {
+    this.statisticsView.setFrame(frame)
+  }
+
   resize() {
     // Measure the canvas box instead of the window: the game may run inside a
     // container that is sized by the host app, not by the viewport.
@@ -1495,6 +1510,12 @@ export class BattleScene {
     this.camera.updateProjectionMatrix()
     this.composer.setSize(width, height)
     this.composer.setPixelRatio(this.renderer.getPixelRatio())
+    this.statisticsView.setSize(
+      width,
+      height,
+      this.renderer.getPixelRatio(),
+      this.canvas,
+    )
   }
 
   /** The resolution the display would like us to render at. */
@@ -1540,6 +1561,11 @@ export class BattleScene {
   }
 
   render(dt: number, time: number) {
+    if (this.statisticsView.isActive()) {
+      this.statisticsView.render(this.renderer)
+      return
+    }
+
     this.adaptResolution(dt)
     this.updateExplosions(dt)
     this.riverWater.uniforms.uTime.value = time / 1000

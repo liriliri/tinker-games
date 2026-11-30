@@ -2,9 +2,9 @@ import $class from 'licia/$class'
 import contain from 'licia/contain'
 import each from 'licia/each'
 import lpad from 'licia/lpad'
-import { t } from '../lib/i18n'
 import { stageSelectCount } from '../game/randomStage'
 import { STAGES } from '../game/stages'
+import { t } from '../lib/i18n'
 import { MenuRuins } from './menuRuins'
 
 interface HudCallbacks {
@@ -41,7 +41,6 @@ export class Hud {
   private readonly panels = {
     menu: document.getElementById('panel-menu') as HTMLElement,
     pause: document.getElementById('panel-pause') as HTMLElement,
-    clear: document.getElementById('panel-clear') as HTMLElement,
     over: document.getElementById('panel-over') as HTMLElement,
   }
 
@@ -63,9 +62,6 @@ export class Hud {
     document.getElementById('p1-score') as HTMLElement,
     document.getElementById('p2-score') as HTMLElement,
   ]
-  private readonly clearDetail = document.getElementById(
-    'clear-detail',
-  ) as HTMLElement
   private readonly overDetail = document.getElementById(
     'over-detail',
   ) as HTMLElement
@@ -247,12 +243,6 @@ export class Hud {
     this.showPanel('pause')
   }
 
-  showStageClear(nextStage: number, score: number) {
-    this.stopMenu()
-    this.clearDetail.textContent = `${t('nextStage')} ${lpad(String(nextStage), 2, '0')} · ${t('score')} ${score}`
-    this.showPanel('clear')
-  }
-
   showGameOver(reason: 'eagle' | 'dead' | 'victory', score: number) {
     this.stopMenu()
     const detail =
@@ -271,7 +261,9 @@ export class Hud {
   hideOverlay(options?: { revealCanvas?: boolean }) {
     this.menuActive = false
     this.menuRuins?.stop()
-    if (options?.revealCanvas !== false) {
+    if (options?.revealCanvas === false) {
+      document.body.classList.add('is-menu')
+    } else {
       document.body.classList.remove('is-menu')
     }
     this.hidePanels()
