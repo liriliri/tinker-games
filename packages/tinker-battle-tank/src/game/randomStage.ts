@@ -6,7 +6,17 @@ import type { StageDefinition } from './stages'
 type Rnd = () => number
 
 const BRICK_FULL = ['Bf', 'BF', 'Bc'] as const
-const BRICK_PART = ['B3', 'B7', 'Be', 'B6', 'B9', 'Ba', 'B5', 'B8', 'B4'] as const
+const BRICK_PART = [
+  'B3',
+  'B7',
+  'Be',
+  'B6',
+  'B9',
+  'Ba',
+  'B5',
+  'B8',
+  'B4',
+] as const
 const STEEL_CODES = ['Tf', 'T3', 'Tc', 'T5', 'Ta'] as const
 
 /** Menu / curtain / HUD label for the endless random mode. */
@@ -30,10 +40,7 @@ export function stageSelectCount(campaignStages: number) {
  * Builds a playable 13×13 Battle City map from `seed`.
  * `round` scales density and enemy composition for endless continue.
  */
-export function generateRandomStage(
-  seed: number,
-  round = 0,
-): StageDefinition {
+export function generateRandomStage(seed: number, round = 0): StageDefinition {
   const rand = seedRandom(seed >>> 0, 0, 1, true)
   const grid = blankGrid()
 
@@ -131,7 +138,11 @@ function paintClusters(grid: string[][], rand: Rnd, round: number) {
     const cy = 1 + Math.floor(rand() * (FIELD_BLOCKS - 3))
     const kind = rand()
     const fill =
-      kind < 0.5 ? pick(BRICK_FULL, rand) : kind < 0.75 ? 'F' : pick(STEEL_CODES, rand)
+      kind < 0.5
+        ? pick(BRICK_FULL, rand)
+        : kind < 0.75
+          ? 'F'
+          : pick(STEEL_CODES, rand)
     const radius = 1 + Math.floor(rand() * 2)
     for (let dy = -radius; dy <= radius; dy += 1) {
       for (let dx = -radius; dx <= radius; dx += 1) {
@@ -155,7 +166,8 @@ function isReserved(col: number, row: number) {
   // Bot spawn pads.
   if (row <= 1 && (col <= 1 || (col >= 5 && col <= 7) || col >= 11)) return true
   // Player spawn pads.
-  if (row >= 11 && (col === 4 || col === 8 || col === 3 || col === 9)) return true
+  if (row >= 11 && (col === 4 || col === 8 || col === 3 || col === 9))
+    return true
   return false
 }
 

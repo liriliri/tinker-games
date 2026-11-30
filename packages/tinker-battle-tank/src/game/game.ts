@@ -664,11 +664,7 @@ export class Game {
 
     if (!desired) {
       // Short coast after release while still on snow.
-      if (
-        tank.slide > 0 &&
-        tank.frozenTimeout <= 0 &&
-        this.tankOnSnow(tank)
-      ) {
+      if (tank.slide > 0 && tank.frozenTimeout <= 0 && this.tankOnSnow(tank)) {
         this.driveTank(
           tank,
           Math.min(

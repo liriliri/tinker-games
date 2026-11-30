@@ -852,10 +852,7 @@ export class BattleScene {
   spawnBrickDebris(index: number, direction: Direction) {
     const rect = this.brickRects.get(index)
     if (!rect) return
-    const world = cellToWorld(
-      rect.x + BRICK_SIZE / 2,
-      rect.y + BRICK_SIZE / 2,
-    )
+    const world = cellToWorld(rect.x + BRICK_SIZE / 2, rect.y + BRICK_SIZE / 2)
     const [r, g, b] = brickTintRgb(index)
     const debris = this.ensureBrickDebris()
     debris.setGroundY(this.groundY)

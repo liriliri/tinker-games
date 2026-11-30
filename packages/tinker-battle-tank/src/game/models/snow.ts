@@ -2,12 +2,7 @@ import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import extend from 'licia/extend'
 import { fbm, smoothstep } from '../../lib/noise'
-import {
-  BRICK_GRID,
-  FIELD_BLOCKS,
-  FIELD_SIZE,
-  STEEL_GRID,
-} from '../constants'
+import { BRICK_GRID, FIELD_BLOCKS, FIELD_SIZE, STEEL_GRID } from '../constants'
 import type { Battlefield } from '../battlefield'
 
 export interface SnowMaps {

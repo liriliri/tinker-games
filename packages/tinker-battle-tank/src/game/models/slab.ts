@@ -32,8 +32,8 @@ export function createSlabMaps(size = 512): SlabMaps {
       const w = 0.65 * (1 - s / len) + 0.2
       for (let oy = -1; oy <= 1; oy += 1) {
         for (let ox = -1; ox <= 1; ox += 1) {
-          const px = (((x + ox) % size) + size) % size | 0
-          const py = (((y + oy) % size) + size) % size | 0
+          const px = ((((x + ox) % size) + size) % size) | 0
+          const py = ((((y + oy) % size) + size) % size) | 0
           const d = Math.hypot(ox, oy)
           if (d < w + 0.55) {
             const i = py * size + px
@@ -116,7 +116,12 @@ export function createSlabMaps(size = 512): SlabMaps {
       albedo[pixel + 3] = 255
 
       const roughness = clamp(
-        0.78 + 0.14 * n2 - stain * 0.12 + dirt * 0.08 + pits * 0.1 - salt * 0.06,
+        0.78 +
+          0.14 * n2 -
+          stain * 0.12 +
+          dirt * 0.08 +
+          pits * 0.1 -
+          salt * 0.06,
         0,
         1,
       )

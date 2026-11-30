@@ -206,7 +206,8 @@ class SoftParticles {
       rot: o.rot ?? random(0, Math.PI * 2, true),
       rv: o.rv ?? random(-0.5, 0.5, true),
       c0,
-      c1: o.c1 ?? ([c0[0], c0[1], c0[2], 0] as [number, number, number, number]),
+      c1:
+        o.c1 ?? ([c0[0], c0[1], c0[2], 0] as [number, number, number, number]),
       type: o.type ?? 0,
       drag: o.drag ?? 1,
       grav: o.grav ?? 0,
@@ -473,18 +474,12 @@ export class ExplosionSystem {
         type: 0,
         s0: (big ? random(0.35, 0.55, true) : random(0.18, 0.3, true)) * scale,
         s1: (big ? random(1.1, 1.8, true) : random(0.55, 0.95, true)) * scale,
-        life: big
-          ? random(2.2, 3.2, true)
-          : random(0.8, 1.3, true),
+        life: big ? random(2.2, 3.2, true) : random(0.8, 1.3, true),
         drag: 1.5,
         grav: 0.25,
         fin: 0.12,
-        c0: big
-          ? [0.08, 0.075, 0.07, 0.78]
-          : [0.35, 0.33, 0.3, 0.5],
-        c1: big
-          ? [0.2, 0.19, 0.18, 0]
-          : [0.4, 0.38, 0.36, 0],
+        c0: big ? [0.08, 0.075, 0.07, 0.78] : [0.35, 0.33, 0.3, 0.5],
+        c1: big ? [0.2, 0.19, 0.18, 0] : [0.4, 0.38, 0.36, 0],
       })
     }
 
