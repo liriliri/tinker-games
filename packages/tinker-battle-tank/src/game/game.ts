@@ -33,9 +33,12 @@ import {
   BULLET_EXPLOSION_THRESHOLD,
   BULLET_SIZE,
   COLLIDE_THRESHOLD,
+  FIELD_BLOCKS,
   FIELD_SIZE,
   GAME_OVER_DELAY,
   HELMET_DURATION,
+  SNOW_SLIDE_DISTANCE,
+  SNOW_SPEED_SCALE,
   LIFE_BONUS_SCORE,
   MAX_BOTS_MULTI,
   MAX_BOTS_SINGLE,
@@ -57,7 +60,13 @@ import {
   STEEL_POWER,
   TANK_KILL_SCORE,
 } from './constants'
-import { STAGES } from './stages'
+import {
+  campaignIndexFromSelect,
+  ENDLESS_STAGE_SELECT,
+  generateRandomStage,
+  isEndlessSelect,
+} from './randomStage'
+import { STAGES, type StageDefinition } from './stages'
 import { BattleScene } from './scene'
 import type {
   Bullet,
@@ -108,9 +117,14 @@ export class Game {
   private phase: Phase = 'menu'
   private phaseTimer = 0
   private stageIndex = 0
-  /** Stage chosen on the menu — restart returns here. */
-  private startStageIndex = 0
+  /** Menu select index (0 = endless 00) — restart returns here. */
+  private startStageIndex = 1
   private playerCount: 1 | 2 = 1
+  private endless = false
+  private endlessRound = 0
+  private endlessSeed = 0
+  private currentDifficulty: StageDefinition['difficulty'] = 1
+  private currentMap: string[] = []
 
   private field = new Battlefield()
   private tanks: Tank[] = []
@@ -156,8 +170,10 @@ export class Game {
   debugState() {
     return {
       phase: this.phase,
-      stage: this.stageIndex + 1,
-      mapRows: STAGES[this.stageIndex]?.map ?? [],
+      stage: this.endless ? 0 : this.stageIndex + 1,
+      endless: this.endless,
+      endlessRound: this.endlessRound,
+      mapRows: this.currentMap,
       enemiesLeft: this.remainingBots.length + this.countAliveBots(),
       bullets: this.bullets.length,
       powerUps: this.powerUps.map((powerUp) => powerUp.name),
@@ -184,11 +200,13 @@ export class Game {
 
   // ---------------------------------------------------------------- lifecycle
 
-  private startGame(playerCount: 1 | 2, stageIndex = 0) {
+  private startGame(playerCount: 1 | 2, stageSelect = 1) {
     this.playerCount = playerCount
-    const clamped = clamp(stageIndex, 0, STAGES.length - 1)
-    this.startStageIndex = clamped
-    this.stageIndex = clamped
+    const select = clamp(stageSelect, 0, STAGES.length)
+    this.startStageIndex = select
+    this.endless = isEndlessSelect(select)
+    this.endlessRound = 0
+    this.endlessSeed = (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0
     this.players = []
     for (let index = 0; index < playerCount; index += 1) {
       this.players.push({
@@ -210,14 +228,15 @@ export class Game {
 
     // Curtain first — keep the canvas hidden until terrain exists under it.
     this.hud.hideHud()
-    this.hud.showCurtain(`${t('stage')} ${clamped + 1}`, { instant: true })
     this.hud.hideOverlay({ revealCanvas: false })
-    this.loadStage(clamped)
+    if (this.endless) this.loadEndlessStage()
+    else this.loadStage(campaignIndexFromSelect(select))
     this.hud.revealCanvas()
   }
 
   private toMenu() {
     this.phase = 'menu'
+    this.audio.stop('tank_move')
     this.input.setEnabled(false)
     this.input.removeTouchControls()
     this.teardownStage()
@@ -237,12 +256,28 @@ export class Game {
   }
 
   private loadStage(index: number) {
+    this.endless = false
+    this.stageIndex = index
+    this.beginStageLoad(STAGES[index], index + 1)
+  }
+
+  private loadEndlessStage() {
+    this.endless = true
+    this.stageIndex = ENDLESS_STAGE_SELECT
+    const seed = (this.endlessSeed + this.endlessRound * 0x9e3779b9) >>> 0
+    const stage = generateRandomStage(seed, this.endlessRound)
+    this.beginStageLoad(stage, 0)
+  }
+
+  private beginStageLoad(stage: StageDefinition, displayStage: number) {
     // Cover first so teardown / rebuild never flash an empty deck.
-    this.hud.showCurtain(`${t('stage')} ${index + 1}`, { instant: true })
+    this.hud.showCurtain(`${t('stage')} ${padStage(displayStage)}`, {
+      instant: true,
+    })
     this.teardownStage()
 
-    const stage = STAGES[index]
-    this.stageIndex = index
+    this.currentDifficulty = stage.difficulty
+    this.currentMap = stage.map
     this.field = Battlefield.fromStage(stage)
     this.scene.buildTerrain(this.field)
     this.scene.setEagleAlive(true)
@@ -261,11 +296,12 @@ export class Game {
 
     // Reference fills the field up to the concurrent bot cap at stage start.
     this.pendingSpawns = clamp(this.remainingBots.length, 0, this.maxBotCount())
-    this.hud.setStage(index + 1)
+    this.hud.setStage(padStage(displayStage))
     this.hud.setEnemyCount(this.remainingBots.length)
 
     this.phase = 'stage-intro'
     this.phaseTimer = STAGE_INTRO_DURATION
+    this.audio.stop('tank_move')
     this.audio.play('stage_start')
   }
 
@@ -287,6 +323,7 @@ export class Game {
     if (this.phase !== 'playing') return
     this.phase = 'paused'
     this.hud.showPause()
+    this.audio.stop('tank_move')
     this.audio.play('pause')
   }
 
@@ -346,10 +383,25 @@ export class Game {
     this.updateTankTimers(dt)
     this.updatePlayers(dt)
     this.updateBots(dt)
+    this.syncTankMoveSound()
     this.updateSpawning(dt)
     this.updateBullets(dt)
     this.updatePowerUps(dt)
     this.checkStageEnd()
+  }
+
+  /** Loop track rumble while any living tank drives; quieter for enemies only. */
+  private syncTankMoveSound() {
+    let playerMoving = false
+    let enemyMoving = false
+    for (const tank of this.tanks) {
+      if (!tank.alive || !tank.moving || tank.spawnProgress < 1) continue
+      if (tank.side === 'bot') enemyMoving = true
+      else playerMoving = true
+    }
+    if (playerMoving) this.audio.playLoop('tank_move', 1)
+    else if (enemyMoving) this.audio.playLoop('tank_move', 0.35)
+    else this.audio.stop('tank_move')
   }
 
   /** Runs the per-tank timers: reload, shield and the friendly-fire freeze. */
@@ -440,6 +492,7 @@ export class Game {
       y: spawn.y,
       direction: 'up',
       moving: false,
+      slide: 0,
       cooldown: 0,
       frozenTimeout: 0,
       helmetDuration: SPAWN_HELMET_DURATION,
@@ -496,8 +549,7 @@ export class Game {
   }
 
   private botSpawnDuration() {
-    const difficulty = STAGES[this.stageIndex]?.difficulty ?? 1
-    const speed = AI_SPAWN_SPEED[difficulty] ?? 1
+    const speed = AI_SPAWN_SPEED[this.currentDifficulty] ?? 1
     return SPAWN_FLICKER_DURATION / speed
   }
 
@@ -570,6 +622,7 @@ export class Game {
       y: position.y,
       direction: 'down',
       moving: false,
+      slide: 0,
       cooldown: 0,
       frozenTimeout: 0,
       helmetDuration: 0,
@@ -610,7 +663,24 @@ export class Game {
     if (tank.spawnProgress < 1) return
 
     if (!desired) {
-      tank.moving = false
+      // Short coast after release while still on snow.
+      if (
+        tank.slide > 0 &&
+        tank.frozenTimeout <= 0 &&
+        this.tankOnSnow(tank)
+      ) {
+        this.driveTank(
+          tank,
+          Math.min(
+            tank.slide,
+            (moveSpeed(tank) * SNOW_SPEED_SCALE * dt) / 1000,
+          ),
+          true,
+        )
+      } else {
+        tank.slide = 0
+        tank.moving = false
+      }
       return
     }
 
@@ -627,6 +697,7 @@ export class Game {
       }
       tank.direction = desired
       tank.moving = false
+      tank.slide = 0
       tank.reservedX = tank.x
       tank.reservedY = tank.y
       return
@@ -639,10 +710,23 @@ export class Game {
     // Frozen tanks can turn but cannot drive (friendly-fire freeze).
     if (tank.frozenTimeout > 0) {
       tank.moving = false
+      tank.slide = 0
       return
     }
 
-    const distance = (moveSpeed(tank) * dt) / 1000
+    const onSnow = this.tankOnSnow(tank)
+    const scale = onSnow ? SNOW_SPEED_SCALE : 1
+    this.driveTank(tank, (moveSpeed(tank) * scale * dt) / 1000, false)
+  }
+
+  /** Advance along facing; `sliding` drains the snow-coast budget. */
+  private driveTank(tank: Tank, distance: number, sliding: boolean) {
+    if (distance <= 0) {
+      tank.moving = false
+      if (sliding) tank.slide = 0
+      return
+    }
+
     const next = this.stepPosition(
       { x: tank.x, y: tank.y },
       tank.direction,
@@ -651,6 +735,7 @@ export class Game {
 
     if (!this.canTankMove(tank, next.x, next.y, tank.id)) {
       tank.moving = false
+      tank.slide = 0
       return
     }
 
@@ -658,9 +743,26 @@ export class Game {
     tank.y = next.y
     tank.moving = true
 
+    if (sliding) {
+      tank.slide = Math.max(0, tank.slide - distance)
+      if (!this.tankOnSnow(tank)) tank.slide = 0
+    } else {
+      tank.slide = this.tankOnSnow(tank) ? SNOW_SLIDE_DISTANCE : 0
+    }
+
     const reserved = this.computeReserved(tank)
     tank.reservedX = reserved.x
     tank.reservedY = reserved.y
+  }
+
+  /** True when the tank centre sits on a snow cell. */
+  private tankOnSnow(tank: Tank) {
+    const col = Math.floor(tank.x + 0.5)
+    const row = Math.floor(tank.y + 0.5)
+    if (col < 0 || row < 0 || col >= FIELD_BLOCKS || row >= FIELD_BLOCKS) {
+      return false
+    }
+    return !!this.field.snows[row * FIELD_BLOCKS + col]
   }
 
   /**
@@ -788,9 +890,7 @@ export class Game {
     this.scene.spawnMuzzleFlash(tank.id, tank.direction)
     tank.cooldown = bulletInterval(tank)
 
-    if (tank.side === 'player') {
-      this.audio.play('bullet_shot')
-    }
+    this.audio.play('bullet_shot', tank.side === 'player' ? 1 : 0.22)
   }
 
   // ------------------------------------------------------------------- bullets
@@ -972,6 +1072,7 @@ export class Game {
       if (!this.field.bricks[index]) return
       this.field.destroyBrick(index)
       this.scene.hideBrick(index)
+      this.scene.spawnBrickDebris(index, bullet.direction)
     })
   }
 
@@ -1019,8 +1120,8 @@ export class Game {
     const palette = tank.side === 'player' ? 0xf5b642 : 0xff9a3c
     const cx = tank.x + 0.5
     const cy = tank.y + 0.5
-    this.scene.spawnExplosion(cx, cy, palette, 1.2, 0.35)
-    this.scene.spawnCrater(cx, cy, 1.05)
+    this.scene.spawnExplosion(cx, cy, palette, 1.0, 0.32)
+    this.scene.spawnCrater(cx, cy, 0.95)
     this.audio.play('explosion_1')
 
     if (tank.side === 'bot') {
@@ -1400,8 +1501,8 @@ export class Game {
     const cy = this.field.eagle.y + 0.5
     this.field.eagle = null
     this.scene.setEagleAlive(false)
-    this.scene.spawnExplosion(cx, cy, 0xffd98a, 1.45, 0.4)
-    this.scene.spawnCrater(cx, cy, 1.25)
+    this.scene.spawnExplosion(cx, cy, 0xffd98a, 1.15, 0.35)
+    this.scene.spawnCrater(cx, cy, 1.1)
     this.audio.play('explosion_2')
     this.endGame('eagle')
   }
@@ -1436,9 +1537,11 @@ export class Game {
       this.reservePlayersForNextStage()
       this.phase = 'stage-clear'
       this.phaseTimer = STAGE_CLEAR_DELAY
+      this.audio.stop('tank_move')
       this.audio.play('statistics_1')
       const total = sum(...pluck(this.players, 'score'))
-      this.hud.showStageClear(this.stageIndex, total)
+      const nextDisplay = this.endless ? 0 : this.stageIndex + 2
+      this.hud.showStageClear(nextDisplay, total)
       return
     }
 
@@ -1473,6 +1576,14 @@ export class Game {
   }
 
   private advanceStage() {
+    if (this.endless) {
+      this.endlessRound += 1
+      this.hud.hideOverlay({ revealCanvas: false })
+      this.hud.hideHud()
+      this.loadEndlessStage()
+      this.hud.revealCanvas()
+      return
+    }
     if (this.stageIndex + 1 >= STAGES.length) {
       this.hud.hideOverlay()
       this.endGame('victory')
@@ -1490,6 +1601,7 @@ export class Game {
     this.phaseTimer = GAME_OVER_DELAY
     this.gameOverReason = reason
     this.gameOverShown = false
+    this.audio.stop('tank_move')
     this.audio.play('game_over')
   }
 
@@ -1503,6 +1615,10 @@ export class Game {
 }
 
 // ------------------------------------------------------------------- helpers
+
+function padStage(stage: number) {
+  return String(stage).padStart(2, '0')
+}
 
 function parseBotWave(descriptors: string[]): TankLevel[] {
   const wave: TankLevel[] = []

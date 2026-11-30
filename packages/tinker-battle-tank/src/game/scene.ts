@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import each from 'licia/each'
 import random from 'licia/random'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
@@ -15,6 +16,8 @@ import {
   STEEL_SIZE,
 } from './constants'
 import type { Battlefield } from './battlefield'
+import { BrickDebrisSystem } from './brickDebris'
+import { ExplosionSystem } from './explosionFx'
 import { createGradePass } from './grade'
 import { augmentWetConcrete, createWetGroundSystem } from './puddles'
 import type { WetGroundSystem } from './puddles'
@@ -23,6 +26,7 @@ import type { SeaSystem } from './sea'
 import { createSkyDome } from './sky'
 import type { Bullet, Direction, PowerUp, Tank, TankLevel } from './types'
 import {
+  brickTintRgb,
   createBrickGeometry,
   createBrickMaps,
   createBrickMaterial,
@@ -33,13 +37,21 @@ import {
   createCraterMaterial,
   createEagleModel,
   EAGLE_GLOW_ALIVE,
-  createGroundPlane,
+  buildSnowWallCells,
+  createSnowGeometry,
+  createSnowMaps,
+  createSnowMaskTexture,
+  createSnowMaterial,
   createPowerUpModel,
   createShieldModel,
+  createSlabMaps,
+  createSlabMaterial,
+  createWorldUvRoundedBox,
   createSteelGeometry,
   createSteelMaps,
   createSteelMaterial,
   createTankModel,
+  tankTrackHalfWidth,
   createTreeGeometry,
   createTreeMaterial,
   createRiverFloorMaterial,
@@ -54,6 +66,7 @@ import {
   applyCamoMap,
   type ConcreteMaps,
   type CraterMaps,
+  type SnowMaps,
   type TankPalette,
 } from './models'
 
@@ -107,15 +120,6 @@ interface TankVisual {
   lastPaletteKey: string
   /** Gun tip in tank-local space (model faces +Z). */
   muzzleLocal: MuzzleLocal
-}
-
-interface Explosion {
-  group: THREE.Group
-  flash: THREE.Mesh
-  fire: THREE.Mesh[]
-  smoke: THREE.Mesh[]
-  age: number
-  duration: number
 }
 
 /** Scorch scar left on the deck after a tank blows up. */
@@ -177,6 +181,7 @@ export class BattleScene {
   private wetGround?: WetGroundSystem
   private sea?: SeaSystem
   private arenaConcrete?: ConcreteMaps
+  private snowMaps?: SnowMaps
   private craterMaps?: CraterMaps
   private craterGeometry?: THREE.PlaneGeometry
   /** Island plateau height — all battlefield props sit on this. */
@@ -189,7 +194,8 @@ export class BattleScene {
   /** Full-field concrete slab under the deck — seals river holes so sand never shows. */
   private riverUnderlay?: THREE.Mesh
   private riverWallMesh?: THREE.InstancedMesh
-  private snowMesh?: THREE.InstancedMesh
+  /** Continuous snow sheet masked to S cells (no tile seams). */
+  private snowMesh?: THREE.Mesh
   private treeMesh?: THREE.InstancedMesh
   private eagleMesh?: THREE.Group
   private eagleGlow?: THREE.MeshStandardMaterial
@@ -198,9 +204,10 @@ export class BattleScene {
   private readonly tankVisuals = new Map<number, TankVisual>()
   private readonly bulletVisuals = new Map<number, THREE.Group>()
   private readonly powerUpVisuals = new Map<number, PowerUpVisual>()
-  private readonly explosions: Explosion[] = []
   private readonly craters: Crater[] = []
   private readonly muzzleFlashes: MuzzleFlash[] = []
+  private brickDebris?: BrickDebrisSystem
+  private explosionFx?: ExplosionSystem
   private readonly resizeObserver?: ResizeObserver
 
   private readonly hiddenMatrix = new THREE.Matrix4().makeScale(0, 0, 0)
@@ -303,13 +310,13 @@ export class BattleScene {
   }
 
   private buildGround() {
-    // Saltline-style sea beyond the steel quay; wet puddles only on the arena.
+    // Saltline-style sea beyond the concrete quay; wet puddles only on the arena.
     const concrete = createConcreteMaps(512)
     this.arenaConcrete = concrete
     this.wetGround = createWetGroundSystem(FIELD_SIZE)
 
-    // Outer edge of the 28×28 steel ring (see buildBorderRail) → ±7.
-    const quayHalf = (FIELD_BLOCKS + 1) * STEEL_SIZE
+    // Outer face of the concrete border ring.
+    const quayHalf = HALF_FIELD + 0.55
     this.sea = createSea({
       size: SEA_SIZE,
       quayHalf,
@@ -321,6 +328,8 @@ export class BattleScene {
     const sandTop = this.sea.islandTopY ?? ISLAND_TOP_Y
     // Deck sits clear of sand dunes so nothing bleeds through the concrete.
     this.groundY = sandTop + DECK_CLEARANCE
+    this.ensureBrickDebris().setGroundY(this.groundY)
+    this.ensureExplosionFx().setGroundY(this.groundY)
 
     const arenaMaterial = createConcreteMaterial(concrete, {
       repeat: 6,
@@ -348,53 +357,87 @@ export class BattleScene {
   }
 
   /**
-   * Square steel plates on a regular ring just outside the field.
-   * One plate per grid cell — even seams, no stretch, corners once only.
+   * Ironfrontier border, half-scale. Wall is centred near deck level (lower
+   * half buried) so posts rise above the crown.
    */
   private buildBorderRail(islandY = ISLAND_TOP_Y) {
-    const seg = STEEL_SIZE
-    const height = 0.52
-    // 28×28 ring → outer edge at ±7, flush outside the ±6.5 field.
-    const n = (FIELD_BLOCKS + 1) * 2
-    const half = (n * seg) / 2
-    const total = n * 4 - 4
+    // ironfrontier field ≈ 26; ours is 13 → scale 0.5.
+    const s = 0.5
+    const height = 2.6 * s
+    // Thinner than the reference 1.5*s so the ring doesn't read as a bunker.
+    const thick = 0.55
+    const center = HALF_FIELD + thick / 2
+    const longLen = FIELD_SIZE + thick * 2
+    const shortLen = FIELD_SIZE
+    const slab = createSlabMaps(512)
+    const mat = createSlabMaterial(slab)
 
-    const material = createSteelMaterial(createSteelMaps(128))
-    material.color.setHex(0xb8c2d0)
-    // Slight overlap so seams don’t flash sand without a black sill underlay.
-    const geometry = new THREE.BoxGeometry(seg * 1.02, height, seg * 1.02)
-    const mesh = new THREE.InstancedMesh(geometry, material, total)
-    mesh.castShadow = true
-    mesh.receiveShadow = true
+    // Same as ironfrontier: wall mesh centred near y=0 so ~half is buried.
+    const wallY = islandY - 0.05 * s
+    const segs: Array<[number, number, number, number]> = [
+      [0, -center, longLen, thick],
+      [0, center, longLen, thick],
+      [-center, 0, thick, shortLen],
+      [center, 0, thick, shortLen],
+    ]
+    const geos: THREE.BufferGeometry[] = []
+    for (const [x, z, w, d] of segs) {
+      const g = createWorldUvRoundedBox(w, height, d, 0.12 * s, 2)
+      g.translate(x, wallY, z)
+      geos.push(g)
+    }
+    const wall = new THREE.Mesh(mergeGeometries(geos)!, mat)
+    wall.castShadow = true
+    wall.receiveShadow = true
+    this.scene.add(wall)
+    for (const g of geos) g.dispose()
 
-    let index = 0
-    const place = (col: number, row: number) => {
-      const x = -half + seg / 2 + col * seg
-      const z = -half + seg / 2 + row * seg
+    // Posts span past the buried wall: deeper than the wall foot, taller than
+    // the crown — so from outside they clearly run bottom-to-top.
+    const postSize = Math.max(thick * 1.35, 0.72)
+    const wallBottom = wallY - height / 2
+    const wallTop = wallY + height / 2
+    const postBottom = wallBottom - 0.08
+    const postTop = wallTop + 0.22
+    const postH = postTop - postBottom
+    const postGeo = createWorldUvRoundedBox(
+      postSize,
+      postH,
+      postSize,
+      0.1 * s,
+      2,
+    )
+    const posts = new THREE.InstancedMesh(postGeo, mat, 12)
+    posts.castShadow = true
+    posts.receiveShadow = true
+    const mid = FIELD_SIZE * 0.35
+    const postsXZ: Array<[number, number]> = [
+      [-center, -center],
+      [center, -center],
+      [-center, center],
+      [center, center],
+      [-center, -mid],
+      [center, -mid],
+      [-center, mid],
+      [center, mid],
+      [-mid, -center],
+      [mid, -center],
+      [-mid, center],
+      [mid, center],
+    ]
+    const postY = (postBottom + postTop) / 2
+    let k = 0
+    for (const [x, z] of postsXZ) {
       this.matrix.compose(
-        new THREE.Vector3(x, islandY + height / 2, z),
+        new THREE.Vector3(x, postY, z),
         new THREE.Quaternion(),
         new THREE.Vector3(1, 1, 1),
       )
-      mesh.setMatrixAt(index, this.matrix)
-      const shade = 0.78 + ((index * 29 + col * 11 + row * 17) % 9) * 0.045
-      this.color.setRGB(shade, shade * 1.02, shade * 1.05)
-      mesh.setColorAt(index, this.color)
-      index += 1
+      posts.setMatrixAt(k, this.matrix)
+      k += 1
     }
-
-    for (let i = 0; i < n; i += 1) {
-      place(i, 0)
-      place(i, n - 1)
-    }
-    for (let j = 1; j < n - 1; j += 1) {
-      place(0, j)
-      place(n - 1, j)
-    }
-
-    mesh.instanceMatrix.needsUpdate = true
-    mesh.instanceColor!.needsUpdate = true
-    this.scene.add(mesh)
+    posts.instanceMatrix.needsUpdate = true
+    this.scene.add(posts)
   }
 
   buildTerrain(field: Battlefield) {
@@ -506,20 +549,19 @@ export class BattleScene {
     this.riverMesh.renderOrder = 2
     this.riverMesh.visible = false
 
-    const snowMaterial = new THREE.MeshStandardMaterial({
-      color: 0xdfe9f2,
-      roughness: 0.9,
-    })
-    this.snowMesh = new THREE.InstancedMesh(
-      createGroundPlane(),
-      snowMaterial,
-      FIELD_BLOCKS * FIELD_BLOCKS,
-    )
-    this.snowMesh.receiveShadow = true
-    this.snowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
-
-    /** Dense pack — enough instances to carpet a full forest cell. */
+    let hasSnow = false
+    for (let i = 0; i < field.snows.length; i += 1) {
+      if (field.snows[i]) {
+        hasSnow = true
+        break
+      }
+    }
+    /** Dense in summer; winter keeps fewer stems so snow-dusted canopies read. */
     const treesPerCell = 9
+    // Winter drops two corner stems — still fuller than a checkerboard.
+    const treeSlots = hasSnow
+      ? [0, 1, 2, 4, 6, 7, 8]
+      : [0, 1, 2, 3, 4, 5, 6, 7, 8]
     const maxTrees = FIELD_BLOCKS * FIELD_BLOCKS * treesPerCell
     this.treeMesh = new THREE.InstancedMesh(
       createTreeGeometry(),
@@ -640,15 +682,9 @@ export class BattleScene {
         }
       }
 
-      if (field.snows[cell]) {
-        this.setInstance(this.snowMesh, cell, centreX, centreY, 0.02)
-      } else {
-        this.snowMesh.setMatrixAt(cell, this.hiddenMatrix)
-      }
-
       if (field.forests[cell]) {
-        // 3×3 grid with jitter so canopies overlap and fill the cell.
-        for (let i = 0; i < treesPerCell; i += 1) {
+        // 3×3 grid with jitter; winter uses every other slot for a thinner stand.
+        for (const i of treeSlots) {
           const gx = (i % 3) - 1
           const gz = ((i / 3) | 0) - 1
           const jitter = ((cell * 17 + i * 31) % 100) / 100
@@ -688,6 +724,7 @@ export class BattleScene {
     this.riverWallMesh.count = wallIndex
 
     this.wetGround?.setRiverCells(field.rivers)
+    this.wetGround?.setSnowCells(field.snows)
     // Share the arena river mask so the water sheet clips to one continuous surface.
     if (this.wetGround) {
       this.riverWater.uniforms.uRiverMask.value =
@@ -704,12 +741,36 @@ export class BattleScene {
         : false
     }
     this.riverWallMesh.instanceMatrix.needsUpdate = true
-    this.snowMesh.instanceMatrix.needsUpdate = true
     this.treeMesh.instanceMatrix.needsUpdate = true
+
+    // One snow sheet for the whole field — mask punches cells; soft UVs are
+    // continuous in world XZ so neighbouring snow has no tile seams.
+    this.sea?.setSnowBeach(hasSnow)
+    this.treeFoliage.setSnowCovered(hasSnow)
+    if (hasSnow) {
+      const snowMask = createSnowMaskTexture(
+        field.snows,
+        buildSnowWallCells(field),
+      )
+      if (!this.snowMaps) this.snowMaps = createSnowMaps()
+      const snowMaterial = createSnowMaterial(
+        this.snowMaps,
+        snowMask,
+        FIELD_SIZE,
+        this.wetGround?.snowRutUniforms,
+      )
+      snowMaterial.userData.snowMask = snowMask
+      const snow = new THREE.Mesh(createSnowGeometry(), snowMaterial)
+      snow.position.y = this.groundY + 0.025
+      snow.receiveShadow = true
+      snow.renderOrder = 1
+      this.snowMesh = snow
+      this.scene.add(snow)
+    }
+
     if (this.riverUnderlay) this.scene.add(this.riverUnderlay)
     this.scene.add(this.riverWallMesh)
     if (this.riverMesh) this.scene.add(this.riverMesh)
-    this.scene.add(this.snowMesh)
     this.scene.add(this.treeMesh)
 
     if (field.eagle) {
@@ -753,26 +814,19 @@ export class BattleScene {
    */
   private tintBrick(index: number) {
     if (!this.brickMesh) return
-    const lot = (index * 37) % 12
-    const shade = 0.72 + ((index * 53) % 9) * 0.05
-    // Distinct clay recipes, then overall brightness.
-    const recipes: Array<[number, number, number]> = [
-      [1.05, 0.78, 0.62], // bright orange
-      [0.95, 0.62, 0.52], // classic terracotta
-      [0.78, 0.48, 0.44], // deep burnt
-      [1.0, 0.7, 0.58], // warm peach
-      [0.85, 0.5, 0.48], // wine red
-      [0.92, 0.68, 0.5], // sandy red
-      [0.7, 0.42, 0.38], // dark kiln
-      [1.08, 0.82, 0.7], // pale under-fired
-      [0.88, 0.55, 0.42], // rust
-      [0.96, 0.6, 0.55], // rose
-      [0.8, 0.58, 0.4], // brown clay
-      [0.9, 0.72, 0.65], // dusty pink
-    ]
-    const [r, g, b] = recipes[lot]
-    this.color.setRGB(r * shade, g * shade, b * shade)
+    const [r, g, b] = brickTintRgb(index)
+    this.color.setRGB(r, g, b)
     this.brickMesh.setColorAt(index, this.color)
+  }
+
+  private ensureBrickDebris() {
+    if (!this.brickDebris) this.brickDebris = new BrickDebrisSystem(this.scene)
+    return this.brickDebris
+  }
+
+  private ensureExplosionFx() {
+    if (!this.explosionFx) this.explosionFx = new ExplosionSystem(this.scene)
+    return this.explosionFx
   }
 
   /** Slight thickness jitter so a wall isn't one flat slab. */
@@ -792,6 +846,20 @@ export class BattleScene {
     if (!this.brickMesh) return
     this.brickMesh.setMatrixAt(index, this.hiddenMatrix)
     this.brickMesh.instanceMatrix.needsUpdate = true
+  }
+
+  /** Scatter brick chips from a destroyed brick cell. */
+  spawnBrickDebris(index: number, direction: Direction) {
+    const rect = this.brickRects.get(index)
+    if (!rect) return
+    const world = cellToWorld(
+      rect.x + BRICK_SIZE / 2,
+      rect.y + BRICK_SIZE / 2,
+    )
+    const [r, g, b] = brickTintRgb(index)
+    const debris = this.ensureBrickDebris()
+    debris.setGroundY(this.groundY)
+    debris.spawn(world.x, world.z, direction, { r, g, b })
   }
 
   showBrick(index: number) {
@@ -939,6 +1007,7 @@ export class BattleScene {
         world.z,
         clockMs / 1000,
         visual.group.rotation.y,
+        tankTrackHalfWidth(tank.level),
       )
     }
   }
@@ -1224,8 +1293,8 @@ export class BattleScene {
   }
 
   /**
-   * Fire flash + rising smoke puff (no expanding ground rings).
-   * `x`/`y` are cell centres (not hitbox corners).
+   * Blast FX at a cell centre. Scale ≥ 1 gets metal scraps (tank / eagle);
+   * smaller scales stay as bullet pops.
    */
   spawnExplosion(
     x: number,
@@ -1234,150 +1303,17 @@ export class BattleScene {
     scale = 1,
     height = 0.35,
   ) {
-    const group = new THREE.Group()
+    const fx = this.ensureExplosionFx()
+    fx.setGroundY(this.groundY)
     const world = cellToWorld(x, y)
-    group.position.set(world.x, this.groundY + height, world.z)
-
-    const flash = new THREE.Mesh(
-      new THREE.SphereGeometry(0.12 * scale, 8, 6),
-      new THREE.MeshStandardMaterial({
-        color: 0xfff2c0,
-        emissive: color,
-        emissiveIntensity: 3.2,
-        transparent: true,
-        opacity: 1,
-        roughness: 1,
-        depthWrite: false,
-      }),
-    )
-    flash.position.y = 0.08
-    group.add(flash)
-
-    const fire: THREE.Mesh[] = []
-    const fireCount = 10
-    for (let i = 0; i < fireCount; i += 1) {
-      const hot = i % 2 === 0
-      const material = new THREE.MeshStandardMaterial({
-        color: hot ? 0xffe08a : color,
-        emissive: hot ? 0xffaa22 : 0xff5500,
-        emissiveIntensity: hot ? 2.4 : 1.8,
-        transparent: true,
-        opacity: 0.95,
-        roughness: 1,
-        depthWrite: false,
-      })
-      const size = random(0.06, 0.12, true) * scale
-      const ember = new THREE.Mesh(
-        new THREE.SphereGeometry(size, 5, 4),
-        material,
-      )
-      material.userData.baseEmit = material.emissiveIntensity
-      const angle = (i / fireCount) * Math.PI * 2 + random(0, 0.5, true)
-      const speed = random(1.2, 2.8, true) * scale
-      ember.userData.velocity = new THREE.Vector3(
-        Math.cos(angle) * speed,
-        random(2.2, 4.5, true) * scale,
-        Math.sin(angle) * speed,
-      )
-      ember.position.set(0, 0.05, 0)
-      group.add(ember)
-      fire.push(ember)
-    }
-
-    const smoke: THREE.Mesh[] = []
-    const smokeCount = 8
-    for (let i = 0; i < smokeCount; i += 1) {
-      const shade = random(0.35, 0.55, true)
-      const material = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(shade, shade, shade * 0.95),
-        transparent: true,
-        opacity: 0.55,
-        roughness: 1,
-        depthWrite: false,
-      })
-      const size = random(0.1, 0.18, true) * scale
-      const puff = new THREE.Mesh(
-        new THREE.SphereGeometry(size, 6, 5),
-        material,
-      )
-      const angle = (i / smokeCount) * Math.PI * 2 + random(0, 0.4, true)
-      const speed = random(0.4, 1.1, true) * scale
-      puff.userData.velocity = new THREE.Vector3(
-        Math.cos(angle) * speed,
-        random(0.8, 1.8, true) * scale,
-        Math.sin(angle) * speed,
-      )
-      puff.userData.grow = random(1.6, 2.6, true)
-      puff.position.set(Math.cos(angle) * 0.04, 0.06, Math.sin(angle) * 0.04)
-      group.add(puff)
-      smoke.push(puff)
-    }
-
-    this.scene.add(group)
-    this.explosions.push({
-      group,
-      flash,
-      fire,
-      smoke,
-      age: 0,
-      duration: 520,
-    })
+    fx.spawn(world.x, world.z, color, scale, height)
   }
 
   private updateExplosions(dt: number) {
-    const dtSec = dt / 1000
-    for (let i = this.explosions.length - 1; i >= 0; i -= 1) {
-      const explosion = this.explosions[i]
-      explosion.age += dt
-      const t = explosion.age / explosion.duration
-
-      if (t >= 1) {
-        this.scene.remove(explosion.group)
-        ;(explosion.flash.material as THREE.Material).dispose()
-        each(explosion.fire, (piece) => {
-          ;(piece.material as THREE.Material).dispose()
-        })
-        each(explosion.smoke, (piece) => {
-          ;(piece.material as THREE.Material).dispose()
-        })
-        this.explosions.splice(i, 1)
-        continue
-      }
-
-      // White-hot flash — pops then dies quickly.
-      const flashT = clamp(t / 0.28, 0, 1)
-      const flashScale = 1 + flashT * 2.2
-      explosion.flash.scale.setScalar(flashScale)
-      ;(explosion.flash.material as THREE.MeshStandardMaterial).opacity =
-        1 - flashT
-      ;(
-        explosion.flash.material as THREE.MeshStandardMaterial
-      ).emissiveIntensity = 3.2 * (1 - flashT)
-
-      for (const ember of explosion.fire) {
-        const velocity = ember.userData.velocity as THREE.Vector3
-        velocity.y -= 11 * dtSec
-        ember.position.addScaledVector(velocity, dtSec)
-        const fade = clamp(t / 0.65, 0, 1)
-        const mat = ember.material as THREE.MeshStandardMaterial
-        ember.scale.setScalar(1 - fade * 0.7)
-        mat.opacity = 0.95 * (1 - fade)
-        mat.emissiveIntensity = (mat.userData.baseEmit as number) * (1 - fade)
-      }
-
-      for (const puff of explosion.smoke) {
-        const velocity = puff.userData.velocity as THREE.Vector3
-        velocity.y -= 1.2 * dtSec
-        puff.position.addScaledVector(velocity, dtSec)
-        const grow = puff.userData.grow as number
-        puff.scale.setScalar(1 + t * grow)
-        ;(puff.material as THREE.MeshStandardMaterial).opacity =
-          0.55 * (1 - t) * (1 - t)
-      }
-    }
-
+    this.explosionFx?.update(dt)
     this.updateMuzzleFlashes(dt)
     this.updateCraters(dt)
+    this.brickDebris?.update(dt)
   }
 
   private updateCraters(dt: number) {
@@ -1446,18 +1382,29 @@ export class BattleScene {
   }
 
   private disposeTerrain() {
-    for (const mesh of [this.brickMesh, this.steelMesh, this.snowMesh]) {
+    for (const mesh of [this.brickMesh, this.steelMesh]) {
       if (!mesh) continue
       this.scene.remove(mesh)
       mesh.geometry.dispose()
       ;(mesh.material as THREE.Material).dispose()
     }
+    if (this.snowMesh) {
+      this.scene.remove(this.snowMesh)
+      this.snowMesh.geometry.dispose()
+      const snowMat = this.snowMesh.material as THREE.MeshStandardMaterial
+      snowMat.userData.snowMask?.dispose()
+      // Shared snow.jpg / snow_normal.jpg live on `snowMaps` for the scene lifetime.
+      snowMat.dispose()
+      this.snowMesh = undefined
+    }
+    this.sea?.setSnowBeach(false)
     if (this.treeMesh) {
       this.scene.remove(this.treeMesh)
       this.treeMesh.geometry.dispose()
       // Shared foliage material lives on `treeFoliage` for the scene lifetime.
       this.treeMesh = undefined
     }
+    this.treeFoliage.setSnowCovered(false)
     this.brickMesh = undefined
     this.steelMesh = undefined
     this.snowMesh = undefined
@@ -1496,16 +1443,14 @@ export class BattleScene {
     for (const id of [...this.tankVisuals.keys()]) this.removeTank(id)
     for (const id of [...this.bulletVisuals.keys()]) this.removeBullet(id)
     for (const id of [...this.powerUpVisuals.keys()]) this.removePowerUp(id)
-    for (const explosion of this.explosions) {
-      this.scene.remove(explosion.group)
-    }
-    this.explosions.length = 0
+    this.explosionFx?.clear()
     for (const crater of this.craters) this.disposeCrater(crater)
     this.craters.length = 0
     for (const flash of this.muzzleFlashes) {
       this.scene.remove(flash.group)
     }
     this.muzzleFlashes.length = 0
+    this.brickDebris?.clear()
   }
 
   /** 1 = fit the full battlefield; higher zooms in. */

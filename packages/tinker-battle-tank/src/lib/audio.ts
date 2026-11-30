@@ -12,6 +12,7 @@ type SoundName =
   | 'powerup_pick'
   | 'stage_start'
   | 'statistics_1'
+  | 'tank_move'
 
 const SOUND_FILES: Record<SoundName, string> = {
   bullet_shot: 'sound/bullet_shot.mp3',
@@ -25,6 +26,7 @@ const SOUND_FILES: Record<SoundName, string> = {
   powerup_pick: 'sound/powerup_pick.mp3',
   stage_start: 'sound/stage_start.mp3',
   statistics_1: 'sound/statistics_1.mp3',
+  tank_move: 'sound/tank_move.mp3',
 }
 
 /**
@@ -47,6 +49,7 @@ export class AudioManager {
           src: [file],
           preload: true,
           volume: this.volumeFor(name),
+          loop: name === 'tank_move',
         }),
       )
     }
@@ -72,6 +75,8 @@ export class AudioManager {
         return 0.55
       case 'game_over':
         return 0.6
+      case 'tank_move':
+        return 0.28
       default:
         return 0.5
     }
@@ -105,5 +110,22 @@ export class AudioManager {
     sound.volume(volume * this.volumeFor(name))
     sound.rate(rate)
     sound.play()
+  }
+
+  /**
+   * Start / keep a loop playing at `volumeScale` of the cue's base volume.
+   * Reuses the same Howl instance so volume can drop (e.g. enemy-only rumble)
+   * without restarting the sample.
+   */
+  playLoop(name: SoundName, volumeScale = 1) {
+    if (this.muted) return
+    const sound = this.sounds.get(name)
+    if (!sound) return
+    sound.volume(this.volumeFor(name) * volumeScale)
+    if (!sound.playing()) sound.play()
+  }
+
+  stop(name: SoundName) {
+    this.sounds.get(name)?.stop()
   }
 }

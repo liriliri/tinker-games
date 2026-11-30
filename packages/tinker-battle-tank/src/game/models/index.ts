@@ -9,6 +9,7 @@ export {
   EAGLE_GLOW_ALIVE,
 } from './props'
 export {
+  brickTintRgb,
   createBrickGeometry,
   createBrickMaps,
   createBrickMaterial,
@@ -24,6 +25,19 @@ export {
   createConcreteMaterial,
 } from './concrete'
 export type { ConcreteMaps } from './concrete'
+export {
+  createSlabMaps,
+  createSlabMaterial,
+  createWorldUvRoundedBox,
+} from './slab'
+export {
+  buildSnowWallCells,
+  createSnowGeometry,
+  createSnowMaps,
+  createSnowMaskTexture,
+  createSnowMaterial,
+} from './snow'
+export type { SnowMaps } from './snow'
 export { createCraterMaps, createCraterMaterial } from './crater'
 export type { CraterMaps } from './crater'
 export { createTreeGeometry, createTreeMaterial } from './tree'
@@ -35,5 +49,5 @@ export {
   createRiverFloorMaterial,
   createRiverMaterial,
 } from './river'
-export { createTankModel } from './buildTank'
+export { createTankModel, tankTrackHalfWidth } from './buildTank'
 export { applyCamoMap } from './camo'

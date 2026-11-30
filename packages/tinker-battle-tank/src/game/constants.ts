@@ -119,6 +119,14 @@ export const PLAYER_SPAWNS = [
 export const BOT_SPAWN_X = [0, 6, 12]
 export const BOT_SPAWN_Y = 0
 
+/** Move speed multiplier on snow tiles (Battle City snow is sluggish). */
+export const SNOW_SPEED_SCALE = 0.5
+/**
+ * Short coast after releasing on snow (cells). Refilled while driving on snow;
+ * drains until the tank leaves snow or hits a wall.
+ */
+export const SNOW_SLIDE_DISTANCE = 0.35
+
 export const TANK_LEVELS = ['basic', 'fast', 'power', 'armor'] as const
 
 export const PLAYER_START_LIVES = 3

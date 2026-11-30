@@ -9,6 +9,8 @@ import { createBeachRocks } from './rocks'
  */
 
 const SAND_GRAIN_DENSITY = 0.09
+/** Finer than sand — snow.jpg reads chunky at sand scale. */
+const SNOW_GRAIN_DENSITY = 0.22
 const SURFACE_SEGMENTS = 256
 const SAND_SEGMENTS = 128
 
@@ -139,6 +141,8 @@ const waterFragmentShader = /* glsl */ `
   uniform vec2 uSandRepeat;
   uniform float uSeaSize;
   uniform int uOctaves;
+  /** 1 = snowy shore (cool tint); 0 = warm sand beach. */
+  uniform float uBeachSnow;
 
   varying vec3 vWorld;
   varying float vShoreDist;
@@ -248,14 +252,17 @@ const waterFragmentShader = /* glsl */ `
     vec3 reflected = getSkyColor(reflect(eye, n)) * 0.35;
     vec3 waterCol = mix(refracted, reflected, fresnel);
 
-    // Shallow shoal — sand near shore, deepen to blue outward.
+    // Shallow shoal — sand (or snow) near shore, deepen to blue outward.
     vec2 sandUv = (p.xz / uSeaSize + 0.5) * uSandRepeat + n.xz * 0.35;
     vec3 sand = texture2D(uSandMap, sandUv).rgb;
     float nearShore = 1.0 - smoothstep(-0.6, 5.5, vShoreDist);
     float deep = smoothstep(0.4, 7.0, vShoreDist);
     waterCol = mix(waterCol, SEA_BASE * 1.6 + SEA_WATER_COLOR * 0.55, deep * 0.7);
-    vec3 sandDry = sand * vec3(1.06, 0.96, 0.76);
-    vec3 sandWet = mix(sand * vec3(1.0, 0.92, 0.7), vec3(0.12, 0.32, 0.44), 0.22);
+    vec3 dryMul = mix(vec3(1.06, 0.96, 0.76), vec3(1.04, 1.06, 1.1), uBeachSnow);
+    vec3 wetMul = mix(vec3(1.0, 0.92, 0.7), vec3(0.86, 0.92, 1.02), uBeachSnow);
+    vec3 wetBlue = mix(vec3(0.12, 0.32, 0.44), vec3(0.1, 0.22, 0.36), uBeachSnow);
+    vec3 sandDry = sand * dryMul;
+    vec3 sandWet = mix(sand * wetMul, wetBlue, mix(0.22, 0.12, uBeachSnow));
     sandWet = mix(sandDry, sandWet, smoothstep(-1.0, 0.8, vShoreDist));
     float sandShow = mix(0.14, 0.9, nearShore);
     vec3 color = mix(waterCol, sandWet, sandShow);
@@ -344,6 +351,8 @@ export interface SeaSystem {
   mesh: THREE.Object3D
   /** World Y of the island plateau (arena / steel sit here). */
   islandTopY: number
+  /** Swap outer beach + shoal to snow when the arena has snow tiles. */
+  setSnowBeach: (enabled: boolean) => void
   update: (camera: THREE.Camera) => void
   dispose: () => void
 }
@@ -451,6 +460,7 @@ export function createSea(options: {
     SAND_SEGMENTS,
   )
   sandGeometry.rotateX(-Math.PI / 2)
+  const shoreHeights = new Float32Array(sandGeometry.attributes.position.count)
   {
     const pos = sandGeometry.attributes.position
     const colors = new Float32Array(pos.count * 3)
@@ -462,6 +472,7 @@ export function createSea(options: {
       const z = pos.getZ(i)
       const y = islandHeight(x, z, quayHalf)
       pos.setY(i, y)
+      shoreHeights[i] = y
       // Height wetness only — keep underwater sand warm so the shoal reads.
       const above = THREE.MathUtils.smoothstep(y, WATER_Y - 0.2, WATER_Y + 0.1)
       tmp.copy(wet).lerp(dry, above)
@@ -495,6 +506,46 @@ export function createSea(options: {
     // finest octave costs a measurable share of the frame on high-resolution
     // displays while adding little that reads at play distance.
     uOctaves: { value: 3 },
+    uBeachSnow: { value: 0 },
+  }
+
+  let snowBeach = false
+  let snowMap: THREE.Texture | undefined
+  let snowNormal: THREE.Texture | undefined
+
+  const ensureSnowMaps = () => {
+    if (snowMap && snowNormal) return
+    const loader = new THREE.TextureLoader()
+    const snowRepeat = new THREE.Vector2(
+      size * SNOW_GRAIN_DENSITY,
+      size * SNOW_GRAIN_DENSITY,
+    )
+    snowMap = loader.load('images/snow.jpg')
+    snowMap.colorSpace = THREE.SRGBColorSpace
+    snowMap.wrapS = snowMap.wrapT = THREE.RepeatWrapping
+    snowMap.anisotropy = 4
+    snowMap.repeat.copy(snowRepeat)
+    snowNormal = loader.load('images/snow_normal.jpg')
+    snowNormal.wrapS = snowNormal.wrapT = THREE.RepeatWrapping
+    snowNormal.anisotropy = 4
+    snowNormal.repeat.copy(snowRepeat)
+  }
+
+  const paintShoreColors = (asSnow: boolean) => {
+    const colors = sandGeometry.attributes.color as THREE.BufferAttribute
+    const dry = new THREE.Color(asSnow ? 0xf0f4fa : 0xe8d4a8)
+    const wet = new THREE.Color(asSnow ? 0xc5d0de : 0xd4bc8e)
+    const tmp = new THREE.Color()
+    for (let i = 0; i < shoreHeights.length; i++) {
+      const above = THREE.MathUtils.smoothstep(
+        shoreHeights[i],
+        WATER_Y - 0.2,
+        WATER_Y + 0.1,
+      )
+      tmp.copy(wet).lerp(dry, above)
+      colors.setXYZ(i, tmp.r, tmp.g, tmp.b)
+    }
+    colors.needsUpdate = true
   }
 
   const waterMaterial = new THREE.ShaderMaterial({
@@ -546,6 +597,38 @@ export function createSea(options: {
   return {
     mesh: group,
     islandTopY: ISLAND_TOP_Y,
+    setSnowBeach(enabled) {
+      if (enabled === snowBeach) return
+      snowBeach = enabled
+      if (enabled) {
+        ensureSnowMaps()
+        sandMaterial.map = snowMap!
+        sandMaterial.normalMap = snowNormal!
+        // Stronger relief than sand — fine tiling keeps it from reading chunky.
+        sandMaterial.normalScale.set(2.0, 2.0)
+        sandMaterial.roughness = 0.88
+        sandMaterial.emissive.set(0x141c24)
+        sandMaterial.emissiveIntensity = 0.06
+        uniforms.uSandMap.value = snowMap!
+        uniforms.uSandRepeat.value.copy(snowMap!.repeat)
+        uniforms.uBeachSnow.value = 1
+        // Tropical clutter reads wrong on a snow shore.
+        floats.group.visible = false
+      } else {
+        sandMaterial.map = sandMap
+        sandMaterial.normalMap = sandNormal
+        sandMaterial.normalScale.set(0.22, 0.22)
+        sandMaterial.roughness = 0.96
+        sandMaterial.emissive.set(0x2e2418)
+        sandMaterial.emissiveIntensity = 0.12
+        uniforms.uSandMap.value = sandMap
+        uniforms.uSandRepeat.value.copy(sandMap.repeat)
+        uniforms.uBeachSnow.value = 0
+        floats.group.visible = true
+      }
+      sandMaterial.needsUpdate = true
+      paintShoreColors(enabled)
+    },
     update(camera) {
       elapsed += 1 / 60
       uniforms.uTime.value = elapsed
@@ -559,6 +642,8 @@ export function createSea(options: {
       sandMaterial.dispose()
       sandMap.dispose()
       sandNormal.dispose()
+      snowMap?.dispose()
+      snowNormal?.dispose()
       waterGeometry.dispose()
       waterMaterial.dispose()
     },

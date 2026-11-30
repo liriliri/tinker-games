@@ -98,11 +98,29 @@ function createLeafAlphaMap(size = 128) {
  * Fluffytree volumetric canopy: lit/shadow/highlight gradient from tree centre
  * toward the sun, plus camera-facing normals so leaf cards stay full.
  */
+const TREE_SUMMER = {
+  lit: 0x21ff08,
+  shadow: 0x001d33,
+  highlight: 0x8cff00,
+} as const
+/** Snow-dusted canopy when the stage has snow tiles. */
+const TREE_WINTER = {
+  lit: 0xeef3f8,
+  shadow: 0x5a6b7e,
+  highlight: 0xffffff,
+} as const
+
 export function createTreeMaterial() {
   const uniforms = {
     uTime: { value: 0 },
     uLightDirection: { value: new THREE.Vector3(11, 13, 7).normalize() },
   }
+  const uLitColor = { value: new THREE.Color(TREE_SUMMER.lit) }
+  const uShadowColor = { value: new THREE.Color(TREE_SUMMER.shadow) }
+  const uHighlightColor = { value: new THREE.Color(TREE_SUMMER.highlight) }
+  /** 0 = full summer canopy; higher culls more leaf cards (winter). */
+  const uLeafSparse = { value: 0 }
+
   const alphaMap = createLeafAlphaMap()
   const material = new THREE.MeshLambertMaterial({
     color: 0xffffff,
@@ -118,13 +136,14 @@ export function createTreeMaterial() {
     shader.uniforms.uLightDirection = uniforms.uLightDirection
     shader.uniforms.uGradientStart = { value: -1 }
     shader.uniforms.uGradientEnd = { value: 2.7 }
-    shader.uniforms.uLitColor = { value: new THREE.Color(0x21ff08) }
-    shader.uniforms.uShadowColor = { value: new THREE.Color(0x001d33) }
-    shader.uniforms.uHighlightColor = { value: new THREE.Color(0x8cff00) }
+    shader.uniforms.uLitColor = uLitColor
+    shader.uniforms.uShadowColor = uShadowColor
+    shader.uniforms.uHighlightColor = uHighlightColor
     shader.uniforms.uHighlightStart = { value: 0.5 }
     shader.uniforms.uHighlightEnd = { value: 1.8 }
     shader.uniforms.uLeafShadowDarkness = { value: 0.2 }
     shader.uniforms.uCanopyCenterY = { value: TREE_CANOPY_CENTER_Y }
+    shader.uniforms.uLeafSparse = uLeafSparse
     // Middle ground — readable sway without looking frantic.
     shader.uniforms.uWindStrength = { value: 0.048 }
     shader.uniforms.uWindFrequency = { value: 7.5 }
@@ -190,6 +209,19 @@ export function createTreeMaterial() {
       uniform float uHighlightStart;
       uniform float uHighlightEnd;
       uniform float uLeafShadowDarkness;
+      uniform float uLeafSparse;
+      `,
+    )
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <alphamap_fragment>',
+      /* glsl */ `
+      #include <alphamap_fragment>
+      if (uLeafSparse > 0.01) {
+        // Thin the canopy — hash in world XZ so cards drop out irregularly.
+        vec2 hp = vWorldPosition.xz * 11.3;
+        float h = fract(sin(dot(hp, vec2(127.1, 311.7))) * 43758.5453);
+        if (h < uLeafSparse) discard;
+      }
       `,
     )
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -234,7 +266,19 @@ export function createTreeMaterial() {
       `,
     )
   }
-  material.customProgramCacheKey = () => 'battle-tank-fluffy-canopy-5'
+  material.customProgramCacheKey = () => 'battle-tank-fluffy-canopy-6-sparse'
 
-  return { material, uniforms }
+  return {
+    material,
+    uniforms,
+    /** Swap canopy to snow-dusted white when the stage has snow. */
+    setSnowCovered(enabled: boolean) {
+      const palette = enabled ? TREE_WINTER : TREE_SUMMER
+      uLitColor.value.setHex(palette.lit)
+      uShadowColor.value.setHex(palette.shadow)
+      uHighlightColor.value.setHex(palette.highlight)
+      // Uniform-only — avoid needsUpdate / shader recompile each stage.
+      uLeafSparse.value = enabled ? 0.22 : 0
+    },
+  }
 }

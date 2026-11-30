@@ -10,7 +10,13 @@ import type { TankPalette } from './palette'
 /** Fit the longer hull edge inside one Battle City cell (margin so guns clear walls). */
 const TARGET_SPAN = 0.76
 /** Beam scale vs gameplay tread spacing — keeps the mesh inside the cell. */
-const TRACK_SPAN_SCALE = 0.88
+export const TRACK_SPAN_SCALE = 0.88
+
+/** World X of each tread centreline for this kit (matches running-gear mesh). */
+export function tankTrackHalfWidth(level: TankLevel) {
+  const widthScale = (TANK_KITS[level].widthScale ?? 1) * TRACK_SPAN_SCALE
+  return TANK_TRACK_HALF_WIDTH * widthScale
+}
 /** Real MBTs are low; lift them so the camera can read detail. */
 const HEIGHT_BOOST = 1.55
 /** Segments along each rounded edge — 2 is enough at this scale. */
@@ -118,7 +124,7 @@ export function createTankModel(level: TankLevel, palette: TankPalette) {
   const hullH = sy(spec.hull.h)
   const hullL = s(spec.hull.l)
   const widthScale = (spec.widthScale ?? 1) * TRACK_SPAN_SCALE
-  const trackX = TANK_TRACK_HALF_WIDTH * widthScale
+  const trackX = tankTrackHalfWidth(level)
   const trackThick = 0.055 * Math.min(1, 0.85 + widthScale * 0.15)
   const trackH = 0.15
   const wheelR = level === 'fast' ? 0.05 : 0.055

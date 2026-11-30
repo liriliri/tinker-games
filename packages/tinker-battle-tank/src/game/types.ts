@@ -26,6 +26,11 @@ export interface Tank {
   y: number
   direction: Direction
   moving: boolean
+  /**
+   * Remaining snow-coast distance in cells. Refilled while driving on snow;
+   * drains after input stops.
+   */
+  slide: number
   /** ms until the tank may fire again. */
   cooldown: number
   /** ms while the tank cannot move. */

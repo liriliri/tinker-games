@@ -4,6 +4,12 @@ import extend from 'licia/extend'
 import random from 'licia/random'
 import { fbm, hash2 } from '../lib/noise'
 import { TANK_TRACK_HALF_WIDTH } from './constants'
+import { TRACK_SPAN_SCALE } from './models/buildTank'
+import {
+  MAX_SNOW_RUTS,
+  SNOW_RUT_LIFE,
+  type SnowRutUniforms,
+} from './models/snow'
 
 /**
  * Saltline-style wetness height field (R). Higher = dry plateaus;
@@ -75,13 +81,16 @@ function createWetMask(
 const MAX_TANK_RIPPLES = 20
 const MAX_TRACK_MARKS = 32
 
-/** Local X offset of each tread from tank center (matches createTankModel). */
-const TRACK_HALF_WIDTH = TANK_TRACK_HALF_WIDTH
+/** Reference tread half-width at widthScale 1 (matches createTankModel). */
+const TRACK_HALF_WIDTH_REF = TANK_TRACK_HALF_WIDTH * TRACK_SPAN_SCALE
 
 /** How long a tread-watermark batch lingers (whole trail fades together). */
 const TRACK_MARK_LIFE = 1.85
 /** After leaving water, keep stamping for this long (shared birth time). */
 const TRACK_MARK_SPAWN_WINDOW = 0.75
+/** Snow exit trail — shorter than wet watermarks. */
+const SNOW_TRACK_MARK_SPAWN_WINDOW = 0.32
+const SNOW_TRACK_MARK_LIFE = 1.15
 
 interface WetUniforms {
   uTime: { value: number }
@@ -95,7 +104,7 @@ interface WetUniforms {
   uRipples: { value: THREE.Vector4[] }
   /** xy = world XZ, z = birth, w = strength. */
   uTrackMarks: { value: THREE.Vector4[] }
-  /** xy = forward direction on XZ for each tread mark. */
+  /** xy = forward on XZ; z = 1 snow / 0 wet; w = print scale vs full-size kit. */
   uTrackMarkDir: { value: THREE.Vector4[] }
 }
 
@@ -187,34 +196,53 @@ export function augmentWetConcrete(
           vec3(0.008, 0.01, 0.012) * deep;
         diffuseColor.rgb = mix(diffuseColor.rgb, wetBed, gPuddle * 0.72);
 
-        // Fading tread watermarks left after driving out of a puddle.
-        float markSum = 0.0;
+        // Exit tread prints — dark damp from puddles, white powder from snow.
+        float wetMark = 0.0;
+        float snowMark = 0.0;
         for (int i = 0; i < ${MAX_TRACK_MARKS}; i++) {
           float str = uTrackMarks[i].w;
           if (str < 0.01) continue;
+          float isSnowPrint = uTrackMarkDir[i].z;
+          float life = isSnowPrint > 0.5
+            ? ${SNOW_TRACK_MARK_LIFE.toFixed(2)}
+            : ${TRACK_MARK_LIFE.toFixed(1)};
           float age = uTime - uTrackMarks[i].z;
-          if (age < 0.0 || age > ${TRACK_MARK_LIFE.toFixed(1)}) continue;
-          float fade = 1.0 - age / ${TRACK_MARK_LIFE.toFixed(1)};
+          if (age < 0.0 || age > life) continue;
+          float fade = 1.0 - age / life;
           fade = fade * fade * (3.0 - 2.0 * fade);
           vec2 d = gxz - uTrackMarks[i].xy;
           vec2 fwd = uTrackMarkDir[i].xy;
           vec2 side = vec2(fwd.y, -fwd.x);
           float along = abs(dot(d, fwd));
           float across = abs(dot(d, side));
+          // Scale print size with the tank's tread beam (basic is narrower).
+          float ps = max(uTrackMarkDir[i].w, 0.35);
+          // Snow prints are stubbier along the path.
+          float alongLo = mix(0.1, 0.055, isSnowPrint) * ps;
+          float alongHi = mix(0.22, 0.12, isSnowPrint) * ps;
           float print =
-            (1.0 - wsm(0.045, 0.09, across)) *
-            (1.0 - wsm(0.1, 0.22, along));
-          markSum += print * str * fade;
+            (1.0 - wsm(0.045 * ps, 0.09 * ps, across)) *
+            (1.0 - wsm(alongLo, alongHi, along)) *
+            str *
+            fade;
+          if (isSnowPrint > 0.5) snowMark += print;
+          else wetMark += print;
         }
-        markSum = clamp(markSum, 0.0, 1.0);
-        // Dark damp tread print — visible on dry slab, fades out.
-        diffuseColor.rgb *= 1.0 - markSum * 0.42;
-        float markWet = markSum * 0.55;
+        wetMark = clamp(wetMark, 0.0, 1.0);
+        snowMark = clamp(snowMark, 0.0, 1.0);
+        diffuseColor.rgb *= 1.0 - wetMark * 0.42;
+        diffuseColor.rgb = mix(
+          diffuseColor.rgb,
+          vec3(0.94, 0.97, 1.0),
+          snowMark * 0.72
+        );
+        float markWet = wetMark * 0.55;
 
         gWetRough = mix(0.72, 0.36, gDamp);
         gWetRough = mix(gWetRough, 0.12, gSoak);
         gWetRough = mix(clamp(gWetRough, 0.1, 1.0), 0.04, gPuddle);
         gWetRough = mix(gWetRough, 0.22, markWet);
+        gWetRough = mix(gWetRough, 0.88, snowMark * 0.65);
 
         // Ripples only in standing water — shallow soak/damp stays still.
         gNxz = vec2(0.0);
@@ -300,7 +328,7 @@ export function augmentWetConcrete(
     )
   }
 
-  material.customProgramCacheKey = () => 'wet-concrete-saltline-28-river'
+  material.customProgramCacheKey = () => 'wet-concrete-saltline-31-short-snow'
   material.needsUpdate = true
 }
 
@@ -324,12 +352,16 @@ function createRiverMaskTexture(blocks: number, sub = 8) {
 
 export interface WetGroundSystem {
   uniforms: WetUniforms
+  /** Shared with the snow sheet — twin sunk tread ruts while driving on snow. */
+  snowRutUniforms: SnowRutUniforms
   hideMeshes: THREE.Object3D[]
   /** Rebuild puddle layout (call on each stage / game start). */
   reshuffle: () => void
   /** Mark arena cells that should open into the river channel. */
   setRiverCells: (rivers: ArrayLike<boolean | number>) => void
-  /** Call each frame a tank moves — spawns twin tread wakes in wet areas. */
+  /** Keep puddles off snow cells (dry concrete under the snow sheet). */
+  setSnowCells: (snows: ArrayLike<boolean | number>) => void
+  /** Call each frame a tank moves — wet wakes + exit tread prints (puddle/snow). */
   notifyTankMotion: (
     tankId: number,
     worldX: number,
@@ -337,6 +369,8 @@ export interface WetGroundSystem {
     timeSec: number,
     /** Yaw in radians (same as tank group.rotation.y). */
     yaw: number,
+    /** Tread centreline half-width in world units (from tankTrackHalfWidth). */
+    trackHalfWidth?: number,
   ) => void
   clearTank: (tankId: number) => void
   update: (
@@ -370,6 +404,14 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
     { length: MAX_TRACK_MARKS },
     () => new THREE.Vector4(0, 1, 0, 0),
   )
+  const snowRuts = Array.from(
+    { length: MAX_SNOW_RUTS },
+    () => new THREE.Vector4(0, 0, -10, 0),
+  )
+  const snowRutDir = Array.from(
+    { length: MAX_SNOW_RUTS },
+    () => new THREE.Vector4(0, 1, 0, 1),
+  )
   const riverMask = createRiverMaskTexture(Math.round(fieldSize))
   const uniforms: WetUniforms = {
     uTime: { value: 0 },
@@ -382,9 +424,18 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
     uTrackMarks: { value: trackMarks },
     uTrackMarkDir: { value: trackMarkDir },
   }
+  const snowRutUniforms: SnowRutUniforms = {
+    uTime: uniforms.uTime,
+    uSnowRuts: { value: snowRuts },
+    uSnowRutDir: { value: snowRutDir },
+    uSnowRutLife: { value: SNOW_RUT_LIFE },
+  }
 
   let rippleWrite = 0
   let markWrite = 0
+  let snowRutWrite = 0
+  /** Latest snow layout — reapplied after every puddle reshuffle. */
+  let snowCells: ArrayLike<boolean | number> | null = null
   const lastTank = new Map<
     number,
     {
@@ -392,10 +443,13 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
       z: number
       lastRipple: number
       lastMark: number
+      lastSnowRut: number
       wetCarry: number
       /** Shared birth time for one exit trail so it fades as a whole. */
       exitBatchTime: number
-      lastTime: number
+      /** Same exit-trail idea after leaving snow onto dry concrete. */
+      snowCarry: number
+      snowExitBatchTime: number
     }
   >()
 
@@ -426,6 +480,49 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
     return clamp((0.48 - h) / 0.28, 0, 1)
   }
 
+  /** Arena cell under world XZ (matches scene cellToWorld / tank centres). */
+  const sampleSnow = (worldX: number, worldZ: number) => {
+    if (!snowCells) return false
+    const blocks = Math.round(fieldSize)
+    const col = Math.floor(worldX + fieldSize * 0.5)
+    const row = Math.floor(worldZ + fieldSize * 0.5)
+    if (col < 0 || row < 0 || col >= blocks || row >= blocks) return false
+    return !!snowCells[row * blocks + col]
+  }
+
+  const stampExitTreads = (
+    worldX: number,
+    worldZ: number,
+    ox: number,
+    oz: number,
+    birth: number,
+    fwdX: number,
+    fwdZ: number,
+    asSnow: boolean,
+    printScale: number,
+  ) => {
+    spawnTrackMark(
+      worldX - ox,
+      worldZ - oz,
+      birth,
+      1,
+      fwdX,
+      fwdZ,
+      asSnow,
+      printScale,
+    )
+    spawnTrackMark(
+      worldX + ox,
+      worldZ + oz,
+      birth,
+      1,
+      fwdX,
+      fwdZ,
+      asSnow,
+      printScale,
+    )
+  }
+
   const spawnRipple = (
     x: number,
     z: number,
@@ -443,20 +540,64 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
     strength: number,
     fwdX: number,
     fwdZ: number,
+    asSnow = false,
+    printScale = 1,
   ) => {
     trackMarks[markWrite].set(x, z, timeSec, strength)
-    trackMarkDir[markWrite].set(fwdX, fwdZ, 0, 0)
+    trackMarkDir[markWrite].set(fwdX, fwdZ, asSnow ? 1 : 0, printScale)
     markWrite = (markWrite + 1) % MAX_TRACK_MARKS
+  }
+
+  const spawnSnowRut = (
+    x: number,
+    z: number,
+    timeSec: number,
+    strength: number,
+    fwdX: number,
+    fwdZ: number,
+    printScale: number,
+  ) => {
+    snowRuts[snowRutWrite].set(x, z, timeSec, strength)
+    snowRutDir[snowRutWrite].set(fwdX, fwdZ, 0, printScale)
+    snowRutWrite = (snowRutWrite + 1) % MAX_SNOW_RUTS
   }
 
   const clearMarks = () => {
     for (let i = 0; i < MAX_TANK_RIPPLES; i += 1) ripples[i].w = 0
     for (let i = 0; i < MAX_TRACK_MARKS; i += 1) trackMarks[i].w = 0
+    for (let i = 0; i < MAX_SNOW_RUTS; i += 1) snowRuts[i].w = 0
     lastTank.clear()
+  }
+
+  /** Raise wet-mask height on snow cells so basins never form under snow. */
+  const applySnowDry = () => {
+    if (!snowCells) return
+    const blocks = Math.round(fieldSize)
+    const cell = maskSize / blocks
+    for (let row = 0; row < blocks; row += 1) {
+      for (let col = 0; col < blocks; col += 1) {
+        if (!snowCells[row * blocks + col]) continue
+        const x0 = Math.floor(col * cell)
+        const y0 = Math.floor(row * cell)
+        const x1 = Math.floor((col + 1) * cell)
+        const y1 = Math.floor((row + 1) * cell)
+        for (let y = y0; y < y1; y += 1) {
+          for (let x = x0; x < x1; x += 1) {
+            const p = (y * maskSize + x) * 4
+            maskData[p] = 255
+            maskData[p + 1] = 255
+            maskData[p + 2] = 255
+            maskData[p + 3] = 255
+          }
+        }
+      }
+    }
+    maskBundle.texture.needsUpdate = true
   }
 
   return {
     uniforms,
+    snowRutUniforms,
     hideMeshes: [],
     reshuffle() {
       const prev = maskBundle.texture
@@ -466,6 +607,11 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
       uniforms.uMask.value = maskBundle.texture
       prev.dispose()
       clearMarks()
+      applySnowDry()
+    },
+    setSnowCells(snows) {
+      snowCells = snows
+      applySnowDry()
     },
     setRiverCells(rivers) {
       const n = riverMask.blocks
@@ -504,7 +650,14 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
       riverMask.texture.needsUpdate = true
       uniforms.uRiverCut.value = any
     },
-    notifyTankMotion(tankId, worldX, worldZ, timeSec, yaw) {
+    notifyTankMotion(
+      tankId,
+      worldX,
+      worldZ,
+      timeSec,
+      yaw,
+      trackHalfWidth = TRACK_HALF_WIDTH_REF,
+    ) {
       let prev = lastTank.get(tankId)
       if (!prev) {
         lastTank.set(tankId, {
@@ -512,30 +665,38 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
           z: worldZ,
           lastRipple: -1,
           lastMark: -1,
+          lastSnowRut: -1,
           wetCarry: 0,
           exitBatchTime: -1,
-          lastTime: timeSec,
+          snowCarry: 0,
+          snowExitBatchTime: -1,
         })
         return
       }
       const dist = Math.hypot(worldX - prev.x, worldZ - prev.z)
       prev.x = worldX
       prev.z = worldZ
-      prev.lastTime = timeSec
 
       const puddle = samplePuddle(worldX, worldZ)
       if (puddle > 0.35) {
         prev.wetCarry = 1
         prev.exitBatchTime = -1
       }
+      const onSnow = sampleSnow(worldX, worldZ)
+      if (onSnow) {
+        prev.snowCarry = 1
+        prev.snowExitBatchTime = -1
+      }
 
       if (dist < 0.02) return
 
       const c = Math.cos(yaw)
       const s = Math.sin(yaw)
+      const half = trackHalfWidth
+      const printScale = half / TRACK_HALF_WIDTH_REF
       // Local ±X treads → world XZ.
-      const ox = TRACK_HALF_WIDTH * c
-      const oz = -TRACK_HALF_WIDTH * s
+      const ox = half * c
+      const oz = -half * s
       // Local +Z forward → world XZ.
       const fwdX = s
       const fwdZ = c
@@ -548,30 +709,73 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
         prev.lastRipple = timeSec
       }
 
+      // On snow: twin sunk tread ruts in the powder sheet.
+      if (onSnow && timeSec - prev.lastSnowRut >= 0.05) {
+        const strength = Math.min(1.0, 0.55 + dist * 3.5)
+        spawnSnowRut(
+          worldX - ox,
+          worldZ - oz,
+          timeSec,
+          strength,
+          fwdX,
+          fwdZ,
+          printScale,
+        )
+        spawnSnowRut(
+          worldX + ox,
+          worldZ + oz,
+          timeSec,
+          strength,
+          fwdX,
+          fwdZ,
+          printScale,
+        )
+        prev.lastSnowRut = timeSec
+      }
+
       // Exit trail: stamp briefly with one shared birth time → fades as a whole.
       if (prev.wetCarry > 0 && puddle < 0.5) {
         if (prev.exitBatchTime < 0) prev.exitBatchTime = timeSec
         const age = timeSec - prev.exitBatchTime
         if (age <= TRACK_MARK_SPAWN_WINDOW && timeSec - prev.lastMark >= 0.06) {
-          spawnTrackMark(
-            worldX - ox,
-            worldZ - oz,
+          stampExitTreads(
+            worldX,
+            worldZ,
+            ox,
+            oz,
             prev.exitBatchTime,
-            1,
             fwdX,
             fwdZ,
-          )
-          spawnTrackMark(
-            worldX + ox,
-            worldZ + oz,
-            prev.exitBatchTime,
-            1,
-            fwdX,
-            fwdZ,
+            false,
+            printScale,
           )
           prev.lastMark = timeSec
         }
         if (age > TRACK_MARK_SPAWN_WINDOW) prev.wetCarry = 0
+      }
+
+      // Snow → dry deck: twin white powder tread creases (short trail).
+      if (prev.snowCarry > 0 && !onSnow) {
+        if (prev.snowExitBatchTime < 0) prev.snowExitBatchTime = timeSec
+        const age = timeSec - prev.snowExitBatchTime
+        if (
+          age <= SNOW_TRACK_MARK_SPAWN_WINDOW &&
+          timeSec - prev.lastMark >= 0.06
+        ) {
+          stampExitTreads(
+            worldX,
+            worldZ,
+            ox,
+            oz,
+            prev.snowExitBatchTime,
+            fwdX,
+            fwdZ,
+            true,
+            printScale,
+          )
+          prev.lastMark = timeSec
+        }
+        if (age > SNOW_TRACK_MARK_SPAWN_WINDOW) prev.snowCarry = 0
       }
     },
     clearTank(tankId) {
@@ -585,11 +789,14 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
         }
       }
       for (let i = 0; i < MAX_TRACK_MARKS; i += 1) {
-        if (
-          trackMarks[i].w > 0 &&
-          timeSec - trackMarks[i].z > TRACK_MARK_LIFE
-        ) {
-          trackMarks[i].w = 0
+        if (trackMarks[i].w <= 0) continue
+        const life =
+          trackMarkDir[i].z > 0.5 ? SNOW_TRACK_MARK_LIFE : TRACK_MARK_LIFE
+        if (timeSec - trackMarks[i].z > life) trackMarks[i].w = 0
+      }
+      for (let i = 0; i < MAX_SNOW_RUTS; i += 1) {
+        if (snowRuts[i].w > 0 && timeSec - snowRuts[i].z > SNOW_RUT_LIFE) {
+          snowRuts[i].w = 0
         }
       }
     },

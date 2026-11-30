@@ -3,6 +3,7 @@ import contain from 'licia/contain'
 import each from 'licia/each'
 import lpad from 'licia/lpad'
 import { t } from '../lib/i18n'
+import { stageSelectCount } from '../game/randomStage'
 import { STAGES } from '../game/stages'
 import { MenuRuins } from './menuRuins'
 
@@ -69,7 +70,8 @@ export class Hud {
     'over-detail',
   ) as HTMLElement
 
-  private selectedStage = 0
+  /** Menu index: 0 = endless 00, 1..N = campaign 01..N. */
+  private selectedStage = 1
   private playerCount = 1
   private readonly onePlayerButton = document.getElementById(
     'button-one-player',
@@ -154,14 +156,10 @@ export class Hud {
   }
 
   private selectStage(index: number) {
-    const count = STAGES.length
+    const count = stageSelectCount(STAGES.length)
     this.selectedStage = ((index % count) + count) % count
     if (this.menuStageValue) {
-      this.menuStageValue.textContent = lpad(
-        String(this.selectedStage + 1),
-        2,
-        '0',
-      )
+      this.menuStageValue.textContent = lpad(String(this.selectedStage), 2, '0')
     }
   }
 
@@ -193,8 +191,9 @@ export class Hud {
     if (this.stageChip) this.stageChip.hidden = false
   }
 
-  setStage(stage: number) {
-    this.stageNumber.textContent = String(stage)
+  setStage(stage: number | string) {
+    this.stageNumber.textContent =
+      typeof stage === 'number' ? lpad(String(stage), 2, '0') : stage
   }
 
   setEnemyCount(remaining: number) {
@@ -248,9 +247,9 @@ export class Hud {
     this.showPanel('pause')
   }
 
-  showStageClear(stage: number, score: number) {
+  showStageClear(nextStage: number, score: number) {
     this.stopMenu()
-    this.clearDetail.textContent = `${t('nextStage')} ${stage + 1} · ${t('score')} ${score}`
+    this.clearDetail.textContent = `${t('nextStage')} ${lpad(String(nextStage), 2, '0')} · ${t('score')} ${score}`
     this.showPanel('clear')
   }
 
