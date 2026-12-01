@@ -35,12 +35,25 @@ const KEY_BINDINGS: Record<string, KeyBinding> = {
   Slash: { player: 1, action: 'fire' },
 }
 
+const TOUCH_STICK_RADIUS = 56
+const TOUCH_STICK_DEADZONE = 8
+
 /** True on devices with a touch screen. */
 function isTouchDevice() {
   return (
     typeof window !== 'undefined' &&
-    ('ontouchstart' in window || (navigator.maxTouchPoints ?? 0) > 0)
+    ('ontouchstart' in window ||
+      (navigator.maxTouchPoints ?? 0) > 0 ||
+      window.matchMedia('(pointer: coarse)').matches)
   )
+}
+
+function tryCapturePointer(target: EventTarget | null, pointerId: number) {
+  try {
+    ;(target as Element | null)?.setPointerCapture?.(pointerId)
+  } catch {
+    // Capture can fail on some targets; window listeners still work.
+  }
 }
 
 interface TouchStick {
@@ -55,10 +68,13 @@ interface TouchStick {
 export class GameInput {
   private readonly pressed = new Set<string>()
   private readonly touchSticks = new Map<number, TouchStick>()
-  private readonly touchFire = new Set<number>()
+  /** pointerId → player index for the on-screen fire button. */
+  private readonly touchFire = new Map<number, 0 | 1>()
   private readonly stickElements: HTMLElement[] = []
   private readonly fireButtons: HTMLElement[] = []
   private enabled = false
+  private padPauseWas = false
+  private pauseLatched = false
 
   constructor() {
     window.addEventListener('keydown', this.onKeyDown)
@@ -78,21 +94,26 @@ export class GameInput {
   setEnabled(enabled: boolean) {
     this.enabled = enabled
     if (!enabled) {
-      this.pressed.clear()
-      this.touchSticks.clear()
-      this.touchFire.clear()
-      this.hideSticks()
+      this.clearTransient()
+      this.padPauseWas = false
+      this.pauseLatched = false
     }
   }
 
-  /** True when the player asked to pause. */
+  /** True when the player asked to pause (keyboard or gamepad Start). */
   consumePauseRequest() {
-    const requested = this.pressed.has('pause')
-    this.pressed.delete('pause')
+    const padPause = this.readPadPause()
+    const padEdge = padPause && !this.padPauseWas
+    this.padPauseWas = padPause
+
+    const requested = this.pauseLatched || padEdge
+    this.pauseLatched = false
     return requested
   }
 
   getInput(player: 0 | 1): PlayerInput {
+    if (!this.enabled) return { direction: null, fire: false }
+
     const directions: Direction[] = []
     let fire = false
 
@@ -117,7 +138,7 @@ export class GameInput {
       const dx = stick.x - stick.originX
       const dy = stick.y - stick.originY
       const length = Math.hypot(dx, dy)
-      if (length < 8) continue
+      if (length < TOUCH_STICK_DEADZONE) continue
       if (Math.abs(dx) > Math.abs(dy)) {
         directions.push(dx > 0 ? 'right' : 'left')
       } else {
@@ -125,10 +146,10 @@ export class GameInput {
       }
     }
 
-    for (const id of this.touchFire) {
-      const button = this.fireButtons[id]
-      if (button && $class.has(button, 'is-active')) {
+    for (const owner of this.touchFire.values()) {
+      if (owner === player) {
         fire = true
+        break
       }
     }
 
@@ -137,15 +158,13 @@ export class GameInput {
 
   /** Creates the on-screen controls; call once the game starts. */
   createTouchControls(playerCount: number) {
-    each(document.querySelectorAll('.touch-controls'), (element) => {
-      element.remove()
-    })
-    this.stickElements.length = 0
-    this.fireButtons.length = 0
+    this.clearTouchDom()
 
     // Only offer on-screen controls on devices that actually have a touch
     // screen, so the desktop layout stays clean.
     if (!isTouchDevice()) return
+
+    document.body.classList.toggle('is-two-player', playerCount > 1)
 
     for (let player = 0; player < playerCount; player += 1) {
       const container = document.createElement('div')
@@ -155,7 +174,12 @@ export class GameInput {
           <div class="touch-stick-ring"></div>
           <div class="touch-stick-knob"></div>
         </div>
-        <button class="touch-fire" type="button" aria-label="${t('fire')}">${t('fire')}</button>
+        <button
+          class="touch-fire"
+          type="button"
+          data-player="${player}"
+          aria-label="${t('fire')}"
+        >${t('fire')}</button>
       `
       document.body.appendChild(container)
       this.stickElements[player] = container.querySelector(
@@ -168,16 +192,31 @@ export class GameInput {
   }
 
   removeTouchControls() {
+    this.clearTouchDom()
+  }
+
+  private clearTouchDom() {
     each(document.querySelectorAll('.touch-controls'), (element) => {
       element.remove()
     })
     this.stickElements.length = 0
     this.fireButtons.length = 0
+    this.touchSticks.clear()
+    this.touchFire.clear()
+    document.body.classList.remove('is-two-player')
+  }
+
+  private clearTransient() {
+    this.pressed.clear()
+    this.touchSticks.clear()
+    this.touchFire.clear()
+    this.hideSticks()
+    this.clearFireButtons()
   }
 
   private onKeyDown = (event: KeyboardEvent) => {
     if (event.code === 'Escape' || event.code === 'KeyP') {
-      this.pressed.add('pause')
+      if (!event.repeat) this.pauseLatched = true
       return
     }
     if (event.code === 'Space' || startWith(event.code, 'Arrow')) {
@@ -191,28 +230,36 @@ export class GameInput {
   }
 
   private onBlur = () => {
-    this.pressed.clear()
-    this.touchSticks.clear()
-    this.touchFire.clear()
-    this.hideSticks()
+    this.clearTransient()
+    this.padPauseWas = false
+    this.pauseLatched = false
   }
 
   private onPointerDown = (event: PointerEvent) => {
+    if (!this.enabled) return
     if (event.pointerType === 'mouse') return
 
     const target = event.target as Element | null
-    if (target?.closest?.('.touch-fire')) {
-      const index = Number((target as HTMLElement).dataset.player ?? '0')
-      this.touchFire.add(index)
-      $class.add(target as HTMLElement, 'is-active')
+    const fireButton = target?.closest?.('.touch-fire') as HTMLElement | null
+    if (fireButton) {
+      const player = (Number(fireButton.dataset.player) === 1 ? 1 : 0) as 0 | 1
+      this.touchFire.set(event.pointerId, player)
+      $class.add(fireButton, 'is-active')
+      tryCapturePointer(fireButton, event.pointerId)
+      event.preventDefault()
       return
     }
     if (target?.closest?.('.touch-controls')) return
 
-    const player: 0 | 1 = event.clientX < window.innerWidth / 2 ? 0 : 1
-    if (player === 1 && this.stickElements.length < 2) return
+    const player = this.resolveStickPlayer(event.clientX)
+    if (player === null) return
 
-    const stick: TouchStick = {
+    // One stick per player — a second finger on the same side is ignored.
+    for (const stick of this.touchSticks.values()) {
+      if (stick.player === player) return
+    }
+
+    const next: TouchStick = {
       pointerId: event.pointerId,
       player,
       originX: event.clientX,
@@ -220,8 +267,10 @@ export class GameInput {
       x: event.clientX,
       y: event.clientY,
     }
-    this.touchSticks.set(event.pointerId, stick)
+    this.touchSticks.set(event.pointerId, next)
     this.showStick(player, event.clientX, event.clientY)
+    tryCapturePointer(event.target, event.pointerId)
+    event.preventDefault()
   }
 
   private onPointerMove = (event: PointerEvent) => {
@@ -233,13 +282,30 @@ export class GameInput {
   }
 
   private onPointerUp = (event: PointerEvent) => {
-    this.touchSticks.delete(event.pointerId)
-    each([...this.touchFire], (index) => {
-      const button = this.fireButtons[index]
+    const stick = this.touchSticks.get(event.pointerId)
+    if (stick) {
+      this.touchSticks.delete(event.pointerId)
+      this.hideStick(stick.player)
+    }
+
+    const firePlayer = this.touchFire.get(event.pointerId)
+    if (firePlayer !== undefined) {
+      this.touchFire.delete(event.pointerId)
+      const button = this.fireButtons[firePlayer]
       if (button) $class.remove(button, 'is-active')
-    })
-    this.touchFire.clear()
-    this.hideSticks()
+    }
+  }
+
+  /**
+   * 1P: stick on the left half so the right side stays free for fire.
+   * 2P: left half → P1, right half → P2.
+   */
+  private resolveStickPlayer(clientX: number): 0 | 1 | null {
+    const count = this.stickElements.length
+    if (count === 0) return null
+    const left = clientX < window.innerWidth / 2
+    if (count === 1) return left ? 0 : null
+    return left ? 0 : 1
   }
 
   private showStick(player: 0 | 1, x: number, y: number) {
@@ -257,18 +323,40 @@ export class GameInput {
     const dx = stick.x - stick.originX
     const dy = stick.y - stick.originY
     const length = Math.hypot(dx, dy)
-    const scale = length > 56 ? 56 / length : 1
+    const scale = length > TOUCH_STICK_RADIUS ? TOUCH_STICK_RADIUS / length : 1
     knob.style.transform = `translate(${dx * scale}px, ${dy * scale}px)`
   }
 
+  private hideStick(player: 0 | 1) {
+    const element = this.stickElements[player]
+    if (!element) return
+    $class.remove(element, 'is-active')
+    const knob = element.querySelector(
+      '.touch-stick-knob',
+    ) as HTMLElement | null
+    if (knob) knob.style.transform = 'translate(0px, 0px)'
+  }
+
   private hideSticks() {
-    each(this.stickElements, (element) => {
-      $class.remove(element, 'is-active')
-      const knob = element.querySelector(
-        '.touch-stick-knob',
-      ) as HTMLElement | null
-      if (knob) knob.style.transform = 'translate(0px, 0px)'
+    each(this.stickElements, (_element, index) => {
+      this.hideStick(index as 0 | 1)
     })
+  }
+
+  private clearFireButtons() {
+    each(this.fireButtons, (button) => {
+      $class.remove(button, 'is-active')
+    })
+  }
+
+  /** Standard mapping: button 9 is Start. */
+  private readPadPause() {
+    const pads = navigator.getGamepads?.()
+    if (!pads) return false
+    for (const pad of pads) {
+      if (pad?.buttons[9]?.pressed) return true
+    }
+    return false
   }
 
   private readGamepad(player: 0 | 1) {
@@ -277,13 +365,11 @@ export class GameInput {
 
     for (const pad of pads) {
       if (!pad) continue
-      const isPlayerTwo = player === 1
-      const matches = isPlayerTwo ? pad.index % 2 === 1 : pad.index % 2 === 0
+      const matches = player === 1 ? pad.index % 2 === 1 : pad.index % 2 === 0
       if (!matches) continue
 
       const { x, y } = readPadAxes(pad, DRIVE_GAMEPAD_DEADZONE)
 
-      const buttons = pad.buttons
       let direction: Direction | null = null
       if (x !== 0 || y !== 0) {
         direction =
@@ -296,11 +382,13 @@ export class GameInput {
               : 'up'
       }
 
+      const buttons = pad.buttons
       const fire = Boolean(
         buttons[0]?.pressed ||
         buttons[1]?.pressed ||
         buttons[2]?.pressed ||
-        buttons[5]?.pressed,
+        buttons[5]?.pressed ||
+        buttons[7]?.pressed,
       )
 
       return { direction, fire }

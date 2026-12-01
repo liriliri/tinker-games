@@ -97,13 +97,7 @@ export class Hud {
   /** Which popup (if any) currently owns the keyboard cursor. */
   private popupActive: 'pause' | 'over' | null = null
   private popupFocusIndex = 0
-  private prevPad = {
-    up: false,
-    down: false,
-    left: false,
-    right: false,
-    confirm: false,
-  }
+  private prevPad = idlePadState()
   private readonly menuRuins: MenuRuins | null
 
   constructor(callbacks: HudCallbacks) {
@@ -165,8 +159,14 @@ export class Hud {
     this.applyTranslations()
   }
 
-  /** Poll gamepad while the main menu is open (called from the game loop). */
+  /**
+   * Poll gamepad for menu / pause / game-over UI (called from the game loop).
+   */
   updateMenu() {
+    if (this.popupActive) {
+      this.pollPopupGamepad()
+      return
+    }
     if (!this.menuActive) return
     this.pollMenuGamepad()
   }
@@ -288,6 +288,8 @@ export class Hud {
   private openPopup(panel: 'pause' | 'over') {
     this.popupActive = panel
     this.setPopupFocus(0)
+    // Seed edges so a held Start that opened pause cannot also confirm Resume.
+    this.prevPad = this.readPadUiState()
   }
 
   private setPopupFocus(index: number) {
@@ -440,8 +442,38 @@ export class Hud {
   }
 
   private pollMenuGamepad() {
+    const state = this.readPadUiState()
+
+    if (state.up && !this.prevPad.up) this.moveMenuFocus(-1)
+    if (state.down && !this.prevPad.down) this.moveMenuFocus(1)
+    if (state.left && !this.prevPad.left && this.menuFocus === 'stage') {
+      this.selectStage(this.selectedStage - 1)
+    }
+    if (state.right && !this.prevPad.right && this.menuFocus === 'stage') {
+      this.selectStage(this.selectedStage + 1)
+    }
+    if (state.confirm && !this.prevPad.confirm) this.confirmMenuFocus()
+
+    this.prevPad = state
+  }
+
+  private pollPopupGamepad() {
+    const state = this.readPadUiState()
+
+    if (state.up && !this.prevPad.up) {
+      this.setPopupFocus(this.popupFocusIndex - 1)
+    }
+    if (state.down && !this.prevPad.down) {
+      this.setPopupFocus(this.popupFocusIndex + 1)
+    }
+    if (state.confirm && !this.prevPad.confirm) this.confirmPopupFocus()
+
+    this.prevPad = state
+  }
+
+  private readPadUiState(): PadUiState {
     const pads = navigator.getGamepads?.()
-    if (!pads) return
+    if (!pads) return idlePadState()
 
     let up = false
     let down = false
@@ -465,16 +497,18 @@ export class Hud {
       }
     }
 
-    if (up && !this.prevPad.up) this.moveMenuFocus(-1)
-    if (down && !this.prevPad.down) this.moveMenuFocus(1)
-    if (left && !this.prevPad.left && this.menuFocus === 'stage') {
-      this.selectStage(this.selectedStage - 1)
-    }
-    if (right && !this.prevPad.right && this.menuFocus === 'stage') {
-      this.selectStage(this.selectedStage + 1)
-    }
-    if (confirm && !this.prevPad.confirm) this.confirmMenuFocus()
-
-    this.prevPad = { up, down, left, right, confirm }
+    return { up, down, left, right, confirm }
   }
+}
+
+interface PadUiState {
+  up: boolean
+  down: boolean
+  left: boolean
+  right: boolean
+  confirm: boolean
+}
+
+function idlePadState(): PadUiState {
+  return { up: false, down: false, left: false, right: false, confirm: false }
 }

@@ -596,8 +596,8 @@ body:not(.is-menu) .overlay {
 
 .touch-fire {
   position: fixed;
-  right: 26px;
-  bottom: 96px;
+  right: max(26px, env(safe-area-inset-right));
+  bottom: max(96px, calc(env(safe-area-inset-bottom) + 72px));
   width: 84px;
   height: 84px;
   border-radius: 50%;
@@ -610,6 +610,9 @@ body:not(.is-menu) .overlay {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
   box-shadow: inset 0 1px 0 rgba(255, 210, 140, 0.2);
 }
 
@@ -617,9 +620,15 @@ body:not(.is-menu) .overlay {
   background: rgba(245, 182, 66, 0.42);
 }
 
-.touch-controls--p2 .touch-fire {
+/* 2P: each fire button sits on its owner's half of the screen. */
+body.is-two-player .touch-controls--p1 .touch-fire {
   right: auto;
-  left: 26px;
+  left: max(26px, env(safe-area-inset-left));
+}
+
+body.is-two-player .touch-controls--p2 .touch-fire {
+  left: auto;
+  right: max(26px, env(safe-area-inset-right));
 }
 
 @media (max-width: 640px) {

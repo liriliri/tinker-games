@@ -390,6 +390,12 @@ export class Game {
       case 'game-over':
         this.phaseTimer -= dt
         if (this.phaseTimer <= 0) this.showGameOver()
+        // Drive the game-over sheet once it is on screen.
+        this.hud.updateMenu()
+        break
+      case 'paused':
+        // Keep polling so the pause sheet can be driven by a gamepad.
+        this.hud.updateMenu()
         break
       default:
         break
