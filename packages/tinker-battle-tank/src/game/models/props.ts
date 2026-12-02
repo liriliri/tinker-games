@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import type { PowerUpName } from '../types'
 import { createTankModel } from './buildTank'
+import { mergeGroupByMaterial } from './merge'
 import { standardMaterial } from './camo'
 import { enableShadows } from './shadow'
 
@@ -175,28 +176,33 @@ export function createBulletModel() {
 
   const group = new THREE.Group()
   // Solid missile facing +Z (matches bullet flight / rotation).
+  // The static shell is merged into one mesh per material — a bullet is on
+  // screen for a fraction of a second, but there can be a dozen of them.
+  const hull = new THREE.Group()
   const body = new THREE.Mesh(
     new THREE.CylinderGeometry(0.045, 0.05, 0.2, 8),
     bodyMat,
   )
   body.rotation.x = Math.PI / 2
-  group.add(body)
+  hull.add(body)
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.1, 8), noseMat)
   nose.rotation.x = Math.PI / 2
   nose.position.z = 0.14
-  group.add(nose)
+  hull.add(nose)
   const band = new THREE.Mesh(
     new THREE.CylinderGeometry(0.052, 0.052, 0.03, 8),
     bandMat,
   )
   band.rotation.x = Math.PI / 2
   band.position.z = -0.02
-  group.add(band)
+  hull.add(band)
   for (const angle of [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2]) {
     const fin = box(0.01, 0.07, 0.06, bandMat)
     fin.position.set(Math.cos(angle) * 0.055, Math.sin(angle) * 0.055, -0.08)
-    group.add(fin)
+    hull.add(fin)
   }
+  mergeGroupByMaterial(hull)
+  group.add(hull)
 
   // Exhaust plume — scene animates scale each frame.
   const flame = new THREE.Group()

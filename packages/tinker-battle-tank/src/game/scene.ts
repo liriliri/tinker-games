@@ -4,7 +4,6 @@ import each from 'licia/each'
 import random from 'licia/random'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import {
   BRICK_GRID,
@@ -153,6 +152,18 @@ const CRATER_DURATION = 7000
 /** World size of the shared crater decal plane. */
 const CRATER_SIZE = 1.15
 
+/**
+ * Muzzle flare and spark geometries are shared by every shot.
+ *
+ * They used to be built per shot and never released — each tank that fired
+ * leaked a handful of BufferGeometries (and their GPU buffers) for the rest
+ * of the session, so a long game got slower the longer it ran.
+ */
+const MUZZLE_CONE_GEOMETRY = new THREE.ConeGeometry(0.08, 0.18, 6)
+const MUZZLE_SPARK_GEOMETRY = new THREE.BoxGeometry(0.035, 0.035, 0.05)
+const BULLET_SPARK_FLASH_GEOMETRY = new THREE.SphereGeometry(0.045, 6, 5)
+const BULLET_SPARK_GEOMETRY = new THREE.BoxGeometry(0.03, 0.03, 0.045)
+
 interface PowerUpVisual {
   group: THREE.Group
   phase: number
@@ -180,6 +191,8 @@ export class BattleScene {
   readonly camera: THREE.OrthographicCamera
   private readonly renderer: THREE.WebGLRenderer
   private readonly composer: EffectComposer
+  /** Grade + tone map + sRGB in a single full-screen pass. */
+  private readonly gradePass: ReturnType<typeof createGradePass>
   private readonly riverWater = createRiverMaterial(
     new THREE.Vector3(11, 13, 7),
     FIELD_SIZE,
@@ -254,11 +267,12 @@ export class BattleScene {
     this.setupLights()
     this.buildGround()
 
-    // Beauty (linear) → saltline grade → ACES + sRGB via OutputPass.
+    // Beauty (linear) → saltline grade, which also tone maps and encodes
+    // sRGB — one full-screen pass instead of two.
     this.composer = new EffectComposer(this.renderer)
     this.composer.addPass(new RenderPass(this.scene, this.camera))
-    this.composer.addPass(createGradePass())
-    this.composer.addPass(new OutputPass())
+    this.gradePass = createGradePass()
+    this.composer.addPass(this.gradePass)
 
     this.resize()
 
@@ -290,7 +304,9 @@ export class BattleScene {
     this.riverWater.uniforms.uSunDir.value.copy(this.sunPosition).normalize()
     this.scene.add(createSkyDome(this.sunPosition))
     sun.castShadow = true
-    sun.shadow.mapSize.set(2048, 2048)
+    // The shadow camera spans the 13-cell field, so 1024 is still ~40
+    // texels per cell — and it costs a quarter of the depth fill of 2048.
+    sun.shadow.mapSize.set(1024, 1024)
     // Match saltline's soft-shadow bias / radius.
     sun.shadow.bias = -0.00012
     sun.shadow.normalBias = 0.025
@@ -952,6 +968,7 @@ export class BattleScene {
     if (visual.level !== tank.level) {
       const palette = this.paletteFor(tank, clockMs)
       this.scene.remove(visual.group)
+      this.disposeObject(visual.group)
       const group = createTankModel(tank.level, palette)
       const shield = createShieldModel()
       group.add(shield)
@@ -1068,8 +1085,28 @@ export class BattleScene {
     const visual = this.tankVisuals.get(id)
     if (!visual) return
     this.scene.remove(visual.group)
+    this.disposeObject(visual.group)
     this.tankVisuals.delete(id)
     this.wetGround?.clearTank(id)
+  }
+
+  /**
+   * Releases the GPU resources of a removed prop.
+   * Geometry shared with the tank kit prototype is left alone — it outlives
+   * every instance that uses it.
+   */
+  private disposeObject(root: THREE.Object3D) {
+    root.traverse((child) => {
+      const mesh = child as THREE.Mesh
+      if (!mesh.isMesh) return
+      if (!mesh.geometry.userData.shared) mesh.geometry.dispose()
+      const material = mesh.material
+      if (Array.isArray(material)) {
+        for (const item of material) item.dispose()
+      } else {
+        material.dispose()
+      }
+    })
   }
 
   addBullet(bullet: Bullet) {
@@ -1103,6 +1140,7 @@ export class BattleScene {
     const group = this.bulletVisuals.get(id)
     if (!group) return
     this.scene.remove(group)
+    this.disposeObject(group)
     this.bulletVisuals.delete(id)
   }
 
@@ -1133,6 +1171,7 @@ export class BattleScene {
     const visual = this.powerUpVisuals.get(id)
     if (!visual) return
     this.scene.remove(visual.group)
+    this.disposeObject(visual.group)
     this.powerUpVisuals.delete(id)
   }
 
@@ -1146,7 +1185,7 @@ export class BattleScene {
     group.position.set(world.x, this.groundY + 0.38, world.z)
 
     const flash = new THREE.Mesh(
-      new THREE.SphereGeometry(0.045, 6, 5),
+      BULLET_SPARK_FLASH_GEOMETRY,
       new THREE.MeshStandardMaterial({
         color: 0xfff4c0,
         emissive: 0xffcc55,
@@ -1172,10 +1211,7 @@ export class BattleScene {
         roughness: 1,
         depthWrite: false,
       })
-      const spark = new THREE.Mesh(
-        new THREE.BoxGeometry(0.03, 0.03, 0.045),
-        material,
-      )
+      const spark = new THREE.Mesh(BULLET_SPARK_GEOMETRY, material)
       const angle = (i / sparkCount) * Math.PI * 2 + random(0, 0.5, true)
       const speed = random(1.4, 3.2, true)
       spark.userData.velocity = new THREE.Vector3(
@@ -1201,7 +1237,7 @@ export class BattleScene {
     group.rotation.y = directionRotation(direction)
 
     const flash = new THREE.Mesh(
-      new THREE.ConeGeometry(0.08, 0.18, 6),
+      MUZZLE_CONE_GEOMETRY,
       new THREE.MeshStandardMaterial({
         color: 0xfff2b0,
         emissive: 0xffaa33,
@@ -1229,10 +1265,7 @@ export class BattleScene {
         roughness: 1,
         depthWrite: false,
       })
-      const spark = new THREE.Mesh(
-        new THREE.BoxGeometry(0.035, 0.035, 0.05),
-        material,
-      )
+      const spark = new THREE.Mesh(MUZZLE_SPARK_GEOMETRY, material)
       const spread = (random(0, 1, true) - 0.5) * 1.4
       const up = (random(0, 1, true) - 0.2) * 0.9
       const forward = random(2.2, 4.2, true)
@@ -1453,6 +1486,11 @@ export class BattleScene {
     this.craters.length = 0
     for (const flash of this.muzzleFlashes) {
       this.scene.remove(flash.group)
+      // Materials are per shot; the geometries are shared.
+      ;(flash.flash.material as THREE.Material).dispose()
+      each(flash.sparks, (spark) => {
+        ;(spark.material as THREE.Material).dispose()
+      })
     }
     this.muzzleFlashes.length = 0
     this.brickDebris?.clear()

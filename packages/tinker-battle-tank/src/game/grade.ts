@@ -2,8 +2,13 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 
 /**
  * Saltline-inspired grade: teal shadows, warm highlights, soft S-curve,
- * lifted blacks, and a light vignette. Applied in linear space before
- * OutputPass runs ACES + sRGB.
+ * lifted blacks, and a light vignette. Applied in linear space, then the
+ * renderer's tone mapping and the sRGB transfer.
+ *
+ * Tone mapping and the sRGB encode used to live in a separate OutputPass.
+ * Folding them into the grade removes one full-screen pass — the composer
+ * ran three (scene → grade → output) and every one of them costs a full
+ * buffer of fill rate at whatever resolution the adaptive system picked.
  */
 const SaltlineGradeShader = {
   name: 'SaltlineGradeShader',
@@ -22,6 +27,12 @@ const SaltlineGradeShader = {
     uniform sampler2D tDiffuse;
     uniform float uVignette;
     varying vec2 vUv;
+
+    // NOTE: three injects the tone-mapping and colour-space helpers into
+    // every ShaderMaterial itself (tonemapping_pars_fragment is added when
+    // the material renders straight to the canvas, colorspace_pars_fragment
+    // always). Including them again here is a redefinition error and the
+    // pass silently fails to compile — a black screen.
 
     float luma(vec3 c) {
       return dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -47,7 +58,14 @@ const SaltlineGradeShader = {
       float vig = smoothstep(0.18, 1.05, r2);
       col *= 1.0 - uVignette * vig * vig;
 
-      gl_FragColor = vec4(col, 1.0);
+      // Tone map + encode — the job OutputPass used to do in a second
+      // full-screen pass. three injects both helpers into every
+      // ShaderMaterial, so they follow renderer.toneMapping and
+      // renderer.outputColorSpace automatically.
+      #ifdef TONE_MAPPING
+        col = toneMapping(col);
+      #endif
+      gl_FragColor = linearToOutputTexel(vec4(col, 1.0));
     }
   `,
 }

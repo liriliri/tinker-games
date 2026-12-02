@@ -76,7 +76,13 @@ export function applyCamoMap(
       : role === 'dark'
         ? palette.dark
         : palette.body
-  material.map = getCamoMask()
+  // Only the map assignment needs a program rebuild; tinting is a uniform
+  // change. Re-flagging the material every frame would re-derive the
+  // program on every tank, every frame.
+  if (!material.map) {
+    material.map = getCamoMask()
+    material.needsUpdate = true
+  }
   material.color.setHex(hex)
   if (glow > 0.01) {
     // Light panels take more glow so the pulse reads on the silhouette.
@@ -87,5 +93,4 @@ export function applyCamoMap(
     material.emissive.setHex(0x000000)
     material.emissiveIntensity = 0
   }
-  material.needsUpdate = true
 }

@@ -3,6 +3,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { TANK_TRACK_HALF_WIDTH } from '../constants'
 import type { TankLevel } from '../types'
 import { applyCamoMap, standardMaterial } from './camo'
+import { mergeGroupByMaterial } from './merge'
+import { TANK_PALETTES } from './palette'
 import { enableShadows } from './shadow'
 import { TANK_KITS } from './tanks'
 import type { TankKitSpec } from './types'
@@ -72,10 +74,69 @@ function cyl(
 }
 
 /**
+ * Merged kit per tank level.
+ *
+ * A kit is ~100 boxes and cylinders; as separate meshes that is ~100 draw
+ * calls per tank in the beauty pass plus the same again in the shadow pass.
+ * The kit is therefore built once, flattened into one buffer per material,
+ * and reused: every tank shares the geometry and only gets its own materials
+ * (each tank is tinted on its own).
+ */
+const tankPrototypes = new Map<TankLevel, THREE.Group>()
+
+/**
+ * A tank instance for `level`, painted in `palette`.
+ * Geometry is shared with every other tank of the same level.
+ */
+export function createTankModel(level: TankLevel, palette: TankPalette) {
+  const prototype = getTankPrototype(level)
+  const group = prototype.clone(true)
+
+  // Materials are per tank so each one can be tinted independently; the
+  // geometry stays shared across every instance.
+  const materials = new Map<THREE.Material, THREE.Material>()
+  group.traverse((child) => {
+    const mesh = child as THREE.Mesh
+    if (!mesh.isMesh) return
+    const source = mesh.material
+    if (Array.isArray(source)) return
+    let material = materials.get(source)
+    if (!material) {
+      material = source.clone()
+      materials.set(source, material)
+    }
+    mesh.material = material
+  })
+
+  applyPaletteToGroup(group, palette)
+  return group
+}
+
+function getTankPrototype(level: TankLevel) {
+  const cached = tankPrototypes.get(level)
+  if (cached) return cached
+  const group = buildTankGeometry(level, TANK_PALETTES[level])
+  mergeGroupByMaterial(group, { shared: true })
+  tankPrototypes.set(level, group)
+  return group
+}
+
+/** Paints the body / light / dark panels of a tank group. */
+function applyPaletteToGroup(group: THREE.Object3D, palette: TankPalette) {
+  group.traverse((child) => {
+    const mesh = child as THREE.Mesh
+    if (!mesh.isMesh) return
+    const material = mesh.material as THREE.MeshStandardMaterial
+    if (!material.userData?.tintRole) return
+    applyCamoMap(material, palette)
+  })
+}
+
+/**
  * Claude-of-tanks style kit build: boxes + cylinders only, facing +Z.
  * Specs come from reference metres; everything is scaled into one cell.
  */
-export function createTankModel(level: TankLevel, palette: TankPalette) {
+function buildTankGeometry(level: TankLevel, palette: TankPalette) {
   const spec = TANK_KITS[level]
   const group = new THREE.Group()
 
