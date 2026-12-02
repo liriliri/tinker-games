@@ -98,7 +98,7 @@ const MAX_PIXEL_RATIO = 1.5
  * On a 2x display this still keeps the buffer at ~1.05x, so the adaptive
  * system can shed pixels without ever going visibly soft.
  */
-const MIN_RENDER_SCALE = 0.7
+const MIN_RENDER_SCALE = 0.55
 /** Small enough that a step is not visible, large enough to escape a bad state quickly. */
 const PIXEL_RATIO_STEP = 0.15
 /** Frame time (ms) that no longer fits in a single 60Hz vsync. */
@@ -110,7 +110,7 @@ const ADAPT_WINDOW = 60
 /** Misses in a window that cost a step — one or two are just noise. */
 const ADAPT_MISSED = 3
 /** Frames to ignore before adapting — startup compiles shaders and uploads textures. */
-const ADAPT_WARMUP_FRAMES = 60
+const ADAPT_WARMUP_FRAMES = 30
 
 interface MuzzleLocal {
   x: number
@@ -1610,7 +1610,10 @@ export class BattleScene {
       return
     }
 
-    this.adaptResolution(dt)
+    // Dev builds keep the resolution pinned: the adaptive system would
+    // silently change the buffer size mid-session, which makes frame
+    // timings incomparable and the picture jump under you.
+    if (!import.meta.env.DEV) this.adaptResolution(dt)
     this.updateExplosions(dt)
     this.riverWater.uniforms.uTime.value = time / 1000
     this.riverWater.uniforms.uEye.value.copy(this.camera.position)

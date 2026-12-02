@@ -11,8 +11,8 @@ import { createBeachRocks } from './rocks'
 const SAND_GRAIN_DENSITY = 0.09
 /** Finer than sand — snow.jpg reads chunky at sand scale. */
 const SNOW_GRAIN_DENSITY = 0.22
-const SURFACE_SEGMENTS = 256
-const SAND_SEGMENTS = 128
+const SURFACE_SEGMENTS = 512
+const SAND_SEGMENTS = 64
 
 /** Plateau height of the sand island the arena sits on. */
 export const ISLAND_TOP_Y = 0.42
@@ -34,16 +34,7 @@ const ISLAND_CORNER_R = 2.35
  * Vertex + fragment from the reference Seascape shader, rewritten for a
  * world-space water plane (ortho top-down friendly, deep blue base).
  */
-const waterVertexShader = /* glsl */ `
-  uniform float uTime;
-  uniform float uShore;
-  uniform float uQuayHalf;
-  uniform float uCornerR;
-  varying vec3 vWorld;
-  varying float vShoreDist;
-
-  // Seascape chop — lower frequency so wave cells read larger / less grid-like.
-  const int ITER_GEOMETRY = 3;
+const WAVE_GLSL = /* glsl */ `
   const float SEA_HEIGHT = 0.18;
   const float SEA_CHOPPY = 2.8;
   const float SEA_SPEED = 1.15;
@@ -76,7 +67,10 @@ const waterVertexShader = /* glsl */ `
     return pow(1.0 - pow(wv.x * wv.y, 0.65), choppy);
   }
 
-  float seaHeight(vec2 p) {
+  /**
+   * Wave height field. The octave count trades chop detail for cost.
+   */
+  float waveHeight(vec2 p, int octaves) {
     vec2 uv = p;
     uv.x *= 0.75;
     float freq = SEA_FREQ;
@@ -84,10 +78,12 @@ const waterVertexShader = /* glsl */ `
     float choppy = SEA_CHOPPY;
     float seaTime = uTime * SEA_SPEED;
     float h = 0.0;
-    for (int i = 0; i < ITER_GEOMETRY; i++) {
-      float d = sea_octave((uv + seaTime) * freq, choppy);
-      d += sea_octave((uv - seaTime) * freq, choppy);
-      h += d * amp;
+    for (int i = 0; i < 4; i++) {
+      if (i < octaves) {
+        float d = sea_octave((uv + seaTime) * freq, choppy);
+        d += sea_octave((uv - seaTime) * freq, choppy);
+        h += d * amp;
+      }
       uv *= octave_m;
       freq *= 1.9;
       amp *= 0.22;
@@ -95,6 +91,35 @@ const waterVertexShader = /* glsl */ `
     }
     return h;
   }
+
+  /**
+   * Height and surface normal of the wave field in one call. The centre
+   * sample doubles as the displacement height, so the vertex shader only
+   * evaluates the field three times instead of four.
+   */
+  vec4 waveSample(vec2 p, int octaves) {
+    float e = 0.029;
+    float h = waveHeight(p, octaves);
+    float hx = waveHeight(p + vec2(e, 0.0), octaves);
+    float hz = waveHeight(p + vec2(0.0, e), octaves);
+    vec3 n = normalize(vec3(-(hx - h) * 1.15, e, -(hz - h) * 1.15));
+    return vec4(h, n);
+  }
+`
+const waterVertexShader = /* glsl */ `
+  uniform float uTime;
+  uniform int uOctaves;
+  uniform float uShore;
+  uniform float uQuayHalf;
+  uniform float uCornerR;
+  varying vec3 vWorld;
+  varying float vShoreDist;
+  /** Wave normal, sampled per vertex and interpolated across the quad. */
+  varying vec3 vWaveNormal;
+  /** Slow colour banding of the swell — also sampled per vertex. */
+  varying float vBand;
+
+  ${WAVE_GLSL}
 
   float edgeWarp(vec2 p) {
     return sin(p.x * 0.62 + p.y * 0.41) * 0.38 +
@@ -124,7 +149,16 @@ const waterVertexShader = /* glsl */ `
     vShoreDist = d - uShore;
     // Calm waves far onto the beach so displacement doesn't cliff at the join.
     float open = smoothstep(-0.8, 3.2, vShoreDist);
-    world.y += seaHeight(world.xz) * open;
+    // The wave normal is sampled per vertex and interpolated. Evaluating
+    // the three height samples per pixel made the sea the single most
+    // expensive thing on screen; the swell it produces is smooth enough to
+    // interpolate across a quad without reading differently.
+    vec4 wave = waveSample(world.xz, uOctaves);
+    world.y += wave.x * open;
+    vWaveNormal = wave.yzw;
+    vBand =
+      sea_octave(world.xz * 1.1 + uTime * 0.4, 2.3) *
+      mix(0.55, 1.0, sea_octave(world.zx * 1.5 - uTime * 0.32, 2.0));
     vWorld = world.xyz;
     gl_Position = projectionMatrix * viewMatrix * world;
   }
@@ -140,82 +174,35 @@ const waterFragmentShader = /* glsl */ `
   uniform sampler2D uSandMap;
   uniform vec2 uSandRepeat;
   uniform float uSeaSize;
-  uniform int uOctaves;
   /** 1 = snowy shore (cool tint); 0 = warm sand beach. */
   uniform float uBeachSnow;
 
   varying vec3 vWorld;
   varying float vShoreDist;
+  /** Wave normal, sampled per vertex and interpolated across the quad. */
+  varying vec3 vWaveNormal;
+  /** Slow colour banding of the swell — also sampled per vertex. */
+  varying float vBand;
 
-  const float SEA_HEIGHT = 0.18;
-  const float SEA_CHOPPY = 2.8;
-  const float SEA_SPEED = 1.15;
-  const float SEA_FREQ = 0.42;
-  const mat2 octave_m = mat2(1.6, 1.2, -1.2, 1.6);
+  ${WAVE_GLSL}
+
   // Pre-ACES values: grade + OutputPass lift these into deep blue.
   const vec3 SEA_BASE = vec3(0.001, 0.02, 0.11);
   const vec3 SEA_WATER_COLOR = vec3(0.005, 0.08, 0.28);
   const float WATER_LEVEL = 0.0;
 
-  float hash(vec2 p) {
-    float h = dot(p, vec2(127.1, 311.7));
-    return fract(sin(h) * 43758.5453123);
-  }
-
-  float noise(in vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return -1.0 +
-      2.0 *
-        mix(
-          mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
-          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-          u.y
-        );
-  }
-
-  float sea_octave(vec2 uv, float choppy) {
-    uv += noise(uv);
-    vec2 wv = 1.0 - abs(sin(uv));
-    vec2 swv = abs(cos(uv));
-    wv = mix(wv, swv, wv);
-    return pow(1.0 - pow(wv.x * wv.y, 0.65), choppy);
-  }
-
-  // The wave height field. Each octave is roughly a quarter of the
-  // amplitude of the one before it but adds a comparable share of the
-  // surface slope, so dropping octaves visibly flattens the water.
-  float waveHeight(vec2 p, int octaves) {
-    vec2 uv = p;
-    uv.x *= 0.75;
-    float freq = SEA_FREQ;
-    float amp = SEA_HEIGHT;
-    float choppy = SEA_CHOPPY;
-    float seaTime = uTime * SEA_SPEED;
-    float h = 0.0;
-    for (int i = 0; i < 4; i++) {
-      if (i < octaves) {
-        float d = sea_octave((uv + seaTime) * freq, choppy);
-        d += sea_octave((uv - seaTime) * freq, choppy);
-        h += d * amp;
-      }
-      uv *= octave_m;
-      freq *= 1.9;
-      amp *= 0.22;
-      choppy = mix(choppy, 1.0, 0.2);
-    }
-    return h;
-  }
-
-  // Surface normal from finite differences of the height field. The step
-  // has to stay small: a larger one averages the chop away.
-  vec3 waveNormal(vec2 p) {
-    float e = 0.029;
-    float h = waveHeight(p, uOctaves);
-    float hx = waveHeight(p + vec2(e, 0.0), uOctaves);
-    float hz = waveHeight(p + vec2(0.0, e), uOctaves);
-    return normalize(vec3(-(hx - h) * 1.15, e, -(hz - h) * 1.15));
+  /**
+   * Fine ripple tilt. The swell normal is sampled per vertex, so it cannot
+   * carry detail below the grid spacing. A light touch here restores the
+   * grain of the surface without taking over the shading.
+   */
+  vec3 microRipple(vec2 p, float t) {
+    vec2 q = p * 9.0 + vec2(t * 1.9, -t * 1.35);
+    float e = 0.22;
+    float h = noise(q);
+    float hx = noise(q + vec2(e, 0.0));
+    float hz = noise(q + vec2(0.0, e));
+    return vec3(-(hx - h) * 2.6, 1.0, -(hz - h) * 2.6);
   }
 
   float diffuse(vec3 n, vec3 l, float p) {
@@ -234,7 +221,8 @@ const waterFragmentShader = /* glsl */ `
 
     vec3 p = vWorld;
     vec3 eye = normalize(p - uEye);
-    vec3 n = waveNormal(p.xz);
+    vec3 mic = microRipple(p.xz, uTime);
+    vec3 n = normalize(vWaveNormal + vec3(mic.x, 0.0, mic.z) * 0.1);
     vec3 light = normalize(uSunDir);
 
     float fresnel = 1.0 - max(dot(n, -eye), 0.0);
@@ -244,9 +232,7 @@ const waterFragmentShader = /* glsl */ `
     float slope = clamp(1.0 - n.y, 0.0, 1.0);
     float waveShade =
       crest * 0.55 - slope * 1.4 + (diffuse(n, light, 22.0) - 0.55) * 0.55;
-    float band =
-      sea_octave(p.xz * 1.1 + uTime * 0.4, 2.3) *
-      mix(0.55, 1.0, sea_octave(p.zx * 1.5 - uTime * 0.32, 2.0));
+    float band = vBand;
 
     vec3 refracted = SEA_BASE + SEA_WATER_COLOR * (0.75 + waveShade);
     vec3 reflected = getSkyColor(reflect(eye, n)) * 0.35;
@@ -499,7 +485,7 @@ export function createSea(options: {
     uSandMap: { value: sandMap },
     uSandRepeat: { value: sandMap.repeat.clone() },
     uSeaSize: { value: size },
-    // How many octaves of the wave field are differentiated per pixel.
+    // How many octaves of the wave field are evaluated per vertex.
     // Four is the original detail level; three is the default because the
     // finest octave costs a measurable share of the frame on high-resolution
     // displays while adding little that reads at play distance.
