@@ -24,12 +24,12 @@ import {
 } from 'tinker-share/lib/device'
 ```
 
-| Export | Answers | Signal |
-| --- | --- | --- |
-| `isPhone()` | Is this a phone? | UA Client Hints `mobile`, else `licia/isMobile` |
-| `isTablet()` | Is this a tablet? | UA tokens + touch points + Android's missing `Mobile` marker |
-| `isTouchDevice()` | Can the user touch the screen? | `navigator.maxTouchPoints`, `(pointer: coarse)` |
-| `detectDeviceKind()` | Phone, tablet, or desktop? | The three above, phone first |
+| Export               | Answers                        | Signal                                                       |
+| -------------------- | ------------------------------ | ------------------------------------------------------------ |
+| `isPhone()`          | Is this a phone?               | UA Client Hints `mobile`, else `licia/isMobile`              |
+| `isTablet()`         | Is this a tablet?              | UA tokens + touch points + Android's missing `Mobile` marker |
+| `isTouchDevice()`    | Can the user touch the screen? | `navigator.maxTouchPoints`, `(pointer: coarse)`              |
+| `detectDeviceKind()` | Phone, tablet, or desktop?     | The three above, phone first                                 |
 
 The package reports what the device **is**; each game decides what to do about it.
 

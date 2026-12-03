@@ -4,7 +4,7 @@
   "private": true,
   "description": "Shared helpers for Tinker games (monorepo only)",
   "scripts": {
-    "format": "prettier \"src/**/*.ts\" \"*.{html,json,js,ts}\" --write"
+    "format": "prettier \"src/**/*.ts\" \"*.{html,json,ts}\" --write"
   },
   "exports": {
     "./lib/device": "./src/lib/device.ts"

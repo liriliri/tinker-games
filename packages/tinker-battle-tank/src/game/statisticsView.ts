@@ -51,6 +51,14 @@ const FIRST_TANK_Z = 1.45
 const BOARD_HALF_HEIGHT = 4.4
 /** World X where side columns sit (clear of the tank column). */
 const TEXT_X = 2.35
+/**
+ * Digit budgets for the number columns. A stage has 20 tanks, so a kill count
+ * and the total stay below 100 and the points below 10000 (20 x 400). Sizing
+ * the columns to that budget keeps them still while the tally reveals the
+ * numbers one by one.
+ */
+const COUNT_BASIS = '00'
+const POINT_BASIS = '0000'
 
 /** After-action board palette — brass on charcoal, not arcade neon. */
 const C = {
@@ -300,8 +308,14 @@ export class StatisticsView {
       return width
     }
 
+    // The counts, points and total are revealed one by one, so measuring the
+    // live values would move the columns every time a wider number landed.
+    // Measure the digit budget instead — the layout then stays put for the
+    // whole animation.
+    const countWidth = measure(COUNT_BASIS, sizes.count, 600, 'num')
     // The "PTS" and "TOTAL" captions share the points column.
     let ptsWidth = Math.max(
+      measure(POINT_BASIS, sizes.pts, 500, 'num'),
       measure(frame.labels.pts, sizes.unit, 600, 'label', 0.22),
       measure(frame.labels.total, sizes.unit, 600, 'label', 0.2),
     )
@@ -320,43 +334,12 @@ export class StatisticsView {
       )
     }
 
-    let countWidth = 0
     let scoreWidth = 0
     for (const player of frame.players) {
       scoreWidth = Math.max(
         scoreWidth,
         measure(String(Math.max(0, player.score)), sizes.score, 600, 'num'),
       )
-      // The total shares the count column and can be wider than a kill count.
-      countWidth = Math.max(
-        countWidth,
-        measure(
-          player.total >= 0 ? String(player.total) : '0000',
-          sizes.count,
-          600,
-          'num',
-        ),
-      )
-      for (const level of TANK_LEVELS) {
-        countWidth = Math.max(
-          countWidth,
-          measure(
-            String(Math.max(0, player.counts[level])),
-            sizes.count,
-            600,
-            'num',
-          ),
-        )
-        ptsWidth = Math.max(
-          ptsWidth,
-          measure(
-            String(Math.max(0, player.points[level])),
-            sizes.pts,
-            500,
-            'num',
-          ),
-        )
-      }
     }
 
     // The gap has to clear the count digits, or the two columns overlap.
