@@ -346,7 +346,7 @@ export class Game {
     if (this.phase !== 'playing') return
     this.phase = 'paused'
     this.hud.showPause()
-    this.audio.stop('tank_move')
+    this.audio.stopLoop('tank_move')
     this.audio.play('pause')
   }
 
@@ -382,7 +382,7 @@ export class Game {
         break
       case 'stage-clear': {
         const done = this.statsAnimator.update(dt)
-        if (this.statsAnimator.consumeTick()) this.audio.play('statistics_1')
+        if (this.statsAnimator.consumeTick()) this.audio.play('statistics')
         this.syncStatisticsFrame()
         if (done) this.advanceStage()
         break
@@ -433,7 +433,9 @@ export class Game {
     }
     if (playerMoving) this.audio.playLoop('tank_move', 1)
     else if (enemyMoving) this.audio.playLoop('tank_move', 0.35)
-    else this.audio.stop('tank_move')
+    // Fade out instead of cutting: a tank that stops for a frame must not
+    // restart the rumble from the top of the sample.
+    else this.audio.stopLoop('tank_move')
   }
 
   /** Runs the per-tank timers: reload, shield and the friendly-fire freeze. */
@@ -968,7 +970,12 @@ export class Game {
       survivors.push(bullet)
     }
 
-    this.bullets = survivors
+    // A bullet that cancelled with another one may already sit in
+    // `survivors` — it was moved before the cancel was detected. Drop it as
+    // well, otherwise the "cancelled" shot keeps flying and still kills.
+    this.bullets = survivors.filter(
+      (bullet) => !this.removedBullets.has(bullet.id),
+    )
     each([...this.removedBullets], (id) => this.scene.removeBullet(id))
     this.removedBullets.clear()
   }

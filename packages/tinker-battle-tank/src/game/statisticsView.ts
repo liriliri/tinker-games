@@ -24,6 +24,25 @@ export interface StatisticsFrame {
   }>
 }
 
+/** Type sizes for the report, in canvas pixels. */
+interface BoardSizes {
+  title: number
+  stage: number
+  label: number
+  score: number
+  pts: number
+  count: number
+  unit: number
+}
+
+/** Where the side columns sit, and whether they fit the viewport. */
+interface ColumnPlan {
+  leftEdge: number
+  rightEdge: number
+  colGap: number
+  fits: boolean
+}
+
 const CAMERA_HEIGHT = 16
 const TANK_SPACING = 1.15
 const TANK_SCALE = 0.85
@@ -222,9 +241,158 @@ export class StatisticsView {
     return `${weight} ${size}px ${family}`
   }
 
+  private applyTracking(ctx: CanvasRenderingContext2D, em: number) {
+    ;(
+      ctx as CanvasRenderingContext2D & { letterSpacing: string }
+    ).letterSpacing = em === 0 ? '0px' : `${em}em`
+  }
+
+  /**
+   * Type sizes for the report.
+   *
+   * A portrait phone is far taller than it is wide, so sizing from the
+   * height alone makes the side columns overflow sideways. The tighter
+   * dimension wins, and `scale` shrinks it further when even that is not
+   * enough.
+   */
+  private boardSizes(h: number, w: number, scale: number): BoardSizes {
+    const tight = Math.min(h, w * 1.15) * scale
+    return {
+      title: Math.max(10, Math.round(tight * 0.022)),
+      stage: Math.max(20, Math.round(tight * 0.048)),
+      label: Math.max(10, Math.round(tight * 0.02)),
+      score: Math.max(22, Math.round(tight * 0.056)),
+      pts: Math.max(10, Math.round(tight * 0.026)),
+      count: Math.max(14, Math.round(tight * 0.036)),
+      unit: Math.max(8, Math.round(tight * 0.015)),
+    }
+  }
+
+  /**
+   * Places the side columns and reports whether they fit the viewport.
+   *
+   * The columns are anchored to a world position, which on a narrow screen
+   * projects outside the canvas. The anchor is therefore clamped to what
+   * the measured text actually needs, and the gap between the count and
+   * points columns is widened so the digits cannot overlap.
+   */
+  private planColumns(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    sizes: BoardSizes,
+    frame: StatisticsFrame,
+    dual: boolean,
+  ): ColumnPlan {
+    const cx = w * 0.5
+    const margin = Math.max(10, w * 0.025)
+
+    const measure = (
+      text: string,
+      size: number,
+      weight: number,
+      kind: 'label' | 'num',
+      tracking = 0,
+    ) => {
+      this.applyTracking(ctx, tracking)
+      ctx.font = this.font(weight, size, kind)
+      const width = ctx.measureText(text).width
+      this.applyTracking(ctx, 0)
+      return width
+    }
+
+    // The "PTS" and "TOTAL" captions share the points column.
+    let ptsWidth = Math.max(
+      measure(frame.labels.pts, sizes.unit, 600, 'label', 0.22),
+      measure(frame.labels.total, sizes.unit, 600, 'label', 0.2),
+    )
+    // Only the player labels that are actually drawn may widen the column.
+    let labelWidth = measure(
+      frame.labels.player1,
+      sizes.label,
+      600,
+      'label',
+      0.28,
+    )
+    if (dual) {
+      labelWidth = Math.max(
+        labelWidth,
+        measure(frame.labels.player2, sizes.label, 600, 'label', 0.28),
+      )
+    }
+
+    let countWidth = 0
+    let scoreWidth = 0
+    for (const player of frame.players) {
+      scoreWidth = Math.max(
+        scoreWidth,
+        measure(String(Math.max(0, player.score)), sizes.score, 600, 'num'),
+      )
+      // The total shares the count column and can be wider than a kill count.
+      countWidth = Math.max(
+        countWidth,
+        measure(
+          player.total >= 0 ? String(player.total) : '0000',
+          sizes.count,
+          600,
+          'num',
+        ),
+      )
+      for (const level of TANK_LEVELS) {
+        countWidth = Math.max(
+          countWidth,
+          measure(
+            String(Math.max(0, player.counts[level])),
+            sizes.count,
+            600,
+            'num',
+          ),
+        )
+        ptsWidth = Math.max(
+          ptsWidth,
+          measure(
+            String(Math.max(0, player.points[level])),
+            sizes.pts,
+            500,
+            'num',
+          ),
+        )
+      }
+    }
+
+    // The gap has to clear the count digits, or the two columns overlap.
+    const colGap = Math.max(26, w * 0.036, countWidth + 12)
+
+    // How far the outer text reaches out from the column anchor.
+    const headerReach = Math.max(scoreWidth, labelWidth)
+    const reach = dual
+      ? Math.max(headerReach, colGap + ptsWidth)
+      : colGap - Math.max(ptsWidth, countWidth)
+
+    // Top-down camera with up=+Z maps world +X to screen-left — flip anchors.
+    const wanted = cx - this.worldToCanvas(TEXT_X, 0, this.tankZs[0]!).x
+    const limit = dual ? cx - margin - reach : cx + reach - margin
+    const offset = Math.max(0, Math.min(wanted, limit))
+
+    // The columns must not crowd the tank column, nor the centred score.
+    const tankHalfPx = (w / (2 * Math.abs(this.camera.right))) * 0.5
+    const minOffset = dual ? tankHalfPx + 8 : colGap + scoreWidth / 2 + 4
+
+    return {
+      leftEdge: cx - offset,
+      rightEdge: cx + offset,
+      colGap,
+      fits: offset >= minOffset,
+    }
+  }
+
   private paintHud() {
     const ctx = this.overlay.getContext('2d')
     if (!ctx || !this.frame || this.tankZs.length === 0) return
+
+    // `lookAt` stores the orientation but leaves `matrixWorld` holding only the
+    // old translation, and the renderer refreshes it *after* this paint. Without
+    // this the very first report projects the columns from a stale matrix.
+    this.camera.updateMatrixWorld()
 
     const w = this.overlay.width
     const h = this.overlay.height
@@ -254,16 +422,26 @@ export class StatisticsView {
     const lastRow = rowYs[rowYs.length - 1]!
     const rowGap = rowYs.length > 1 ? Math.abs(rowYs[1]! - rowYs[0]!) : h * 0.08
 
-    const titleSize = Math.max(11, Math.round(h * 0.022))
-    const stageSize = Math.max(22, Math.round(h * 0.048))
-    const labelSize = Math.max(10, Math.round(h * 0.02))
-    const scoreSize = Math.max(26, Math.round(h * 0.056))
-    const ptsSize = Math.max(12, Math.round(h * 0.026))
-    const countSize = Math.max(17, Math.round(h * 0.036))
-    const unitSize = Math.max(8, Math.round(h * 0.015))
-    const colGap = Math.max(26, w * 0.036)
-    const hair = Math.max(1, h * 0.0016)
+    // Size the type from the tighter dimension and keep shrinking until the
+    // side columns fit the viewport.
+    let sizes = this.boardSizes(h, w, 1)
+    let plan = this.planColumns(ctx, w, sizes, frame, dual)
+    for (let attempt = 0; attempt < 6 && !plan.fits; attempt += 1) {
+      sizes = this.boardSizes(h, w, 0.85 ** (attempt + 1))
+      plan = this.planColumns(ctx, w, sizes, frame, dual)
+    }
 
+    const {
+      title: titleSize,
+      stage: stageSize,
+      label: labelSize,
+      score: scoreSize,
+      pts: ptsSize,
+      count: countSize,
+      unit: unitSize,
+    } = sizes
+    const { colGap } = plan
+    const hair = Math.max(1, h * 0.0016)
     // Keep the stage eyebrow clear of the top edge, then stack label/score under it.
     const titleY = Math.max(
       h * 0.09 + stageSize * 0.55,
@@ -280,14 +458,9 @@ export class StatisticsView {
     const ptsCaptionY = firstRow - rowGap * 0.4
 
     // Top-down camera with up=+Z maps world +X to screen-left — flip anchors.
-    const leftEdge = this.worldToCanvas(TEXT_X, 0, this.tankZs[0]!).x
-    const rightEdge = this.worldToCanvas(-TEXT_X, 0, this.tankZs[0]!).x
+    const { leftEdge, rightEdge } = plan
 
-    const setTracking = (em: number) => {
-      ;(
-        ctx as CanvasRenderingContext2D & { letterSpacing: string }
-      ).letterSpacing = em === 0 ? '0px' : `${em}em`
-    }
+    const setTracking = (em: number) => this.applyTracking(ctx, em)
 
     ctx.textBaseline = 'middle'
     ctx.textAlign = 'center'

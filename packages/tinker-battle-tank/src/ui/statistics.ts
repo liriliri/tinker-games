@@ -62,7 +62,7 @@ export class StatisticsAnimator {
     return this.phase.kind === 'done'
   }
 
-  /** True when a tally tick just happened (play statistics_1). */
+  /** True when a tally tick just happened (play statistics). */
   consumeTick() {
     if (!this.tickPending) return false
     this.tickPending = false

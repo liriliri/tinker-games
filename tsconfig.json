@@ -18,6 +18,7 @@
   "include": [
     "packages/tinker-*/src/**/*.ts",
     "packages/tinker-*/src/**/*.d.ts",
+    "packages/share/src/**/*.ts",
     "node_modules/tinker-api-types/tinker.d.ts"
   ],
   "exclude": [

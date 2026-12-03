@@ -1,6 +1,7 @@
 import $class from 'licia/$class'
 import each from 'licia/each'
 import startWith from 'licia/startWith'
+import { isPhone, isTablet, isTouchDevice } from 'tinker-share/lib/device'
 import type { Direction } from '../game/types'
 import { DRIVE_GAMEPAD_DEADZONE, readPadAxes } from './gamepad'
 import { t } from './i18n'
@@ -37,16 +38,6 @@ const KEY_BINDINGS: Record<string, KeyBinding> = {
 
 const TOUCH_STICK_RADIUS = 56
 const TOUCH_STICK_DEADZONE = 8
-
-/** True on devices with a touch screen. */
-function isTouchDevice() {
-  return (
-    typeof window !== 'undefined' &&
-    ('ontouchstart' in window ||
-      (navigator.maxTouchPoints ?? 0) > 0 ||
-      window.matchMedia('(pointer: coarse)').matches)
-  )
-}
 
 function tryCapturePointer(target: EventTarget | null, pointerId: number) {
   try {
@@ -160,9 +151,10 @@ export class GameInput {
   createTouchControls(playerCount: number) {
     this.clearTouchDom()
 
-    // Only offer on-screen controls on devices that actually have a touch
-    // screen, so the desktop layout stays clean.
-    if (!isTouchDevice()) return
+    // A phone or tablet rarely has a keyboard, so it always needs the
+    // on-screen stick; a desktop only needs it when touch is the primary
+    // input. `tinker-share` reports the device, this is the policy.
+    if (!isPhone() && !isTablet() && !isTouchDevice()) return
 
     document.body.classList.toggle('is-two-player', playerCount > 1)
 
