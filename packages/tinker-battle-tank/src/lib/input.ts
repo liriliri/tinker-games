@@ -1,7 +1,7 @@
 import $class from 'licia/$class'
 import each from 'licia/each'
 import startWith from 'licia/startWith'
-import { isPhone, isTablet, isTouchDevice } from 'tinker-share/lib/device'
+import { usesTouchControls } from 'tinker-share/lib/device'
 import type { Direction } from '../game/types'
 import { DRIVE_GAMEPAD_DEADZONE, readPadAxes } from './gamepad'
 import { t } from './i18n'
@@ -48,8 +48,6 @@ function tryCapturePointer(target: EventTarget | null, pointerId: number) {
 }
 
 interface TouchStick {
-  pointerId: number
-  player: 0 | 1
   originX: number
   originY: number
   x: number
@@ -59,13 +57,19 @@ interface TouchStick {
 export class GameInput {
   private readonly pressed = new Set<string>()
   private readonly touchSticks = new Map<number, TouchStick>()
-  /** pointerId → player index for the on-screen fire button. */
-  private readonly touchFire = new Map<number, 0 | 1>()
-  private readonly stickElements: HTMLElement[] = []
-  private readonly fireButtons: HTMLElement[] = []
+  /** Pointer ids currently holding the fire button. */
+  private readonly touchFire = new Set<number>()
+  /** The on-screen overlay: one stick and one fire button for the first tank. */
+  private touchContainer: HTMLElement | null = null
+  private stickElement: HTMLElement | null = null
+  private fireButton: HTMLElement | null = null
+  /** True while the on-screen controls are shown. */
+  private touchRevealed = false
   private enabled = false
   private padPauseWas = false
   private pauseLatched = false
+  /** Notified when the player switches between touch and keyboard. */
+  private inputModeListener: ((touch: boolean) => void) | null = null
 
   constructor() {
     window.addEventListener('keydown', this.onKeyDown)
@@ -80,6 +84,11 @@ export class GameInput {
         event.preventDefault()
       }
     })
+  }
+
+  /** Reports every switch between the on-screen controls and the keyboard. */
+  setInputModeListener(listener: (touch: boolean) => void) {
+    this.inputModeListener = listener
   }
 
   setEnabled(enabled: boolean) {
@@ -124,63 +133,70 @@ export class GameInput {
       fire = fire || gamepad.fire
     }
 
-    for (const stick of this.touchSticks.values()) {
-      if (stick.player !== player) continue
-      const dx = stick.x - stick.originX
-      const dy = stick.y - stick.originY
-      const length = Math.hypot(dx, dy)
-      if (length < TOUCH_STICK_DEADZONE) continue
-      if (Math.abs(dx) > Math.abs(dy)) {
-        directions.push(dx > 0 ? 'right' : 'left')
-      } else {
-        directions.push(dy > 0 ? 'down' : 'up')
+    // The on-screen controls drive the first tank only.
+    if (player === 0) {
+      for (const stick of this.touchSticks.values()) {
+        const dx = stick.x - stick.originX
+        const dy = stick.y - stick.originY
+        const length = Math.hypot(dx, dy)
+        if (length < TOUCH_STICK_DEADZONE) continue
+        if (Math.abs(dx) > Math.abs(dy)) {
+          directions.push(dx > 0 ? 'right' : 'left')
+        } else {
+          directions.push(dy > 0 ? 'down' : 'up')
+        }
       }
-    }
-
-    for (const owner of this.touchFire.values()) {
-      if (owner === player) {
-        fire = true
-        break
-      }
+      if (this.touchFire.size > 0) fire = true
     }
 
     return { direction: pickDirection(directions), fire }
   }
 
-  /** Creates the on-screen controls; call once the game starts. */
-  createTouchControls(playerCount: number) {
+  /**
+   * Creates the on-screen controls; call once the game starts.
+   *
+   * One stick and one fire button — a touch screen drives the first tank.
+   * The overlay stays hidden until a finger touches the screen, so a device
+   * that merely reports touch support does not get screen buttons.
+   */
+  createTouchControls() {
     this.clearTouchDom()
 
-    // A phone or tablet rarely has a keyboard, so it always needs the
-    // on-screen stick; a desktop only needs it when touch is the primary
-    // input. `tinker-share` reports the device, this is the policy.
-    if (!isPhone() && !isTablet() && !isTouchDevice()) return
+    // A desktop plays with the keyboard; only touch devices get the overlay.
+    if (!usesTouchControls()) return
 
-    document.body.classList.toggle('is-two-player', playerCount > 1)
+    const container = document.createElement('div')
+    container.className = 'touch-controls'
+    container.innerHTML = `
+      <div class="touch-stick" aria-hidden="true">
+        <div class="touch-stick-ring"></div>
+        <div class="touch-stick-knob"></div>
+      </div>
+      <button
+        class="touch-fire"
+        type="button"
+        aria-label="${t('fire')}"
+      >${t('fire')}</button>
+    `
+    document.body.appendChild(container)
+    this.touchContainer = container
+    this.stickElement = container.querySelector('.touch-stick') as HTMLElement
+    this.fireButton = container.querySelector('.touch-fire') as HTMLElement
+    if (this.touchRevealed) $class.add(container, 'is-visible')
+  }
 
-    for (let player = 0; player < playerCount; player += 1) {
-      const container = document.createElement('div')
-      container.className = `touch-controls touch-controls--p${player + 1}`
-      container.innerHTML = `
-        <div class="touch-stick" aria-hidden="true">
-          <div class="touch-stick-ring"></div>
-          <div class="touch-stick-knob"></div>
-        </div>
-        <button
-          class="touch-fire"
-          type="button"
-          data-player="${player}"
-          aria-label="${t('fire')}"
-        >${t('fire')}</button>
-      `
-      document.body.appendChild(container)
-      this.stickElements[player] = container.querySelector(
-        '.touch-stick',
-      ) as HTMLElement
-      this.fireButtons[player] = container.querySelector(
-        '.touch-fire',
-      ) as HTMLElement
-    }
+  private revealTouchControls() {
+    if (this.touchRevealed) return
+    this.touchRevealed = true
+    if (this.touchContainer) $class.add(this.touchContainer, 'is-visible')
+    this.inputModeListener?.(true)
+  }
+
+  private hideTouchControls() {
+    if (!this.touchRevealed) return
+    this.touchRevealed = false
+    if (this.touchContainer) $class.remove(this.touchContainer, 'is-visible')
+    this.inputModeListener?.(false)
   }
 
   removeTouchControls() {
@@ -191,19 +207,19 @@ export class GameInput {
     each(document.querySelectorAll('.touch-controls'), (element) => {
       element.remove()
     })
-    this.stickElements.length = 0
-    this.fireButtons.length = 0
+    this.touchContainer = null
+    this.stickElement = null
+    this.fireButton = null
     this.touchSticks.clear()
     this.touchFire.clear()
-    document.body.classList.remove('is-two-player')
   }
 
   private clearTransient() {
     this.pressed.clear()
     this.touchSticks.clear()
     this.touchFire.clear()
-    this.hideSticks()
-    this.clearFireButtons()
+    this.hideStick()
+    if (this.fireButton) $class.remove(this.fireButton, 'is-active')
   }
 
   private onKeyDown = (event: KeyboardEvent) => {
@@ -214,6 +230,8 @@ export class GameInput {
     if (event.code === 'Space' || startWith(event.code, 'Arrow')) {
       event.preventDefault()
     }
+    // The keyboard is in charge now, so the on-screen controls step aside.
+    if (KEY_BINDINGS[event.code]) this.hideTouchControls()
     this.pressed.add(event.code)
   }
 
@@ -228,14 +246,15 @@ export class GameInput {
   }
 
   private onPointerDown = (event: PointerEvent) => {
-    if (!this.enabled) return
+    // A mouse never wakes the on-screen controls; a finger or pen does.
     if (event.pointerType === 'mouse') return
+    this.revealTouchControls()
+    if (!this.enabled) return
 
     const target = event.target as Element | null
-    const fireButton = target?.closest?.('.touch-fire') as HTMLElement | null
-    if (fireButton) {
-      const player = (Number(fireButton.dataset.player) === 1 ? 1 : 0) as 0 | 1
-      this.touchFire.set(event.pointerId, player)
+    const fireButton = this.fireButton
+    if (fireButton && target?.closest?.('.touch-fire')) {
+      this.touchFire.add(event.pointerId)
       $class.add(fireButton, 'is-active')
       tryCapturePointer(fireButton, event.pointerId)
       event.preventDefault()
@@ -243,24 +262,19 @@ export class GameInput {
     }
     if (target?.closest?.('.touch-controls')) return
 
-    const player = this.resolveStickPlayer(event.clientX)
-    if (player === null) return
-
-    // One stick per player — a second finger on the same side is ignored.
-    for (const stick of this.touchSticks.values()) {
-      if (stick.player === player) return
-    }
+    // The stick owns the left half, so the right side stays free for fire.
+    if (!this.stickElement || event.clientX >= window.innerWidth / 2) return
+    // One stick at a time — a second finger is ignored.
+    if (this.touchSticks.size > 0) return
 
     const next: TouchStick = {
-      pointerId: event.pointerId,
-      player,
       originX: event.clientX,
       originY: event.clientY,
       x: event.clientX,
       y: event.clientY,
     }
     this.touchSticks.set(event.pointerId, next)
-    this.showStick(player, event.clientX, event.clientY)
+    this.showStick(event.clientX, event.clientY)
     tryCapturePointer(event.target, event.pointerId)
     event.preventDefault()
   }
@@ -274,34 +288,15 @@ export class GameInput {
   }
 
   private onPointerUp = (event: PointerEvent) => {
-    const stick = this.touchSticks.get(event.pointerId)
-    if (stick) {
-      this.touchSticks.delete(event.pointerId)
-      this.hideStick(stick.player)
-    }
+    if (this.touchSticks.delete(event.pointerId)) this.hideStick()
 
-    const firePlayer = this.touchFire.get(event.pointerId)
-    if (firePlayer !== undefined) {
-      this.touchFire.delete(event.pointerId)
-      const button = this.fireButtons[firePlayer]
-      if (button) $class.remove(button, 'is-active')
+    if (this.touchFire.delete(event.pointerId) && this.fireButton) {
+      $class.remove(this.fireButton, 'is-active')
     }
   }
 
-  /**
-   * 1P: stick on the left half so the right side stays free for fire.
-   * 2P: left half → P1, right half → P2.
-   */
-  private resolveStickPlayer(clientX: number): 0 | 1 | null {
-    const count = this.stickElements.length
-    if (count === 0) return null
-    const left = clientX < window.innerWidth / 2
-    if (count === 1) return left ? 0 : null
-    return left ? 0 : 1
-  }
-
-  private showStick(player: 0 | 1, x: number, y: number) {
-    const element = this.stickElements[player]
+  private showStick(x: number, y: number) {
+    const element = this.stickElement
     if (!element) return
     element.style.left = `${x}px`
     element.style.top = `${y}px`
@@ -309,9 +304,10 @@ export class GameInput {
   }
 
   private updateStickKnob(stick: TouchStick) {
-    const element = this.stickElements[stick.player]
-    if (!element) return
-    const knob = element.querySelector('.touch-stick-knob') as HTMLElement
+    const knob = this.stickElement?.querySelector(
+      '.touch-stick-knob',
+    ) as HTMLElement | null
+    if (!knob) return
     const dx = stick.x - stick.originX
     const dy = stick.y - stick.originY
     const length = Math.hypot(dx, dy)
@@ -319,26 +315,14 @@ export class GameInput {
     knob.style.transform = `translate(${dx * scale}px, ${dy * scale}px)`
   }
 
-  private hideStick(player: 0 | 1) {
-    const element = this.stickElements[player]
+  private hideStick() {
+    const element = this.stickElement
     if (!element) return
     $class.remove(element, 'is-active')
     const knob = element.querySelector(
       '.touch-stick-knob',
     ) as HTMLElement | null
     if (knob) knob.style.transform = 'translate(0px, 0px)'
-  }
-
-  private hideSticks() {
-    each(this.stickElements, (_element, index) => {
-      this.hideStick(index as 0 | 1)
-    })
-  }
-
-  private clearFireButtons() {
-    each(this.fireButtons, (button) => {
-      $class.remove(button, 'is-active')
-    })
   }
 
   /** Standard mapping: button 9 is Start. */

@@ -2,6 +2,7 @@ import $class from 'licia/$class'
 import contain from 'licia/contain'
 import each from 'licia/each'
 import lpad from 'licia/lpad'
+import { isTouchPrimary } from 'tinker-share/lib/device'
 import { stageSelectCount } from '../game/randomStage'
 import { STAGES } from '../game/stages'
 import { MENU_GAMEPAD_DEADZONE, readPadAxes } from '../lib/gamepad'
@@ -74,6 +75,9 @@ export class Hud {
   private readonly twoPlayersButton = document.getElementById(
     'button-two-players',
   ) as HTMLButtonElement
+  private readonly p1ControlsLine = document.querySelector<HTMLElement>(
+    '.fc-controls-line--p1',
+  ) as HTMLElement
   private readonly menuOptions = Array.from(
     document.querySelectorAll<HTMLElement>('.fc-option[data-menu-focus]'),
   )
@@ -107,6 +111,9 @@ export class Hud {
     ) as HTMLCanvasElement | null
     this.menuRuins = ruinsCanvas ? new MenuRuins(ruinsCanvas) : null
     this.selectStage(this.selectedStage)
+
+    // A phone or tablet has no keyboard, so the on-screen controls lead.
+    if (isTouchPrimary()) this.setTouchControls(true)
 
     this.onePlayerButton.addEventListener('click', () => {
       callbacks.onStart(1, this.selectedStage)
@@ -192,6 +199,13 @@ export class Hud {
   setPlayerCount(count: number) {
     this.playerCount = count
     this.playerCards[1].hidden = count < 2
+  }
+
+  setTouchControls(active: boolean) {
+    const key = active ? 'touchControls' : 'p1Controls'
+    if (this.p1ControlsLine.dataset.i18n === key) return
+    this.p1ControlsLine.dataset.i18n = key
+    this.p1ControlsLine.textContent = t(key)
   }
 
   showHud() {

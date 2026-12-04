@@ -70,3 +70,11 @@ export function detectDeviceKind(): DeviceKind {
   if (isTablet()) return 'tablet'
   return 'desktop'
 }
+
+export function isTouchPrimary(): boolean {
+  return isPhone() || isTablet()
+}
+
+export function usesTouchControls(): boolean {
+  return isTouchPrimary() || isTouchDevice()
+}

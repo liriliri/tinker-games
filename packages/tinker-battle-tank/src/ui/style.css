@@ -609,26 +609,26 @@ body:not(.is-menu) .overlay {
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  pointer-events: auto;
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
   box-shadow: inset 0 1px 0 rgba(255, 210, 140, 0.2);
+  /* Hidden until a finger touches the screen — a device that merely
+     reports touch support should not show screen buttons. */
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+.touch-controls.is-visible .touch-fire {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .touch-fire.is-active {
   background: rgba(245, 182, 66, 0.42);
-}
-
-/* 2P: each fire button sits on its owner's half of the screen. */
-body.is-two-player .touch-controls--p1 .touch-fire {
-  right: auto;
-  left: max(26px, env(safe-area-inset-left));
-}
-
-body.is-two-player .touch-controls--p2 .touch-fire {
-  left: auto;
-  right: max(26px, env(safe-area-inset-right));
 }
 
 @media (max-width: 640px) {

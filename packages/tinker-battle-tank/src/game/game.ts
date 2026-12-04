@@ -159,6 +159,7 @@ export class Game {
       onMenu: () => this.toMenu(),
       onResume: () => this.resume(),
     })
+    this.input.setInputModeListener((touch) => this.hud.setTouchControls(touch))
 
     this.hud.showMenu()
   }
@@ -224,7 +225,7 @@ export class Game {
       })
     }
     this.hud.setPlayerCount(playerCount)
-    this.input.createTouchControls(playerCount)
+    this.input.createTouchControls()
     this.input.setEnabled(true)
     this.scene.setViewZoom(1)
 
