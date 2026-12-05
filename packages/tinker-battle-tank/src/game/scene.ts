@@ -776,6 +776,9 @@ export class BattleScene {
         field.snows,
         buildSnowWallCells(field),
       )
+      // Wet ground fades under the drift instead of stopping dead at the
+      // cell border — a stain keeps running underneath the snow bank.
+      this.wetGround?.setSnowMask(snowMask)
       if (!this.snowMaps) this.snowMaps = createSnowMaps()
       const snowMaterial = createSnowMaterial(
         this.snowMaps,
@@ -1430,6 +1433,8 @@ export class BattleScene {
       this.scene.remove(this.snowMesh)
       this.snowMesh.geometry.dispose()
       const snowMat = this.snowMesh.material as THREE.MeshStandardMaterial
+      // The wet shader samples this texture — drop it before disposal.
+      this.wetGround?.setSnowMask(null)
       snowMat.userData.snowMask?.dispose()
       // Shared snow.jpg / snow_normal.jpg live on `snowMaps` for the scene lifetime.
       snowMat.dispose()

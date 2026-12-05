@@ -3,7 +3,7 @@ import each from 'licia/each'
 import startWith from 'licia/startWith'
 import { usesTouchControls } from 'tinker-share/lib/device'
 import type { Direction } from '../game/types'
-import { DRIVE_GAMEPAD_DEADZONE, readPadAxes } from './gamepad'
+import { DRIVE_GAMEPAD_DEADZONE, getGamepads, readPadAxes } from './gamepad'
 import { t } from './i18n'
 
 interface PlayerInput {
@@ -65,9 +65,15 @@ export class GameInput {
   private fireButton: HTMLElement | null = null
   /** True while the on-screen controls are shown. */
   private touchRevealed = false
+  /** True while the on-screen controls are the active input. */
+  private touchMode = false
   private enabled = false
   private padPauseWas = false
   private pauseLatched = false
+  /** True while at least one gamepad is connected. */
+  private padConnected = false
+  /** True while a gamepad reports button or stick activity. */
+  private padActive = false
   /** Notified when the player switches between touch and keyboard. */
   private inputModeListener: ((touch: boolean) => void) | null = null
 
@@ -89,6 +95,49 @@ export class GameInput {
   /** Reports every switch between the on-screen controls and the keyboard. */
   setInputModeListener(listener: (touch: boolean) => void) {
     this.inputModeListener = listener
+  }
+
+  /**
+   * Polls the pads and hands the controls over when one is used.
+   *
+   * A gamepad replaces the on-screen buttons just like the keyboard does:
+   * as soon as a pad is plugged in or moved, the overlay steps aside and
+   * the HUD swaps its control hint. Touching the screen takes them back.
+   */
+  pollInputMode() {
+    const pads = getGamepads()
+    let connected = false
+    let active = false
+    for (const pad of pads) {
+      if (!pad) continue
+      connected = true
+      for (const button of pad.buttons) {
+        if (button.pressed) {
+          active = true
+          break
+        }
+      }
+      const { x, y } = readPadAxes(pad, DRIVE_GAMEPAD_DEADZONE)
+      if (x !== 0 || y !== 0) active = true
+    }
+
+    // Only the edges hand over, so a connected but idle pad does not keep
+    // stealing the overlay from a player who went back to touch.
+    const connectedEdge = connected && !this.padConnected
+    const activeEdge = active && !this.padActive
+    this.padConnected = connected
+    this.padActive = active
+    if (connectedEdge || activeEdge) this.hideTouchControls()
+  }
+
+  /**
+   * Switches the active input and tells the HUD about it, so the on-screen
+   * buttons and the key hints never claim to be in charge at once.
+   */
+  private setTouchMode(active: boolean) {
+    if (this.touchMode === active) return
+    this.touchMode = active
+    this.inputModeListener?.(active)
   }
 
   setEnabled(enabled: boolean) {
@@ -183,20 +232,25 @@ export class GameInput {
     this.stickElement = container.querySelector('.touch-stick') as HTMLElement
     this.fireButton = container.querySelector('.touch-fire') as HTMLElement
     if (this.touchRevealed) $class.add(container, 'is-visible')
+    // On a touch device the on-screen controls lead until a key or a pad
+    // takes over.
+    this.setTouchMode(true)
   }
 
   private revealTouchControls() {
     if (this.touchRevealed) return
     this.touchRevealed = true
     if (this.touchContainer) $class.add(this.touchContainer, 'is-visible')
-    this.inputModeListener?.(true)
+    this.setTouchMode(true)
   }
 
   private hideTouchControls() {
-    if (!this.touchRevealed) return
     this.touchRevealed = false
     if (this.touchContainer) $class.remove(this.touchContainer, 'is-visible')
-    this.inputModeListener?.(false)
+    // The stick is positioned on its own, so it has to step aside as well.
+    this.hideStick()
+    if (this.fireButton) $class.remove(this.fireButton, 'is-active')
+    this.setTouchMode(false)
   }
 
   removeTouchControls() {
@@ -212,6 +266,7 @@ export class GameInput {
     this.fireButton = null
     this.touchSticks.clear()
     this.touchFire.clear()
+    this.setTouchMode(false)
   }
 
   private clearTransient() {
@@ -327,19 +382,14 @@ export class GameInput {
 
   /** Standard mapping: button 9 is Start. */
   private readPadPause() {
-    const pads = navigator.getGamepads?.()
-    if (!pads) return false
-    for (const pad of pads) {
+    for (const pad of getGamepads()) {
       if (pad?.buttons[9]?.pressed) return true
     }
     return false
   }
 
   private readGamepad(player: 0 | 1) {
-    const pads = navigator.getGamepads?.()
-    if (!pads) return null
-
-    for (const pad of pads) {
+    for (const pad of getGamepads()) {
       if (!pad) continue
       const matches = player === 1 ? pad.index % 2 === 1 : pad.index % 2 === 0
       if (!matches) continue

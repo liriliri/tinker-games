@@ -57,6 +57,7 @@ import {
   SPAWN_FLICKER_DURATION,
   SPAWN_HELMET_DURATION,
   STAR_PICKED_BY_ARMOR_TANK_SCORE,
+  STAGE_CLEAR_DELAY,
   STEEL_POWER,
   TANK_KILL_SCORE,
 } from './constants'
@@ -91,7 +92,13 @@ import {
 } from './values'
 
 type Phase =
-  'menu' | 'stage-intro' | 'playing' | 'stage-clear' | 'game-over' | 'paused'
+  | 'menu'
+  | 'stage-intro'
+  | 'playing'
+  | 'stage-clear-delay'
+  | 'stage-clear'
+  | 'game-over'
+  | 'paused'
 
 /** Why the run ended. */
 type GameOverReason = 'eagle' | 'dead' | 'victory'
@@ -359,6 +366,9 @@ export class Game {
     this.lastFrame = now
     this.clock += dt
 
+    // A gamepad takes over from the on-screen buttons, like the keyboard.
+    this.input.pollInputMode()
+
     if (this.input.consumePauseRequest()) {
       if (this.phase === 'playing') this.pause()
       else if (this.phase === 'paused') this.resume()
@@ -380,6 +390,12 @@ export class Game {
         break
       case 'playing':
         this.updatePlaying(dt)
+        break
+      case 'stage-clear-delay':
+        // Hold the field for a beat so the final blast finishes before the
+        // tally — but the player keeps driving until it appears.
+        this.phaseTimer -= dt
+        if (this.updateStageClearDelay(dt)) this.beginStageClear()
         break
       case 'stage-clear': {
         const done = this.statsAnimator.update(dt)
@@ -412,15 +428,26 @@ export class Game {
   }
 
   private updatePlaying(dt: number) {
+    this.updateField(dt)
+    this.checkStageEnd()
+  }
+
+  /**
+   * Everything that keeps the battlefield alive.
+   *
+   * The bots only think while the fight is on: once the stage is
+   * cleared the players keep driving, the shells keep flying and the
+   * power-ups keep ticking until the tally takes over.
+   */
+  private updateField(dt: number) {
     this.updateShovel(dt)
     this.updateTankTimers(dt)
     this.updatePlayers(dt)
-    this.updateBots(dt)
+    if (this.phase === 'playing') this.updateBots(dt)
     this.syncTankMoveSound()
     this.updateSpawning(dt)
     this.updateBullets(dt)
     this.updatePowerUps(dt)
-    this.checkStageEnd()
   }
 
   /** Loop track rumble while any living tank drives; quieter for enemies only. */
@@ -1570,21 +1597,7 @@ export class Game {
       (tank) => tank.side === 'bot' && tank.alive && tank.spawnProgress < 1,
     )
     if (botsLeft === 0 && !spawningBot) {
-      this.reservePlayersForNextStage()
-      this.phase = 'stage-clear'
-      this.audio.stop('tank_move')
-      const stageLabel = this.endless
-        ? padStage(0)
-        : padStage(this.stageIndex + 1)
-      this.hud.hideHud()
-      this.hud.hideOverlay({ revealCanvas: true })
-      this.beginStatistics({
-        stageLabel,
-        players: this.players.map((player) => ({
-          score: player.score,
-          kills: { ...player.kills },
-        })),
-      })
+      this.beginStageClearDelay()
       return
     }
 
@@ -1595,6 +1608,55 @@ export class Game {
     if (allDead) {
       this.endGame('dead')
     }
+  }
+
+  /**
+   * The battlefield is cleared, but the player keeps control until the
+   * tally appears: the tank can still drive around and pick up the
+   * power-ups left on the ground.
+   */
+  private updateStageClearDelay(dt: number) {
+    this.updateField(dt)
+
+    // Running out of lives in this window still ends the run.
+    const allDead = this.players.every((player) =>
+      this.isPlayerDefeated(player),
+    )
+    if (allDead) {
+      this.endGame('dead')
+      return false
+    }
+    return this.phaseTimer <= 0
+  }
+
+  /**
+   * Pause on the cleared field for a beat so the last explosion is visible
+   * before the stage tally takes over the screen.
+   */
+  private beginStageClearDelay() {
+    this.phase = 'stage-clear-delay'
+    this.phaseTimer = STAGE_CLEAR_DELAY
+    this.audio.stop('tank_move')
+  }
+
+  private beginStageClear() {
+    this.reservePlayersForNextStage()
+    this.phase = 'stage-clear'
+    // The player may still have been driving during the delay — cut the
+    // rumble before the tally takes over the screen.
+    this.audio.stop('tank_move')
+    const stageLabel = this.endless
+      ? padStage(0)
+      : padStage(this.stageIndex + 1)
+    this.hud.hideHud()
+    this.hud.hideOverlay({ revealCanvas: true })
+    this.beginStatistics({
+      stageLabel,
+      players: this.players.map((player) => ({
+        score: player.score,
+        kills: { ...player.kills },
+      })),
+    })
   }
 
   private isPlayerDefeated(player: PlayerState) {

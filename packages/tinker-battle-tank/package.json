@@ -1,6 +1,6 @@
 {
   "name": "tinker-battle-tank",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Classic Battle City rebuilt in 3D — defend the eagle, upgrade your tank, outplay the AI.",
   "files": [
     "dist/",

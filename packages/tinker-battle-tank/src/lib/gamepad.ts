@@ -12,6 +12,29 @@ export const DRIVE_GAMEPAD_DEADZONE = 0.28
 export const MENU_GAMEPAD_DEADZONE = 0.45
 
 /**
+ * How long one pad snapshot is reused.
+ *
+ * The frame reads the pads several times (driving, pause, HUD), and every
+ * navigator.getGamepads() call hands back a fresh copy. A short cache keeps
+ * those reads consistent and cuts the browser calls to about one per frame,
+ * while still refreshing between frames.
+ */
+const SNAPSHOT_MS = 4
+
+let snapshot: (Gamepad | null)[] = []
+let snapshotAt = -Infinity
+
+/** The pads of the current frame. */
+export function getGamepads(): (Gamepad | null)[] {
+  const now = performance.now()
+  if (now - snapshotAt > SNAPSHOT_MS) {
+    snapshot = Array.from(navigator.getGamepads?.() ?? [])
+    snapshotAt = now
+  }
+  return snapshot
+}
+
+/**
  * Reads a pad's left stick plus d-pad into a normalised axis pair.
  * The d-pad wins over the stick, matching console layout conventions.
  */

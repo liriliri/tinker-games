@@ -27,8 +27,14 @@ const SNOW_MAP_URL = 'images/snow.jpg'
 const SNOW_NORMAL_URL = 'images/snow_normal.jpg'
 /** Subtexels per cell for an irregular shoreline. */
 const MASK_SUB = 16
-/** How far noise can push the snow edge (cells). */
-const EDGE_WARP = 0.24
+/**
+ * How far noise can push the snow edge (cells).
+ *
+ * The value noise clusters around its mean, so the real excursion is a
+ * fraction of this — it has to be generous or the bank keeps the cell
+ * grid's straight segments.
+ */
+const EDGE_WARP = 0.46
 /** Soft powder fringe width along the warped shore (cells). */
 const EDGE_SOFT = 0.15
 /** How far scattered powder flecks can fall past the bank (cells). */
@@ -176,6 +182,24 @@ export function createSnowMaskTexture(
       return r - Math.hypot(ex, ey)
     }
 
+    /**
+     * Round the corner of an open pocket framed by two orthogonal snow cells
+     * with an open diagonal.
+     *
+     * Without it the pocket keeps a hard 90° corner and reads as a
+     * rectangle punched out of the snow bank.
+     */
+    const pocketCut = (
+      ex: number,
+      ey: number,
+      sx: boolean,
+      sy: boolean,
+      diagSnow: boolean,
+    ) => {
+      if (!sx || !sy || diagSnow) return 0
+      return Math.max(0, r - Math.hypot(ex, ey))
+    }
+
     if (isSnow(col, row)) {
       let dist = 1
       if (openL) dist = Math.min(dist, lu)
@@ -219,6 +243,14 @@ export function createSnowMaskTexture(
       innerFillet(1 - lu, lv, snowR, snowT, snowRT),
       innerFillet(lu, 1 - lv, snowL, snowB, snowLB),
       innerFillet(1 - lu, 1 - lv, snowR, snowB, snowRB),
+    )
+    // Round the pocket corners so a gap between two diagonal snow cells
+    // never shows up as a hard rectangle.
+    signed -= Math.max(
+      pocketCut(lu, lv, snowL, snowT, snowLT),
+      pocketCut(1 - lu, lv, snowR, snowT, snowRT),
+      pocketCut(lu, 1 - lv, snowL, snowB, snowLB),
+      pocketCut(1 - lu, 1 - lv, snowR, snowB, snowRB),
     )
     return signed
   }
@@ -269,10 +301,18 @@ export function createSnowMaskTexture(
             isWall(col, row + 1)))
       const warpAmp =
         againstWall || openBank || (!isSnow(col, row) && sdf > -1) ? 1 : 0.12
+      // Multi-scale shoreline noise.
+      //
+      // The SDF itself is built per cell, so its banks follow the grid and
+      // read as a staircase of right angles. The mid and fine bands have to
+      // carry real amplitude — otherwise the bank keeps the grid's straight
+      // segments and the edge shows up as a rectangle.
       const warp =
-        ((fbm(u * 12, v * 12, 71, 4, 12) - 0.5) * EDGE_WARP +
-          (fbm(u * 28, v * 28, 72, 3, 28) - 0.5) * (EDGE_WARP * 0.5) +
-          (fbm(u * 64, v * 64, 73, 2, 64) - 0.5) * 0.07) *
+        ((fbm(u * 11, v * 11, 71, 3, 11) - 0.5) * 0.6 +
+          (fbm(u * 23, v * 23, 72, 2, 23) - 0.5) * 1.5 +
+          (fbm(u * 47, v * 47, 73, 2, 47) - 0.5) * 1.2 +
+          (fbm(u * 97, v * 97, 76, 1, 97) - 0.5) * 0.7) *
+        EDGE_WARP *
         warpAmp
       const shore = sdf + warp + wallBias(col, row, lu, lv)
 
@@ -447,8 +487,9 @@ export function createSnowMaterial(
       vec2 snowMapUv = vSnowWorld.xz * uSnowUvScale;
       vec4 sampledDiffuseColor = texture2D(map, snowMapUv);
       diffuseColor *= sampledDiffuseColor;
-      // Soft flecks stay visible; solid bank stays mostly opaque.
-      diffuseColor.a *= smoothstep(0.04, 0.42, snowCov);
+      // Soft flecks stay visible; the bank itself is fully opaque, so a
+      // cell-aligned edge never shows up as a translucent rectangle.
+      diffuseColor.a *= smoothstep(0.18, 0.45, snowCov);
       // Interpolated from vertex — avoid a second full rut scan here.
       float rut = vSnowRut;
       // Packed / sunken snow — cooler and darker in the tread trough.

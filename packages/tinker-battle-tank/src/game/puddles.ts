@@ -100,6 +100,10 @@ interface WetUniforms {
   /** Nearest cell mask — 1 punches a hole in the arena over river tiles. */
   uRiverMask: { value: THREE.Texture }
   uRiverCut: { value: number }
+  /** Snow coverage — fades the wet ground under the drift bank. */
+  uSnowMask: { value: THREE.Texture | null }
+  /** 1 while uSnowMask is bound (0 = stage without snow). */
+  uSnowCover: { value: number }
   /** xy = world XZ, z = birth time (sec), w = strength (0 = unused). */
   uRipples: { value: THREE.Vector4[] }
   /** xy = world XZ, z = birth, w = strength. */
@@ -144,6 +148,8 @@ export function augmentWetConcrete(
       uniform float uMaskScale;
       uniform sampler2D uRiverMask;
       uniform float uRiverCut;
+      uniform sampler2D uSnowMask;
+      uniform float uSnowCover;
       uniform vec4 uRipples[${MAX_TANK_RIPPLES}];
       uniform vec4 uTrackMarks[${MAX_TRACK_MARKS}];
       uniform vec4 uTrackMarkDir[${MAX_TRACK_MARKS}];
@@ -180,7 +186,15 @@ export function augmentWetConcrete(
           texture2D(uMask, gxz * uMaskScale * 7.1 + vec2(0.41)).r * 0.35 +
           texture2D(uMask, gxz * uMaskScale * 18.0 + vec2(0.07)).r * 0.2;
         // Low mask = carved basin. Most of the slab stays dry concrete.
-        float h = mask + (sn - 0.5) * 0.035;
+        // The snow sheet lies on top of this slab. Its bank fades the wet
+        // ground instead of slicing it along the cell grid, so a stain that
+        // reaches the snow keeps running underneath the drift.
+        float snowCov =
+          uSnowCover > 0.5
+            ? texture2D(uSnowMask, gxz * uMaskScale + 0.5).r
+            : 0.0;
+        float dryness = smoothstep(0.3, 0.95, snowCov) * 0.9;
+        float h = mix(mask + (sn - 0.5) * 0.035, 0.56, dryness);
         float basin = wsm(0.5, 0.3, h);
         gPuddle = wsm(0.42, 0.8, basin) * uWetG;
         gSoak = wsm(0.2, 0.48, basin) * (1.0 - gPuddle) * uWetG;
@@ -328,7 +342,7 @@ export function augmentWetConcrete(
     )
   }
 
-  material.customProgramCacheKey = () => 'wet-concrete-saltline-31-short-snow'
+  material.customProgramCacheKey = () => 'wet-concrete-saltline-32-short-snow'
   material.needsUpdate = true
 }
 
@@ -359,8 +373,10 @@ export interface WetGroundSystem {
   reshuffle: () => void
   /** Mark arena cells that should open into the river channel. */
   setRiverCells: (rivers: ArrayLike<boolean | number>) => void
-  /** Keep puddles off snow cells (dry concrete under the snow sheet). */
+  /** Track the stage's snow cells (dry sheet on top, tread logic). */
   setSnowCells: (snows: ArrayLike<boolean | number>) => void
+  /** Bind the stage's snow coverage so wet ground fades under the drift. */
+  setSnowMask: (mask: THREE.Texture | null) => void
   /** Call each frame a tank moves — wet wakes + exit tread prints (puddle/snow). */
   notifyTankMotion: (
     tankId: number,
@@ -420,6 +436,8 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
     uMaskScale: { value: maskScale },
     uRiverMask: { value: riverMask.texture },
     uRiverCut: { value: 0 },
+    uSnowMask: { value: null },
+    uSnowCover: { value: 0 },
     uRipples: { value: ripples },
     uTrackMarks: { value: trackMarks },
     uTrackMarkDir: { value: trackMarkDir },
@@ -473,13 +491,6 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
     return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy
   }
 
-  /** Approximate shader puddle amount from height (low height = wet). */
-  const samplePuddle = (worldX: number, worldZ: number) => {
-    const h = sampleHeight(worldX, worldZ)
-    // Matches shader: basin when h is low; puddle core roughly h < 0.4.
-    return clamp((0.48 - h) / 0.28, 0, 1)
-  }
-
   /** Arena cell under world XZ (matches scene cellToWorld / tank centres). */
   const sampleSnow = (worldX: number, worldZ: number) => {
     if (!snowCells) return false
@@ -488,6 +499,16 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
     const row = Math.floor(worldZ + fieldSize * 0.5)
     if (col < 0 || row < 0 || col >= blocks || row >= blocks) return false
     return !!snowCells[row * blocks + col]
+  }
+
+  /** Approximate shader puddle amount from height (low height = wet). */
+  const samplePuddle = (worldX: number, worldZ: number) => {
+    // Snow is dry on top of the sheet — the basin under it stays a stain,
+    // but tanks must not splash in it or leave a wet trail over the powder.
+    if (sampleSnow(worldX, worldZ)) return 0
+    const h = sampleHeight(worldX, worldZ)
+    // Matches shader: basin when h is low; puddle core roughly h < 0.4.
+    return clamp((0.48 - h) / 0.28, 0, 1)
   }
 
   const stampExitTreads = (
@@ -569,32 +590,6 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
     lastTank.clear()
   }
 
-  /** Raise wet-mask height on snow cells so basins never form under snow. */
-  const applySnowDry = () => {
-    if (!snowCells) return
-    const blocks = Math.round(fieldSize)
-    const cell = maskSize / blocks
-    for (let row = 0; row < blocks; row += 1) {
-      for (let col = 0; col < blocks; col += 1) {
-        if (!snowCells[row * blocks + col]) continue
-        const x0 = Math.floor(col * cell)
-        const y0 = Math.floor(row * cell)
-        const x1 = Math.floor((col + 1) * cell)
-        const y1 = Math.floor((row + 1) * cell)
-        for (let y = y0; y < y1; y += 1) {
-          for (let x = x0; x < x1; x += 1) {
-            const p = (y * maskSize + x) * 4
-            maskData[p] = 255
-            maskData[p + 1] = 255
-            maskData[p + 2] = 255
-            maskData[p + 3] = 255
-          }
-        }
-      }
-    }
-    maskBundle.texture.needsUpdate = true
-  }
-
   return {
     uniforms,
     snowRutUniforms,
@@ -607,11 +602,13 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
       uniforms.uMask.value = maskBundle.texture
       prev.dispose()
       clearMarks()
-      applySnowDry()
     },
     setSnowCells(snows) {
       snowCells = snows
-      applySnowDry()
+    },
+    setSnowMask(mask) {
+      uniforms.uSnowMask.value = mask
+      uniforms.uSnowCover.value = mask ? 1 : 0
     },
     setRiverCells(rivers) {
       const n = riverMask.blocks

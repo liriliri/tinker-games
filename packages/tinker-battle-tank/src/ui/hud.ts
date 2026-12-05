@@ -5,7 +5,7 @@ import lpad from 'licia/lpad'
 import { isTouchPrimary } from 'tinker-share/lib/device'
 import { stageSelectCount } from '../game/randomStage'
 import { STAGES } from '../game/stages'
-import { MENU_GAMEPAD_DEADZONE, readPadAxes } from '../lib/gamepad'
+import { getGamepads, MENU_GAMEPAD_DEADZONE, readPadAxes } from '../lib/gamepad'
 import { t } from '../lib/i18n'
 import { MenuRuins } from './menuRuins'
 
@@ -486,16 +486,13 @@ export class Hud {
   }
 
   private readPadUiState(): PadUiState {
-    const pads = navigator.getGamepads?.()
-    if (!pads) return idlePadState()
-
     let up = false
     let down = false
     let left = false
     let right = false
     let confirm = false
 
-    for (const pad of pads) {
+    for (const pad of getGamepads()) {
       if (!pad) continue
       const { x, y } = readPadAxes(pad, MENU_GAMEPAD_DEADZONE)
       if (y < 0) up = true

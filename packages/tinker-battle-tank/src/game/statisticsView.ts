@@ -33,6 +33,7 @@ interface BoardSizes {
   pts: number
   count: number
   unit: number
+  total: number
 }
 
 /** Where the side columns sit, and whether they fit the viewport. */
@@ -59,6 +60,25 @@ const TEXT_X = 2.35
  */
 const COUNT_BASIS = '00'
 const POINT_BASIS = '0000'
+/** Clearance between the total caption and the middle of the board. */
+const TOTAL_CAPTION_GAP = 12
+
+/**
+ * Smallest type size per role, in CSS pixels.
+ *
+ * The report scales with the viewport, but never below these — a phone
+ * would otherwise fall back to a handful of unreadable pixels.
+ */
+const MIN_CSS = {
+  title: 10,
+  stage: 22,
+  label: 10,
+  score: 22,
+  pts: 14,
+  count: 17,
+  unit: 10,
+  total: 16,
+} as const
 
 /** After-action board palette — brass on charcoal, not arcade neon. */
 const C = {
@@ -66,6 +86,7 @@ const C = {
   inkDim: 'rgba(244, 239, 230, 0.34)',
   brass: '#c9a06a',
   brassSoft: 'rgba(201, 160, 106, 0.88)',
+  inkSoft: 'rgba(244, 239, 230, 0.72)',
   wine: '#b85a4a',
   line: 'rgba(201, 160, 106, 0.28)',
 }
@@ -79,6 +100,11 @@ type PlayerLayout = {
   headerAlign: CanvasTextAlign
   countAlign: CanvasTextAlign
   ptsAlign: CanvasTextAlign
+  /** Anchor of the TOTAL caption, on the outer edge of the board. */
+  totalCaptionX: number
+  totalCaptionAlign: CanvasTextAlign
+  /** Room the caption may use before it reaches the middle of the board. */
+  totalCaptionBudget: number
 }
 
 /**
@@ -96,6 +122,7 @@ export class StatisticsView {
   private dirty = true
   private viewWidth = 1
   private viewHeight = 1
+  private pixelRatio = 1
 
   constructor() {
     this.scene.background = new THREE.Color(0x07080a)
@@ -168,6 +195,7 @@ export class StatisticsView {
     this.viewWidth = Math.max(1, width)
     this.viewHeight = Math.max(1, height)
     const dpr = Math.min(Math.max(pixelRatio, 1), 2)
+    this.pixelRatio = dpr
     const bw = Math.max(2, Math.round(this.viewWidth * dpr))
     const bh = Math.max(2, Math.round(this.viewHeight * dpr))
     if (this.overlay.width !== bw || this.overlay.height !== bh) {
@@ -255,6 +283,12 @@ export class StatisticsView {
     ).letterSpacing = em === 0 ? '0px' : `${em}em`
   }
 
+  /** On-screen width of the tank models, in canvas px. */
+  private tankPixelSize() {
+    const halfWidth = Math.max(0.001, Math.abs(this.camera.right))
+    return TANK_SCALE * (this.overlay.width / (2 * halfWidth))
+  }
+
   /**
    * Type sizes for the report.
    *
@@ -262,17 +296,39 @@ export class StatisticsView {
    * height alone makes the side columns overflow sideways. The tighter
    * dimension wins, and `scale` shrinks it further when even that is not
    * enough.
+   *
+   * The side numbers sit next to the tank models, so they also follow the
+   * model size: on a tall phone the models are big, and the width-based
+   * size alone would leave the digits unreadably small.
    */
-  private boardSizes(h: number, w: number, scale: number): BoardSizes {
+  private boardSizes(
+    h: number,
+    w: number,
+    scale: number,
+    dpr: number,
+    tankPx: number,
+  ): BoardSizes {
     const tight = Math.min(h, w * 1.15) * scale
+    /** Smallest readable size, converted to device pixels. */
+    const minPx = (css: number) => Math.round(css * dpr)
+    const count = Math.max(
+      minPx(MIN_CSS.count),
+      Math.round(Math.max(tight * 0.036, tankPx * 0.32 * scale)),
+    )
     return {
-      title: Math.max(10, Math.round(tight * 0.022)),
-      stage: Math.max(20, Math.round(tight * 0.048)),
-      label: Math.max(10, Math.round(tight * 0.02)),
-      score: Math.max(22, Math.round(tight * 0.056)),
-      pts: Math.max(10, Math.round(tight * 0.026)),
-      count: Math.max(14, Math.round(tight * 0.036)),
-      unit: Math.max(8, Math.round(tight * 0.015)),
+      title: Math.max(minPx(MIN_CSS.title), Math.round(tight * 0.022)),
+      stage: Math.max(minPx(MIN_CSS.stage), Math.round(tight * 0.048)),
+      label: Math.max(minPx(MIN_CSS.label), Math.round(tight * 0.02)),
+      score: Math.max(minPx(MIN_CSS.score), Math.round(tight * 0.056)),
+      pts: Math.max(
+        minPx(MIN_CSS.pts),
+        Math.round(Math.max(tight * 0.026, tankPx * 0.25 * scale)),
+      ),
+      count,
+      unit: Math.max(minPx(MIN_CSS.unit), Math.round(tight * 0.015)),
+      // The total caption labels the summary row, so it reads close to the
+      // total number instead of shrinking to a footnote.
+      total: Math.max(minPx(MIN_CSS.total), Math.round(count * 0.8)),
     }
   }
 
@@ -407,10 +463,12 @@ export class StatisticsView {
 
     // Size the type from the tighter dimension and keep shrinking until the
     // side columns fit the viewport.
-    let sizes = this.boardSizes(h, w, 1)
+    const dpr = this.pixelRatio
+    const tankPx = this.tankPixelSize()
+    let sizes = this.boardSizes(h, w, 1, dpr, tankPx)
     let plan = this.planColumns(ctx, w, sizes, frame, dual)
     for (let attempt = 0; attempt < 6 && !plan.fits; attempt += 1) {
-      sizes = this.boardSizes(h, w, 0.85 ** (attempt + 1))
+      sizes = this.boardSizes(h, w, 0.85 ** (attempt + 1), dpr, tankPx)
       plan = this.planColumns(ctx, w, sizes, frame, dual)
     }
 
@@ -422,6 +480,7 @@ export class StatisticsView {
       pts: ptsSize,
       count: countSize,
       unit: unitSize,
+      total: totalSize,
     } = sizes
     const { colGap } = plan
     const hair = Math.max(1, h * 0.0016)
@@ -502,16 +561,26 @@ export class StatisticsView {
       }
 
       if (player.total >= 0) {
-        ctx.textAlign = layout.ptsAlign
-        setTracking(0.2)
-        ctx.fillStyle = C.inkDim
-        ctx.font = this.font(600, unitSize, 'label')
-        ctx.fillText(frame.labels.total, layout.ptsX, totalY)
-        setTracking(0)
         ctx.textAlign = layout.countAlign
         ctx.fillStyle = C.brass
         ctx.font = this.font(600, countSize, 'num')
         ctx.fillText(String(player.total), layout.countX, totalY)
+
+        // The caption sits on the outer edge of the board, in the empty band
+        // below the rule, and shrinks only if the board is too narrow.
+        const caption = frame.labels.total
+        setTracking(0.2)
+        ctx.font = this.font(600, totalSize, 'label')
+        const captionWidth = ctx.measureText(caption).width
+        const fit = Math.min(
+          1,
+          layout.totalCaptionBudget / Math.max(1, captionWidth),
+        )
+        ctx.textAlign = layout.totalCaptionAlign
+        ctx.fillStyle = C.inkSoft
+        ctx.font = this.font(600, Math.max(unitSize, totalSize * fit), 'label')
+        ctx.fillText(caption, layout.totalCaptionX, totalY)
+        setTracking(0)
       }
     }
 
@@ -525,6 +594,9 @@ export class StatisticsView {
         headerAlign: 'right',
         countAlign: 'right',
         ptsAlign: 'right',
+        totalCaptionX: leftEdge,
+        totalCaptionAlign: 'left',
+        totalCaptionBudget: Math.max(24, cx - TOTAL_CAPTION_GAP - leftEdge),
       })
       if (frame.players[1]) {
         paintPlayer(frame.players[1], {
@@ -536,6 +608,9 @@ export class StatisticsView {
           headerAlign: 'left',
           countAlign: 'left',
           ptsAlign: 'left',
+          totalCaptionX: rightEdge,
+          totalCaptionAlign: 'right',
+          totalCaptionBudget: Math.max(24, rightEdge - cx - TOTAL_CAPTION_GAP),
         })
       }
     } else {
@@ -548,6 +623,9 @@ export class StatisticsView {
         headerAlign: 'center',
         countAlign: 'left',
         ptsAlign: 'right',
+        totalCaptionX: leftEdge,
+        totalCaptionAlign: 'left',
+        totalCaptionBudget: Math.max(24, cx - TOTAL_CAPTION_GAP - leftEdge),
       })
     }
 
