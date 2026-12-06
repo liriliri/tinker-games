@@ -1,12 +1,9 @@
 import Phaser from 'phaser'
 import type { Grid } from '../game/Grid'
 import type { Tile } from '../game/Tile'
-import { TILE_BORDER_RADIUS } from '../lib/layout'
-import { s } from '../lib/scale'
-import { fillSmoothRoundedRect, strokeSmoothRoundedRect } from '../lib/util'
-import { TRANSITION_SPEED, getTileStyle } from '../ui/constants'
-import { sharpTextStyle } from '../ui/sharpText'
-import { tilePosition } from './gridLayout'
+import { tilePosition } from '../lib/gridLayout'
+import { TRANSITION_SPEED } from '../ui/constants'
+import { createTileVisual } from '../ui/createTileVisual'
 
 export class TileLayer {
   private layer: Phaser.GameObjects.Container
@@ -31,55 +28,6 @@ export class TileLayer {
     })
   }
 
-  private createTileVisual(
-    value: number,
-    x: number,
-    y: number,
-  ): Phaser.GameObjects.Container {
-    const style = getTileStyle(value)
-    const half = this.tileSize / 2
-    const container = this.scene.add.container(x + half, y + half)
-
-    const bg = this.scene.add.graphics()
-    fillSmoothRoundedRect(
-      bg,
-      -half,
-      -half,
-      this.tileSize,
-      this.tileSize,
-      s(TILE_BORDER_RADIUS),
-      style.bg,
-    )
-
-    if (style.glow) {
-      strokeSmoothRoundedRect(
-        bg,
-        -half,
-        -half,
-        this.tileSize,
-        this.tileSize,
-        s(TILE_BORDER_RADIUS),
-        0xffffff,
-        style.glow / 3,
-      )
-    }
-
-    const text = this.scene.add
-      .text(
-        0,
-        0,
-        String(value),
-        sharpTextStyle(style.fontSize, {
-          color: style.text,
-          fontStyle: 'bold',
-        }),
-      )
-      .setOrigin(0.5)
-
-    container.add([bg, text])
-    return container
-  }
-
   private addTile(tile: Tile) {
     const position = tile.previousPosition ?? { x: tile.x, y: tile.y }
     const { x, y } = tilePosition(position, this.tileSize)
@@ -88,7 +36,13 @@ export class TileLayer {
     if (tile.mergedFrom) {
       tile.mergedFrom.forEach((merged) => this.addTile(merged))
 
-      const container = this.createTileVisual(tile.value, x, y)
+      const container = createTileVisual(
+        this.scene,
+        tile.value,
+        x + half,
+        y + half,
+        { size: this.tileSize, glow: true },
+      )
       this.layer.add(container)
       container.setScale(0)
       this.scene.tweens.add({
@@ -111,7 +65,13 @@ export class TileLayer {
       return
     }
 
-    const container = this.createTileVisual(tile.value, x, y)
+    const container = createTileVisual(
+      this.scene,
+      tile.value,
+      x + half,
+      y + half,
+      { size: this.tileSize, glow: true },
+    )
     this.layer.add(container)
 
     if (tile.previousPosition) {

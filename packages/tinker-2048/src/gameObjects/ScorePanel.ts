@@ -31,21 +31,16 @@ export class ScorePanel {
     this.root.destroy(true)
   }
 
-  private getScoreBoxPosition() {
-    return { x: this.scoreBox.x, y: this.scoreBox.y }
-  }
-
   updateScore(score: number) {
     const difference = score - this.displayedScore
     this.displayedScore = score
     this.scoreText.setText(String(score))
 
     if (difference > 0) {
-      const pos = this.getScoreBoxPosition()
       const addition = addSharpText(
         this.scene,
-        pos.x + s(20),
-        pos.y + s(10),
+        this.scoreBox.x + s(20),
+        this.scoreBox.y + s(10),
         `+${difference}`,
         25,
         {

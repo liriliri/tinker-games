@@ -9,7 +9,7 @@ import {
 import { s } from '../lib/scale'
 import { fillSmoothRoundedRect } from '../lib/util'
 import { COLORS } from '../ui/constants'
-import { computeTileSize, tilePosition } from './gridLayout'
+import { computeTileSize, tilePosition } from '../lib/gridLayout'
 
 export class Board {
   readonly tileSize: number

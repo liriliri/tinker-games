@@ -121,14 +121,13 @@ export class GameScene extends Phaser.Scene implements Actuator {
     this.swipeBinding = bindSwipe(this, this.swipeBounds, (direction) =>
       this.gameManager.move(direction),
     )
-    this.gamepadBinding = bindGamepad(
-      this,
-      (direction) => this.gameManager.move(direction),
-      () => {
+    this.gamepadBinding = bindGamepad(this, {
+      onMove: (direction) => this.gameManager.move(direction),
+      onSelect: () => {
         this.gameManager.refresh()
         this.scene.start(SCENE_MENU)
       },
-    )
+    })
     this.inputBound = true
   }
 

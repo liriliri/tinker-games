@@ -2,11 +2,10 @@ import Phaser from 'phaser'
 import random from 'licia/random'
 import randomItem from 'licia/randomItem'
 import { directionVector, type Direction } from '../game/GameManager'
-import { FIELD_WIDTH, GAME_HEIGHT, TILE_BORDER_RADIUS } from '../lib/layout'
+import { FIELD_WIDTH, GAME_HEIGHT } from '../lib/layout'
 import { s, sf } from '../lib/scale'
-import { fillSmoothRoundedRect } from '../lib/util'
 import { getTileStyle } from '../ui/constants'
-import { sharpTextStyle } from '../ui/sharpText'
+import { createTileVisual } from '../ui/createTileVisual'
 
 const MAX_TILES = 14
 const MIN_TILES = 9
@@ -56,61 +55,17 @@ export class MenuBackground {
     return direction === 0 || direction === 2
   }
 
-  private reverseHorizontal(direction: Direction): Direction {
+  /** Flips a direction along the axis it travels on: 1<->3 and 0<->2. */
+  private reverseDirection(direction: Direction): Direction {
     if (direction === 1) return 3
     if (direction === 3) return 1
-    return direction
+    return direction === 0 ? 2 : 0
   }
 
-  private reverseVertical(direction: Direction): Direction {
-    if (direction === 0) return 2
-    if (direction === 2) return 0
-    return direction
-  }
-
-  private createTileVisual(
-    value: number,
-    x: number,
-    y: number,
-    size: number,
-    alpha: number,
-  ) {
+  private tileFontSize(value: number) {
     const style = getTileStyle(value)
-    const half = size / 2
-    const container = this.scene.add.container(x, y)
-    container.setDepth(-10)
-    container.setAlpha(alpha)
-
-    const bg = this.scene.add.graphics()
-    fillSmoothRoundedRect(
-      bg,
-      -half,
-      -half,
-      size,
-      size,
-      s(TILE_BORDER_RADIUS),
-      style.bg,
-    )
-
-    const fontDesign = Math.max(
-      11,
-      Math.round((style.fontSize * TILE_DESIGN_SIZE) / 110),
-    )
-    const text = this.scene.add
-      .text(
-        0,
-        -1,
-        String(value),
-        sharpTextStyle(fontDesign, {
-          color: style.text,
-          fontStyle: 'bold',
-          padding: { top: 0, bottom: 0, left: 0, right: 0 },
-        }),
-      )
-      .setOrigin(0.5)
-
-    container.add([bg, text])
-    return container
+    // Background tiles render far smaller than board tiles, so the font shrinks with them.
+    return Math.max(11, Math.round((style.fontSize * TILE_DESIGN_SIZE) / 110))
   }
 
   private spawnTile(
@@ -129,13 +84,13 @@ export class MenuBackground {
     const direction = this.randomDirection()
     const speed = sf(randomItem(SPEEDS))
 
-    const container = this.createTileVisual(
-      value,
-      spawnX,
-      spawnY,
+    const container = createTileVisual(this.scene, value, spawnX, spawnY, {
       size,
-      0.18 + Math.random() * 0.14,
-    )
+      alpha: 0.18 + Math.random() * 0.14,
+      depth: -10,
+      fontSize: this.tileFontSize(value),
+      textOffsetY: -1,
+    })
 
     const tile: BackgroundTile = {
       container,
@@ -206,13 +161,13 @@ export class MenuBackground {
 
     if (horizontalHit) {
       if (this.isHorizontal(a.direction)) {
-        a.direction = this.reverseHorizontal(a.direction)
+        a.direction = this.reverseDirection(a.direction)
       } else {
         a.direction = a.container.x < b.container.x ? 3 : 1
       }
 
       if (this.isHorizontal(b.direction)) {
-        b.direction = this.reverseHorizontal(b.direction)
+        b.direction = this.reverseDirection(b.direction)
       } else {
         b.direction = b.container.x < a.container.x ? 3 : 1
       }
@@ -220,13 +175,13 @@ export class MenuBackground {
     }
 
     if (this.isVertical(a.direction)) {
-      a.direction = this.reverseVertical(a.direction)
+      a.direction = this.reverseDirection(a.direction)
     } else {
       a.direction = a.container.y < b.container.y ? 0 : 2
     }
 
     if (this.isVertical(b.direction)) {
-      b.direction = this.reverseVertical(b.direction)
+      b.direction = this.reverseDirection(b.direction)
     } else {
       b.direction = b.container.y < a.container.y ? 0 : 2
     }
@@ -248,7 +203,13 @@ export class MenuBackground {
 
     const size = s(TILE_DESIGN_SIZE + Math.log2(mergedValue) * 2)
     const half = size / 2
-    const container = this.createTileVisual(mergedValue, x, y, size, alpha)
+    const container = createTileVisual(this.scene, mergedValue, x, y, {
+      size,
+      alpha,
+      depth: -10,
+      fontSize: this.tileFontSize(mergedValue),
+      textOffsetY: -1,
+    })
     const direction = this.randomDirection()
     const speed = sf(randomItem(SPEEDS))
 

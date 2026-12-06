@@ -6,6 +6,7 @@ import {
   GAME_HEIGHT,
 } from '../lib/layout'
 import { t } from '../lib/i18n'
+import { bindGamepad, type GamepadBinding } from '../lib/input'
 import { getStorage } from '../lib/storage'
 import { applyRenderScale, RELAYOUT_EVENT, s } from '../lib/scale'
 import { createButton } from '../ui/createButton'
@@ -29,9 +30,7 @@ export class MenuScene extends Phaser.Scene {
     action: () => void
   }[] = []
   private selectedIndex = 0
-  private prevUp = false
-  private prevDown = false
-  private prevA = false
+  private gamepadBinding?: GamepadBinding
 
   constructor() {
     super(SCENE_MENU)
@@ -43,7 +42,14 @@ export class MenuScene extends Phaser.Scene {
 
     this.events.on(RELAYOUT_EVENT, this.relayout, this)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.onShutdown, this)
-    this.events.on(Phaser.Scenes.Events.UPDATE, this.pollGamepad, this)
+
+    this.gamepadBinding = bindGamepad(this, {
+      onNavigate: (axis) => {
+        if (axis === 'up') this.navigateUp()
+        else this.navigateDown()
+      },
+      onConfirm: () => this.confirmSelected(),
+    })
   }
 
   private buildView() {
@@ -81,16 +87,13 @@ export class MenuScene extends Phaser.Scene {
       })
     }
 
-    items.push(
-      {
-        label: t('newGame'),
-        action: () => {
-          storage.startNewGame()
-          this.scene.start(SCENE_GAME)
-        },
+    items.push({
+      label: t('newGame'),
+      action: () => {
+        storage.startNewGame()
+        this.scene.start(SCENE_GAME)
       },
-      { label: t('exit'), action: () => this.exit() },
-    )
+    })
 
     const totalHeight =
       items.length * MENU_BUTTON_HEIGHT + (items.length - 1) * MENU_BUTTON_GAP
@@ -117,24 +120,6 @@ export class MenuScene extends Phaser.Scene {
 
     this.selectedIndex = 0
     this.updateHighlight()
-  }
-
-  private pollGamepad() {
-    const pad = this.input.gamepad?.pad1
-    if (!pad) return
-
-    if (pad.up && !this.prevUp) {
-      this.navigateUp()
-    } else if (pad.down && !this.prevDown) {
-      this.navigateDown()
-    }
-    this.prevUp = pad.up
-    this.prevDown = pad.down
-
-    if (pad.A && !this.prevA) {
-      this.confirmSelected()
-    }
-    this.prevA = pad.A
   }
 
   private navigateUp() {
@@ -170,12 +155,9 @@ export class MenuScene extends Phaser.Scene {
 
   private onShutdown() {
     this.events.off(RELAYOUT_EVENT, this.relayout, this)
-    this.events.off(Phaser.Scenes.Events.UPDATE, this.pollGamepad, this)
+    this.gamepadBinding?.destroy()
+    this.gamepadBinding = undefined
     this.background?.destroy()
     this.background = undefined
-  }
-
-  private exit() {
-    window.close()
   }
 }

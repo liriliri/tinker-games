@@ -7,7 +7,6 @@ interface Messages {
   introBold: string
   newGame: string
   continue: string
-  exit: string
   keepGoing: string
   tryAgain: string
   youWin: string
@@ -22,7 +21,6 @@ const messages: Record<Locale, Messages> = {
     introBold: '2048 tile!',
     newGame: 'New Game',
     continue: 'Continue',
-    exit: 'Exit',
     keepGoing: 'Keep going',
     tryAgain: 'Try again',
     youWin: 'You win!',
@@ -35,7 +33,6 @@ const messages: Record<Locale, Messages> = {
     introBold: '2048 方块！',
     newGame: '新游戏',
     continue: '继续',
-    exit: '退出',
     keepGoing: '继续游戏',
     tryAgain: '再试一次',
     youWin: '你赢了！',

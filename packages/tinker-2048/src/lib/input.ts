@@ -196,15 +196,23 @@ export interface GamepadBinding {
   destroy(): void
 }
 
+export interface GamepadHandlers {
+  onMove?: (direction: Direction) => void
+  /** D-pad up/down. Wins over `onMove` so menus can navigate without moving the board. */
+  onNavigate?: (axis: 'up' | 'down') => void
+  onConfirm?: () => void
+  onSelect?: () => void
+}
+
 export function bindGamepad(
   scene: Phaser.Scene,
-  onMove: (direction: Direction) => void,
-  onSelect?: () => void,
+  handlers: GamepadHandlers,
 ): GamepadBinding {
   let prevUp = false
   let prevDown = false
   let prevLeft = false
   let prevRight = false
+  let prevConfirm = false
   let prevSelect = false
   let prevStickActive = false
 
@@ -213,22 +221,34 @@ export function bindGamepad(
     const pad = scene.input.gamepad?.pad1
     if (!pad) return
 
-    // Select button (button index 8)
-    const selectPressed = !!(pad.buttons[8] && pad.buttons[8].pressed)
-    if (selectPressed && !prevSelect && onSelect) {
-      onSelect()
+    if (pad.up && !prevUp) {
+      if (handlers.onNavigate) handlers.onNavigate('up')
+      else handlers.onMove?.(0)
+    } else if (pad.down && !prevDown) {
+      if (handlers.onNavigate) handlers.onNavigate('down')
+      else handlers.onMove?.(2)
+    } else if (pad.left && !prevLeft) {
+      handlers.onMove?.(3)
+    } else if (pad.right && !prevRight) {
+      handlers.onMove?.(1)
     }
-    prevSelect = selectPressed
-
-    if (pad.up && !prevUp) onMove(0)
-    else if (pad.down && !prevDown) onMove(2)
-    else if (pad.left && !prevLeft) onMove(3)
-    else if (pad.right && !prevRight) onMove(1)
 
     prevUp = pad.up
     prevDown = pad.down
     prevLeft = pad.left
     prevRight = pad.right
+
+    if (pad.A && !prevConfirm) {
+      handlers.onConfirm?.()
+    }
+    prevConfirm = pad.A
+
+    // The standard gamepad mapping puts Select/Back on button index 8.
+    const selectPressed = !!(pad.buttons[8] && pad.buttons[8].pressed)
+    if (selectPressed && !prevSelect) {
+      handlers.onSelect?.()
+    }
+    prevSelect = selectPressed
 
     const absX = Math.abs(pad.leftStick.x)
     const absY = Math.abs(pad.leftStick.y)
@@ -241,7 +261,7 @@ export function bindGamepad(
 
     if (stickActive && !prevStickActive) {
       const direction = swipeDirection(pad.leftStick.x, pad.leftStick.y, 0)
-      if (direction !== undefined) onMove(direction)
+      if (direction !== undefined) handlers.onMove?.(direction)
     }
 
     prevStickActive = stickActive

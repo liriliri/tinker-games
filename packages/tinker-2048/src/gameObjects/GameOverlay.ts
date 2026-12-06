@@ -6,7 +6,7 @@ import { s } from '../lib/scale'
 import { createButton } from '../ui/createButton'
 import { addSharpText } from '../ui/sharpText'
 
-export interface GameOverlayCallbacks {
+interface GameOverlayCallbacks {
   onKeepPlaying: () => void
   onRestart: () => void
 }

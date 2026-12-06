@@ -12,7 +12,7 @@ const STORAGE_KEYS = {
   soundEnabled: 'soundEnabled',
 } as const
 
-interface SerializedGameState {
+export interface SerializedGameState {
   grid: SerializedGrid
   score: number
   over: boolean
@@ -48,10 +48,9 @@ export class GameStorage {
     return this.store.get(STORAGE_KEYS.gameGeneration) ?? 0
   }
 
-  bumpGameGeneration(): number {
+  bumpGameGeneration() {
     const next = this.getGameGeneration() + 1
     this.store.set(STORAGE_KEYS.gameGeneration, next)
-    return next
   }
 
   getBestScore(): number {

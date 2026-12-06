@@ -1,7 +1,7 @@
 import range from 'licia/range'
 import { Grid } from './Grid'
 import { Tile, type Position } from './Tile'
-import type { GameStorage } from '../lib/storage'
+import type { GameStorage, SerializedGameState } from '../lib/storage'
 import { GRID_SIZE } from '../lib/layout'
 
 export type Direction = 0 | 1 | 2 | 3 // up, right, down, left
@@ -174,7 +174,7 @@ export class GameManager {
     })
   }
 
-  private serialize() {
+  private serialize(): SerializedGameState {
     return {
       grid: this.grid.serialize(),
       score: this.score,
