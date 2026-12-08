@@ -1,0 +1,112 @@
+import Phaser from 'phaser'
+import { s } from '../lib/scale'
+import { sharpTextStyle } from '../ui/sharpText'
+
+interface AnnouncerOptions {
+  x: number
+  y: number
+  fontSize?: number
+}
+
+/** Big centred call-outs such as TETRIS, T-SPIN or PERFECT CLEAR. */
+export class Announcer {
+  private readonly main: Phaser.GameObjects.Text
+  private readonly sub: Phaser.GameObjects.Text
+  private hideTimer: Phaser.Time.TimerEvent | null = null
+
+  constructor(
+    private readonly scene: Phaser.Scene,
+    options: AnnouncerOptions,
+  ) {
+    const fontSize = options.fontSize ?? 30
+    this.main = scene.add
+      .text(
+        s(options.x),
+        s(options.y),
+        '',
+        sharpTextStyle(fontSize, {
+          color: '#ffffff',
+          fontStyle: 'bold',
+          stroke: '#150c28',
+          strokeThickness: 6,
+        }),
+      )
+      .setOrigin(0.5)
+      .setAlpha(0)
+    this.sub = scene.add
+      .text(
+        s(options.x),
+        s(options.y + fontSize * 0.8),
+        '',
+        sharpTextStyle(fontSize * 0.45, {
+          color: '#ffffff',
+          fontStyle: 'bold',
+          stroke: '#150c28',
+          strokeThickness: 4,
+        }),
+      )
+      .setOrigin(0.5)
+      .setAlpha(0)
+  }
+
+  show(
+    message: string,
+    color: string,
+    subMessage = '',
+    subColor = '#ffffff',
+    duration = 900,
+  ): void {
+    this.hideTimer?.remove()
+    this.hideTimer = null
+    this.scene.tweens.killTweensOf(this.main)
+    this.scene.tweens.killTweensOf(this.sub)
+
+    this.main.setText(message)
+    this.main.setColor(color)
+    this.main.setAlpha(1)
+    this.main.setScale(0.4)
+    this.sub.setText(subMessage)
+    this.sub.setColor(subColor)
+    this.sub.setAlpha(subMessage === '' ? 0 : 1)
+    this.sub.setScale(0.6)
+
+    this.scene.tweens.add({
+      targets: this.main,
+      scaleX: 1.1,
+      scaleY: 1.1,
+      duration: 180,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.scene.tweens.add({
+          targets: this.main,
+          scaleX: 1,
+          scaleY: 1,
+          duration: 120,
+        })
+      },
+    })
+
+    this.hideTimer = this.scene.time.delayedCall(duration, () => {
+      this.scene.tweens.add({
+        targets: [this.main, this.sub],
+        alpha: 0,
+        duration: 220,
+      })
+    })
+  }
+
+  hide(): void {
+    this.hideTimer?.remove()
+    this.hideTimer = null
+    this.scene.tweens.killTweensOf(this.main)
+    this.scene.tweens.killTweensOf(this.sub)
+    this.main.setAlpha(0)
+    this.sub.setAlpha(0)
+  }
+
+  destroy(): void {
+    this.hideTimer?.remove()
+    this.main.destroy()
+    this.sub.destroy()
+  }
+}

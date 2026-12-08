@@ -1,0 +1,672 @@
+import Phaser from 'phaser'
+import clamp from 'licia/clamp'
+import { Announcer } from '../gameObjects/Announcer'
+import { BlockRain } from '../gameObjects/BlockRain'
+import { BoardView } from '../gameObjects/BoardView'
+import { HudPanel } from '../gameObjects/HudPanel'
+import { NextQueue } from '../gameObjects/NextQueue'
+import { PieceBox } from '../gameObjects/PieceBox'
+import { Player, type ClearEvent } from '../game/player'
+import { VersusMatch } from '../game/versus'
+import { pieceCells } from '../game/tetromino'
+import {
+  NEXT_COUNT,
+  SOLO_LINES_PER_LEVEL,
+  SOLO_MAX_LEVEL,
+} from '../game/constants'
+import {
+  BOARD_PIXEL_HEIGHT,
+  BOARD_PIXEL_WIDTH,
+  BOARD_TOP,
+  DESIGN_HEIGHT,
+  DESIGN_WIDTH,
+  HOLD_BOX_SIZE,
+  NEXT_BOX_WIDTH,
+  playerLayouts,
+  type PlayerLayout,
+} from '../lib/layout'
+import { playSound } from '../lib/audio'
+import { t, tf } from '../lib/i18n'
+import {
+  bindMenuKeys,
+  bindPlayerKeys,
+  P1_BINDINGS,
+  P2_BINDINGS,
+  SOLO_EXTRA_BINDINGS,
+  type KeyBinding,
+  type PlayerKeyBinding,
+} from '../lib/input'
+import { getStorage } from '../lib/storage'
+import { RELAYOUT_EVENT, s } from '../lib/scale'
+import { COLORS, TEXT_COLORS } from '../ui/constants'
+import { createButton } from '../ui/createButton'
+import { createPanel } from '../ui/createPanel'
+import { addSharpText } from '../ui/sharpText'
+import { SCENE_MENU } from './MenuScene'
+
+export const SCENE_GAME = 'Game'
+
+export type GameMode = 'solo' | 'versus'
+
+interface Slot {
+  player: Player
+  board: BoardView
+  hold: PieceBox
+  next: NextQueue
+  hud: HudPanel
+  announcer: Announcer
+  badge: Phaser.GameObjects.Text
+}
+
+interface OverlayButton {
+  label: string
+  color: number
+  onClick: () => void
+}
+
+interface OverlayState {
+  title: string
+  subtitle: string
+  buttons: OverlayButton[]
+}
+
+function randomSeed(): number {
+  return Math.floor(Math.random() * 0xffffffff)
+}
+
+export class GameScene extends Phaser.Scene {
+  private mode: GameMode = 'solo'
+  private slots: Slot[] = []
+  private match: VersusMatch | null = null
+  private soloPlayer: Player | null = null
+  private matchSeed = 0
+  private paused = false
+  private finished = false
+  private rain: BlockRain | null = null
+  private roundText: Phaser.GameObjects.Text | null = null
+  private winsText: Phaser.GameObjects.Text | null = null
+  private headerObjects: Phaser.GameObjects.GameObject[] = []
+  private overlayObjects: Phaser.GameObjects.GameObject[] = []
+  private overlayState: OverlayState | null = null
+  private keyBindings: PlayerKeyBinding[] = []
+
+  constructor() {
+    super(SCENE_GAME)
+  }
+
+  create(data: { mode?: GameMode }): void {
+    this.mode = data?.mode === 'versus' ? 'versus' : 'solo'
+    this.cameras.main.setBackgroundColor(COLORS.background)
+    this.setupGame()
+    this.buildView()
+
+    this.events.on(RELAYOUT_EVENT, this.relayout, this)
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanup, this)
+  }
+
+  update(_time: number, delta: number): void {
+    if (this.paused || this.finished) return
+    const dt = clamp(delta / 1000, 0, 0.05)
+
+    if (this.mode === 'versus' && this.match) {
+      this.match.update(dt)
+      this.slots.forEach((slot) => this.syncSlot(slot))
+      if (this.roundText) {
+        this.roundText.setText(t('round') + ' ' + this.match.round)
+      }
+      if (this.winsText) {
+        this.winsText.setText(
+          t('wins') + '   ' + this.match.wins[0] + ' : ' + this.match.wins[1],
+        )
+      }
+    } else if (this.slots[0]) {
+      this.slots[0].player.update(dt)
+      this.syncSlot(this.slots[0])
+    }
+  }
+
+  /** Creates the match state once; the view around it is rebuilt on resize. */
+  private setupGame(): void {
+    if (this.mode === 'versus') {
+      this.matchSeed = randomSeed()
+      this.match = new VersusMatch(this.matchSeed)
+      this.bindMatchEvents(this.match)
+      this.match.players.forEach((player, index) =>
+        this.chainClear(player, index),
+      )
+      this.bindKeys(0, P1_BINDINGS)
+      this.bindKeys(1, P2_BINDINGS)
+    } else {
+      const player = new Player({
+        seed: randomSeed(),
+        linesPerLevel: SOLO_LINES_PER_LEVEL,
+        maxLevel: SOLO_MAX_LEVEL,
+      })
+      this.soloPlayer = player
+      player.events.onLost = () => this.handleGameOver(player)
+      this.chainClear(player, 0)
+      this.bindKeys(0, [...P1_BINDINGS, ...SOLO_EXTRA_BINDINGS])
+    }
+
+    bindMenuKeys(this, {
+      onBack: () => this.togglePause(),
+      onPause: () => this.togglePause(),
+    })
+  }
+
+  private buildView(): void {
+    this.destroyView()
+    this.rain = new BlockRain(this, { count: 18, alpha: 0.07 })
+
+    const layouts = playerLayouts(this.mode === 'versus' ? 2 : 1)
+    const players =
+      this.mode === 'versus'
+        ? [this.match!.players[0], this.match!.players[1]]
+        : [this.soloPlayer!]
+    this.slots = players.map((player, index) =>
+      this.buildSlot(player, layouts[index]),
+    )
+
+    if (this.mode === 'versus') {
+      this.buildVersusHeader()
+    } else {
+      this.buildSoloHeader()
+    }
+  }
+
+  private destroyView(): void {
+    for (const slot of this.slots) {
+      slot.board.destroy()
+      slot.hold.destroy()
+      slot.next.destroy()
+      slot.hud.destroy()
+      slot.announcer.destroy()
+      slot.badge.destroy()
+    }
+    this.slots = []
+    for (const object of this.headerObjects) object.destroy()
+    this.headerObjects = []
+    this.roundText = null
+    this.winsText = null
+    this.rain?.destroy()
+    this.rain = null
+  }
+
+  private buildSlot(player: Player, layout: PlayerLayout): Slot {
+    const board = new BoardView(this, { x: layout.boardX, y: BOARD_TOP })
+    board.setBoard(player.board)
+
+    const hold = new PieceBox(this, {
+      x: layout.holdX,
+      y: BOARD_TOP,
+      width: HOLD_BOX_SIZE,
+      height: HOLD_BOX_SIZE,
+      label: t('hold'),
+    })
+
+    const next = new NextQueue(this, {
+      x: layout.nextX,
+      y: BOARD_TOP,
+      width: NEXT_BOX_WIDTH,
+      height: BOARD_PIXEL_HEIGHT,
+      count: NEXT_COUNT,
+      label: t('next'),
+    })
+
+    const hud = new HudPanel(this, {
+      x: layout.boardX,
+      y: 2,
+      width: BOARD_PIXEL_WIDTH,
+      height: 46,
+    })
+    hud.setLabels({ score: t('score'), lines: t('lines'), level: t('level') })
+
+    const announcer = new Announcer(this, {
+      x: layout.boardX + BOARD_PIXEL_WIDTH / 2,
+      y: BOARD_TOP + 120,
+    })
+
+    const badge = addSharpText(
+      this,
+      s(layout.holdX),
+      s(BOARD_TOP + HOLD_BOX_SIZE + 16),
+      '',
+      11,
+      { color: TEXT_COLORS.danger, fontStyle: 'bold' },
+    ).setOrigin(0, 0.5)
+
+    return { player, board, hold, next, hud, announcer, badge }
+  }
+
+  /** Header text that has to follow the render scale, so it is tracked. */
+  private headerText(
+    x: number,
+    y: number,
+    content: string,
+    size: number,
+    style: Phaser.Types.GameObjects.Text.TextStyle,
+    originX = 0.5,
+  ): Phaser.GameObjects.Text {
+    const text = addSharpText(this, s(x), s(y), content, size, style).setOrigin(
+      originX,
+      0.5,
+    )
+    this.headerObjects.push(text)
+    return text
+  }
+
+  private buildSoloHeader(): void {
+    this.headerText(
+      40,
+      26,
+      t('title'),
+      24,
+      {
+        color: TEXT_COLORS.text,
+        fontStyle: 'bold',
+      },
+      0,
+    )
+
+    this.headerText(
+      DESIGN_WIDTH - 40,
+      26,
+      t('best') + '  ' + getStorage(this).getBestScore(),
+      14,
+      { color: TEXT_COLORS.mutedText },
+      1,
+    )
+
+    this.headerText(
+      DESIGN_WIDTH / 2,
+      DESIGN_HEIGHT - 18,
+      t('soloControls'),
+      12,
+      { color: TEXT_COLORS.mutedText },
+    )
+  }
+
+  private buildVersusHeader(): void {
+    const layouts = playerLayouts(2)
+    this.headerText(
+      layouts[0].holdX,
+      26,
+      t('player1'),
+      13,
+      {
+        color: TEXT_COLORS.accent,
+        fontStyle: 'bold',
+      },
+      0,
+    )
+
+    this.headerText(
+      layouts[1].holdX + HOLD_BOX_SIZE,
+      26,
+      t('player2'),
+      13,
+      { color: TEXT_COLORS.accentAlt, fontStyle: 'bold' },
+      1,
+    )
+
+    this.roundText = this.headerText(DESIGN_WIDTH / 2, 16, '', 11, {
+      color: TEXT_COLORS.mutedText,
+    })
+
+    this.winsText = this.headerText(DESIGN_WIDTH / 2, 38, '', 14, {
+      color: TEXT_COLORS.text,
+      fontStyle: 'bold',
+    })
+
+    this.headerText(
+      DESIGN_WIDTH / 2,
+      DESIGN_HEIGHT - 18,
+      t('controlP1') + '    ·    ' + t('controlP2'),
+      12,
+      { color: TEXT_COLORS.mutedText },
+    )
+  }
+
+  private bindKeys(index: number, bindings: KeyBinding[]): void {
+    this.keyBindings.push(
+      bindPlayerKeys(this, bindings, {
+        onPress: (action) => {
+          const player = this.slots[index]?.player
+          if (!player) return
+          player.press(action)
+          if (action === 'rotateCW' || action === 'rotateCCW') {
+            playSound('rotate', 0.45)
+          }
+        },
+        onRelease: (action) => {
+          this.slots[index]?.player.release(action)
+        },
+      }),
+    )
+  }
+
+  /** Keeps the match's own clear handler and adds the presentation on top. */
+  private chainClear(player: Player, index: number): void {
+    const previous = player.events.onClear
+    player.events.onClear = (source, event) => {
+      previous?.(source, event)
+      this.handleClear(index, event)
+    }
+    const previousLock = player.events.onLock
+    player.events.onLock = (source) => {
+      previousLock?.(source)
+      playSound('lock', 0.3)
+    }
+    const previousHold = player.events.onHold
+    player.events.onHold = (source) => {
+      previousHold?.(source)
+      playSound('hold', 0.5)
+    }
+    const previousLevel = player.events.onLevelUp
+    player.events.onLevelUp = (source, level) => {
+      previousLevel?.(source, level)
+      playSound('levelup', 0.7)
+      this.slots[index]?.announcer.show(
+        t('level') + ' ' + level,
+        TEXT_COLORS.highlight,
+        '',
+        TEXT_COLORS.text,
+        700,
+      )
+    }
+  }
+
+  private bindMatchEvents(match: VersusMatch): void {
+    match.events.onAttack = (_attacker, defender, rows) => {
+      const index = this.slots.findIndex((slot) => slot.player === defender)
+      if (index < 0) return
+      this.slots[index].announcer.show(
+        t('garbageIncoming'),
+        TEXT_COLORS.danger,
+        tf('rows', { count: String(rows) }),
+        TEXT_COLORS.text,
+        900,
+      )
+      playSound('garbage', 0.85)
+    }
+    match.events.onRoundWin = (winner) => {
+      this.finished = true
+      const index = this.slots.findIndex((slot) => slot.player === winner)
+      this.showOverlay({
+        title: tf('playerWins', { player: this.playerName(index) }),
+        subtitle: t('score') + '  ' + winner.score,
+        buttons: [
+          {
+            label: t('nextRound'),
+            color: COLORS.accent,
+            onClick: () => this.restart(false),
+          },
+        ],
+      })
+    }
+    match.events.onMatchWin = (winner) => {
+      this.finished = true
+      const index = this.slots.findIndex((slot) => slot.player === winner)
+      this.showOverlay({
+        title: tf('matchWinner', { player: this.playerName(index) }),
+        subtitle: t('score') + '  ' + winner.score,
+        buttons: [
+          {
+            label: t('rematch'),
+            color: COLORS.accent,
+            onClick: () => this.restart(true),
+          },
+          {
+            label: t('menu'),
+            color: COLORS.panelLight,
+            onClick: () => this.scene.start(SCENE_MENU),
+          },
+        ],
+      })
+    }
+  }
+
+  private playerName(index: number): string {
+    return index === 1 ? t('player2') : t('player1')
+  }
+
+  private syncSlot(slot: Slot): void {
+    const player = slot.player
+    slot.board.setBoard(player.board)
+    slot.board.setPiece(
+      player.piece,
+      player.rotation,
+      player.pieceX,
+      player.pieceY,
+      this.ghostY(player),
+    )
+    slot.board.render()
+    slot.hold.setPiece(player.holdType)
+    slot.next.setQueue(player.nextQueue)
+    slot.hud.setStats(player.score, player.lines, player.level)
+    const pending = player.pendingGarbageTotal
+    slot.badge.setText(
+      pending > 0 ? tf('garbageCount', { count: String(pending) }) : '',
+    )
+  }
+
+  private ghostY(player: Player): number {
+    if (player.piece === null) return player.pieceY
+    const cells = pieceCells(player.piece, player.rotation)
+    let y = player.pieceY
+    while (player.board.canPlace(cells, player.pieceX, y + 1)) y++
+    return y
+  }
+
+  private handleClear(index: number, event: ClearEvent): void {
+    const slot = this.slots[index]
+    if (!slot) return
+    slot.board.flashRows(event.rows)
+
+    const extras: string[] = []
+    if (event.b2b) extras.push(t('backToBack'))
+    if (event.combo > 1) extras.push(t('combo') + ' ' + event.combo)
+    if (event.perfectClear) extras.push(t('perfectClear'))
+
+    let message = t('single')
+    let color = TEXT_COLORS.accentAlt
+    if (event.tSpin === 'full') {
+      message = t('tSpin')
+      color = TEXT_COLORS.accentAlt
+      playSound('tspin', 0.9)
+    } else if (event.tSpin === 'mini') {
+      message = t('miniTSpin')
+      color = TEXT_COLORS.accentAlt
+      playSound('tspin', 0.8)
+    } else if (event.lines >= 4) {
+      message = t('tetris')
+      color = TEXT_COLORS.highlight
+      playSound('tetris', 0.9)
+    } else if (event.lines === 3) {
+      message = t('triple')
+      playSound('clear', 0.7)
+    } else if (event.lines === 2) {
+      message = t('double')
+      playSound('clear', 0.7)
+    } else {
+      playSound('clear', 0.6)
+    }
+
+    if (event.perfectClear) playSound('tetris', 0.7)
+    slot.announcer.show(
+      message,
+      color,
+      extras.join('  ·  '),
+      TEXT_COLORS.text,
+      1000,
+    )
+  }
+
+  private handleGameOver(player: Player): void {
+    if (this.finished) return
+    this.finished = true
+    const storage = getStorage(this)
+    storage.setBestScore(player.score)
+    this.showOverlay({
+      title: t('gameOver'),
+      subtitle:
+        t('score') +
+        '  ' +
+        player.score +
+        '    ' +
+        t('best') +
+        '  ' +
+        storage.getBestScore(),
+      buttons: [
+        {
+          label: t('retry'),
+          color: COLORS.accent,
+          onClick: () => this.scene.restart({ mode: 'solo' }),
+        },
+        {
+          label: t('menu'),
+          color: COLORS.panelLight,
+          onClick: () => this.scene.start(SCENE_MENU),
+        },
+      ],
+    })
+  }
+
+  /** Starts a new round, or a whole new match when the score is wiped too. */
+  private restart(resetScore: boolean): void {
+    this.clearOverlay()
+    this.paused = false
+    this.finished = false
+    if (resetScore) {
+      this.match?.resetMatch()
+    } else {
+      this.match?.resetRound()
+    }
+    for (const slot of this.slots) {
+      slot.board.setBoard(slot.player.board)
+      slot.hold.setPiece(null)
+      slot.next.setQueue(slot.player.nextQueue)
+      slot.announcer.hide()
+      slot.badge.setText('')
+      slot.hud.setStats(0, 0, 1)
+    }
+  }
+
+  private togglePause(): void {
+    if (this.finished) return
+    this.paused = !this.paused
+    for (const slot of this.slots) slot.player.releaseAll()
+    if (!this.paused) {
+      this.clearOverlay()
+      return
+    }
+    this.showOverlay({
+      title: t('paused'),
+      subtitle: this.mode === 'solo' ? t('soloControls') : t('versusControls'),
+      buttons: [
+        {
+          label: t('resume'),
+          color: COLORS.accent,
+          onClick: () => this.togglePause(),
+        },
+        {
+          label: t('menu'),
+          color: COLORS.panelLight,
+          onClick: () => this.scene.start(SCENE_MENU),
+        },
+      ],
+    })
+  }
+
+  private showOverlay(state: OverlayState): void {
+    this.clearOverlay()
+    this.overlayState = state
+
+    const dim = this.add.rectangle(
+      s(DESIGN_WIDTH / 2),
+      s(DESIGN_HEIGHT / 2),
+      s(DESIGN_WIDTH),
+      s(DESIGN_HEIGHT),
+      0x0b0618,
+      0.82,
+    )
+    dim.setInteractive()
+    this.overlayObjects.push(dim)
+
+    this.overlayObjects.push(
+      createPanel(
+        this,
+        DESIGN_WIDTH / 2 - 230,
+        DESIGN_HEIGHT / 2 - 130,
+        460,
+        260,
+      ),
+    )
+
+    this.overlayObjects.push(
+      addSharpText(
+        this,
+        s(DESIGN_WIDTH / 2),
+        s(DESIGN_HEIGHT / 2 - 70),
+        state.title,
+        30,
+        {
+          color: TEXT_COLORS.text,
+          fontStyle: 'bold',
+          align: 'center',
+        },
+      ).setOrigin(0.5),
+    )
+
+    this.overlayObjects.push(
+      addSharpText(
+        this,
+        s(DESIGN_WIDTH / 2),
+        s(DESIGN_HEIGHT / 2 - 26),
+        state.subtitle,
+        14,
+        {
+          color: TEXT_COLORS.mutedText,
+          align: 'center',
+          wordWrap: { width: 400 },
+        },
+      ).setOrigin(0.5),
+    )
+
+    const count = state.buttons.length
+    state.buttons.forEach((button, index) => {
+      const offset = (index - (count - 1) / 2) * 150
+      const created = createButton(this, {
+        label: button.label,
+        x: DESIGN_WIDTH / 2 + offset,
+        y: DESIGN_HEIGHT / 2 + 62,
+        minWidth: 132,
+        height: 48,
+        fontSize: 16,
+        color: button.color,
+        onClick: button.onClick,
+      })
+      this.overlayObjects.push(created.container)
+    })
+  }
+
+  private clearOverlay(): void {
+    for (const object of this.overlayObjects) object.destroy()
+    this.overlayObjects = []
+    this.overlayState = null
+  }
+
+  /** The render scale changed, so every drawn element has to be rebuilt. */
+  private relayout(): void {
+    this.buildView()
+    if (this.overlayState) this.showOverlay(this.overlayState)
+  }
+
+  private cleanup(): void {
+    this.events.off(RELAYOUT_EVENT, this.relayout, this)
+    this.clearOverlay()
+    this.destroyView()
+    for (const binding of this.keyBindings) binding.destroy()
+    this.keyBindings = []
+  }
+}
