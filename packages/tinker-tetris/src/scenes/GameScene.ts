@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import clamp from 'licia/clamp'
 import { Announcer } from '../gameObjects/Announcer'
-import { BlockRain } from '../gameObjects/BlockRain'
+import { Backdrop } from '../gameObjects/Backdrop'
 import { BoardView } from '../gameObjects/BoardView'
 import { HudPanel } from '../gameObjects/HudPanel'
 import { NextQueue } from '../gameObjects/NextQueue'
@@ -41,7 +41,7 @@ import { RELAYOUT_EVENT, s } from '../lib/scale'
 import { COLORS, TEXT_COLORS } from '../ui/constants'
 import { createButton } from '../ui/createButton'
 import { createPanel } from '../ui/createPanel'
-import { addSharpText } from '../ui/sharpText'
+import { addSceneText, addSharpText } from '../ui/sharpText'
 import { SCENE_MENU } from './MenuScene'
 
 export const SCENE_GAME = 'Game'
@@ -79,10 +79,9 @@ export class GameScene extends Phaser.Scene {
   private slots: Slot[] = []
   private match: VersusMatch | null = null
   private soloPlayer: Player | null = null
-  private matchSeed = 0
   private paused = false
   private finished = false
-  private rain: BlockRain | null = null
+  private backdrop: Backdrop | null = null
   private roundText: Phaser.GameObjects.Text | null = null
   private winsText: Phaser.GameObjects.Text | null = null
   private headerObjects: Phaser.GameObjects.GameObject[] = []
@@ -105,6 +104,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
+    this.backdrop?.update(delta)
     if (this.paused || this.finished) return
     const dt = clamp(delta / 1000, 0, 0.05)
 
@@ -128,8 +128,7 @@ export class GameScene extends Phaser.Scene {
   /** Creates the match state once; the view around it is rebuilt on resize. */
   private setupGame(): void {
     if (this.mode === 'versus') {
-      this.matchSeed = randomSeed()
-      this.match = new VersusMatch(this.matchSeed)
+      this.match = new VersusMatch(randomSeed())
       this.bindMatchEvents(this.match)
       this.match.players.forEach((player, index) =>
         this.chainClear(player, index),
@@ -156,7 +155,7 @@ export class GameScene extends Phaser.Scene {
 
   private buildView(): void {
     this.destroyView()
-    this.rain = new BlockRain(this, { count: 18, alpha: 0.07 })
+    this.backdrop = new Backdrop(this, { variant: 'game' })
 
     const layouts = playerLayouts(this.mode === 'versus' ? 2 : 1)
     const players =
@@ -188,12 +187,23 @@ export class GameScene extends Phaser.Scene {
     this.headerObjects = []
     this.roundText = null
     this.winsText = null
-    this.rain?.destroy()
-    this.rain = null
+    this.backdrop?.destroy()
+    this.backdrop = null
+  }
+
+  /** Each side owns a colour: it frames the board and tints its side boxes. */
+  private accent(index: number): number {
+    if (this.mode !== 'versus') return COLORS.player1
+    return index === 0 ? COLORS.player1 : COLORS.player2
   }
 
   private buildSlot(player: Player, layout: PlayerLayout): Slot {
-    const board = new BoardView(this, { x: layout.boardX, y: BOARD_TOP })
+    const accent = this.accent(layout.index)
+    const board = new BoardView(this, {
+      x: layout.boardX,
+      y: BOARD_TOP,
+      frameColor: accent,
+    })
     board.setBoard(player.board)
 
     const hold = new PieceBox(this, {
@@ -202,6 +212,7 @@ export class GameScene extends Phaser.Scene {
       width: HOLD_BOX_SIZE,
       height: HOLD_BOX_SIZE,
       label: t('hold'),
+      accent,
     })
 
     const next = new NextQueue(this, {
@@ -211,6 +222,7 @@ export class GameScene extends Phaser.Scene {
       height: BOARD_PIXEL_HEIGHT,
       count: NEXT_COUNT,
       label: t('next'),
+      accent,
     })
 
     const hud = new HudPanel(this, {
@@ -218,6 +230,7 @@ export class GameScene extends Phaser.Scene {
       y: 2,
       width: BOARD_PIXEL_WIDTH,
       height: 46,
+      accent,
     })
     hud.setLabels({ score: t('score'), lines: t('lines'), level: t('level') })
 
@@ -229,10 +242,15 @@ export class GameScene extends Phaser.Scene {
     const badge = addSharpText(
       this,
       s(layout.holdX),
-      s(BOARD_TOP + HOLD_BOX_SIZE + 16),
+      s(BOARD_TOP + HOLD_BOX_SIZE + 18),
       '',
       11,
-      { color: TEXT_COLORS.danger, fontStyle: 'bold' },
+      {
+        color: TEXT_COLORS.danger,
+        fontStyle: 'bold',
+        stroke: TEXT_COLORS.outline,
+        strokeThickness: s(3),
+      },
     ).setOrigin(0, 0.5)
 
     return { player, board, hold, next, hud, announcer, badge }
@@ -247,12 +265,21 @@ export class GameScene extends Phaser.Scene {
     style: Phaser.Types.GameObjects.Text.TextStyle,
     originX = 0.5,
   ): Phaser.GameObjects.Text {
-    const text = addSharpText(this, s(x), s(y), content, size, style).setOrigin(
+    return addSceneText(
+      this,
+      this.headerObjects,
+      x,
+      y,
+      content,
+      size,
+      {
+        fontStyle: 'bold',
+        stroke: TEXT_COLORS.outline,
+        strokeThickness: s(4),
+        ...style,
+      },
       originX,
-      0.5,
     )
-    this.headerObjects.push(text)
-    return text
   }
 
   private buildSoloHeader(): void {
@@ -262,8 +289,8 @@ export class GameScene extends Phaser.Scene {
       t('title'),
       24,
       {
-        color: TEXT_COLORS.text,
-        fontStyle: 'bold',
+        color: TEXT_COLORS.highlight,
+        strokeThickness: s(6),
       },
       0,
     )
@@ -273,7 +300,7 @@ export class GameScene extends Phaser.Scene {
       26,
       t('best') + '  ' + getStorage(this).getBestScore(),
       14,
-      { color: TEXT_COLORS.mutedText },
+      { color: TEXT_COLORS.text },
       1,
     )
 
@@ -293,10 +320,7 @@ export class GameScene extends Phaser.Scene {
       26,
       t('player1'),
       13,
-      {
-        color: TEXT_COLORS.accent,
-        fontStyle: 'bold',
-      },
+      { color: TEXT_COLORS.player1 },
       0,
     )
 
@@ -305,7 +329,7 @@ export class GameScene extends Phaser.Scene {
       26,
       t('player2'),
       13,
-      { color: TEXT_COLORS.accentAlt, fontStyle: 'bold' },
+      { color: TEXT_COLORS.player2 },
       1,
     )
 
@@ -315,7 +339,6 @@ export class GameScene extends Phaser.Scene {
 
     this.winsText = this.headerText(DESIGN_WIDTH / 2, 38, '', 14, {
       color: TEXT_COLORS.text,
-      fontStyle: 'bold',
     })
 
     this.headerText(
@@ -361,6 +384,19 @@ export class GameScene extends Phaser.Scene {
     player.events.onHold = (source) => {
       previousHold?.(source)
       playSound('hold', 0.5)
+    }
+    const previousSpin = player.events.onSpin
+    player.events.onSpin = (source, tSpin) => {
+      previousSpin?.(source, tSpin)
+      const message = tSpin === 'mini' ? t('miniTSpin') : t('tSpin')
+      this.slots[index]?.announcer.show(
+        message,
+        TEXT_COLORS.accentAlt,
+        '',
+        TEXT_COLORS.text,
+        800,
+      )
+      playSound('tspin', 0.8)
     }
     const previousLevel = player.events.onLevelUp
     player.events.onLevelUp = (source, level) => {
@@ -462,6 +498,10 @@ export class GameScene extends Phaser.Scene {
     const slot = this.slots[index]
     if (!slot) return
     slot.board.flashRows(event.rows)
+
+    const heavy =
+      event.lines >= 4 || event.tSpin !== 'none' || event.perfectClear
+    slot.board.shake(heavy ? 5 : event.lines >= 2 ? 2 : 0)
 
     const extras: string[] = []
     if (event.b2b) extras.push(t('backToBack'))
@@ -587,8 +627,8 @@ export class GameScene extends Phaser.Scene {
       s(DESIGN_HEIGHT / 2),
       s(DESIGN_WIDTH),
       s(DESIGN_HEIGHT),
-      0x0b0618,
-      0.82,
+      COLORS.shadow,
+      0.78,
     )
     dim.setInteractive()
     this.overlayObjects.push(dim)
@@ -600,6 +640,7 @@ export class GameScene extends Phaser.Scene {
         DESIGN_HEIGHT / 2 - 130,
         460,
         260,
+        { border: COLORS.accent },
       ),
     )
 
@@ -607,13 +648,15 @@ export class GameScene extends Phaser.Scene {
       addSharpText(
         this,
         s(DESIGN_WIDTH / 2),
-        s(DESIGN_HEIGHT / 2 - 70),
+        s(DESIGN_HEIGHT / 2 - 66),
         state.title,
         30,
         {
-          color: TEXT_COLORS.text,
+          color: TEXT_COLORS.highlight,
           fontStyle: 'bold',
           align: 'center',
+          stroke: TEXT_COLORS.outline,
+          strokeThickness: s(7),
         },
       ).setOrigin(0.5),
     )
@@ -622,11 +665,12 @@ export class GameScene extends Phaser.Scene {
       addSharpText(
         this,
         s(DESIGN_WIDTH / 2),
-        s(DESIGN_HEIGHT / 2 - 26),
+        s(DESIGN_HEIGHT / 2 - 22),
         state.subtitle,
         14,
         {
-          color: TEXT_COLORS.mutedText,
+          color: TEXT_COLORS.text,
+          fontStyle: 'bold',
           align: 'center',
           wordWrap: { width: 400 },
         },
@@ -641,7 +685,7 @@ export class GameScene extends Phaser.Scene {
         x: DESIGN_WIDTH / 2 + offset,
         y: DESIGN_HEIGHT / 2 + 62,
         minWidth: 132,
-        height: 48,
+        height: 46,
         fontSize: 16,
         color: button.color,
         onClick: button.onClick,

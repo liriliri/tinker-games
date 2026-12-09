@@ -17,11 +17,11 @@ export class Board {
     this.version++
   }
 
-  index(x: number, y: number): number {
+  private index(x: number, y: number): number {
     return y * BOARD_WIDTH + x
   }
 
-  inside(x: number, y: number): boolean {
+  private inside(x: number, y: number): boolean {
     return x >= 0 && x < BOARD_WIDTH && y >= 0 && y < BOARD_ROWS
   }
 
@@ -122,19 +122,6 @@ export class Board {
   }
 
   isEmptyBoard(): boolean {
-    for (let i = 0; i < this.cells.length; i++) {
-      if (this.cells[i] !== EMPTY_CELL) return false
-    }
-    return true
-  }
-
-  /** Smallest row holding a cell, or BOARD_ROWS when the board is empty. */
-  highestOccupiedRow(): number {
-    for (let y = 0; y < BOARD_ROWS; y++) {
-      for (let x = 0; x < BOARD_WIDTH; x++) {
-        if (this.get(x, y) !== EMPTY_CELL) return y
-      }
-    }
-    return BOARD_ROWS
+    return this.cells.every((value) => value === EMPTY_CELL)
   }
 }

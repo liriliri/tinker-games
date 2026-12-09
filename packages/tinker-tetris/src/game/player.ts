@@ -45,7 +45,6 @@ interface PlayerEvents {
   onHold?: (player: Player) => void
   onLevelUp?: (player: Player, level: number) => void
   onLost?: (player: Player) => void
-  onGarbage?: (player: Player, rows: number) => void
 }
 
 interface PlayerOptions {
@@ -87,14 +86,12 @@ export class Player {
   level = 1
   combo = 0
   b2bActive = false
-  piecesPlaced = 0
   lost = false
 
   /** Garbage rows waiting to be pushed into this board, in batches. */
   pendingGarbage: number[] = []
   pendingGarbageTotal = 0
 
-  private readonly seed: number
   private readonly bag: BagRandomizer
   private readonly linesPerLevel: number
   private readonly maxLevel: number
@@ -121,7 +118,6 @@ export class Player {
   private pendingTSpin: TSpinKind = 'none'
 
   constructor(options: PlayerOptions) {
-    this.seed = options.seed
     this.bag = new BagRandomizer(options.seed)
     this.linesPerLevel = options.linesPerLevel
     this.maxLevel = options.maxLevel
@@ -149,7 +145,6 @@ export class Player {
     this.level = 1
     this.combo = 0
     this.b2bActive = false
-    this.piecesPlaced = 0
     this.lost = false
     this.pendingGarbage = []
     this.pendingGarbageTotal = 0
@@ -220,7 +215,6 @@ export class Player {
     if (rows <= 0) return
     this.pendingGarbage.push(rows)
     this.pendingGarbageTotal += rows
-    this.events.onGarbage?.(this, rows)
   }
 
   private cellsOf(rotation: Rotation): ReturnType<typeof pieceCells> {
@@ -327,7 +321,6 @@ export class Player {
         break
       }
     }
-    if (this.piece === null) return
 
     if (!this.canPlace(this.pieceX, this.pieceY + 1, this.rotation)) {
       this.lockTimer += dt
@@ -400,7 +393,6 @@ export class Player {
       this.lastKickIndex,
     )
     this.board.lock(cells, this.pieceX, this.pieceY, type)
-    this.piecesPlaced++
     this.piece = null
     this.moveDir = 0
     this.lockTimer = 0

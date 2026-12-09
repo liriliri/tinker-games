@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import { PIECES, pieceCells, type PieceType } from '../game/tetromino'
 import { PREVIEW_CELL } from '../lib/layout'
 import { s } from '../lib/scale'
-import { TEXT_COLORS } from '../ui/constants'
+import { COLORS, TEXT_COLORS } from '../ui/constants'
 import { drawPanel } from '../ui/createPanel'
 import { addSharpText } from '../ui/sharpText'
 import { drawPiece } from './block'
@@ -14,6 +14,7 @@ interface PieceBoxOptions {
   height: number
   label?: string
   labelSize?: number
+  accent?: number
 }
 
 /** A framed box showing one piece, used for the hold slot. */
@@ -27,7 +28,10 @@ export class PieceBox {
     private readonly options: PieceBoxOptions,
   ) {
     this.gfx = scene.add.graphics()
-    drawPanel(this.gfx, options.x, options.y, options.width, options.height)
+    drawPanel(this.gfx, options.x, options.y, options.width, options.height, {
+      border: options.accent ?? COLORS.panelLight,
+      fill: COLORS.well,
+    })
     this.label = options.label
       ? addSharpText(
           scene,
@@ -35,7 +39,7 @@ export class PieceBox {
           s(options.y + 13),
           options.label,
           options.labelSize ?? 10,
-          { color: TEXT_COLORS.mutedText },
+          { color: TEXT_COLORS.text, fontStyle: 'bold' },
         ).setOrigin(0.5)
       : null
   }
@@ -54,7 +58,10 @@ export class PieceBox {
   private draw(): void {
     const { x, y, width, height } = this.options
     this.gfx.clear()
-    drawPanel(this.gfx, x, y, width, height)
+    drawPanel(this.gfx, x, y, width, height, {
+      border: this.options.accent ?? COLORS.panelLight,
+      fill: COLORS.well,
+    })
     if (this.piece === null) return
     const labelOffset = this.options.label ? 16 : 0
     drawPiece(

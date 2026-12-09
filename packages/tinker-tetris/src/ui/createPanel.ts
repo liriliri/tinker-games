@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { fillSmoothRoundedRect, strokeSmoothRoundedRect } from '../lib/util'
+import { fillSmoothRoundedRect } from '../lib/util'
 import { COLORS } from './constants'
 import { s } from '../lib/scale'
 
@@ -7,10 +7,17 @@ interface PanelOptions {
   fill?: number
   border?: number
   radius?: number
-  alpha?: number
-  borderAlpha?: number
 }
 
+const OUTLINE = 2
+const BORDER = 3
+const SHADOW_OFFSET = 5
+
+/**
+ * Sticker-style panel: drop shadow, dark rim, coloured border and a gloss
+ * band on top. Border and fill are separate so a panel can take a player
+ * colour without changing the rest of the look.
+ */
 export function drawPanel(
   gfx: Phaser.GameObjects.Graphics,
   x: number,
@@ -19,26 +26,53 @@ export function drawPanel(
   height: number,
   options: PanelOptions = {},
 ): void {
-  const radius = s(options.radius ?? 10)
+  const radius = s(options.radius ?? 12)
+  const border = options.border ?? COLORS.panelLight
+  const fill = options.fill ?? COLORS.panel
+  const outline = s(OUTLINE)
+  const inset = s(BORDER)
+  const innerWidth = s(width) - inset * 2
+  const innerHeight = s(height) - inset * 2
+  const innerRadius = Math.max(1, radius - inset)
+
   fillSmoothRoundedRect(
     gfx,
-    s(x),
-    s(y),
-    s(width),
-    s(height),
-    radius,
-    options.fill ?? COLORS.panel,
+    s(x) - outline,
+    s(y + SHADOW_OFFSET) - outline,
+    s(width) + outline * 2,
+    s(height) + outline * 2,
+    radius + outline,
+    COLORS.shadow,
+    0.35,
   )
-  strokeSmoothRoundedRect(
+  fillSmoothRoundedRect(
     gfx,
-    s(x),
-    s(y),
-    s(width),
-    s(height),
-    radius,
-    options.border ?? COLORS.panelLight,
-    options.borderAlpha ?? 1,
-    s(1.5),
+    s(x) - outline,
+    s(y) - outline,
+    s(width) + outline * 2,
+    s(height) + outline * 2,
+    radius + outline,
+    COLORS.outline,
+  )
+  fillSmoothRoundedRect(gfx, s(x), s(y), s(width), s(height), radius, border)
+  fillSmoothRoundedRect(
+    gfx,
+    s(x) + inset,
+    s(y) + inset,
+    innerWidth,
+    innerHeight,
+    innerRadius,
+    fill,
+  )
+  fillSmoothRoundedRect(
+    gfx,
+    s(x) + inset + s(2),
+    s(y) + inset + s(2),
+    innerWidth - s(4),
+    Math.min(innerHeight * 0.42, s(40)),
+    innerRadius,
+    0xffffff,
+    0.12,
   )
 }
 

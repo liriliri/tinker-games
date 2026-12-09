@@ -1,12 +1,14 @@
 import Phaser from 'phaser'
 import max from 'licia/max'
 import min from 'licia/min'
+import type { Cell } from '../game/tetromino'
 import { s } from '../lib/scale'
 import { shade } from '../lib/util'
 
 /**
- * Draws one tetromino cell with a bevelled look: a dark base, the piece
- * colour and a bright bar along the top edge.
+ * Draws one candy-style cell: a dark rim, a lip along the bottom, the piece
+ * colour and a gloss spot, so blocks read as glossy tiles instead of flat
+ * squares. Every inset is a fraction of the cell so previews scale too.
  */
 export function drawBlock(
   gfx: Phaser.GameObjects.Graphics,
@@ -18,22 +20,47 @@ export function drawBlock(
   const sx = s(x)
   const sy = s(y)
   const sz = s(size)
-  const radius = s(3)
+  const rim = Math.max(1, Math.round(sz * 0.07))
+  const radius = sz * 0.24
+  const body = sz - rim * 2
+  const lip = body * 0.14
+  const bodyRadius = Math.max(1, radius - rim)
 
-  gfx.fillStyle(shade(color, -0.45), 1)
-  gfx.fillRoundedRect(sx + s(1), sy + s(1), sz - s(2), sz - s(2), radius)
+  gfx.fillStyle(shade(color, -0.6), 1)
+  gfx.fillRoundedRect(sx, sy, sz, sz, radius)
+
+  gfx.fillStyle(shade(color, -0.3), 1)
+  gfx.fillRoundedRect(sx + rim, sy + rim, body, body, bodyRadius)
 
   gfx.fillStyle(color, 1)
-  gfx.fillRoundedRect(sx, sy, sz - s(1), sz - s(1), radius)
+  gfx.fillRoundedRect(sx + rim, sy + rim, body, body - lip, bodyRadius)
 
-  gfx.fillStyle(shade(color, 0.45), 1)
-  gfx.fillRoundedRect(sx + s(2), sy + s(2), sz - s(5), s(3), s(1.5))
+  const inset = body * 0.13
+  const crown = body - inset * 2
+  const crownRadius = Math.max(1, bodyRadius * 0.6)
+  gfx.fillStyle(shade(color, 0.3), 1)
+  gfx.fillRoundedRect(
+    sx + rim + inset,
+    sy + rim + inset,
+    crown,
+    crown * 0.7,
+    crownRadius,
+  )
+
+  gfx.fillStyle(0xffffff, 0.6)
+  gfx.fillRoundedRect(
+    sx + rim + inset + crown * 0.1,
+    sy + rim + inset + crown * 0.1,
+    crown * 0.4,
+    Math.max(1, crown * 0.16),
+    crownRadius * 0.5,
+  )
 }
 
 /** Draws a piece centred inside a square area, scaled to the given cell size. */
 export function drawPiece(
   gfx: Phaser.GameObjects.Graphics,
-  cells: { x: number; y: number }[],
+  cells: Cell[],
   color: number,
   centerX: number,
   centerY: number,

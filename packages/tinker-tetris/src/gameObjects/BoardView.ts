@@ -6,13 +6,18 @@ import { PIECES, pieceCells, type PieceType } from '../game/tetromino'
 import type { Rotation } from '../game/srs'
 import { CELL } from '../lib/layout'
 import { s } from '../lib/scale'
+import { fillSmoothRoundedRect } from '../lib/util'
 import { COLORS } from '../ui/constants'
 import { drawBlock } from './block'
 
 interface BoardViewOptions {
   x: number
   y: number
+  frameColor?: number
 }
+
+const FRAME_THICKNESS = 7
+const FRAME_OUTLINE = 2
 
 /**
  * Draws one play field. Locked cells are redrawn only when the board version
@@ -33,7 +38,6 @@ export class BoardView {
   private pieceX = 0
   private pieceY = 0
   private ghostY = 0
-  private showGhost = true
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -68,11 +72,10 @@ export class BoardView {
     this.ghostY = ghostY
   }
 
-  setGhostVisible(visible: boolean): void {
-    this.showGhost = visible
-  }
-
-  /** White flash over the rows that are being cleared. */
+  /**
+   * Marks the rows that are about to collapse; the board itself has already
+   * dropped them by the time this runs.
+   */
   flashRows(rows: number[]): void {
     this.flash.clear()
     for (const row of rows) {
@@ -98,6 +101,20 @@ export class BoardView {
     })
   }
 
+  /** A short jolt that gives a heavy clear some weight. */
+  shake(amount: number): void {
+    this.scene.tweens.killTweensOf(this.container)
+    this.container.setX(0)
+    this.scene.tweens.add({
+      targets: this.container,
+      x: s(amount),
+      duration: 45,
+      yoyo: true,
+      repeat: 3,
+      onComplete: () => this.container.setX(0),
+    })
+  }
+
   /** Call once per frame; cheap when the board did not change. */
   render(): void {
     if (this.board && this.board.version !== this.drawnVersion) {
@@ -114,30 +131,64 @@ export class BoardView {
     const { x, y } = this.options
     const width = CELL * BOARD_WIDTH
     const height = CELL * VISIBLE_ROWS
-    this.well.clear()
-    this.well.fillStyle(COLORS.well, 1)
-    this.well.fillRect(s(x), s(y), s(width), s(height))
+    const frame = this.options.frameColor ?? COLORS.player1
+    const thickness = FRAME_THICKNESS
+    const outer = thickness + FRAME_OUTLINE
+    const outerRadius = s(outer + 4)
+    const gfx = this.well
+    gfx.clear()
 
-    this.well.lineStyle(s(1), COLORS.grid, 1)
+    fillSmoothRoundedRect(
+      gfx,
+      s(x - outer),
+      s(y - outer + 6),
+      s(width + outer * 2),
+      s(height + outer * 2),
+      outerRadius,
+      COLORS.shadow,
+      0.4,
+    )
+    fillSmoothRoundedRect(
+      gfx,
+      s(x - outer),
+      s(y - outer),
+      s(width + outer * 2),
+      s(height + outer * 2),
+      outerRadius,
+      COLORS.outline,
+    )
+    fillSmoothRoundedRect(
+      gfx,
+      s(x - thickness),
+      s(y - thickness),
+      s(width + thickness * 2),
+      s(height + thickness * 2),
+      s(thickness + 2),
+      frame,
+    )
+    fillSmoothRoundedRect(
+      gfx,
+      s(x - thickness + 4),
+      s(y - thickness + 2),
+      s(width + thickness * 2 - 8),
+      s(thickness * 0.4),
+      s(2),
+      0xffffff,
+      0.45,
+    )
+
+    gfx.fillStyle(COLORS.outline, 1)
+    gfx.fillRect(s(x - 2), s(y - 2), s(width + 4), s(height + 4))
+    gfx.fillStyle(COLORS.well, 1)
+    gfx.fillRect(s(x), s(y), s(width), s(height))
+
+    gfx.lineStyle(s(1), COLORS.wellGrid, 0.6)
     for (let col = 1; col < BOARD_WIDTH; col++) {
-      this.well.lineBetween(
-        s(x + col * CELL),
-        s(y),
-        s(x + col * CELL),
-        s(y + height),
-      )
+      gfx.lineBetween(s(x + col * CELL), s(y), s(x + col * CELL), s(y + height))
     }
     for (let row = 1; row < VISIBLE_ROWS; row++) {
-      this.well.lineBetween(
-        s(x),
-        s(y + row * CELL),
-        s(x + width),
-        s(y + row * CELL),
-      )
+      gfx.lineBetween(s(x), s(y + row * CELL), s(x + width), s(y + row * CELL))
     }
-
-    this.well.lineStyle(s(2), COLORS.panelLight, 1)
-    this.well.strokeRect(s(x), s(y), s(width), s(height))
   }
 
   private drawBlocks(): void {
@@ -168,19 +219,29 @@ export class BoardView {
     if (this.piece === null) return
     const { x, y } = this.options
     const cells = pieceCells(this.piece, this.rotation)
+    const color = PIECES[this.piece].color
 
-    if (this.showGhost) {
-      const color = PIECES[this.piece].color
-      for (const cell of cells) {
-        const row = this.ghostY + cell.y
-        if (row < HIDDEN_ROWS) continue
-        const px = x + (this.pieceX + cell.x) * CELL
-        const py = y + (row - HIDDEN_ROWS) * CELL
-        this.active.fillStyle(COLORS.shadow, 0.35)
-        this.active.fillRect(s(px + 2), s(py + 2), s(CELL - 4), s(CELL - 4))
-        this.active.lineStyle(s(1.5), color, 0.45)
-        this.active.strokeRect(s(px + 2), s(py + 2), s(CELL - 4), s(CELL - 4))
-      }
+    for (const cell of cells) {
+      const row = this.ghostY + cell.y
+      if (row < HIDDEN_ROWS) continue
+      const px = s(x + (this.pieceX + cell.x) * CELL)
+      const py = s(y + (row - HIDDEN_ROWS) * CELL)
+      this.active.fillStyle(color, 0.2)
+      this.active.fillRoundedRect(
+        px + s(1),
+        py + s(1),
+        s(CELL - 2),
+        s(CELL - 2),
+        s(5),
+      )
+      this.active.lineStyle(s(2), color, 0.85)
+      this.active.strokeRoundedRect(
+        px + s(2),
+        py + s(2),
+        s(CELL - 4),
+        s(CELL - 4),
+        s(4),
+      )
     }
 
     for (const cell of cells) {
@@ -191,7 +252,7 @@ export class BoardView {
         x + (this.pieceX + cell.x) * CELL,
         y + (row - HIDDEN_ROWS) * CELL,
         CELL,
-        PIECES[this.piece].color,
+        color,
       )
     }
   }

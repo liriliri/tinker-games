@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import { s } from '../lib/scale'
+import { TEXT_COLORS } from '../ui/constants'
 import { sharpTextStyle } from '../ui/sharpText'
 
 interface AnnouncerOptions {
@@ -18,7 +19,7 @@ export class Announcer {
     private readonly scene: Phaser.Scene,
     options: AnnouncerOptions,
   ) {
-    const fontSize = options.fontSize ?? 30
+    const fontSize = options.fontSize ?? 32
     this.main = scene.add
       .text(
         s(options.x),
@@ -27,22 +28,31 @@ export class Announcer {
         sharpTextStyle(fontSize, {
           color: '#ffffff',
           fontStyle: 'bold',
-          stroke: '#150c28',
-          strokeThickness: 6,
+          stroke: TEXT_COLORS.outline,
+          strokeThickness: s(9),
+          shadow: {
+            offsetX: 0,
+            offsetY: s(4),
+            color: TEXT_COLORS.outline,
+            blur: 0,
+            stroke: true,
+            fill: true,
+          },
         }),
       )
       .setOrigin(0.5)
+      .setAngle(-4)
       .setAlpha(0)
     this.sub = scene.add
       .text(
         s(options.x),
-        s(options.y + fontSize * 0.8),
+        s(options.y + fontSize * 0.85),
         '',
         sharpTextStyle(fontSize * 0.45, {
           color: '#ffffff',
           fontStyle: 'bold',
-          stroke: '#150c28',
-          strokeThickness: 4,
+          stroke: TEXT_COLORS.outline,
+          strokeThickness: s(5),
         }),
       )
       .setOrigin(0.5)
@@ -72,8 +82,8 @@ export class Announcer {
 
     this.scene.tweens.add({
       targets: this.main,
-      scaleX: 1.1,
-      scaleY: 1.1,
+      scaleX: 1.15,
+      scaleY: 1.15,
       duration: 180,
       ease: 'Back.easeOut',
       onComplete: () => {

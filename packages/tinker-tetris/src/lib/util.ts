@@ -24,24 +24,11 @@ export function fillSmoothRoundedRect(
   height: number,
   radius: number,
   color: number,
-) {
-  gfx.fillStyle(color, 1)
-  gfx.fillRoundedRect(x + 0.5, y + 0.5, width - 1, height - 1, radius)
-}
-
-export function strokeSmoothRoundedRect(
-  gfx: Phaser.GameObjects.Graphics,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-  color: number,
   alpha = 1,
-  lineWidth = 1,
 ) {
-  gfx.lineStyle(lineWidth, color, alpha)
-  gfx.strokeRoundedRect(x + 0.5, y + 0.5, width - 1, height - 1, radius)
+  const safeRadius = Math.max(0, Math.min(radius, width / 2, height / 2))
+  gfx.fillStyle(color, alpha)
+  gfx.fillRoundedRect(x + 0.5, y + 0.5, width - 1, height - 1, safeRadius)
 }
 
 export function setCenterHitArea(
@@ -72,4 +59,18 @@ export function shade(color: number, amount: number): number {
       ),
     )
   return (mix(r) << 16) | (mix(g) << 8) | mix(b)
+}
+
+/** Blends two 0xRRGGBB colours; ratio 0 keeps `a`, 1 gives `b`. */
+export function mixColor(a: number, b: number, ratio: number): number {
+  const channel = (shift: number) => {
+    const from = (a >> shift) & 0xff
+    const to = (b >> shift) & 0xff
+    return Math.round(from + (to - from) * ratio)
+  }
+  return (channel(16) << 16) | (channel(8) << 8) | channel(0)
+}
+
+export function toCss(color: number): string {
+  return '#' + color.toString(16).padStart(6, '0')
 }

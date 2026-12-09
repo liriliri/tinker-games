@@ -1,11 +1,7 @@
 import Phaser from 'phaser'
 import { COLORS, TEXT_COLORS } from './constants'
 import { s } from '../lib/scale'
-import {
-  fillSmoothRoundedRect,
-  setCenterHitArea,
-  tweenScale,
-} from '../lib/util'
+import { setCenterHitArea, shade, tweenScale } from '../lib/util'
 import { sharpTextStyle } from './sharpText'
 
 interface ButtonOptions {
@@ -24,9 +20,14 @@ interface ButtonOptions {
 export interface Button {
   container: Phaser.GameObjects.Container
   setLabel(label: string): void
-  destroy(): void
 }
 
+const LIP = 5
+
+/**
+ * Candy pill button: a dark rim, a darker lip that makes it look raised, a
+ * gloss band and outlined white text. Pressing sinks the face into the lip.
+ */
 export function createButton(
   scene: Phaser.Scene,
   options: ButtonOptions,
@@ -34,7 +35,7 @@ export function createButton(
   const height = options.height ?? 46
   const fontSize = options.fontSize ?? 18
   const color = options.color ?? COLORS.accent
-  const hoverColor = options.hoverColor ?? COLORS.accentAlt
+  const hoverColor = options.hoverColor ?? shade(color, 0.2)
 
   const text = scene.add
     .text(
@@ -42,79 +43,107 @@ export function createButton(
       0,
       options.label,
       sharpTextStyle(fontSize, {
-        color: options.textColor ?? TEXT_COLORS.dark,
+        color: options.textColor ?? TEXT_COLORS.text,
         fontStyle: 'bold',
+        stroke: TEXT_COLORS.outline,
+        strokeThickness: s(4),
       }),
     )
     .setOrigin(0.5)
 
-  const width = Math.max(s(options.minWidth ?? 160), text.width + s(36))
+  const width = Math.max(s(options.minWidth ?? 160), text.width + s(40))
   const scaledHeight = s(height)
+  const lip = s(LIP)
+  const outline = s(2)
+  const radius = scaledHeight / 2
   const bg = scene.add.graphics()
 
-  const draw = (fill: number) => {
+  const draw = (fill: number, pressed: boolean) => {
+    const top = pressed ? lip : 0
     bg.clear()
-    fillSmoothRoundedRect(
-      bg,
+    bg.fillStyle(COLORS.shadow, 0.35)
+    bg.fillRoundedRect(
+      -width / 2 - outline,
+      -scaledHeight / 2 + lip + s(3) - outline,
+      width + outline * 2,
+      scaledHeight + outline * 2,
+      radius + outline,
+    )
+    bg.fillStyle(COLORS.outline, 1)
+    bg.fillRoundedRect(
+      -width / 2 - outline,
+      -scaledHeight / 2 + top - outline,
+      width + outline * 2,
+      scaledHeight + lip + outline * 2,
+      radius + outline,
+    )
+    bg.fillStyle(shade(fill, -0.42), 1)
+    bg.fillRoundedRect(
       -width / 2,
-      -scaledHeight / 2,
+      -scaledHeight / 2 + top,
+      width,
+      scaledHeight + lip,
+      radius,
+    )
+    bg.fillStyle(fill, 1)
+    bg.fillRoundedRect(
+      -width / 2,
+      -scaledHeight / 2 + top,
       width,
       scaledHeight,
-      s(12),
-      fill,
+      radius,
     )
+    bg.fillStyle(0xffffff, 0.3)
+    bg.fillRoundedRect(
+      -width / 2 + s(8),
+      -scaledHeight / 2 + top + s(4),
+      width - s(16),
+      scaledHeight * 0.4,
+      radius * 0.5,
+    )
+    text.setY(top - s(1))
   }
 
-  draw(color)
+  draw(color, false)
 
   const container = scene.add.container(s(options.x), s(options.y), [bg, text])
-  setCenterHitArea(container, width, scaledHeight)
+  setCenterHitArea(container, width, scaledHeight + lip)
 
   let hovered = false
 
   container.on('pointerover', () => {
     hovered = true
-    draw(hoverColor)
+    draw(hoverColor, false)
     tweenScale(scene, container, 1.05)
   })
 
   container.on('pointerout', () => {
     hovered = false
-    draw(color)
+    draw(color, false)
     tweenScale(scene, container, 1)
   })
 
   container.on('pointerdown', () => {
     scene.tweens.killTweensOf(container)
-    container.setScale(0.96)
+    container.setScale(1)
+    draw(hoverColor, true)
   })
 
   container.on('pointerup', () => {
-    if (hovered) {
-      draw(hoverColor)
-      tweenScale(scene, container, 1.05)
-    } else {
-      draw(color)
-      tweenScale(scene, container, 1)
-    }
+    draw(hoverColor, false)
+    tweenScale(scene, container, 1.05)
+    options.onClick()
   })
 
   container.on('pointerupoutside', () => {
-    draw(color)
+    draw(color, false)
     tweenScale(scene, container, 1)
-  })
-
-  container.on('pointerup', () => {
-    options.onClick()
   })
 
   return {
     container,
     setLabel(label: string) {
       text.setText(label)
-    },
-    destroy() {
-      container.destroy()
     },
   }
 }

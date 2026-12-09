@@ -7,7 +7,7 @@ import {
   PIECE_J,
   PIECE_L,
 } from './tetromino'
-import { createRng, randomInt } from './rng'
+import seedRandom from 'licia/seedRandom'
 
 const ORDER = [PIECE_I, PIECE_O, PIECE_T, PIECE_S, PIECE_Z, PIECE_J, PIECE_L]
 
@@ -17,12 +17,12 @@ export class BagRandomizer {
   private rng: () => number
 
   constructor(private readonly seed: number) {
-    this.rng = createRng(seed)
+    this.rng = seedRandom(seed)
   }
 
   /** Restarts the sequence so a new round hands out the very same pieces. */
   reset(): void {
-    this.rng = createRng(this.seed)
+    this.rng = seedRandom(this.seed)
     this.bag = []
   }
 
@@ -35,7 +35,7 @@ export class BagRandomizer {
     // licia's shuffle is not seedable, and both players must draw the same pieces.
     const pieces = [...ORDER]
     for (let i = pieces.length - 1; i > 0; i--) {
-      const j = randomInt(this.rng, i + 1)
+      const j = Math.floor(this.rng() * (i + 1))
       const swap = pieces[i]
       pieces[i] = pieces[j]
       pieces[j] = swap

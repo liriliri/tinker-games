@@ -1,22 +1,36 @@
 export const COLORS = {
-  background: 0x120b26,
-  panel: 0x1e1440,
-  panelLight: 0x2a1c56,
-  well: 0x150e2c,
-  grid: 0x241a49,
-  accent: 0xff4f9a,
-  accentAlt: 0x3fe0d0,
-  highlight: 0xffd447,
-  garbage: 0x6d6398,
-  shadow: 0x0b0618,
+  background: 0x241a7a,
+  // Menu sky gradient
+  skyTop: 0x3d9be8,
+  skyBottom: 0xeaf7ff,
+  // Play field
+  well: 0x10154d,
+  wellGrid: 0x2b3394,
+  // Frames and panels
+  panel: 0x2d2f9a,
+  panelLight: 0x5658d6,
+  outline: 0x0c0a3c,
+  shadow: 0x07052e,
+  // Accents
+  accent: 0xff3f8e,
+  accentAlt: 0x19d3e6,
+  highlight: 0xffdc2e,
+  garbage: 0xa4add6,
+  // Player frame colours
+  player1: 0x2bb8ff,
+  player2: 0xff4d6d,
 }
 
 export const TEXT_COLORS = {
-  text: '#f4f1ff',
-  mutedText: '#a396d1',
-  accent: '#ff4f9a',
-  accentAlt: '#3fe0d0',
-  highlight: '#ffd447',
-  danger: '#ff6b8a',
-  dark: '#150c28',
+  text: '#ffffff',
+  mutedText: '#c9ccff',
+  accentAlt: '#19d3e6',
+  highlight: '#ffdc2e',
+  danger: '#ff5c7a',
+  outline: '#0c0a3c',
+  player1: '#2bb8ff',
+  player2: '#ff4d6d',
+  // Text that sits directly on the bright menu sky
+  onSky: '#0d2f63',
+  onSkyOutline: '#ffffff',
 }

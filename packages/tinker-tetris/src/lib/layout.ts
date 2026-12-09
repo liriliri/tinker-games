@@ -9,7 +9,7 @@ export const BOARD_PIXEL_WIDTH = BOARD_WIDTH * CELL
 export const BOARD_PIXEL_HEIGHT = VISIBLE_ROWS * CELL
 
 const TOP_BAR_HEIGHT = 56
-export const BOARD_TOP = TOP_BAR_HEIGHT + 8
+export const BOARD_TOP = TOP_BAR_HEIGHT + 12
 
 export const HOLD_BOX_SIZE = 64
 export const NEXT_BOX_WIDTH = 80

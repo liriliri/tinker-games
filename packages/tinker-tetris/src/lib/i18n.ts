@@ -177,6 +177,6 @@ export function tf(
 
 export function getFontFamily(): string {
   return locale === 'zh-CN'
-    ? '"PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif'
-    : '"Helvetica Neue", Arial, sans-serif'
+    ? '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif'
+    : '"Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", "Varela Round", "Nunito", "Trebuchet MS", "Helvetica Neue", Arial, sans-serif'
 }

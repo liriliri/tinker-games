@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { s } from '../lib/scale'
-import { TEXT_COLORS } from '../ui/constants'
+import { COLORS, TEXT_COLORS } from '../ui/constants'
 import { drawPanel } from '../ui/createPanel'
 import { addSharpText } from '../ui/sharpText'
 
@@ -9,6 +9,7 @@ interface HudPanelOptions {
   y: number
   width: number
   height: number
+  accent?: number
 }
 
 interface StatCell {
@@ -30,7 +31,9 @@ export class HudPanel {
 
   constructor(scene: Phaser.Scene, options: HudPanelOptions) {
     this.panel = scene.add.graphics()
-    drawPanel(this.panel, options.x, options.y, options.width, options.height)
+    drawPanel(this.panel, options.x, options.y, options.width, options.height, {
+      border: options.accent ?? COLORS.panelLight,
+    })
 
     const columnWidth = options.width / LABEL_KEYS.length
     for (let i = 0; i < LABEL_KEYS.length; i++) {
@@ -41,15 +44,20 @@ export class HudPanel {
         s(options.y + 15),
         '',
         9,
-        { color: TEXT_COLORS.mutedText },
+        { color: TEXT_COLORS.mutedText, fontStyle: 'bold' },
       ).setOrigin(0.5)
       const valueText = addSharpText(
         scene,
         s(centerX),
-        s(options.y + 33),
+        s(options.y + 32),
         '',
         17,
-        { color: TEXT_COLORS.text, fontStyle: 'bold' },
+        {
+          color: TEXT_COLORS.text,
+          fontStyle: 'bold',
+          stroke: TEXT_COLORS.outline,
+          strokeThickness: s(3),
+        },
       ).setOrigin(0.5)
       this.cells.push({ label: '', value: '', labelText, valueText })
     }

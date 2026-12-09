@@ -1,13 +1,11 @@
+import seedRandom from 'licia/seedRandom'
 import { VERSUS_LINES_PER_LEVEL, VERSUS_MAX_LEVEL } from './constants'
 import { Player, type ClearEvent } from './player'
-import { createRng } from './rng'
 
 interface VersusEvents {
   onAttack?: (attacker: Player, defender: Player, rows: number) => void
   onRoundWin?: (winner: Player, loser: Player) => void
   onMatchWin?: (winner: Player) => void
-  onGarbage?: (player: Player, rows: number) => void
-  onLevelUp?: (level: number) => void
 }
 
 const ROUNDS_TO_WIN = 2
@@ -24,7 +22,6 @@ export class VersusMatch {
   round = 1
   wins: [number, number] = [0, 0]
   finished = false
-  winner: Player | null = null
   level = 1
 
   private readonly seed: number
@@ -52,7 +49,7 @@ export class VersusMatch {
   }
 
   private garbageRng(): () => number {
-    return createRng((this.seed ^ 0x9e3779b9) + this.round * 7919)
+    return seedRandom((this.seed ^ 0x9e3779b9) + this.round * 7919)
   }
 
   /** Clears the boards for a new round but keeps the score of the match. */
@@ -71,7 +68,6 @@ export class VersusMatch {
   resetMatch(): void {
     this.wins = [0, 0]
     this.finished = false
-    this.winner = null
     this.round = 0
     this.resetRound()
   }
@@ -84,9 +80,6 @@ export class VersusMatch {
         opponent.receiveGarbage(event.attack)
         this.events.onAttack?.(player, opponent, event.attack)
       }
-    }
-    player.events.onGarbage = (_p, rows) => {
-      this.events.onGarbage?.(player, rows)
     }
     player.events.onLost = () => {
       this.finishRound(index)
@@ -101,7 +94,6 @@ export class VersusMatch {
     this.events.onRoundWin?.(winner, loser)
     if (this.wins[1 - loserIndex] >= ROUNDS_TO_WIN) {
       this.finished = true
-      this.winner = winner
       this.events.onMatchWin?.(winner)
     }
   }
@@ -117,7 +109,6 @@ export class VersusMatch {
     for (const player of this.players) {
       player.setLevel(next)
     }
-    this.events.onLevelUp?.(next)
   }
 
   update(dt: number): void {

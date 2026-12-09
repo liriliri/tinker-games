@@ -5,6 +5,8 @@ import { GameScene } from './scenes/GameScene'
 import { bindRenderScale } from './lib/scale'
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from './lib/layout'
 import { initLanguage } from './lib/i18n'
+import { toCss } from './lib/util'
+import { COLORS } from './ui/constants'
 
 async function init() {
   await initLanguage()
@@ -14,7 +16,7 @@ async function init() {
     width: DESIGN_WIDTH,
     height: DESIGN_HEIGHT,
     parent: document.body,
-    backgroundColor: '#120b26',
+    backgroundColor: toCss(COLORS.background),
     render: {
       antialias: true,
       antialiasGL: true,

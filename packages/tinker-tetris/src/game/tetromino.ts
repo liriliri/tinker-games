@@ -71,7 +71,7 @@ const BASE: number[][][] = [
 ]
 
 const COLORS = [
-  0x35c8f0, 0xffd23f, 0xb46cf0, 0x4fd66b, 0xff5c7a, 0x4a7cf0, 0xff9b3d,
+  0x22d3ee, 0xffd21f, 0xb05cff, 0x4ade4a, 0xff4d6d, 0x3b82f6, 0xff9838,
 ]
 
 export const PIECES: PieceDef[] = BASE.map((base, type) => ({
