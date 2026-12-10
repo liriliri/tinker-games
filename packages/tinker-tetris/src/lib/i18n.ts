@@ -4,7 +4,6 @@ import startWith from 'licia/startWith'
 type Locale = 'en' | 'zh-CN'
 
 interface Messages {
-  title: string
   subtitle: string
   marathon: string
   versus: string
@@ -39,6 +38,7 @@ interface Messages {
   triple: string
   playerWins: string
   matchWinner: string
+  controlSolo: string
   controlP1: string
   controlP2: string
   gamepadHint: string
@@ -46,7 +46,6 @@ interface Messages {
 
 const messages: Record<Locale, Messages> = {
   en: {
-    title: 'TETRIS',
     subtitle: 'Stack the blocks, clear the lines, outplay your rival',
     marathon: 'Marathon',
     versus: 'Versus',
@@ -81,13 +80,16 @@ const messages: Record<Locale, Messages> = {
     triple: 'TRIPLE',
     playerWins: 'PLAYER {player} WINS THE ROUND',
     matchWinner: 'PLAYER {player} WINS THE MATCH',
-    controlP1: 'P1: arrows + Z X C + Space',
-    controlP2: 'P2: A D S + W Q E + Shift',
+    controlSolo:
+      '← → move · ↓ soft drop · ↑/Space hard drop · Z turn left · X turn right · C hold',
+    controlP1:
+      '← → move · ↓ soft drop · ↑ hard drop · , turn left · . turn right · / hold',
+    controlP2:
+      'A D move · S soft drop · W hard drop · Q turn left · E turn right · Shift hold',
     gamepadHint:
-      'Gamepad: D-pad move · X rotate · Y flip · A hold · B hard drop',
+      'D-pad move · ↑ hard drop · lower or left button turns left · right button turns right · LB+RB hold',
   },
   'zh-CN': {
-    title: '俄罗斯方块',
     subtitle: '堆起方块、消掉整行，和对手一决高下',
     marathon: '单人闯关',
     versus: '双人对战',
@@ -122,9 +124,11 @@ const messages: Record<Locale, Messages> = {
     triple: '三行',
     playerWins: '{player} 赢下本回合',
     matchWinner: '{player} 赢得整场比赛',
-    controlP1: 'P1：方向键 + Z X C + 空格',
-    controlP2: 'P2：A D S + W Q E + Shift',
-    gamepadHint: '手柄：十字键移动 · X 顺时针 · Y 逆时针 · A 暂存 · B 硬降',
+    controlSolo: '← → 移动 · ↓ 软降 · ↑/空格 硬降 · Z 左旋 · X 右旋 · C 暂存',
+    controlP1: '← → 移动 · ↓ 软降 · ↑ 硬降 · , 左旋 · . 右旋 · / 暂存',
+    controlP2: 'A D 移动 · S 软降 · W 硬降 · Q 左旋 · E 右旋 · Shift 暂存',
+    gamepadHint:
+      '十字键移动 · ↑ 硬降 · 下方或左侧键左旋 · 右侧键右旋 · LB+RB 暂存',
   },
 }
 

@@ -6,38 +6,56 @@ export interface KeyBinding {
   code: string
 }
 
-/** Player 1 owns the arrow cluster, which is the natural left-hand position. */
-export const P1_BINDINGS: KeyBinding[] = [
+/**
+ * The arrow cluster moves the piece and drops it. Every layout starts with
+ * these four, so the layouts below can only differ in the turn keys.
+ */
+const ARROW_BINDINGS: KeyBinding[] = [
   { action: 'left', code: 'ArrowLeft' },
   { action: 'right', code: 'ArrowRight' },
   { action: 'softDrop', code: 'ArrowDown' },
-  { action: 'rotateCW', code: 'ArrowUp' },
-  { action: 'rotateCW', code: 'KeyX' },
-  { action: 'rotateCCW', code: 'KeyZ' },
-  { action: 'hold', code: 'KeyC' },
-  { action: 'hardDrop', code: 'Space' },
+  { action: 'hardDrop', code: 'ArrowUp' },
 ]
 
-/** Player 2 uses the left-hand letter block, away from the arrow keys. */
+/**
+ * The layout follows Puyo Puyo Tetris 2: the arrows move the piece and drop
+ * it, Z and X turn it the two ways, and C parks it in the hold slot.
+ */
+export const P1_BINDINGS: KeyBinding[] = [
+  ...ARROW_BINDINGS,
+  // Space stays as a second hard drop key, because it is the reflex of every
+  // other Tetris game and dropping it would only annoy players.
+  { action: 'hardDrop', code: 'Space' },
+  { action: 'rotateCCW', code: 'KeyZ' },
+  { action: 'rotateCW', code: 'KeyX' },
+  { action: 'hold', code: 'KeyC' },
+]
+
+/**
+ * In a shared-keyboard match the turn keys move to the right of the arrows.
+ * Two players sit at one keyboard, so the right hand keeps the arrow cluster
+ * and the letter block on the left stays free for the other player.
+ */
+export const P1_VERSUS_BINDINGS: KeyBinding[] = [
+  ...ARROW_BINDINGS,
+  { action: 'rotateCCW', code: 'Comma' },
+  { action: 'rotateCW', code: 'Period' },
+  { action: 'hold', code: 'Slash' },
+]
+
+/**
+ * Player 2 uses the letter block, clear of the arrow keys, and mirrors the
+ * same roles: W drops hard, Q and E turn the piece, Shift parks it.
+ */
 export const P2_BINDINGS: KeyBinding[] = [
   { action: 'left', code: 'KeyA' },
   { action: 'right', code: 'KeyD' },
   { action: 'softDrop', code: 'KeyS' },
-  { action: 'rotateCW', code: 'KeyW' },
+  { action: 'hardDrop', code: 'KeyW' },
   { action: 'rotateCCW', code: 'KeyQ' },
-  { action: 'hold', code: 'KeyE' },
-  { action: 'hardDrop', code: 'ShiftLeft' },
-  { action: 'hardDrop', code: 'ShiftRight' },
-]
-
-/** Solo play has no second player, so the letter block is free as well. */
-export const SOLO_EXTRA_BINDINGS: KeyBinding[] = [
-  { action: 'left', code: 'KeyA' },
-  { action: 'right', code: 'KeyD' },
-  { action: 'softDrop', code: 'KeyS' },
-  { action: 'rotateCW', code: 'KeyW' },
-  { action: 'rotateCCW', code: 'KeyQ' },
-  { action: 'hold', code: 'KeyE' },
+  { action: 'rotateCW', code: 'KeyE' },
+  { action: 'hold', code: 'ShiftLeft' },
+  { action: 'hold', code: 'ShiftRight' },
 ]
 
 export interface PlayerKeyBinding {
@@ -101,6 +119,7 @@ export function bindPlayerKeys(
 }
 
 interface MenuKeyHandlers {
+  onNavigate?: (direction: 'up' | 'down') => void
   onConfirm?: () => void
   onBack?: () => void
   onPause?: () => void
@@ -120,13 +139,14 @@ export interface GamepadHandlers {
 export interface MenuGamepadHandlers {
   onNavigate?: (direction: 'up' | 'down') => void
   onConfirm?: () => void
+  /** The right face button backs out, the way it cancels in the arcade game. */
+  onBack?: () => void
 }
 
 /** Standard-mapping button indices, so every controller layout lines up. */
 const BUTTON_A = 0
 const BUTTON_B = 1
 const BUTTON_X = 2
-const BUTTON_Y = 3
 const BUTTON_LB = 4
 const BUTTON_RB = 5
 const BUTTON_START = 9
@@ -153,7 +173,6 @@ interface PadSnapshot {
   a: boolean
   b: boolean
   x: boolean
-  y: boolean
   lb: boolean
   rb: boolean
   start: boolean
@@ -196,7 +215,6 @@ function readPad(pad: Phaser.Input.Gamepad.Gamepad): PadSnapshot {
     a: buttonPressed(pad, BUTTON_A),
     b: buttonPressed(pad, BUTTON_B),
     x: buttonPressed(pad, BUTTON_X),
-    y: buttonPressed(pad, BUTTON_Y),
     lb: buttonPressed(pad, BUTTON_LB),
     rb: buttonPressed(pad, BUTTON_RB),
     start: buttonPressed(pad, BUTTON_START),
@@ -217,8 +235,9 @@ function stickDirection(value: number, current: number): number {
 
 /**
  * Reads one controller and turns it into the same actions the keyboard
- * produces: the D-pad and the left stick share the movement axis, the face
- * buttons cover rotate, hold and hard drop.
+ * produces. The face buttons follow Puyo Puyo Tetris 2: the right one turns
+ * the piece clockwise, the lower or left one turns it counter clockwise, and
+ * both shoulder buttons together park it.
  */
 export function bindGamepad(
   scene: Phaser.Scene,
@@ -263,33 +282,32 @@ export function bindGamepad(
     stickHorizontal = stickDirection(state.stickX, stickHorizontal)
     stickVertical = stickDirection(state.stickY, stickVertical)
 
+    const dpad = (state.right ? 1 : 0) - (state.left ? 1 : 0)
+    const horizontal = stickHorizontal !== 0 ? stickHorizontal : dpad
+
+    // The right face button turns the piece clockwise. The lower one turns it
+    // counter clockwise on Xbox and Switch pads, while PlayStation pads put
+    // that button on the left, so both of them are accepted.
+    const target: Record<Action, boolean> = {
+      left: horizontal < 0,
+      right: horizontal > 0,
+      softDrop: state.down || stickVertical > 0,
+      hardDrop: state.up || stickVertical < 0,
+      rotateCW: state.b,
+      rotateCCW: state.a || state.x,
+      hold: state.lb && state.rb,
+    }
+
     // A button that was already down when the scene appeared must not fire
     // right away, otherwise it would trigger the screen that just opened.
     if (!primed) {
       primed = true
       startPressed = state.start
-      const dpad = (state.right ? 1 : 0) - (state.left ? 1 : 0)
-      const horizontal = stickHorizontal !== 0 ? stickHorizontal : dpad
-      setHeld('left', horizontal < 0)
-      setHeld('right', horizontal > 0)
-      setHeld('softDrop', state.down || stickVertical > 0)
-      setHeld('rotateCW', state.up || stickVertical < 0 || state.x || state.rb)
-      setHeld('rotateCCW', state.y || state.lb)
-      setHeld('hold', state.a)
-      setHeld('hardDrop', state.b)
+      for (const action of PAD_ACTIONS) held[action] = target[action]
       return
     }
 
-    const dpadHorizontal = (state.right ? 1 : 0) - (state.left ? 1 : 0)
-    const horizontal = stickHorizontal !== 0 ? stickHorizontal : dpadHorizontal
-
-    setHeld('left', horizontal < 0)
-    setHeld('right', horizontal > 0)
-    setHeld('softDrop', state.down || stickVertical > 0)
-    setHeld('rotateCW', state.up || stickVertical < 0 || state.x || state.rb)
-    setHeld('rotateCCW', state.y || state.lb)
-    setHeld('hold', state.a)
-    setHeld('hardDrop', state.b)
+    for (const action of PAD_ACTIONS) setHeld(action, target[action])
 
     if (state.start && !startPressed) handlers.onPause?.()
     startPressed = state.start
@@ -315,6 +333,7 @@ export function bindMenuGamepad(
   let up = false
   let down = false
   let confirm = false
+  let back = false
   let primed = false
 
   const poll = () => {
@@ -323,6 +342,7 @@ export function bindMenuGamepad(
       up = false
       down = false
       confirm = false
+      back = false
       stickVertical = 0
       primed = false
       return
@@ -341,6 +361,7 @@ export function bindMenuGamepad(
       up = upNow
       down = downNow
       confirm = state.a
+      back = state.b
       return
     }
 
@@ -350,7 +371,9 @@ export function bindMenuGamepad(
     down = downNow
 
     if (state.a && !confirm) handlers.onConfirm?.()
+    if (state.b && !back) handlers.onBack?.()
     confirm = state.a
+    back = state.b
   }
 
   scene.events.on(Phaser.Scenes.Events.UPDATE, poll)
@@ -368,7 +391,13 @@ export function bindMenuKeys(
 ): PlayerKeyBinding {
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.repeat) return
-    if (event.code === 'Space' || event.code === 'Enter') {
+    if (event.code === 'ArrowUp' || event.code === 'KeyW') {
+      event.preventDefault()
+      handlers.onNavigate?.('up')
+    } else if (event.code === 'ArrowDown' || event.code === 'KeyS') {
+      event.preventDefault()
+      handlers.onNavigate?.('down')
+    } else if (event.code === 'Space' || event.code === 'Enter') {
       event.preventDefault()
       handlers.onConfirm?.()
     } else if (event.code === 'Escape') {

@@ -1,5 +1,5 @@
 export const BOARD_WIDTH = 10
-export const VISIBLE_ROWS = 20
+export const VISIBLE_ROWS = 19
 export const HIDDEN_ROWS = 4
 export const BOARD_ROWS = HIDDEN_ROWS + VISIBLE_ROWS
 

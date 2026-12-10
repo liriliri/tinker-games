@@ -4,36 +4,36 @@ import { BlockRain } from '../gameObjects/BlockRain'
 import { DESIGN_WIDTH } from '../lib/layout'
 import { RELAYOUT_EVENT, s } from '../lib/scale'
 import { t } from '../lib/i18n'
-import { bindMenuGamepad, type GamepadBinding } from '../lib/input'
-import { toCss } from '../lib/util'
+import {
+  bindMenuGamepad,
+  bindMenuKeys,
+  type GamepadBinding,
+  type PlayerKeyBinding,
+} from '../lib/input'
 import { COLORS, TEXT_COLORS } from '../ui/constants'
 import { createButton, type Button } from '../ui/createButton'
-import { addSceneText, addSharpText } from '../ui/sharpText'
+import {
+  TITLE_CENTER_Y,
+  TITLE_HEIGHT,
+  TITLE_TEXTURE,
+  TITLE_TILT,
+} from '../ui/title'
+import { addSceneText } from '../ui/sharpText'
 import { SCENE_GAME, type GameMode } from './GameScene'
 
 export const SCENE_MENU = 'Menu'
-
-const LOGO_SIZE = 64
-const LOGO_COLORS = [
-  COLORS.player1,
-  COLORS.highlight,
-  0xb05cff,
-  0x4ade4a,
-  COLORS.player2,
-  0xff9838,
-  COLORS.accentAlt,
-]
 
 export class MenuScene extends Phaser.Scene {
   private rain: BlockRain | null = null
   private backdrop: Backdrop | null = null
   private viewObjects: Phaser.GameObjects.GameObject[] = []
-  private logoLetters: Phaser.GameObjects.Text[] = []
+  private title: Phaser.GameObjects.Image | null = null
   private modeButtons: Button[] = []
   private selectedMode = 0
   private gamepadConnected = false
-  private gamepadHint: Phaser.GameObjects.Text | null = null
+  private keyboardActive = false
   private padBinding: GamepadBinding | null = null
+  private keyBinding: PlayerKeyBinding | null = null
 
   constructor() {
     super(SCENE_MENU)
@@ -59,6 +59,19 @@ export class MenuScene extends Phaser.Scene {
       onConfirm: () => this.confirmSelection(),
     })
 
+    // The menu is the first thing a keyboard player meets, so it has to
+    // answer the arrow keys and the enter key as well.
+    this.keyBinding = bindMenuKeys(this, {
+      onNavigate: (direction) => {
+        this.keyboardActive = true
+        this.moveSelection(direction === 'up' ? -1 : 1)
+      },
+      onConfirm: () => {
+        this.keyboardActive = true
+        this.confirmSelection()
+      },
+    })
+
     this.events.on(RELAYOUT_EVENT, this.relayout, this)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanup, this)
   }
@@ -73,7 +86,7 @@ export class MenuScene extends Phaser.Scene {
     this.backdrop = new Backdrop(this, { variant: 'menu' })
     this.rain = new BlockRain(this, { count: 14, alpha: 0.55 })
 
-    this.buildLogo(132)
+    this.buildTitle()
 
     this.addText(DESIGN_WIDTH / 2, 198, t('subtitle'), 16, {
       color: TEXT_COLORS.onSky,
@@ -87,7 +100,7 @@ export class MenuScene extends Phaser.Scene {
       this.addButton(
         t('marathon'),
         DESIGN_WIDTH / 2,
-        280,
+        296,
         COLORS.accentAlt,
         () => this.startGame('solo'),
         { minWidth: 200 },
@@ -95,70 +108,42 @@ export class MenuScene extends Phaser.Scene {
       this.addButton(
         t('versus'),
         DESIGN_WIDTH / 2,
-        344,
+        360,
         COLORS.accent,
         () => this.startGame('versus'),
         { minWidth: 200 },
       ),
     ]
-    if (this.gamepadConnected) {
-      this.modeButtons[this.selectedMode]?.setHighlighted(true)
-    }
-
-    this.buildControlHint()
+    this.syncSelection()
   }
 
   /**
-   * Sticker logo: every letter gets its own colour, a thick dark rim behind
-   * a thin white edge, a small tilt and a pop-in bounce.
+   * Sticker title: one arcade wordmark that tilts in and pops onto the sky.
    */
-  private buildLogo(centerY: number): void {
-    const letters = Array.from(t('title'))
-    const faces = letters.map((letter, index) => {
-      const color = toCss(LOGO_COLORS[index % LOGO_COLORS.length])
-      const rim = addSharpText(this, 0, 0, letter, LOGO_SIZE, {
-        color: TEXT_COLORS.outline,
-        fontStyle: 'bold',
-        stroke: TEXT_COLORS.outline,
-        strokeThickness: s(18),
-      }).setOrigin(0.5)
-      const face = addSharpText(this, 0, 0, letter, LOGO_SIZE, {
-        color,
-        fontStyle: 'bold',
-        stroke: '#ffffff',
-        strokeThickness: s(3),
-      }).setOrigin(0.5)
-      this.viewObjects.push(rim, face)
-      this.logoLetters.push(rim, face)
-      return { rim, face, advance: face.width - s(LOGO_SIZE * 0.16) }
-    })
+  private buildTitle(): void {
+    const image = this.add
+      .image(s(DESIGN_WIDTH / 2), s(TITLE_CENTER_Y), TITLE_TEXTURE)
+      .setOrigin(0.5)
+    const scale = s(TITLE_HEIGHT) / image.height
+    image.setAngle(TITLE_TILT)
+    image.setScale(0)
 
-    const total = faces.reduce((sum, item) => sum + item.advance, 0)
-    let cursor = DESIGN_WIDTH / 2 - total / 2
-    faces.forEach(({ rim, face, advance }, index) => {
-      const x = cursor + advance / 2
-      cursor += advance
-      const tilt = index % 2 === 0 ? -5 : 5
-      const y = centerY + (index % 2 === 0 ? -4 : 4)
-      for (const text of [rim, face]) {
-        text.setPosition(s(x), s(y))
-        text.setAngle(tilt)
-        text.setScale(0)
-      }
-      this.tweens.add({
-        targets: [rim, face],
-        scaleX: 1,
-        scaleY: 1,
-        duration: 320,
-        delay: 70 * index,
-        ease: 'Back.easeOut',
-      })
+    this.viewObjects.push(image)
+    this.title = image
+
+    this.tweens.add({
+      targets: image,
+      scaleX: scale,
+      scaleY: scale,
+      angle: 0,
+      duration: 420,
+      ease: 'Back.easeOut',
     })
   }
 
   private destroyView(): void {
-    this.tweens.killTweensOf(this.logoLetters)
-    this.logoLetters = []
+    if (this.title) this.tweens.killTweensOf(this.title)
+    this.title = null
     for (const object of this.viewObjects) object.destroy()
     this.viewObjects = []
     this.rain?.destroy()
@@ -166,37 +151,6 @@ export class MenuScene extends Phaser.Scene {
     this.backdrop?.destroy()
     this.backdrop = null
     this.modeButtons = []
-    this.gamepadHint = null
-  }
-
-  /**
-   * A single line at the bottom of the sky listing the keys of both players.
-   */
-  private buildControlHint(): void {
-    this.gamepadHint = this.addText(
-      DESIGN_WIDTH / 2,
-      486,
-      t('gamepadHint'),
-      12,
-      {
-        color: TEXT_COLORS.onSky,
-        stroke: TEXT_COLORS.onSkyOutline,
-        strokeThickness: s(3),
-      },
-    )
-    this.gamepadHint.setVisible(this.gamepadConnected)
-
-    this.addText(
-      DESIGN_WIDTH / 2,
-      512,
-      t('controlP1') + '  ·  ' + t('controlP2'),
-      13,
-      {
-        color: TEXT_COLORS.onSky,
-        stroke: TEXT_COLORS.onSkyOutline,
-        strokeThickness: s(3),
-      },
-    )
   }
 
   private addText(
@@ -259,7 +213,13 @@ export class MenuScene extends Phaser.Scene {
     if (count === 0) return
     this.modeButtons[this.selectedMode]?.setHighlighted(false)
     this.selectedMode = (this.selectedMode + delta + count) % count
-    this.modeButtons[this.selectedMode]?.setHighlighted(true)
+    this.syncSelection()
+  }
+
+  /** The highlight follows whichever input the player is actually using. */
+  private syncSelection(): void {
+    const visible = this.gamepadConnected || this.keyboardActive
+    this.modeButtons[this.selectedMode]?.setHighlighted(visible)
   }
 
   private confirmSelection(): void {
@@ -269,8 +229,7 @@ export class MenuScene extends Phaser.Scene {
   /** A controller shows the hint and marks the selected button. */
   private onGamepadChange(): void {
     this.gamepadConnected = (this.input.gamepad?.total ?? 0) > 0
-    this.modeButtons[this.selectedMode]?.setHighlighted(this.gamepadConnected)
-    this.gamepadHint?.setVisible(this.gamepadConnected)
+    this.syncSelection()
   }
 
   private cleanup(): void {
@@ -280,6 +239,8 @@ export class MenuScene extends Phaser.Scene {
     gamepad?.off('disconnected', this.onGamepadChange, this)
     this.padBinding?.destroy()
     this.padBinding = null
+    this.keyBinding?.destroy()
+    this.keyBinding = null
     this.destroyView()
   }
 }

@@ -34,8 +34,8 @@ import {
   bindMenuKeys,
   bindPlayerKeys,
   P1_BINDINGS,
+  P1_VERSUS_BINDINGS,
   P2_BINDINGS,
-  SOLO_EXTRA_BINDINGS,
   type GamepadBinding,
   type KeyBinding,
   type PlayerKeyBinding,
@@ -55,7 +55,8 @@ const OVERLAY_WIDTH = 460
 const OVERLAY_PADDING = 34
 const OVERLAY_TITLE_HEIGHT = 52
 const OVERLAY_TITLE_GAP = 18
-const OVERLAY_SUBTITLE_HEIGHT = 26
+const OVERLAY_STATS_HEIGHT = 46
+const OVERLAY_STATS_SPACING = 150
 const OVERLAY_COLUMN_GAP = 26
 const OVERLAY_BUTTON_HEIGHT = 46
 const OVERLAY_BUTTON_GAP = 16
@@ -78,10 +79,15 @@ interface OverlayButton {
   onClick: () => void
 }
 
+interface OverlayStat {
+  label: string
+  value: string
+}
+
 interface OverlayState {
   title: string
-  /** Optional hint line; overlays without one skip it and shrink the panel. */
-  subtitle?: string
+  /** Optional score read-out, one column per number. */
+  stats?: OverlayStat[]
   buttons: OverlayButton[]
 }
 
@@ -105,6 +111,8 @@ export class GameScene extends Phaser.Scene {
   private overlayButtons: Button[] = []
   private overlayFocus = 0
   private gamepadConnected = false
+  private secondaryHint: Phaser.GameObjects.Text | null = null
+  private menuKeyBinding: PlayerKeyBinding | null = null
   private keyBindings: PlayerKeyBinding[] = []
   private padBindings: GamepadBinding[] = []
 
@@ -161,7 +169,7 @@ export class GameScene extends Phaser.Scene {
       this.match.players.forEach((player, index) =>
         this.chainClear(player, index),
       )
-      this.bindKeys(0, P1_BINDINGS)
+      this.bindKeys(0, P1_VERSUS_BINDINGS)
       this.bindKeys(1, P2_BINDINGS)
       this.bindPad(0)
       this.bindPad(1)
@@ -176,12 +184,12 @@ export class GameScene extends Phaser.Scene {
       this.soloPlayer = player
       player.events.onLost = () => this.handleGameOver(player)
       this.chainClear(player, 0)
-      this.bindKeys(0, [...P1_BINDINGS, ...SOLO_EXTRA_BINDINGS])
+      this.bindKeys(0, P1_BINDINGS)
       this.bindPad(0)
       this.bindOverlayPad(0)
     }
 
-    bindMenuKeys(this, {
+    this.menuKeyBinding = bindMenuKeys(this, {
       onBack: () => this.togglePause(),
       onPause: () => this.togglePause(),
     })
@@ -205,6 +213,8 @@ export class GameScene extends Phaser.Scene {
     } else {
       this.buildSoloHeader()
     }
+
+    this.buildControlHints(layouts)
   }
 
   private destroyView(): void {
@@ -219,6 +229,7 @@ export class GameScene extends Phaser.Scene {
     this.slots = []
     for (const object of this.headerObjects) object.destroy()
     this.headerObjects = []
+    this.secondaryHint = null
     this.roundText = null
     this.winsText = null
     this.backdrop?.destroy()
@@ -316,6 +327,45 @@ export class GameScene extends Phaser.Scene {
     )
   }
 
+  /**
+   * The key hints sit under the block of the player they belong to, where
+   * the eyes already are, instead of on the menu where they are in the way.
+   */
+  private buildControlHints(layouts: PlayerLayout[]): void {
+    const hintY = BOARD_TOP + BOARD_PIXEL_HEIGHT + 28
+    const center = (layout: PlayerLayout) =>
+      (layout.holdX + layout.nextX + NEXT_BOX_WIDTH) / 2
+
+    if (this.mode === 'versus') {
+      this.hintText(center(layouts[0]), hintY, t('controlP1'), 11)
+      this.hintText(center(layouts[1]), hintY, t('controlP2'), 11)
+    } else {
+      this.hintText(center(layouts[0]), hintY, t('controlSolo'), 11)
+    }
+
+    // The controller line only appears when a pad is plugged in.
+    this.secondaryHint = this.hintText(
+      DESIGN_WIDTH / 2,
+      hintY + 16,
+      t('gamepadHint'),
+      10,
+    )
+    this.secondaryHint.setVisible(this.gamepadConnected)
+  }
+
+  /** A small label that follows the render scale, so it is tracked. */
+  private hintText(
+    x: number,
+    y: number,
+    content: string,
+    size: number,
+  ): Phaser.GameObjects.Text {
+    return this.headerText(x, y, content, size, {
+      color: TEXT_COLORS.onSky,
+      strokeThickness: s(2),
+    })
+  }
+
   private buildSoloHeader(): void {
     this.headerText(
       DESIGN_WIDTH - 40,
@@ -403,6 +453,11 @@ export class GameScene extends Phaser.Scene {
         onNavigate: (direction) =>
           this.moveOverlayFocus(direction === 'up' ? -1 : 1),
         onConfirm: () => this.confirmOverlayFocus(),
+        onBack: () => {
+          // The right face button leaves the pause screen, the way the
+          // cancel button does in the arcade game.
+          if (this.paused) this.togglePause()
+        },
       }),
     )
   }
@@ -424,6 +479,7 @@ export class GameScene extends Phaser.Scene {
     this.overlayButtons[this.overlayFocus]?.setHighlighted(
       this.gamepadConnected,
     )
+    this.secondaryHint?.setVisible(this.gamepadConnected)
   }
 
   /** Keeps the match's own clear handler and adds the presentation on top. */
@@ -481,9 +537,11 @@ export class GameScene extends Phaser.Scene {
     match.events.onRoundWin = (winner) => {
       this.finished = true
       const index = this.slots.findIndex((slot) => slot.player === winner)
+      // The round is over but the match is not, so the track only waits.
+      pauseBgm()
       this.showOverlay({
         title: tf('playerWins', { player: this.playerName(index) }),
-        subtitle: t('score') + '  ' + winner.score,
+        stats: this.scoreColumns(),
         buttons: [
           {
             label: t('nextRound'),
@@ -496,9 +554,10 @@ export class GameScene extends Phaser.Scene {
     match.events.onMatchWin = (winner) => {
       this.finished = true
       const index = this.slots.findIndex((slot) => slot.player === winner)
+      stopBgm()
       this.showOverlay({
         title: tf('matchWinner', { player: this.playerName(index) }),
-        subtitle: t('score') + '  ' + winner.score,
+        stats: this.scoreColumns(),
         buttons: [
           {
             label: t('rematch'),
@@ -517,6 +576,15 @@ export class GameScene extends Phaser.Scene {
 
   private playerName(index: number): string {
     return index === 1 ? t('player2') : t('player1')
+  }
+
+  /** Both sides' scores, one column each. */
+  private scoreColumns(): OverlayStat[] {
+    const players = this.match?.players ?? []
+    return players.map((player, index) => ({
+      label: this.playerName(index),
+      value: String(player.score),
+    }))
   }
 
   private syncSlot(slot: Slot): void {
@@ -600,16 +668,15 @@ export class GameScene extends Phaser.Scene {
     this.finished = true
     const storage = getStorage(this)
     storage.setBestScore(player.score)
+    // The run is over, so the music stops instead of playing under the
+    // result screen until the player picks another mode.
+    stopBgm()
     this.showOverlay({
       title: t('gameOver'),
-      subtitle:
-        t('score') +
-        '  ' +
-        player.score +
-        '    ' +
-        t('best') +
-        '  ' +
-        storage.getBestScore(),
+      stats: [
+        { label: t('score'), value: String(player.score) },
+        { label: t('best'), value: String(storage.getBestScore()) },
+      ],
       buttons: [
         {
           label: t('retry'),
@@ -677,26 +744,26 @@ export class GameScene extends Phaser.Scene {
     this.clearOverlay()
     this.overlayState = state
 
-    // The panel is sized to its content: the title, an optional hint line
-    // and a vertical column of buttons.
-    const hasSubtitle = Boolean(state.subtitle)
+    // The panel is sized to its content: the title, an optional row of
+    // score columns and a vertical column of buttons.
+    const stats = state.stats ?? []
+    const hasStats = stats.length > 0
     const count = state.buttons.length
-    const titleGap = hasSubtitle ? OVERLAY_TITLE_GAP : OVERLAY_COLUMN_GAP
+    const titleGap = hasStats ? OVERLAY_TITLE_GAP : OVERLAY_COLUMN_GAP
     const columnHeight =
       count * OVERLAY_BUTTON_HEIGHT + (count - 1) * OVERLAY_BUTTON_GAP
     const contentHeight =
       OVERLAY_TITLE_HEIGHT +
       titleGap +
-      (hasSubtitle ? OVERLAY_SUBTITLE_HEIGHT + OVERLAY_COLUMN_GAP : 0) +
+      (hasStats ? OVERLAY_STATS_HEIGHT + OVERLAY_COLUMN_GAP : 0) +
       columnHeight
     const panelHeight = contentHeight + OVERLAY_PADDING * 2
     const panelTop = DESIGN_HEIGHT / 2 - panelHeight / 2
     const titleY = panelTop + OVERLAY_PADDING + OVERLAY_TITLE_HEIGHT / 2
-    const subtitleY =
-      titleY + OVERLAY_TITLE_HEIGHT / 2 + titleGap + OVERLAY_SUBTITLE_HEIGHT / 2
-    const columnTop = hasSubtitle
-      ? subtitleY + OVERLAY_SUBTITLE_HEIGHT / 2 + OVERLAY_COLUMN_GAP
-      : titleY + OVERLAY_TITLE_HEIGHT / 2 + titleGap
+    const statsTop = titleY + OVERLAY_TITLE_HEIGHT / 2 + titleGap
+    const columnTop = hasStats
+      ? statsTop + OVERLAY_STATS_HEIGHT + OVERLAY_COLUMN_GAP
+      : statsTop
 
     const dim = this.add.rectangle(
       s(DESIGN_WIDTH / 2),
@@ -730,23 +797,25 @@ export class GameScene extends Phaser.Scene {
       }).setOrigin(0.5),
     )
 
-    if (state.subtitle) {
+    // Each number gets a column of its own, so the digits stay in line
+    // instead of drifting with the width of the label in front of them.
+    stats.forEach((stat, index) => {
+      const centerX =
+        DESIGN_WIDTH / 2 +
+        (index - (stats.length - 1) / 2) * OVERLAY_STATS_SPACING
       this.overlayObjects.push(
-        addSharpText(
-          this,
-          s(DESIGN_WIDTH / 2),
-          s(subtitleY),
-          state.subtitle,
-          14,
-          {
-            color: TEXT_COLORS.text,
-            fontStyle: 'bold',
-            align: 'center',
-            wordWrap: { width: 400 },
-          },
-        ).setOrigin(0.5),
+        addSharpText(this, s(centerX), s(statsTop + 11), stat.label, 12, {
+          color: TEXT_COLORS.mutedText,
+          fontStyle: 'bold',
+        }).setOrigin(0.5),
       )
-    }
+      this.overlayObjects.push(
+        addSharpText(this, s(centerX), s(statsTop + 34), stat.value, 24, {
+          color: TEXT_COLORS.text,
+          fontStyle: 'bold',
+        }).setOrigin(0.5),
+      )
+    })
 
     state.buttons.forEach((button, index) => {
       const created = createButton(this, {
@@ -793,6 +862,8 @@ export class GameScene extends Phaser.Scene {
     gamepad?.off('disconnected', this.onGamepadChange, this)
     this.clearOverlay()
     this.destroyView()
+    this.menuKeyBinding?.destroy()
+    this.menuKeyBinding = null
     for (const binding of this.keyBindings) binding.destroy()
     this.keyBindings = []
     for (const binding of this.padBindings) binding.destroy()
