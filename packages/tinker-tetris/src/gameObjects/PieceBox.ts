@@ -7,6 +7,9 @@ import { drawPanel } from '../ui/createPanel'
 import { addSharpText } from '../ui/sharpText'
 import { drawPiece } from './block'
 
+/** Clearance between the piece and the panel border, in design pixels. */
+const INSET = 7
+
 interface PieceBoxOptions {
   x: number
   y: number
@@ -21,6 +24,8 @@ interface PieceBoxOptions {
 export class PieceBox {
   private readonly gfx: Phaser.GameObjects.Graphics
   private readonly label: Phaser.GameObjects.Text | null
+  /** The room the label takes at the top of the box. */
+  private readonly labelSpace: number
   private piece: PieceType | null = null
 
   constructor(
@@ -28,6 +33,7 @@ export class PieceBox {
     private readonly options: PieceBoxOptions,
   ) {
     this.gfx = scene.add.graphics()
+    this.labelSpace = options.label ? (options.labelSize ?? 10) + 12 : 0
     drawPanel(this.gfx, options.x, options.y, options.width, options.height, {
       border: options.accent ?? COLORS.panelLight,
       fill: COLORS.well,
@@ -63,14 +69,30 @@ export class PieceBox {
       fill: COLORS.well,
     })
     if (this.piece === null) return
-    const labelOffset = this.options.label ? 16 : 0
+    const labelSpace = this.labelSpace
     drawPiece(
       this.gfx,
       pieceCells(this.piece, 0),
       PIECES[this.piece].color,
       x + width / 2,
-      y + height / 2 + labelOffset,
-      PREVIEW_CELL,
+      y + labelSpace + (height - labelSpace) / 2,
+      this.cellSize(),
+    )
+  }
+
+  /**
+   * The cell size that keeps the piece clear of the border. Four cells across
+   * and two down is the worst case, so both limits are checked before the
+   * preview cell size caps it.
+   */
+  private cellSize(): number {
+    const { width, height } = this.options
+    const labelSpace = this.labelSpace
+    const areaWidth = width - INSET * 2
+    const areaHeight = height - labelSpace - INSET * 2
+    return Math.max(
+      4,
+      Math.floor(Math.min(areaWidth / 4, areaHeight / 2, PREVIEW_CELL)),
     )
   }
 }

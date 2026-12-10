@@ -6,7 +6,7 @@ import { PIECES, pieceCells, type PieceType } from '../game/tetromino'
 import type { Rotation } from '../game/srs'
 import { CELL } from '../lib/layout'
 import { s } from '../lib/scale'
-import { fillSmoothRoundedRect } from '../lib/util'
+import { fillSmoothRoundedRect, shade } from '../lib/util'
 import { COLORS } from '../ui/constants'
 import { drawBlock } from './block'
 
@@ -173,8 +173,8 @@ export class BoardView {
       s(width + thickness * 2 - 8),
       s(thickness * 0.4),
       s(2),
-      0xffffff,
-      0.45,
+      shade(frame, 0.55),
+      0.85,
     )
 
     gfx.fillStyle(COLORS.outline, 1)

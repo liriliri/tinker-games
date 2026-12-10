@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import isEqual from 'licia/isEqual'
 import { PIECES, pieceCells, type PieceType } from '../game/tetromino'
-import { NEXT_BOX_WIDTH } from '../lib/layout'
+import { NEXT_BOX_WIDTH, PREVIEW_CELL } from '../lib/layout'
 import { s } from '../lib/scale'
 import { COLORS, TEXT_COLORS } from '../ui/constants'
 import { drawPanel } from '../ui/createPanel'
@@ -79,7 +79,7 @@ export class NextQueue {
         PIECES[piece].color,
         x + width / 2,
         centerY,
-        Math.min(previewSize / 4, 18),
+        Math.min(previewSize / 4, PREVIEW_CELL),
       )
     }
   }

@@ -25,9 +25,13 @@ export interface Button {
 }
 
 const LIP = 5
+/** Corner radius in design pixels: a box shape, not a capsule. */
+const RADIUS = 12
+/** The gloss band keeps a tighter radius so it stays inside the corners. */
+const GLOSS_RADIUS = 7
 
 /**
- * Candy pill button: a dark rim, a darker lip that makes it look raised, a
+ * Sticker box button: a dark rim, a darker lip that makes it look raised, a
  * gloss band and outlined white text. Pressing sinks the face into the lip.
  */
 export function createButton(
@@ -45,7 +49,7 @@ export function createButton(
       0,
       options.label,
       sharpTextStyle(fontSize, {
-        color: options.textColor ?? TEXT_COLORS.text,
+        color: options.textColor ?? TEXT_COLORS.onAccent,
         fontStyle: 'bold',
         stroke: TEXT_COLORS.outline,
         strokeThickness: s(4),
@@ -57,7 +61,7 @@ export function createButton(
   const scaledHeight = s(height)
   const lip = s(LIP)
   const outline = s(2)
-  const radius = scaledHeight / 2
+  const radius = s(RADIUS)
   const bg = scene.add.graphics()
 
   const draw = (fill: number, pressed: boolean) => {
@@ -101,7 +105,7 @@ export function createButton(
       -scaledHeight / 2 + top + s(4),
       width - s(16),
       scaledHeight * 0.4,
-      radius * 0.5,
+      s(GLOSS_RADIUS),
     )
     text.setY(top - s(1))
   }

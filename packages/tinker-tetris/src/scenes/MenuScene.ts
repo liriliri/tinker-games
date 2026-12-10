@@ -4,7 +4,6 @@ import { BlockRain } from '../gameObjects/BlockRain'
 import { DESIGN_WIDTH } from '../lib/layout'
 import { RELAYOUT_EVENT, s } from '../lib/scale'
 import { t } from '../lib/i18n'
-import { playSound } from '../lib/audio'
 import { bindMenuGamepad, type GamepadBinding } from '../lib/input'
 import { toCss } from '../lib/util'
 import { COLORS, TEXT_COLORS } from '../ui/constants'
@@ -77,9 +76,9 @@ export class MenuScene extends Phaser.Scene {
     this.buildLogo(132)
 
     this.addText(DESIGN_WIDTH / 2, 198, t('subtitle'), 16, {
-      color: TEXT_COLORS.text,
+      color: TEXT_COLORS.onSky,
       fontStyle: 'bold',
-      stroke: TEXT_COLORS.outline,
+      stroke: TEXT_COLORS.onSkyOutline,
       strokeThickness: s(4),
     })
 
@@ -246,7 +245,6 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private startGame(mode: GameMode): void {
-    playSound('select')
     this.scene.start(SCENE_GAME, { mode })
   }
 

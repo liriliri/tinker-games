@@ -26,7 +26,7 @@ import {
   playerLayouts,
   type PlayerLayout,
 } from '../lib/layout'
-import { playSound } from '../lib/audio'
+import { pauseBgm, playSound, startBgm, stopBgm } from '../lib/audio'
 import { t, tf } from '../lib/i18n'
 import {
   bindGamepad,
@@ -50,6 +50,16 @@ import { SCENE_MENU } from './MenuScene'
 
 export const SCENE_GAME = 'Game'
 
+/** Overlay dialog metrics, in design pixels. */
+const OVERLAY_WIDTH = 460
+const OVERLAY_PADDING = 34
+const OVERLAY_TITLE_HEIGHT = 52
+const OVERLAY_TITLE_GAP = 18
+const OVERLAY_SUBTITLE_HEIGHT = 26
+const OVERLAY_COLUMN_GAP = 26
+const OVERLAY_BUTTON_HEIGHT = 46
+const OVERLAY_BUTTON_GAP = 16
+
 export type GameMode = 'solo' | 'versus'
 
 interface Slot {
@@ -70,7 +80,8 @@ interface OverlayButton {
 
 interface OverlayState {
   title: string
-  subtitle: string
+  /** Optional hint line; overlays without one skip it and shrink the panel. */
+  subtitle?: string
   buttons: OverlayButton[]
 }
 
@@ -104,6 +115,7 @@ export class GameScene extends Phaser.Scene {
   create(data: { mode?: GameMode }): void {
     this.mode = data?.mode === 'versus' ? 'versus' : 'solo'
     this.cameras.main.setBackgroundColor(COLORS.background)
+    startBgm()
 
     const gamepad = this.input.gamepad
     if (gamepad) {
@@ -296,8 +308,8 @@ export class GameScene extends Phaser.Scene {
       size,
       {
         fontStyle: 'bold',
-        stroke: TEXT_COLORS.outline,
-        strokeThickness: s(4),
+        stroke: TEXT_COLORS.onSkyOutline,
+        strokeThickness: s(3),
         ...style,
       },
       originX,
@@ -310,7 +322,7 @@ export class GameScene extends Phaser.Scene {
       HEADER_TOP + 24,
       t('best') + '  ' + getStorage(this).getBestScore(),
       14,
-      { color: TEXT_COLORS.text },
+      { color: TEXT_COLORS.onSky },
       1,
     )
   }
@@ -339,14 +351,14 @@ export class GameScene extends Phaser.Scene {
       DESIGN_WIDTH / 2,
       HEADER_TOP + 14,
       '',
-      11,
+      12,
       {
-        color: TEXT_COLORS.mutedText,
+        color: TEXT_COLORS.onSky,
       },
     )
 
     this.winsText = this.headerText(DESIGN_WIDTH / 2, HEADER_TOP + 36, '', 14, {
-      color: TEXT_COLORS.text,
+      color: TEXT_COLORS.onSky,
     })
   }
 
@@ -357,9 +369,6 @@ export class GameScene extends Phaser.Scene {
           const player = this.slots[index]?.player
           if (!player) return
           player.press(action)
-          if (action === 'rotateCW' || action === 'rotateCCW') {
-            playSound('rotate', 0.45)
-          }
         },
         onRelease: (action) => {
           this.slots[index]?.player.release(action)
@@ -378,9 +387,6 @@ export class GameScene extends Phaser.Scene {
           const player = this.slots[index]?.player
           if (!player) return
           player.press(action)
-          if (action === 'rotateCW' || action === 'rotateCCW') {
-            playSound('rotate', 0.45)
-          }
         },
         onRelease: (action) => {
           this.slots[index]?.player.release(action)
@@ -430,12 +436,7 @@ export class GameScene extends Phaser.Scene {
     const previousLock = player.events.onLock
     player.events.onLock = (source) => {
       previousLock?.(source)
-      playSound('lock', 0.3)
-    }
-    const previousHold = player.events.onHold
-    player.events.onHold = (source) => {
-      previousHold?.(source)
-      playSound('hold', 0.5)
+      playSound('lock', 0.6)
     }
     const previousSpin = player.events.onSpin
     player.events.onSpin = (source, tSpin) => {
@@ -445,20 +446,20 @@ export class GameScene extends Phaser.Scene {
         message,
         TEXT_COLORS.accentAlt,
         '',
-        TEXT_COLORS.text,
+        TEXT_COLORS.onBoard,
         800,
       )
-      playSound('tspin', 0.8)
+      playSound('tspin', 0.95)
     }
     const previousLevel = player.events.onLevelUp
     player.events.onLevelUp = (source, level) => {
       previousLevel?.(source, level)
-      playSound('levelup', 0.7)
+      playSound('levelup', 0.9)
       this.slots[index]?.announcer.show(
         t('level') + ' ' + level,
         TEXT_COLORS.highlight,
         '',
-        TEXT_COLORS.text,
+        TEXT_COLORS.onBoard,
         700,
       )
     }
@@ -472,10 +473,10 @@ export class GameScene extends Phaser.Scene {
         t('garbageIncoming'),
         TEXT_COLORS.danger,
         tf('rows', { count: String(rows) }),
-        TEXT_COLORS.text,
+        TEXT_COLORS.onBoard,
         900,
       )
-      playSound('garbage', 0.85)
+      playSound('garbage', 1)
     }
     match.events.onRoundWin = (winner) => {
       this.finished = true
@@ -565,31 +566,31 @@ export class GameScene extends Phaser.Scene {
     if (event.tSpin === 'full') {
       message = t('tSpin')
       color = TEXT_COLORS.accentAlt
-      playSound('tspin', 0.9)
+      playSound('tspin', 1)
     } else if (event.tSpin === 'mini') {
       message = t('miniTSpin')
       color = TEXT_COLORS.accentAlt
-      playSound('tspin', 0.8)
+      playSound('tspin', 0.95)
     } else if (event.lines >= 4) {
       message = t('tetris')
       color = TEXT_COLORS.highlight
-      playSound('tetris', 0.9)
+      playSound('tetris', 1)
     } else if (event.lines === 3) {
       message = t('triple')
-      playSound('clear', 0.7)
+      playSound('clear', 0.85)
     } else if (event.lines === 2) {
       message = t('double')
-      playSound('clear', 0.7)
+      playSound('clear', 0.85)
     } else {
-      playSound('clear', 0.6)
+      playSound('clear', 0.8)
     }
 
-    if (event.perfectClear) playSound('tetris', 0.7)
+    if (event.perfectClear) playSound('tetris', 0.9)
     slot.announcer.show(
       message,
       color,
       extras.join('  ·  '),
-      TEXT_COLORS.text,
+      TEXT_COLORS.onBoard,
       1000,
     )
   }
@@ -629,6 +630,7 @@ export class GameScene extends Phaser.Scene {
     this.clearOverlay()
     this.paused = false
     this.finished = false
+    startBgm()
     if (resetScore) {
       this.match?.resetMatch()
     } else {
@@ -650,11 +652,12 @@ export class GameScene extends Phaser.Scene {
     for (const slot of this.slots) slot.player.releaseAll()
     if (!this.paused) {
       this.clearOverlay()
+      startBgm()
       return
     }
+    pauseBgm()
     this.showOverlay({
       title: t('paused'),
-      subtitle: this.mode === 'solo' ? t('soloControls') : t('versusControls'),
       buttons: [
         {
           label: t('resume'),
@@ -674,6 +677,27 @@ export class GameScene extends Phaser.Scene {
     this.clearOverlay()
     this.overlayState = state
 
+    // The panel is sized to its content: the title, an optional hint line
+    // and a vertical column of buttons.
+    const hasSubtitle = Boolean(state.subtitle)
+    const count = state.buttons.length
+    const titleGap = hasSubtitle ? OVERLAY_TITLE_GAP : OVERLAY_COLUMN_GAP
+    const columnHeight =
+      count * OVERLAY_BUTTON_HEIGHT + (count - 1) * OVERLAY_BUTTON_GAP
+    const contentHeight =
+      OVERLAY_TITLE_HEIGHT +
+      titleGap +
+      (hasSubtitle ? OVERLAY_SUBTITLE_HEIGHT + OVERLAY_COLUMN_GAP : 0) +
+      columnHeight
+    const panelHeight = contentHeight + OVERLAY_PADDING * 2
+    const panelTop = DESIGN_HEIGHT / 2 - panelHeight / 2
+    const titleY = panelTop + OVERLAY_PADDING + OVERLAY_TITLE_HEIGHT / 2
+    const subtitleY =
+      titleY + OVERLAY_TITLE_HEIGHT / 2 + titleGap + OVERLAY_SUBTITLE_HEIGHT / 2
+    const columnTop = hasSubtitle
+      ? subtitleY + OVERLAY_SUBTITLE_HEIGHT / 2 + OVERLAY_COLUMN_GAP
+      : titleY + OVERLAY_TITLE_HEIGHT / 2 + titleGap
+
     const dim = this.add.rectangle(
       s(DESIGN_WIDTH / 2),
       s(DESIGN_HEIGHT / 2),
@@ -688,56 +712,52 @@ export class GameScene extends Phaser.Scene {
     this.overlayObjects.push(
       createPanel(
         this,
-        DESIGN_WIDTH / 2 - 230,
-        DESIGN_HEIGHT / 2 - 130,
-        460,
-        260,
+        DESIGN_WIDTH / 2 - OVERLAY_WIDTH / 2,
+        panelTop,
+        OVERLAY_WIDTH,
+        panelHeight,
         { border: COLORS.accent },
       ),
     )
 
     this.overlayObjects.push(
-      addSharpText(
-        this,
-        s(DESIGN_WIDTH / 2),
-        s(DESIGN_HEIGHT / 2 - 66),
-        state.title,
-        30,
-        {
-          color: TEXT_COLORS.highlight,
-          fontStyle: 'bold',
-          align: 'center',
-          stroke: TEXT_COLORS.outline,
-          strokeThickness: s(7),
-        },
-      ).setOrigin(0.5),
+      addSharpText(this, s(DESIGN_WIDTH / 2), s(titleY), state.title, 30, {
+        color: TEXT_COLORS.highlight,
+        fontStyle: 'bold',
+        align: 'center',
+        stroke: TEXT_COLORS.outline,
+        strokeThickness: s(7),
+      }).setOrigin(0.5),
     )
 
-    this.overlayObjects.push(
-      addSharpText(
-        this,
-        s(DESIGN_WIDTH / 2),
-        s(DESIGN_HEIGHT / 2 - 22),
-        state.subtitle,
-        14,
-        {
-          color: TEXT_COLORS.text,
-          fontStyle: 'bold',
-          align: 'center',
-          wordWrap: { width: 400 },
-        },
-      ).setOrigin(0.5),
-    )
+    if (state.subtitle) {
+      this.overlayObjects.push(
+        addSharpText(
+          this,
+          s(DESIGN_WIDTH / 2),
+          s(subtitleY),
+          state.subtitle,
+          14,
+          {
+            color: TEXT_COLORS.text,
+            fontStyle: 'bold',
+            align: 'center',
+            wordWrap: { width: 400 },
+          },
+        ).setOrigin(0.5),
+      )
+    }
 
-    const count = state.buttons.length
     state.buttons.forEach((button, index) => {
-      const offset = (index - (count - 1) / 2) * 150
       const created = createButton(this, {
         label: button.label,
-        x: DESIGN_WIDTH / 2 + offset,
-        y: DESIGN_HEIGHT / 2 + 62,
+        x: DESIGN_WIDTH / 2,
+        y:
+          columnTop +
+          OVERLAY_BUTTON_HEIGHT / 2 +
+          index * (OVERLAY_BUTTON_HEIGHT + OVERLAY_BUTTON_GAP),
         minWidth: 132,
-        height: 46,
+        height: OVERLAY_BUTTON_HEIGHT,
         fontSize: 16,
         color: button.color,
         onClick: button.onClick,
@@ -767,6 +787,7 @@ export class GameScene extends Phaser.Scene {
 
   private cleanup(): void {
     this.events.off(RELAYOUT_EVENT, this.relayout, this)
+    stopBgm()
     const gamepad = this.input.gamepad
     gamepad?.off('connected', this.onGamepadChange, this)
     gamepad?.off('disconnected', this.onGamepadChange, this)

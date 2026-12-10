@@ -22,8 +22,7 @@ async function init() {
       antialiasGL: true,
       roundPixels: false,
     },
-    // Sound is synthesised with the Web Audio API, so Phaser needs no
-    // audio context of its own.
+    // Sound comes from Howler, so Phaser needs no audio context of its own.
     audio: {
       noAudio: true,
     },

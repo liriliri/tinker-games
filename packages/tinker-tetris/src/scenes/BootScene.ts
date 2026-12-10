@@ -12,8 +12,7 @@ export class BootScene extends Phaser.Scene {
 
   create() {
     initStorage(this.game)
-    const audio = initAudio()
-    audio.init()
+    initAudio()
     this.scene.start(SCENE_MENU)
   }
 }

@@ -16,7 +16,8 @@ export const BOARD_TOP = TOP_BAR_HEIGHT + 12
 
 export const HOLD_BOX_SIZE = 64
 export const NEXT_BOX_WIDTH = 80
-export const PREVIEW_CELL = 16
+/** Largest block a preview may draw; each box fits itself below this. */
+export const PREVIEW_CELL = 18
 
 const BLOCK_GAP = 16
 const SIDE_GAP = 40

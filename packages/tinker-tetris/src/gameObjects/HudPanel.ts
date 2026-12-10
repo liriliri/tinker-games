@@ -55,8 +55,6 @@ export class HudPanel {
         {
           color: TEXT_COLORS.text,
           fontStyle: 'bold',
-          stroke: TEXT_COLORS.outline,
-          strokeThickness: s(3),
         },
       ).setOrigin(0.5)
       this.cells.push({ label: '', value: '', labelText, valueText })

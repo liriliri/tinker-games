@@ -39,8 +39,6 @@ interface Messages {
   triple: string
   playerWins: string
   matchWinner: string
-  soloControls: string
-  versusControls: string
   controlP1: string
   controlP2: string
   gamepadHint: string
@@ -83,10 +81,6 @@ const messages: Record<Locale, Messages> = {
     triple: 'TRIPLE',
     playerWins: 'PLAYER {player} WINS THE ROUND',
     matchWinner: 'PLAYER {player} WINS THE MATCH',
-    soloControls:
-      'Arrows move / soft drop - Up or X rotate - Z rotate back - C hold - Space hard drop',
-    versusControls:
-      'Player 1: arrows, X, Z, C, Space - Player 2: A D S, W, Q, E, Shift',
     controlP1: 'P1: arrows + Z X C + Space',
     controlP2: 'P2: A D S + W Q E + Shift',
     gamepadHint:
@@ -128,10 +122,6 @@ const messages: Record<Locale, Messages> = {
     triple: '三行',
     playerWins: '{player} 赢下本回合',
     matchWinner: '{player} 赢得整场比赛',
-    soloControls:
-      '方向键移动 / 软降 - 方向键上或 X 顺时针 - Z 逆时针 - C 暂存 - 空格硬降',
-    versusControls:
-      '玩家 1：方向键 + X Z C + 空格 - 玩家 2：A D S + W Q E + Shift',
     controlP1: 'P1：方向键 + Z X C + 空格',
     controlP2: 'P2：A D S + W Q E + Shift',
     gamepadHint: '手柄：十字键移动 · X 顺时针 · Y 逆时针 · A 暂存 · B 硬降',

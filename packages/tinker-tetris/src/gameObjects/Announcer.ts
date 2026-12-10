@@ -26,7 +26,7 @@ export class Announcer {
         s(options.y),
         '',
         sharpTextStyle(fontSize, {
-          color: '#ffffff',
+          color: TEXT_COLORS.onBoard,
           fontStyle: 'bold',
           stroke: TEXT_COLORS.outline,
           strokeThickness: s(9),
@@ -49,7 +49,7 @@ export class Announcer {
         s(options.y + fontSize * 0.85),
         '',
         sharpTextStyle(fontSize * 0.45, {
-          color: '#ffffff',
+          color: TEXT_COLORS.onBoard,
           fontStyle: 'bold',
           stroke: TEXT_COLORS.outline,
           strokeThickness: s(5),
@@ -63,7 +63,7 @@ export class Announcer {
     message: string,
     color: string,
     subMessage = '',
-    subColor = '#ffffff',
+    subColor = TEXT_COLORS.onBoard,
     duration = 900,
   ): void {
     this.hideTimer?.remove()
