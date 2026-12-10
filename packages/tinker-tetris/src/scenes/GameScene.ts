@@ -20,6 +20,7 @@ import {
   BOARD_TOP,
   DESIGN_HEIGHT,
   DESIGN_WIDTH,
+  HEADER_TOP,
   HOLD_BOX_SIZE,
   NEXT_BOX_WIDTH,
   playerLayouts,
@@ -28,18 +29,21 @@ import {
 import { playSound } from '../lib/audio'
 import { t, tf } from '../lib/i18n'
 import {
+  bindGamepad,
+  bindMenuGamepad,
   bindMenuKeys,
   bindPlayerKeys,
   P1_BINDINGS,
   P2_BINDINGS,
   SOLO_EXTRA_BINDINGS,
+  type GamepadBinding,
   type KeyBinding,
   type PlayerKeyBinding,
 } from '../lib/input'
 import { getStorage } from '../lib/storage'
 import { RELAYOUT_EVENT, s } from '../lib/scale'
 import { COLORS, TEXT_COLORS } from '../ui/constants'
-import { createButton } from '../ui/createButton'
+import { createButton, type Button } from '../ui/createButton'
 import { createPanel } from '../ui/createPanel'
 import { addSceneText, addSharpText } from '../ui/sharpText'
 import { SCENE_MENU } from './MenuScene'
@@ -87,7 +91,11 @@ export class GameScene extends Phaser.Scene {
   private headerObjects: Phaser.GameObjects.GameObject[] = []
   private overlayObjects: Phaser.GameObjects.GameObject[] = []
   private overlayState: OverlayState | null = null
+  private overlayButtons: Button[] = []
+  private overlayFocus = 0
+  private gamepadConnected = false
   private keyBindings: PlayerKeyBinding[] = []
+  private padBindings: GamepadBinding[] = []
 
   constructor() {
     super(SCENE_GAME)
@@ -96,6 +104,14 @@ export class GameScene extends Phaser.Scene {
   create(data: { mode?: GameMode }): void {
     this.mode = data?.mode === 'versus' ? 'versus' : 'solo'
     this.cameras.main.setBackgroundColor(COLORS.background)
+
+    const gamepad = this.input.gamepad
+    if (gamepad) {
+      this.gamepadConnected = gamepad.total > 0
+      gamepad.on('connected', this.onGamepadChange, this)
+      gamepad.on('disconnected', this.onGamepadChange, this)
+    }
+
     this.setupGame()
     this.buildView()
 
@@ -135,6 +151,10 @@ export class GameScene extends Phaser.Scene {
       )
       this.bindKeys(0, P1_BINDINGS)
       this.bindKeys(1, P2_BINDINGS)
+      this.bindPad(0)
+      this.bindPad(1)
+      this.bindOverlayPad(0)
+      this.bindOverlayPad(1)
     } else {
       const player = new Player({
         seed: randomSeed(),
@@ -145,6 +165,8 @@ export class GameScene extends Phaser.Scene {
       player.events.onLost = () => this.handleGameOver(player)
       this.chainClear(player, 0)
       this.bindKeys(0, [...P1_BINDINGS, ...SOLO_EXTRA_BINDINGS])
+      this.bindPad(0)
+      this.bindOverlayPad(0)
     }
 
     bindMenuKeys(this, {
@@ -227,7 +249,7 @@ export class GameScene extends Phaser.Scene {
 
     const hud = new HudPanel(this, {
       x: layout.boardX,
-      y: 2,
+      y: HEADER_TOP,
       width: BOARD_PIXEL_WIDTH,
       height: 46,
       accent,
@@ -284,32 +306,12 @@ export class GameScene extends Phaser.Scene {
 
   private buildSoloHeader(): void {
     this.headerText(
-      40,
-      26,
-      t('title'),
-      24,
-      {
-        color: TEXT_COLORS.highlight,
-        strokeThickness: s(6),
-      },
-      0,
-    )
-
-    this.headerText(
       DESIGN_WIDTH - 40,
-      26,
+      HEADER_TOP + 24,
       t('best') + '  ' + getStorage(this).getBestScore(),
       14,
       { color: TEXT_COLORS.text },
       1,
-    )
-
-    this.headerText(
-      DESIGN_WIDTH / 2,
-      DESIGN_HEIGHT - 18,
-      t('soloControls'),
-      12,
-      { color: TEXT_COLORS.mutedText },
     )
   }
 
@@ -317,7 +319,7 @@ export class GameScene extends Phaser.Scene {
     const layouts = playerLayouts(2)
     this.headerText(
       layouts[0].holdX,
-      26,
+      HEADER_TOP + 24,
       t('player1'),
       13,
       { color: TEXT_COLORS.player1 },
@@ -326,28 +328,26 @@ export class GameScene extends Phaser.Scene {
 
     this.headerText(
       layouts[1].holdX + HOLD_BOX_SIZE,
-      26,
+      HEADER_TOP + 24,
       t('player2'),
       13,
       { color: TEXT_COLORS.player2 },
       1,
     )
 
-    this.roundText = this.headerText(DESIGN_WIDTH / 2, 16, '', 11, {
-      color: TEXT_COLORS.mutedText,
-    })
+    this.roundText = this.headerText(
+      DESIGN_WIDTH / 2,
+      HEADER_TOP + 14,
+      '',
+      11,
+      {
+        color: TEXT_COLORS.mutedText,
+      },
+    )
 
-    this.winsText = this.headerText(DESIGN_WIDTH / 2, 38, '', 14, {
+    this.winsText = this.headerText(DESIGN_WIDTH / 2, HEADER_TOP + 36, '', 14, {
       color: TEXT_COLORS.text,
     })
-
-    this.headerText(
-      DESIGN_WIDTH / 2,
-      DESIGN_HEIGHT - 18,
-      t('controlP1') + '    ·    ' + t('controlP2'),
-      12,
-      { color: TEXT_COLORS.mutedText },
-    )
   }
 
   private bindKeys(index: number, bindings: KeyBinding[]): void {
@@ -365,6 +365,58 @@ export class GameScene extends Phaser.Scene {
           this.slots[index]?.player.release(action)
         },
       }),
+    )
+  }
+
+  /** The first controller drives player one, the second one player two. */
+  private bindPad(index: number): void {
+    this.padBindings.push(
+      bindGamepad(this, index, {
+        onPress: (action) => {
+          // While an overlay is up it owns the controller.
+          if (this.overlayState) return
+          const player = this.slots[index]?.player
+          if (!player) return
+          player.press(action)
+          if (action === 'rotateCW' || action === 'rotateCCW') {
+            playSound('rotate', 0.45)
+          }
+        },
+        onRelease: (action) => {
+          this.slots[index]?.player.release(action)
+        },
+        onPause: () => this.togglePause(),
+      }),
+    )
+  }
+
+  /** The overlay buttons follow the same focus rule as the menu buttons. */
+  private bindOverlayPad(padIndex: number): void {
+    this.padBindings.push(
+      bindMenuGamepad(this, padIndex, {
+        onNavigate: (direction) =>
+          this.moveOverlayFocus(direction === 'up' ? -1 : 1),
+        onConfirm: () => this.confirmOverlayFocus(),
+      }),
+    )
+  }
+
+  private moveOverlayFocus(delta: number): void {
+    const count = this.overlayButtons.length
+    if (count === 0) return
+    this.overlayButtons[this.overlayFocus]?.setHighlighted(false)
+    this.overlayFocus = (this.overlayFocus + delta + count) % count
+    this.overlayButtons[this.overlayFocus]?.setHighlighted(true)
+  }
+
+  private confirmOverlayFocus(): void {
+    this.overlayState?.buttons[this.overlayFocus]?.onClick()
+  }
+
+  private onGamepadChange(): void {
+    this.gamepadConnected = (this.input.gamepad?.total ?? 0) > 0
+    this.overlayButtons[this.overlayFocus]?.setHighlighted(
+      this.gamepadConnected,
     )
   }
 
@@ -691,12 +743,19 @@ export class GameScene extends Phaser.Scene {
         onClick: button.onClick,
       })
       this.overlayObjects.push(created.container)
+      this.overlayButtons.push(created)
     })
+    this.overlayFocus = 0
+    this.overlayButtons[this.overlayFocus]?.setHighlighted(
+      this.gamepadConnected,
+    )
   }
 
   private clearOverlay(): void {
     for (const object of this.overlayObjects) object.destroy()
     this.overlayObjects = []
+    this.overlayButtons = []
+    this.overlayFocus = 0
     this.overlayState = null
   }
 
@@ -708,9 +767,14 @@ export class GameScene extends Phaser.Scene {
 
   private cleanup(): void {
     this.events.off(RELAYOUT_EVENT, this.relayout, this)
+    const gamepad = this.input.gamepad
+    gamepad?.off('connected', this.onGamepadChange, this)
+    gamepad?.off('disconnected', this.onGamepadChange, this)
     this.clearOverlay()
     this.destroyView()
     for (const binding of this.keyBindings) binding.destroy()
     this.keyBindings = []
+    for (const binding of this.padBindings) binding.destroy()
+    this.padBindings = []
   }
 }

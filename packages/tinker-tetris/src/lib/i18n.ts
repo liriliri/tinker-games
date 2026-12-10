@@ -8,7 +8,6 @@ interface Messages {
   subtitle: string
   marathon: string
   versus: string
-  howToPlay: string
   score: string
   lines: string
   level: string
@@ -44,8 +43,7 @@ interface Messages {
   versusControls: string
   controlP1: string
   controlP2: string
-  soundOn: string
-  soundOff: string
+  gamepadHint: string
 }
 
 const messages: Record<Locale, Messages> = {
@@ -54,7 +52,6 @@ const messages: Record<Locale, Messages> = {
     subtitle: 'Stack the blocks, clear the lines, outplay your rival',
     marathon: 'Marathon',
     versus: 'Versus',
-    howToPlay: 'How to Play',
     score: 'SCORE',
     lines: 'LINES',
     level: 'LEVEL',
@@ -92,15 +89,14 @@ const messages: Record<Locale, Messages> = {
       'Player 1: arrows, X, Z, C, Space - Player 2: A D S, W, Q, E, Shift',
     controlP1: 'P1: arrows + Z X C + Space',
     controlP2: 'P2: A D S + W Q E + Shift',
-    soundOn: 'Sound on',
-    soundOff: 'Sound off',
+    gamepadHint:
+      'Gamepad: D-pad move · X rotate · Y flip · A hold · B hard drop',
   },
   'zh-CN': {
     title: '俄罗斯方块',
     subtitle: '堆起方块、消掉整行，和对手一决高下',
     marathon: '单人闯关',
     versus: '双人对战',
-    howToPlay: '玩法说明',
     score: '得分',
     lines: '消行',
     level: '等级',
@@ -138,8 +134,7 @@ const messages: Record<Locale, Messages> = {
       '玩家 1：方向键 + X Z C + 空格 - 玩家 2：A D S + W Q E + Shift',
     controlP1: 'P1：方向键 + Z X C + 空格',
     controlP2: 'P2：A D S + W Q E + Shift',
-    soundOn: '音效开',
-    soundOff: '音效关',
+    gamepadHint: '手柄：十字键移动 · X 顺时针 · Y 逆时针 · A 暂存 · B 硬降',
   },
 }
 

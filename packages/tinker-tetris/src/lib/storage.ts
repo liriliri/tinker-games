@@ -2,10 +2,13 @@ import Phaser from 'phaser'
 import LocalStore from 'licia/LocalStore'
 
 const REGISTRY_STORAGE_KEY = 'storage'
+const STORE_NAME = 'tinker-tetris'
+
+/** The sound toggle is gone, so stale saves must not keep the old flag. */
+const LEGACY_SOUND_KEY = 'soundEnabled'
 
 const STORAGE_KEYS = {
   bestScore: 'bestScore',
-  soundEnabled: 'soundEnabled',
 } as const
 
 class GameStorage {
@@ -20,23 +23,13 @@ class GameStorage {
       this.store.set(STORAGE_KEYS.bestScore, score)
     }
   }
-
-  getSoundEnabled(): boolean {
-    return this.store.get(STORAGE_KEYS.soundEnabled) ?? true
-  }
-
-  setSoundEnabled(enabled: boolean) {
-    this.store.set(STORAGE_KEYS.soundEnabled, enabled)
-  }
 }
 
 export function initStorage(game: Phaser.Game) {
-  if (!game.registry.has(REGISTRY_STORAGE_KEY)) {
-    game.registry.set(
-      REGISTRY_STORAGE_KEY,
-      new GameStorage(new LocalStore('tinker-tetris')),
-    )
-  }
+  if (game.registry.has(REGISTRY_STORAGE_KEY)) return
+  const store = new LocalStore(STORE_NAME)
+  store.remove(LEGACY_SOUND_KEY)
+  game.registry.set(REGISTRY_STORAGE_KEY, new GameStorage(store))
 }
 
 export function getStorage(scene: Phaser.Scene): GameStorage {

@@ -8,7 +8,10 @@ export const CELL = 22
 export const BOARD_PIXEL_WIDTH = BOARD_WIDTH * CELL
 export const BOARD_PIXEL_HEIGHT = VISIBLE_ROWS * CELL
 
-const TOP_BAR_HEIGHT = 56
+/** Breathing room above the top bar, so the header text is not flush. */
+export const HEADER_TOP = 18
+
+const TOP_BAR_HEIGHT = 72
 export const BOARD_TOP = TOP_BAR_HEIGHT + 12
 
 export const HOLD_BOX_SIZE = 64

@@ -1,15 +1,14 @@
 import Phaser from 'phaser'
 import { Backdrop } from '../gameObjects/Backdrop'
 import { BlockRain } from '../gameObjects/BlockRain'
-import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../lib/layout'
+import { DESIGN_WIDTH } from '../lib/layout'
 import { RELAYOUT_EVENT, s } from '../lib/scale'
 import { t } from '../lib/i18n'
-import { getAudio, playSound } from '../lib/audio'
-import { getStorage } from '../lib/storage'
+import { playSound } from '../lib/audio'
+import { bindMenuGamepad, type GamepadBinding } from '../lib/input'
 import { toCss } from '../lib/util'
 import { COLORS, TEXT_COLORS } from '../ui/constants'
 import { createButton, type Button } from '../ui/createButton'
-import { createPanel } from '../ui/createPanel'
 import { addSceneText, addSharpText } from '../ui/sharpText'
 import { SCENE_GAME, type GameMode } from './GameScene'
 
@@ -29,9 +28,13 @@ const LOGO_COLORS = [
 export class MenuScene extends Phaser.Scene {
   private rain: BlockRain | null = null
   private backdrop: Backdrop | null = null
-  private soundButton: Button | null = null
   private viewObjects: Phaser.GameObjects.GameObject[] = []
   private logoLetters: Phaser.GameObjects.Text[] = []
+  private modeButtons: Button[] = []
+  private selectedMode = 0
+  private gamepadConnected = false
+  private gamepadHint: Phaser.GameObjects.Text | null = null
+  private padBinding: GamepadBinding | null = null
 
   constructor() {
     super(SCENE_MENU)
@@ -39,7 +42,23 @@ export class MenuScene extends Phaser.Scene {
 
   create() {
     this.cameras.main.setBackgroundColor(COLORS.skyTop)
+
+    // A controller can already be plugged in, so its state has to be known
+    // before the view is built.
+    const gamepad = this.input.gamepad
+    if (gamepad) {
+      this.gamepadConnected = gamepad.total > 0
+      gamepad.on('connected', this.onGamepadChange, this)
+      gamepad.on('disconnected', this.onGamepadChange, this)
+    }
+
     this.buildView()
+
+    this.padBinding = bindMenuGamepad(this, 0, {
+      onNavigate: (direction) =>
+        this.moveSelection(direction === 'up' ? -1 : 1),
+      onConfirm: () => this.confirmSelection(),
+    })
 
     this.events.on(RELAYOUT_EVENT, this.relayout, this)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanup, this)
@@ -55,58 +74,39 @@ export class MenuScene extends Phaser.Scene {
     this.backdrop = new Backdrop(this, { variant: 'menu' })
     this.rain = new BlockRain(this, { count: 14, alpha: 0.55 })
 
-    this.buildLogo(94)
+    this.buildLogo(132)
 
-    this.addText(DESIGN_WIDTH / 2, 158, t('subtitle'), 16, {
+    this.addText(DESIGN_WIDTH / 2, 198, t('subtitle'), 16, {
       color: TEXT_COLORS.text,
       fontStyle: 'bold',
       stroke: TEXT_COLORS.outline,
       strokeThickness: s(4),
     })
 
-    this.addButton(
-      t('marathon'),
-      DESIGN_WIDTH / 2 - 110,
-      236,
-      COLORS.accentAlt,
-      () => this.startGame('solo'),
-    )
-    this.addButton(
-      t('versus'),
-      DESIGN_WIDTH / 2 + 110,
-      236,
-      COLORS.accent,
-      () => this.startGame('versus'),
-    )
+    // The two modes stack down the middle of the screen.
+    this.modeButtons = [
+      this.addButton(
+        t('marathon'),
+        DESIGN_WIDTH / 2,
+        280,
+        COLORS.accentAlt,
+        () => this.startGame('solo'),
+        { minWidth: 200 },
+      ),
+      this.addButton(
+        t('versus'),
+        DESIGN_WIDTH / 2,
+        344,
+        COLORS.accent,
+        () => this.startGame('versus'),
+        { minWidth: 200 },
+      ),
+    ]
+    if (this.gamepadConnected) {
+      this.modeButtons[this.selectedMode]?.setHighlighted(true)
+    }
 
-    this.buildHelpPanel()
-
-    this.addText(
-      40,
-      DESIGN_HEIGHT - 34,
-      t('best') + '  ' + getStorage(this).getBestScore(),
-      15,
-      {
-        color: TEXT_COLORS.onSky,
-        fontStyle: 'bold',
-        stroke: TEXT_COLORS.onSkyOutline,
-        strokeThickness: s(4),
-      },
-      0,
-    )
-
-    this.soundButton = this.addButton(
-      this.soundText(),
-      DESIGN_WIDTH - 80,
-      DESIGN_HEIGHT - 34,
-      COLORS.panelLight,
-      () => this.toggleSound(),
-      {
-        minWidth: 120,
-        height: 34,
-        fontSize: 13,
-      },
-    )
+    this.buildControlHint()
   }
 
   /**
@@ -166,57 +166,37 @@ export class MenuScene extends Phaser.Scene {
     this.rain = null
     this.backdrop?.destroy()
     this.backdrop = null
-    this.soundButton = null
+    this.modeButtons = []
+    this.gamepadHint = null
   }
 
-  private buildHelpPanel(): void {
-    const panelWidth = 620
-    const panelHeight = 150
-    const x = (DESIGN_WIDTH - panelWidth) / 2
-    const y = 310
-    this.viewObjects.push(createPanel(this, x, y, panelWidth, panelHeight))
-
-    this.addText(x + panelWidth / 2, y + 24, t('howToPlay'), 15, {
-      color: TEXT_COLORS.highlight,
-      fontStyle: 'bold',
-      stroke: TEXT_COLORS.outline,
-      strokeThickness: s(4),
-    })
-
-    this.addText(
-      x + 30,
-      y + 58,
-      t('soloControls'),
-      13,
+  /**
+   * A single line at the bottom of the sky listing the keys of both players.
+   */
+  private buildControlHint(): void {
+    this.gamepadHint = this.addText(
+      DESIGN_WIDTH / 2,
+      486,
+      t('gamepadHint'),
+      12,
       {
-        color: TEXT_COLORS.text,
-        wordWrap: { width: panelWidth - 60 },
+        color: TEXT_COLORS.onSky,
+        stroke: TEXT_COLORS.onSkyOutline,
+        strokeThickness: s(3),
       },
-      0,
     )
+    this.gamepadHint.setVisible(this.gamepadConnected)
 
     this.addText(
-      x + 30,
-      y + 96,
-      t('controlP1'),
+      DESIGN_WIDTH / 2,
+      512,
+      t('controlP1') + '  ·  ' + t('controlP2'),
       13,
       {
-        color: TEXT_COLORS.player1,
-        fontStyle: 'bold',
+        color: TEXT_COLORS.onSky,
+        stroke: TEXT_COLORS.onSkyOutline,
+        strokeThickness: s(3),
       },
-      0,
-    )
-
-    this.addText(
-      x + 30,
-      y + 118,
-      t('controlP2'),
-      13,
-      {
-        color: TEXT_COLORS.player2,
-        fontStyle: 'bold',
-      },
-      0,
     )
   }
 
@@ -265,21 +245,6 @@ export class MenuScene extends Phaser.Scene {
     return button
   }
 
-  private soundText(): string {
-    const enabled = getAudio()?.isEnabled() ?? true
-    return enabled ? t('soundOn') : t('soundOff')
-  }
-
-  private toggleSound(): void {
-    const audio = getAudio()
-    if (!audio) return
-    const enabled = !audio.isEnabled()
-    audio.setEnabled(enabled)
-    getStorage(this).setSoundEnabled(enabled)
-    if (enabled) playSound('select')
-    this.soundButton?.setLabel(this.soundText())
-  }
-
   private startGame(mode: GameMode): void {
     playSound('select')
     this.scene.start(SCENE_GAME, { mode })
@@ -290,8 +255,33 @@ export class MenuScene extends Phaser.Scene {
     this.buildView()
   }
 
+  /** Moves the controller selection between the mode buttons. */
+  private moveSelection(delta: number): void {
+    const count = this.modeButtons.length
+    if (count === 0) return
+    this.modeButtons[this.selectedMode]?.setHighlighted(false)
+    this.selectedMode = (this.selectedMode + delta + count) % count
+    this.modeButtons[this.selectedMode]?.setHighlighted(true)
+  }
+
+  private confirmSelection(): void {
+    this.startGame(this.selectedMode === 0 ? 'solo' : 'versus')
+  }
+
+  /** A controller shows the hint and marks the selected button. */
+  private onGamepadChange(): void {
+    this.gamepadConnected = (this.input.gamepad?.total ?? 0) > 0
+    this.modeButtons[this.selectedMode]?.setHighlighted(this.gamepadConnected)
+    this.gamepadHint?.setVisible(this.gamepadConnected)
+  }
+
   private cleanup(): void {
     this.events.off(RELAYOUT_EVENT, this.relayout, this)
+    const gamepad = this.input.gamepad
+    gamepad?.off('connected', this.onGamepadChange, this)
+    gamepad?.off('disconnected', this.onGamepadChange, this)
+    this.padBinding?.destroy()
+    this.padBinding = null
     this.destroyView()
   }
 }

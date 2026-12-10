@@ -20,6 +20,8 @@ interface ButtonOptions {
 export interface Button {
   container: Phaser.GameObjects.Container
   setLabel(label: string): void
+  /** Shows the hover look without a pointer, for controller selection. */
+  setHighlighted(active: boolean): void
 }
 
 const LIP = 5
@@ -110,17 +112,22 @@ export function createButton(
   setCenterHitArea(container, width, scaledHeight + lip)
 
   let hovered = false
+  let highlighted = false
+
+  const refresh = () => {
+    const active = hovered || highlighted
+    draw(active ? hoverColor : color, false)
+    tweenScale(scene, container, active ? 1.05 : 1)
+  }
 
   container.on('pointerover', () => {
     hovered = true
-    draw(hoverColor, false)
-    tweenScale(scene, container, 1.05)
+    refresh()
   })
 
   container.on('pointerout', () => {
     hovered = false
-    draw(color, false)
-    tweenScale(scene, container, 1)
+    refresh()
   })
 
   container.on('pointerdown', () => {
@@ -130,20 +137,22 @@ export function createButton(
   })
 
   container.on('pointerup', () => {
-    draw(hoverColor, false)
-    tweenScale(scene, container, 1.05)
+    refresh()
     options.onClick()
   })
 
   container.on('pointerupoutside', () => {
-    draw(color, false)
-    tweenScale(scene, container, 1)
+    refresh()
   })
 
   return {
     container,
     setLabel(label: string) {
       text.setText(label)
+    },
+    setHighlighted(active: boolean) {
+      highlighted = active
+      refresh()
     },
   }
 }

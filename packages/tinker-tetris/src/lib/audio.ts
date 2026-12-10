@@ -50,9 +50,7 @@ interface NoiseOptions {
 class AudioManager {
   private context: AudioContext | null = null
   private bus: GainNode | null = null
-  private master: GainNode | null = null
   private noiseBuffer: AudioBuffer | null = null
-  private enabled = true
 
   /** Creates the audio graph; the context stays suspended until a gesture. */
   init(): void {
@@ -70,16 +68,7 @@ class AudioManager {
     this.bindUnlock(ctx)
   }
 
-  isEnabled(): boolean {
-    return this.enabled
-  }
-
-  setEnabled(enabled: boolean): void {
-    this.enabled = enabled
-  }
-
   play(key: SoundKey, volume = 1): void {
-    if (!this.enabled) return
     const ctx = this.context
     const bus = this.bus
     if (!ctx || !bus) return
@@ -332,7 +321,6 @@ class AudioManager {
     master.connect(ctx.destination)
 
     this.bus = bus
-    this.master = master
   }
 
   /** A short decaying noise burst gives the dry blips a sense of space. */
