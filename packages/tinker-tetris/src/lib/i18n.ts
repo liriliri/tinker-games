@@ -15,7 +15,6 @@ interface Messages {
   player1: string
   player2: string
   round: string
-  wins: string
   best: string
   paused: string
   resume: string
@@ -57,7 +56,6 @@ const messages: Record<Locale, Messages> = {
     player1: 'PLAYER 1',
     player2: 'PLAYER 2',
     round: 'ROUND',
-    wins: 'WINS',
     best: 'BEST',
     paused: 'PAUSED',
     resume: 'Resume',
@@ -101,7 +99,6 @@ const messages: Record<Locale, Messages> = {
     player1: '玩家 1',
     player2: '玩家 2',
     round: '回合',
-    wins: '胜场',
     best: '最高分',
     paused: '已暂停',
     resume: '继续游戏',

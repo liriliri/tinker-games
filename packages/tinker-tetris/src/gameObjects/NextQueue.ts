@@ -1,37 +1,46 @@
 import Phaser from 'phaser'
 import isEqual from 'licia/isEqual'
 import { PIECES, pieceCells, type PieceType } from '../game/tetromino'
-import { NEXT_BOX_WIDTH, PREVIEW_CELL } from '../lib/layout'
+import { NEXT_BOX_WIDTH } from '../lib/layout'
 import { s } from '../lib/scale'
 import { COLORS, TEXT_COLORS } from '../ui/constants'
 import { drawPanel } from '../ui/createPanel'
 import { addSharpText } from '../ui/sharpText'
-import { drawPiece } from './block'
+import { drawPiece, PREVIEW_INSET, previewCellSize } from './block'
+
+/** Room the label takes at the top of the box. */
+const LABEL_SPACE = 26
+/** Gap between two previewed pieces, in design pixels. */
+const ROW_GAP = 12
 
 interface NextQueueOptions {
   x: number
   y: number
   width?: number
-  height: number
   count: number
   label: string
   accent?: number
 }
 
-/** The vertical column of upcoming pieces next to the board. */
+/**
+ * The vertical column of upcoming pieces next to the board. The box is only
+ * as tall as the pieces it previews, so it does not stretch down the board.
+ */
 export class NextQueue {
   private readonly gfx: Phaser.GameObjects.Graphics
   private readonly label: Phaser.GameObjects.Text
+  private readonly cellSize: number
   private queue: PieceType[] = []
 
   constructor(
     scene: Phaser.Scene,
     private readonly options: NextQueueOptions,
   ) {
+    this.cellSize = previewCellSize(this.width())
     this.gfx = scene.add.graphics()
-    drawPanel(this.gfx, options.x, options.y, this.width(), options.height, {
+    drawPanel(this.gfx, options.x, options.y, this.width(), this.height(), {
       border: options.accent ?? COLORS.panelLight,
-      fill: COLORS.well,
+      fill: COLORS.panelDark,
     })
     this.label = addSharpText(
       scene,
@@ -39,7 +48,7 @@ export class NextQueue {
       s(options.y + 14),
       options.label,
       11,
-      { color: TEXT_COLORS.text, fontStyle: 'bold' },
+      { color: TEXT_COLORS.onAccent, fontStyle: 'bold' },
     ).setOrigin(0.5)
   }
 
@@ -59,27 +68,36 @@ export class NextQueue {
     return this.options.width ?? NEXT_BOX_WIDTH
   }
 
+  /** The height that fits the label and every previewed piece. */
+  private height(): number {
+    const rows = this.options.count
+    return (
+      LABEL_SPACE +
+      rows * this.cellSize * 2 +
+      (rows - 1) * ROW_GAP +
+      PREVIEW_INSET
+    )
+  }
+
   private draw(): void {
-    const { x, y, height, count } = this.options
+    const { x, y } = this.options
     const width = this.width()
     this.gfx.clear()
-    drawPanel(this.gfx, x, y, width, height, {
+    drawPanel(this.gfx, x, y, width, this.height(), {
       border: this.options.accent ?? COLORS.panelLight,
-      fill: COLORS.well,
+      fill: COLORS.panelDark,
     })
 
-    const slot = (height - 26) / count
-    const previewSize = Math.min(slot - 6, width - 10)
     for (let i = 0; i < this.queue.length; i++) {
       const piece = this.queue[i]
-      const centerY = y + 26 + slot * i + slot / 2
+      const top = y + LABEL_SPACE + i * (this.cellSize * 2 + ROW_GAP)
       drawPiece(
         this.gfx,
         pieceCells(piece, 0),
         PIECES[piece].color,
         x + width / 2,
-        centerY,
-        Math.min(previewSize / 4, PREVIEW_CELL),
+        top + this.cellSize,
+        this.cellSize,
       )
     }
   }

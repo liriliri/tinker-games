@@ -3,6 +3,7 @@ import { Backdrop } from '../gameObjects/Backdrop'
 import { BlockRain } from '../gameObjects/BlockRain'
 import { DESIGN_WIDTH } from '../lib/layout'
 import { RELAYOUT_EVENT, s } from '../lib/scale'
+import { getStorage } from '../lib/storage'
 import { t } from '../lib/i18n'
 import {
   bindMenuGamepad,
@@ -94,6 +95,20 @@ export class MenuScene extends Phaser.Scene {
       stroke: TEXT_COLORS.onSkyOutline,
       strokeThickness: s(4),
     })
+
+    // The best run sits at the foot of the title screen, centred.
+    this.addText(
+      DESIGN_WIDTH / 2,
+      480,
+      t('best') + '  ' + getStorage(this).getBestScore(),
+      14,
+      {
+        color: TEXT_COLORS.onSky,
+        fontStyle: 'bold',
+        stroke: TEXT_COLORS.onSkyOutline,
+        strokeThickness: s(3),
+      },
+    )
 
     // The two modes stack down the middle of the screen.
     this.modeButtons = [

@@ -9,6 +9,7 @@ export const COLORS = {
   // Frames and panels
   panel: 0xffffff,
   panelLight: 0x2f8fe0,
+  panelDark: 0x0b1f38,
   outline: 0x0d3a6b,
   shadow: 0x0a2b52,
   // Accents
@@ -33,8 +34,6 @@ export const TEXT_COLORS = {
   highlight: '#ffdc2e',
   danger: '#e0324f',
   outline: '#0d3a6b',
-  player1: '#0a72b8',
-  player2: '#d9354f',
   // Text that sits directly on the bright menu sky
   onSky: '#0d2f63',
   onSkyOutline: '#ffffff',

@@ -2,8 +2,29 @@ import Phaser from 'phaser'
 import max from 'licia/max'
 import min from 'licia/min'
 import type { Cell } from '../game/tetromino'
+import { PREVIEW_CELL } from '../lib/layout'
 import { s } from '../lib/scale'
 import { shade } from '../lib/util'
+
+/** Clearance between a previewed piece and the panel border. */
+export const PREVIEW_INSET = 7
+
+/**
+ * The cell size of a previewed piece. A piece is at most four cells wide and
+ * two cells tall, so the box width sets the limit and the height only
+ * tightens it.
+ */
+export function previewCellSize(
+  width: number,
+  height?: number,
+  labelSpace = 0,
+): number {
+  const limits = [(width - PREVIEW_INSET * 2) / 4, PREVIEW_CELL]
+  if (height !== undefined) {
+    limits.push((height - labelSpace - PREVIEW_INSET * 2) / 2)
+  }
+  return Math.max(4, Math.floor(Math.min(...limits)))
+}
 
 /**
  * Draws one candy-style cell: a dark rim, a lip along the bottom, the piece

@@ -15,7 +15,8 @@ const TOP_BAR_HEIGHT = 72
 export const BOARD_TOP = TOP_BAR_HEIGHT + 12
 
 export const HOLD_BOX_SIZE = 64
-export const NEXT_BOX_WIDTH = 80
+/** The next column is as wide as the hold box, so both previews match. */
+export const NEXT_BOX_WIDTH = HOLD_BOX_SIZE
 /** Largest block a preview may draw; each box fits itself below this. */
 export const PREVIEW_CELL = 18
 

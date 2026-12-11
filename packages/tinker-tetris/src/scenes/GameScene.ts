@@ -6,8 +6,9 @@ import { BoardView } from '../gameObjects/BoardView'
 import { HudPanel } from '../gameObjects/HudPanel'
 import { NextQueue } from '../gameObjects/NextQueue'
 import { PieceBox } from '../gameObjects/PieceBox'
+import { StarRow } from '../gameObjects/StarRow'
 import { Player, type ClearEvent } from '../game/player'
-import { VersusMatch } from '../game/versus'
+import { ROUNDS_TO_WIN, VersusMatch } from '../game/versus'
 import { pieceCells } from '../game/tetromino'
 import {
   NEXT_COUNT,
@@ -60,6 +61,8 @@ const OVERLAY_STATS_SPACING = 150
 const OVERLAY_COLUMN_GAP = 26
 const OVERLAY_BUTTON_HEIGHT = 46
 const OVERLAY_BUTTON_GAP = 16
+/** Distance from the middle line to the win stars beside the round counter. */
+const STAR_ROW_GAP = 40
 
 export type GameMode = 'solo' | 'versus'
 
@@ -104,7 +107,7 @@ export class GameScene extends Phaser.Scene {
   private finished = false
   private backdrop: Backdrop | null = null
   private roundText: Phaser.GameObjects.Text | null = null
-  private winsText: Phaser.GameObjects.Text | null = null
+  private starRows: StarRow[] = []
   private headerObjects: Phaser.GameObjects.GameObject[] = []
   private overlayObjects: Phaser.GameObjects.GameObject[] = []
   private overlayState: OverlayState | null = null
@@ -150,11 +153,8 @@ export class GameScene extends Phaser.Scene {
       if (this.roundText) {
         this.roundText.setText(t('round') + ' ' + this.match.round)
       }
-      if (this.winsText) {
-        this.winsText.setText(
-          t('wins') + '   ' + this.match.wins[0] + ' : ' + this.match.wins[1],
-        )
-      }
+      this.starRows[0]?.setWins(this.match.wins[0])
+      this.starRows[1]?.setWins(this.match.wins[1])
     } else if (this.slots[0]) {
       this.slots[0].player.update(dt)
       this.syncSlot(this.slots[0])
@@ -210,8 +210,6 @@ export class GameScene extends Phaser.Scene {
 
     if (this.mode === 'versus') {
       this.buildVersusHeader()
-    } else {
-      this.buildSoloHeader()
     }
 
     this.buildControlHints(layouts)
@@ -231,7 +229,8 @@ export class GameScene extends Phaser.Scene {
     this.headerObjects = []
     this.secondaryHint = null
     this.roundText = null
-    this.winsText = null
+    for (const row of this.starRows) row.destroy()
+    this.starRows = []
     this.backdrop?.destroy()
     this.backdrop = null
   }
@@ -264,7 +263,6 @@ export class GameScene extends Phaser.Scene {
       x: layout.nextX,
       y: BOARD_TOP,
       width: NEXT_BOX_WIDTH,
-      height: BOARD_PIXEL_HEIGHT,
       count: NEXT_COUNT,
       label: t('next'),
       accent,
@@ -366,37 +364,10 @@ export class GameScene extends Phaser.Scene {
     })
   }
 
-  private buildSoloHeader(): void {
-    this.headerText(
-      DESIGN_WIDTH - 40,
-      HEADER_TOP + 24,
-      t('best') + '  ' + getStorage(this).getBestScore(),
-      14,
-      { color: TEXT_COLORS.onSky },
-      1,
-    )
-  }
-
   private buildVersusHeader(): void {
-    const layouts = playerLayouts(2)
-    this.headerText(
-      layouts[0].holdX,
-      HEADER_TOP + 24,
-      t('player1'),
-      13,
-      { color: TEXT_COLORS.player1 },
-      0,
-    )
-
-    this.headerText(
-      layouts[1].holdX + HOLD_BOX_SIZE,
-      HEADER_TOP + 24,
-      t('player2'),
-      13,
-      { color: TEXT_COLORS.player2 },
-      1,
-    )
-
+    // No player names above the boards: the frame colours and the key hints
+    // under them already tell the two sides apart. Each side instead shows
+    // the rounds it has won as stars, flanking the round counter.
     this.roundText = this.headerText(
       DESIGN_WIDTH / 2,
       HEADER_TOP + 14,
@@ -407,9 +378,22 @@ export class GameScene extends Phaser.Scene {
       },
     )
 
-    this.winsText = this.headerText(DESIGN_WIDTH / 2, HEADER_TOP + 36, '', 14, {
-      color: TEXT_COLORS.onSky,
-    })
+    // The stars flank the round counter in the middle: the left row belongs
+    // to player one, the right one to player two.
+    this.starRows = [
+      new StarRow(this, {
+        x: DESIGN_WIDTH / 2 - STAR_ROW_GAP,
+        y: HEADER_TOP + 14,
+        count: ROUNDS_TO_WIN,
+        align: 'right',
+      }),
+      new StarRow(this, {
+        x: DESIGN_WIDTH / 2 + STAR_ROW_GAP,
+        y: HEADER_TOP + 14,
+        count: ROUNDS_TO_WIN,
+        align: 'left',
+      }),
+    ]
   }
 
   private bindKeys(index: number, bindings: KeyBinding[]): void {

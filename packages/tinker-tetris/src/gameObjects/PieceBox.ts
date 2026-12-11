@@ -1,14 +1,10 @@
 import Phaser from 'phaser'
 import { PIECES, pieceCells, type PieceType } from '../game/tetromino'
-import { PREVIEW_CELL } from '../lib/layout'
 import { s } from '../lib/scale'
 import { COLORS, TEXT_COLORS } from '../ui/constants'
 import { drawPanel } from '../ui/createPanel'
 import { addSharpText } from '../ui/sharpText'
-import { drawPiece } from './block'
-
-/** Clearance between the piece and the panel border, in design pixels. */
-const INSET = 7
+import { drawPiece, previewCellSize } from './block'
 
 interface PieceBoxOptions {
   x: number
@@ -36,7 +32,7 @@ export class PieceBox {
     this.labelSpace = options.label ? (options.labelSize ?? 10) + 12 : 0
     drawPanel(this.gfx, options.x, options.y, options.width, options.height, {
       border: options.accent ?? COLORS.panelLight,
-      fill: COLORS.well,
+      fill: COLORS.panelDark,
     })
     this.label = options.label
       ? addSharpText(
@@ -45,7 +41,7 @@ export class PieceBox {
           s(options.y + 13),
           options.label,
           options.labelSize ?? 10,
-          { color: TEXT_COLORS.text, fontStyle: 'bold' },
+          { color: TEXT_COLORS.onAccent, fontStyle: 'bold' },
         ).setOrigin(0.5)
       : null
   }
@@ -66,7 +62,7 @@ export class PieceBox {
     this.gfx.clear()
     drawPanel(this.gfx, x, y, width, height, {
       border: this.options.accent ?? COLORS.panelLight,
-      fill: COLORS.well,
+      fill: COLORS.panelDark,
     })
     if (this.piece === null) return
     const labelSpace = this.labelSpace
@@ -87,12 +83,6 @@ export class PieceBox {
    */
   private cellSize(): number {
     const { width, height } = this.options
-    const labelSpace = this.labelSpace
-    const areaWidth = width - INSET * 2
-    const areaHeight = height - labelSpace - INSET * 2
-    return Math.max(
-      4,
-      Math.floor(Math.min(areaWidth / 4, areaHeight / 2, PREVIEW_CELL)),
-    )
+    return previewCellSize(width, height, this.labelSpace)
   }
 }

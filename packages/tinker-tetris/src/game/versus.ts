@@ -8,7 +8,8 @@ interface VersusEvents {
   onMatchWin?: (winner: Player) => void
 }
 
-const ROUNDS_TO_WIN = 2
+/** Rounds a player needs to take the match. */
+export const ROUNDS_TO_WIN = 2
 
 /**
  * Local two-player battle on one keyboard. Both players draw from the same
