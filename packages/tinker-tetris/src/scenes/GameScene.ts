@@ -42,7 +42,12 @@ import {
   type PlayerKeyBinding,
 } from '../lib/input'
 import { getStorage } from '../lib/storage'
-import { RELAYOUT_EVENT, s } from '../lib/scale'
+import {
+  RELAYOUT_EVENT,
+  centerDesignArea,
+  getVisibleArea,
+  s,
+} from '../lib/scale'
 import { COLORS, TEXT_COLORS } from '../ui/constants'
 import { createButton, type Button } from '../ui/createButton'
 import { createPanel } from '../ui/createPanel'
@@ -125,6 +130,11 @@ export class GameScene extends Phaser.Scene {
 
   create(data: { mode?: GameMode }): void {
     this.mode = data?.mode === 'versus' ? 'versus' : 'solo'
+    // Phaser reuses the scene instance, so a run that was paused or already
+    // finished would otherwise leave the next game frozen.
+    this.paused = false
+    this.finished = false
+    this.clearOverlay()
     this.cameras.main.setBackgroundColor(COLORS.background)
     startBgm()
 
@@ -197,6 +207,7 @@ export class GameScene extends Phaser.Scene {
 
   private buildView(): void {
     this.destroyView()
+    centerDesignArea(this)
     this.backdrop = new Backdrop(this, { variant: 'game' })
 
     const layouts = playerLayouts(this.mode === 'versus' ? 2 : 1)
@@ -749,11 +760,13 @@ export class GameScene extends Phaser.Scene {
       ? statsTop + OVERLAY_STATS_HEIGHT + OVERLAY_COLUMN_GAP
       : statsTop
 
+    // The shade covers the whole window, not only the design area.
+    const area = getVisibleArea()
     const dim = this.add.rectangle(
-      s(DESIGN_WIDTH / 2),
-      s(DESIGN_HEIGHT / 2),
-      s(DESIGN_WIDTH),
-      s(DESIGN_HEIGHT),
+      area.x + area.width / 2,
+      area.y + area.height / 2,
+      area.width,
+      area.height,
       COLORS.shadow,
       0.78,
     )

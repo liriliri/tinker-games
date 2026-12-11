@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../lib/layout'
-import { s } from '../lib/scale'
+import { getVisibleArea, getVisibleDesignArea, s } from '../lib/scale'
 import { mixColor } from '../lib/util'
 import { COLORS } from '../ui/constants'
 
@@ -78,6 +78,9 @@ const BUBBLE_COUNT = 18
  * Full-screen backdrop: a vertical gradient with soft light pools and slow
  * rising bubbles. The gradient is drawn as strips because Graphics gradients
  * only exist in the WebGL renderer, and this has to survive a canvas fallback.
+ *
+ * Everything is painted over the whole canvas, so the sky reaches the edges
+ * of the window whatever shape it has.
  */
 export class Backdrop {
   private readonly staticLayer: Phaser.GameObjects.Graphics
@@ -91,10 +94,11 @@ export class Backdrop {
     this.bubbleLayer = scene.add.graphics()
     this.drawStatic()
 
+    const area = getVisibleDesignArea()
     for (let i = 0; i < BUBBLE_COUNT; i++) {
       this.bubbles.push({
-        x: Math.random() * DESIGN_WIDTH,
-        y: Math.random() * DESIGN_HEIGHT,
+        x: area.x + Math.random() * area.width,
+        y: area.y + Math.random() * area.height,
         radius: 6 + Math.random() * 18,
         speed: 10 + Math.random() * 22,
         phase: Math.random() * Math.PI * 2,
@@ -105,12 +109,13 @@ export class Backdrop {
 
   update(delta: number): void {
     const dt = delta / 1000
+    const area = getVisibleDesignArea()
     for (const bubble of this.bubbles) {
       bubble.y -= bubble.speed * dt
       bubble.phase += dt * 1.2
-      if (bubble.y < -bubble.radius * 2) {
-        bubble.y = DESIGN_HEIGHT + bubble.radius
-        bubble.x = Math.random() * DESIGN_WIDTH
+      if (bubble.y < area.y - bubble.radius * 2) {
+        bubble.y = area.y + area.height + bubble.radius
+        bubble.x = area.x + Math.random() * area.width
       }
     }
     this.drawBubbles()
@@ -127,28 +132,54 @@ export class Backdrop {
     const gfx = this.staticLayer
     gfx.clear()
 
-    const stripHeight = DESIGN_HEIGHT / STRIPS
+    const area = getVisibleArea()
+
+    const stripHeight = area.height / STRIPS
     for (let i = 0; i < STRIPS; i++) {
       gfx.fillStyle(mixColor(palette.top, palette.bottom, i / (STRIPS - 1)), 1)
-      gfx.fillRect(0, s(i * stripHeight), s(DESIGN_WIDTH), s(stripHeight) + 1)
+      gfx.fillRect(
+        area.x,
+        area.y + i * stripHeight,
+        area.width,
+        stripHeight + 1,
+      )
     }
+
+    // The decorations are laid out on the design grid and then stretched over
+    // the canvas, so a wide window gets the same picture as a narrow one
+    // instead of bare gradient at the sides.
+    const cover = Math.max(
+      area.width / DESIGN_WIDTH,
+      area.height / DESIGN_HEIGHT,
+    )
+    const originX = area.x + (area.width - DESIGN_WIDTH * cover) / 2
+    const originY = area.y + (area.height - DESIGN_HEIGHT * cover) / 2
+    const toX = (value: number) => originX + value * cover
+    const toY = (value: number) => originY + value * cover
 
     // Two slanted light bands break up the flat gradient.
     for (const offset of [140, 620]) {
       gfx.fillStyle(0xffffff, palette.bandAlpha)
       gfx.fillPoints(
         [
-          new Phaser.Geom.Point(s(offset), 0),
-          new Phaser.Geom.Point(s(offset + 150), 0),
-          new Phaser.Geom.Point(s(offset - 130), s(DESIGN_HEIGHT)),
-          new Phaser.Geom.Point(s(offset - 280), s(DESIGN_HEIGHT)),
+          new Phaser.Geom.Point(toX(offset), toY(0)),
+          new Phaser.Geom.Point(toX(offset + 150), toY(0)),
+          new Phaser.Geom.Point(toX(offset - 130), toY(DESIGN_HEIGHT)),
+          new Phaser.Geom.Point(toX(offset - 280), toY(DESIGN_HEIGHT)),
         ],
         true,
       )
     }
 
     for (const glow of palette.glows) {
-      this.drawGlow(gfx, glow.x, glow.y, glow.radius, glow.color, glow.alpha)
+      this.drawGlow(
+        gfx,
+        toX(glow.x),
+        toY(glow.y),
+        glow.radius * cover,
+        glow.color,
+        glow.alpha,
+      )
     }
   }
 
@@ -164,7 +195,7 @@ export class Backdrop {
     const steps = 6
     for (let i = 0; i < steps; i++) {
       gfx.fillStyle(color, alpha)
-      gfx.fillCircle(s(cx), s(cy), s(radius * (1 - i / (steps + 1))))
+      gfx.fillCircle(cx, cy, radius * (1 - i / (steps + 1)))
     }
   }
 

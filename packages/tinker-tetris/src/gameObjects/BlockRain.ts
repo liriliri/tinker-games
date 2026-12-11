@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { PIECES } from '../game/tetromino'
-import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../lib/layout'
+import { getVisibleDesignArea } from '../lib/scale'
 import { drawBlock } from './block'
 
 interface FallingBlock {
@@ -27,14 +27,16 @@ export class BlockRain {
     const alpha = options.alpha ?? 0.16
     this.container = scene.add.container(0, 0)
 
+    const area = getVisibleDesignArea()
+
     for (let i = 0; i < count; i++) {
       const size = 26 + Math.floor(Math.random() * 22)
       const gfx = scene.add.graphics()
       gfx.setAlpha(alpha)
       const block: FallingBlock = {
         gfx,
-        x: Math.random() * (DESIGN_WIDTH + 120) - 60,
-        y: Math.random() * DESIGN_HEIGHT - DESIGN_HEIGHT,
+        x: area.x + Math.random() * area.width,
+        y: area.y + Math.random() * area.height,
         speed: 18 + Math.random() * 46,
         size,
         color: PIECES[Math.floor(Math.random() * PIECES.length)].color,
@@ -46,11 +48,12 @@ export class BlockRain {
   }
 
   update(delta: number): void {
+    const area = getVisibleDesignArea()
     for (const block of this.blocks) {
       block.y += (block.speed * delta) / 1000
-      if (block.y > DESIGN_HEIGHT + block.size) {
-        block.y = -block.size - Math.random() * 200
-        block.x = Math.random() * (DESIGN_WIDTH + 120) - 60
+      if (block.y > area.y + area.height + block.size) {
+        block.y = area.y - block.size - Math.random() * 200
+        block.x = area.x + Math.random() * area.width
       }
       this.draw(block)
     }

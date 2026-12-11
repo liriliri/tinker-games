@@ -1,6 +1,6 @@
 {
   "name": "tinker-tetris",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Stack colorful blocks, clear lines, and battle a friend in local versus mode!",
   "files": [
     "dist/",

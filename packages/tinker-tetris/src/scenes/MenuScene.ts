@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import { Backdrop } from '../gameObjects/Backdrop'
 import { BlockRain } from '../gameObjects/BlockRain'
 import { DESIGN_WIDTH } from '../lib/layout'
-import { RELAYOUT_EVENT, s } from '../lib/scale'
+import { RELAYOUT_EVENT, centerDesignArea, s } from '../lib/scale'
 import { getStorage } from '../lib/storage'
 import { t } from '../lib/i18n'
 import {
@@ -84,6 +84,7 @@ export class MenuScene extends Phaser.Scene {
 
   private buildView(): void {
     this.destroyView()
+    centerDesignArea(this)
     this.backdrop = new Backdrop(this, { variant: 'menu' })
     this.rain = new BlockRain(this, { count: 14, alpha: 0.55 })
 
