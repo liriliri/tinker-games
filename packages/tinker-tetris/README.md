@@ -21,6 +21,6 @@ Play directly in [browser](https://tinker.liriliri.io/games/tetris/), or install
 
 1. Open the **Tetris** plugin in TINKER
 2. Pick **Marathon** for an endless solo run, or **Versus** to share the keyboard with a friend; the match is first to two rounds.
-3. Move with the arrow keys, soft drop with Down, rotate with `Up` or `X` (and back with `Z`), hold with `C`, hard drop with Space.
-4. In Versus mode Player 1 keeps the arrow keys and Player 2 uses `A` / `D` / `S` / `W` / `Q` / `E` plus `Shift`.
+3. Move with the arrow keys, soft drop with Down, hard drop with `Up` or Space, rotate with `X` (and back with `Z`), hold with `C`.
+4. In Versus mode the boards are mirrored, so each player drives the one next to them: Player 1 on the left uses `A` / `D` / `S` / `W` / `Q` / `E` plus `Shift`, Player 2 on the right uses the arrow keys plus `,` / `.` / `/`.
 5. Clear four lines for a Tetris. In Versus the garbage you send raises your opponent's stack, so a fast clear is also an attack.

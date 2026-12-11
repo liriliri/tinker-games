@@ -81,9 +81,9 @@ const messages: Record<Locale, Messages> = {
     controlSolo:
       '← → move · ↓ soft drop · ↑/Space hard drop · Z turn left · X turn right · C hold',
     controlP1:
-      '← → move · ↓ soft drop · ↑ hard drop · , turn left · . turn right · / hold',
-    controlP2:
       'A D move · S soft drop · W hard drop · Q turn left · E turn right · Shift hold',
+    controlP2:
+      '← → move · ↓ soft drop · ↑ hard drop · , turn left · . turn right · / hold',
     gamepadHint:
       'D-pad move · ↑ hard drop · lower or left button turns left · right button turns right · LB+RB hold',
   },
@@ -122,8 +122,8 @@ const messages: Record<Locale, Messages> = {
     playerWins: '{player} 赢下本回合',
     matchWinner: '{player} 赢得整场比赛',
     controlSolo: '← → 移动 · ↓ 软降 · ↑/空格 硬降 · Z 左旋 · X 右旋 · C 暂存',
-    controlP1: '← → 移动 · ↓ 软降 · ↑ 硬降 · , 左旋 · . 右旋 · / 暂存',
-    controlP2: 'A D 移动 · S 软降 · W 硬降 · Q 左旋 · E 右旋 · Shift 暂存',
+    controlP1: 'A D 移动 · S 软降 · W 硬降 · Q 左旋 · E 右旋 · Shift 暂存',
+    controlP2: '← → 移动 · ↓ 软降 · ↑ 硬降 · , 左旋 · . 右旋 · / 暂存',
     gamepadHint:
       '十字键移动 · ↑ 硬降 · 下方或左侧键左旋 · 右侧键右旋 · LB+RB 暂存',
   },

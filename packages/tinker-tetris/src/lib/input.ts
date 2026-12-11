@@ -32,11 +32,11 @@ export const P1_BINDINGS: KeyBinding[] = [
 ]
 
 /**
- * In a shared-keyboard match the turn keys move to the right of the arrows.
- * Two players sit at one keyboard, so the right hand keeps the arrow cluster
- * and the letter block on the left stays free for the other player.
+ * The right-hand block of a shared keyboard: the arrow cluster with the
+ * punctuation keys right beside it, so the turn keys sit under the same hand.
+ * The player sitting on the right of the keyboard uses this block.
  */
-export const P1_VERSUS_BINDINGS: KeyBinding[] = [
+export const RIGHT_HAND_BINDINGS: KeyBinding[] = [
   ...ARROW_BINDINGS,
   { action: 'rotateCCW', code: 'Comma' },
   { action: 'rotateCW', code: 'Period' },
@@ -44,10 +44,12 @@ export const P1_VERSUS_BINDINGS: KeyBinding[] = [
 ]
 
 /**
- * Player 2 uses the letter block, clear of the arrow keys, and mirrors the
- * same roles: W drops hard, Q and E turn the piece, Shift parks it.
+ * The left-hand block of a shared keyboard: the letter cluster, clear of the
+ * arrow keys, and mirroring the same roles. W drops hard, Q and E turn the
+ * piece, Shift parks it. The player sitting on the left of the keyboard uses
+ * this block.
  */
-export const P2_BINDINGS: KeyBinding[] = [
+export const LEFT_HAND_BINDINGS: KeyBinding[] = [
   { action: 'left', code: 'KeyA' },
   { action: 'right', code: 'KeyD' },
   { action: 'softDrop', code: 'KeyS' },

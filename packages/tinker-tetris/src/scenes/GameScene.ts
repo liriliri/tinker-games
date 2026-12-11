@@ -34,9 +34,9 @@ import {
   bindMenuGamepad,
   bindMenuKeys,
   bindPlayerKeys,
+  LEFT_HAND_BINDINGS,
   P1_BINDINGS,
-  P1_VERSUS_BINDINGS,
-  P2_BINDINGS,
+  RIGHT_HAND_BINDINGS,
   type GamepadBinding,
   type KeyBinding,
   type PlayerKeyBinding,
@@ -179,8 +179,11 @@ export class GameScene extends Phaser.Scene {
       this.match.players.forEach((player, index) =>
         this.chainClear(player, index),
       )
-      this.bindKeys(0, P1_VERSUS_BINDINGS)
-      this.bindKeys(1, P2_BINDINGS)
+      // The two boards are mirrored on the screen, so the left one takes
+      // the keys under the left hand and the right one the keys under the
+      // right hand. Each player then drives the board next to them.
+      this.bindKeys(0, LEFT_HAND_BINDINGS)
+      this.bindKeys(1, RIGHT_HAND_BINDINGS)
       this.bindPad(0)
       this.bindPad(1)
       this.bindOverlayPad(0)
