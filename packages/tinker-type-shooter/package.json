@@ -1,0 +1,34 @@
+{
+  "name": "tinker-type-shooter",
+  "version": "0.1.0",
+  "description": "Type the words to shoot down the enemy fleet in this space battle arcade typing shooter.",
+  "files": [
+    "dist/",
+    "icon.png"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liriliri/tinker-games.git"
+  },
+  "keywords": [
+    "tinker",
+    "game"
+  ],
+  "tinker": {
+    "name": "Type Shooter",
+    "main": "dist/index.html",
+    "icon": "icon.png",
+    "category": "entertainment",
+    "locales": {
+      "zh-CN": {
+        "name": "打字射击",
+        "description": "敲出单词，击落敌舰——太空大战风格的街机打字射击游戏。"
+      }
+    }
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "format": "prettier \"src/**/*.ts\" \"*.{html,json,ts}\" --write"
+  }
+}
