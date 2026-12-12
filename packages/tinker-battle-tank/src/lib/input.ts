@@ -2,8 +2,8 @@ import $class from 'licia/$class'
 import each from 'licia/each'
 import startWith from 'licia/startWith'
 import { usesTouchControls } from 'tinker-share/lib/device'
+import { getGamepads, readPadAxes } from 'tinker-share/lib/gamepad'
 import type { Direction } from '../game/types'
-import { DRIVE_GAMEPAD_DEADZONE, getGamepads, readPadAxes } from './gamepad'
 import { t } from './i18n'
 
 interface PlayerInput {
@@ -38,6 +38,12 @@ const KEY_BINDINGS: Record<string, KeyBinding> = {
 
 const TOUCH_STICK_RADIUS = 56
 const TOUCH_STICK_DEADZONE = 8
+
+/** Dead zone while driving — tight, so stick drift cannot creep the tank. */
+export const DRIVE_GAMEPAD_DEADZONE = 0.28
+
+/** Dead zone while navigating menus — looser, the stick acts as a cursor. */
+export const MENU_GAMEPAD_DEADZONE = 0.45
 
 function tryCapturePointer(target: EventTarget | null, pointerId: number) {
   try {

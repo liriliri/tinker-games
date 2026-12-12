@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import clamp from 'licia/clamp'
 import find from 'licia/find'
 import some from 'licia/some'
+import { firstGamepad, padSign, readDpad } from 'tinker-share/lib/gamepad'
 import { Game, type KeyState } from '../game/Game'
 import { unlockAudio } from '../game/sfx'
 import { TouchStick } from '../ui/TouchStick'
@@ -124,19 +125,20 @@ export class GameScene extends Phaser.Scene {
       return
     }
 
+    const factor = padSign.update(pad, performance.now())
+    const dpad = readDpad(pad)
+
     let x = stickAxis(pad.axes[0])
-    let y = stickAxis(pad.axes[1])
-    if (padButton(pad, 14)) x = -1
-    if (padButton(pad, 15)) x = 1
-    if (padButton(pad, 12)) y = -1
-    if (padButton(pad, 13)) y = 1
+    let y = factor * stickAxis(pad.axes[1])
+    if (dpad.x !== 0) x = dpad.x
+    if (dpad.y !== 0) y = dpad.y
     const padMove = x !== 0 || y !== 0
     if (!padMove) {
       x = this.moveAxis.x
       y = this.moveAxis.y
     }
     const aimX = stickAxis(pad.axes[2])
-    const aimY = stickAxis(pad.axes[3])
+    const aimY = factor * stickAxis(pad.axes[3])
     const bomb = (pad.buttons[7]?.value ?? 0) > PAD_DEAD || padButton(pad, 7)
     if (padMove || aimX !== 0 || aimY !== 0 || padHeld(pad)) {
       this.usingPad = true
@@ -291,12 +293,6 @@ export class GameScene extends Phaser.Scene {
       window.matchMedia('(pointer: coarse)').matches
     )
   }
-}
-
-function firstGamepad() {
-  const pads = navigator.getGamepads?.()
-  if (!pads) return null
-  return find(pads, (pad) => !!pad) ?? null
 }
 
 function stickAxis(value: number | undefined) {

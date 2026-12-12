@@ -7,6 +7,7 @@
     "format": "prettier \"src/**/*.ts\" \"*.{html,json,ts}\" --write"
   },
   "exports": {
-    "./lib/device": "./src/lib/device.ts"
+    "./lib/device": "./src/lib/device.ts",
+    "./lib/gamepad": "./src/lib/gamepad.ts"
   }
 }
