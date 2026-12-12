@@ -74,7 +74,11 @@ All games in the list can be installed to TINKER by running `npm i -g tinker-xxx
     </tr>
     <tr>
       <th width="50%"><a href="./packages/tinker-tetris/">tinker-tetris</a></th>
+      <th><a href="./packages/tinker-block-breaker/">tinker-block-breaker</a></th>
+    </tr>
+    <tr>
       <th></th>
+      <th><img src="./packages/tinker-block-breaker/screenshot.png"/></th>
     </tr>
   </tbody>
 </table>

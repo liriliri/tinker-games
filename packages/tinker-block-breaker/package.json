@@ -1,0 +1,34 @@
+{
+  "name": "tinker-block-breaker",
+  "version": "0.1.0",
+  "description": "Smash rainbow bricks across 200 stages with power-ups, critters and guardian bosses!",
+  "files": [
+    "dist/",
+    "icon.png"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liriliri/tinker-games.git"
+  },
+  "keywords": [
+    "tinker",
+    "game"
+  ],
+  "tinker": {
+    "name": "Block Breaker",
+    "main": "dist/index.html",
+    "icon": "icon.png",
+    "category": "entertainment",
+    "locales": {
+      "zh-CN": {
+        "name": "打砖块",
+        "description": "200 关彩虹砖墙，配道具、小怪和守护者 Boss，一关接一关！"
+      }
+    }
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "format": "prettier \"src/**/*.ts\" \"*.{html,json,ts}\" --write"
+  }
+}
