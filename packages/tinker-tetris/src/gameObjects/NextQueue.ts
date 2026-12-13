@@ -19,7 +19,6 @@ interface NextQueueOptions {
   width?: number
   count: number
   label: string
-  accent?: number
 }
 
 /**
@@ -39,8 +38,10 @@ export class NextQueue {
     this.cellSize = previewCellSize(this.width())
     this.gfx = scene.add.graphics()
     drawPanel(this.gfx, options.x, options.y, this.width(), this.height(), {
-      border: options.accent ?? COLORS.panelLight,
+      // A plain white frame keeps the player colour on the board frame.
+      border: COLORS.panel,
       fill: COLORS.panelDark,
+      radius: 0,
     })
     this.label = addSharpText(
       scene,
@@ -84,8 +85,9 @@ export class NextQueue {
     const width = this.width()
     this.gfx.clear()
     drawPanel(this.gfx, x, y, width, this.height(), {
-      border: this.options.accent ?? COLORS.panelLight,
+      border: COLORS.panel,
       fill: COLORS.panelDark,
+      radius: 0,
     })
 
     for (let i = 0; i < this.queue.length; i++) {

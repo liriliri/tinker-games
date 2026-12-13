@@ -13,7 +13,6 @@ interface PieceBoxOptions {
   height: number
   label?: string
   labelSize?: number
-  accent?: number
 }
 
 /** A framed box showing one piece, used for the hold slot. */
@@ -31,8 +30,10 @@ export class PieceBox {
     this.gfx = scene.add.graphics()
     this.labelSpace = options.label ? (options.labelSize ?? 10) + 12 : 0
     drawPanel(this.gfx, options.x, options.y, options.width, options.height, {
-      border: options.accent ?? COLORS.panelLight,
+      // A plain white frame keeps the player colour on the board frame.
+      border: COLORS.panel,
       fill: COLORS.panelDark,
+      radius: 0,
     })
     this.label = options.label
       ? addSharpText(
@@ -61,8 +62,9 @@ export class PieceBox {
     const { x, y, width, height } = this.options
     this.gfx.clear()
     drawPanel(this.gfx, x, y, width, height, {
-      border: this.options.accent ?? COLORS.panelLight,
+      border: COLORS.panel,
       fill: COLORS.panelDark,
+      radius: 0,
     })
     if (this.piece === null) return
     const labelSpace = this.labelSpace

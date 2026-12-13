@@ -13,6 +13,8 @@ export const HEADER_TOP = 18
 
 const TOP_BAR_HEIGHT = 72
 export const BOARD_TOP = TOP_BAR_HEIGHT + 12
+/** Thickness of the coloured frame around the well, in design pixels. */
+export const BOARD_FRAME_THICKNESS = 7
 
 export const HOLD_BOX_SIZE = 64
 /** The next column is as wide as the hold box, so both previews match. */

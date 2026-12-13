@@ -17,6 +17,7 @@ import {
   SOLO_MAX_LEVEL,
 } from '../game/constants'
 import {
+  BOARD_FRAME_THICKNESS,
   BOARD_PIXEL_HEIGHT,
   BOARD_PIXEL_WIDTH,
   BOARD_TOP,
@@ -262,22 +263,24 @@ export class GameScene extends Phaser.Scene {
     })
     board.setBoard(player.board)
 
+    // The preview boxes line up with the board frame, so the whole block
+    // reads as one row instead of three floating panels.
+    const boxTop = BOARD_TOP - BOARD_FRAME_THICKNESS
+
     const hold = new PieceBox(this, {
       x: layout.holdX,
-      y: BOARD_TOP,
+      y: boxTop,
       width: HOLD_BOX_SIZE,
       height: HOLD_BOX_SIZE,
       label: t('hold'),
-      accent,
     })
 
     const next = new NextQueue(this, {
       x: layout.nextX,
-      y: BOARD_TOP,
+      y: boxTop,
       width: NEXT_BOX_WIDTH,
       count: NEXT_COUNT,
       label: t('next'),
-      accent,
     })
 
     const hud = new HudPanel(this, {
@@ -297,7 +300,7 @@ export class GameScene extends Phaser.Scene {
     const badge = addSharpText(
       this,
       s(layout.holdX),
-      s(BOARD_TOP + HOLD_BOX_SIZE + 18),
+      s(boxTop + HOLD_BOX_SIZE + 18),
       '',
       11,
       {

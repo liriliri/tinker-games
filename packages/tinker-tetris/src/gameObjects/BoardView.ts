@@ -4,7 +4,7 @@ import { GARBAGE_VALUE } from '../game/board'
 import { BOARD_WIDTH, HIDDEN_ROWS, VISIBLE_ROWS } from '../game/constants'
 import { PIECES, pieceCells, type PieceType } from '../game/tetromino'
 import type { Rotation } from '../game/srs'
-import { CELL } from '../lib/layout'
+import { BOARD_FRAME_THICKNESS, CELL } from '../lib/layout'
 import { s } from '../lib/scale'
 import { fillSmoothRoundedRect, shade } from '../lib/util'
 import { COLORS } from '../ui/constants'
@@ -16,7 +16,6 @@ interface BoardViewOptions {
   frameColor?: number
 }
 
-const FRAME_THICKNESS = 7
 const FRAME_OUTLINE = 2
 
 /**
@@ -132,7 +131,7 @@ export class BoardView {
     const width = CELL * BOARD_WIDTH
     const height = CELL * VISIBLE_ROWS
     const frame = this.options.frameColor ?? COLORS.player1
-    const thickness = FRAME_THICKNESS
+    const thickness = BOARD_FRAME_THICKNESS
     const outer = thickness + FRAME_OUTLINE
     const outerRadius = s(outer + 4)
     const gfx = this.well

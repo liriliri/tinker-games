@@ -33,7 +33,10 @@ export function drawPanel(
   const inset = s(BORDER)
   const innerWidth = s(width) - inset * 2
   const innerHeight = s(height) - inset * 2
-  const innerRadius = Math.max(1, radius - inset)
+  // A square panel stays square all the way down; only rounded ones inset.
+  const rounded = radius > 0
+  const innerRadius = rounded ? Math.max(1, radius - inset) : 0
+  const outerRadius = rounded ? radius + outline : 0
 
   fillSmoothRoundedRect(
     gfx,
@@ -41,7 +44,7 @@ export function drawPanel(
     s(y + SHADOW_OFFSET) - outline,
     s(width) + outline * 2,
     s(height) + outline * 2,
-    radius + outline,
+    outerRadius,
     COLORS.shadow,
     0.35,
   )
@@ -51,7 +54,7 @@ export function drawPanel(
     s(y) - outline,
     s(width) + outline * 2,
     s(height) + outline * 2,
-    radius + outline,
+    outerRadius,
     COLORS.outline,
   )
   fillSmoothRoundedRect(gfx, s(x), s(y), s(width), s(height), radius, border)
