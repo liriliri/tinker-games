@@ -1,4 +1,5 @@
 import each from "licia/each";
+import { gamepads } from "tinker-share/lib/gamepad";
 import type { Difficulty, Mode, Phase } from "../game/state";
 import type { GomokuScene } from "./scene";
 import type { GameUi } from "../ui/view";
@@ -165,7 +166,7 @@ export function bindInput(
   let lastGamepadAction = false;
 
   const pollGamepad = () => {
-    const pad = navigator.getGamepads?.()[0];
+    const pad = gamepads.first();
     if (
       !pad ||
       actions.getPhase() === "menu" ||
@@ -174,8 +175,8 @@ export function bindInput(
       return;
     }
     const threshold = 0.55;
-    const x = pad.axes[0] ?? 0;
-    const y = pad.axes[1] ?? 0;
+    const x = pad.leftStick.x;
+    const y = pad.leftStick.y;
     const direction: [number, number] | null =
       Math.abs(x) > Math.abs(y)
         ? x > threshold
@@ -193,7 +194,7 @@ export function bindInput(
       actions.moveCursor(direction[0], direction[1]);
       lastGamepadMove = now;
     }
-    const action = Boolean(pad.buttons[0]?.pressed);
+    const action = pad.A;
     if (action && !lastGamepadAction) {
       const cursor = actions.getCursor();
       actions.placeStone(cursor.row, cursor.column);

@@ -1,3 +1,4 @@
+import { gamepads, type GamepadState } from 'tinker-share/lib/gamepad'
 import type { Action } from '../game/player'
 
 export interface KeyBinding {
@@ -145,14 +146,6 @@ export interface MenuGamepadHandlers {
   onBack?: () => void
 }
 
-/** Standard-mapping button indices, so every controller layout lines up. */
-const BUTTON_A = 0
-const BUTTON_B = 1
-const BUTTON_X = 2
-const BUTTON_LB = 4
-const BUTTON_RB = 5
-const BUTTON_START = 9
-
 const STICK_ENGAGE = 0.5
 const STICK_RELEASE = 0.35
 
@@ -183,43 +176,25 @@ interface PadSnapshot {
 }
 
 /**
- * Phaser lists the controllers in the order they were plugged in, so player
- * one always gets the first controller that showed up.
+ * The controllers in the order they showed up, so player one always gets
+ * the first one.
  */
-function gamepadAt(
-  scene: Phaser.Scene,
-  index: number,
-): Phaser.Input.Gamepad.Gamepad | undefined {
-  const plugin = scene.input.gamepad
-  if (!plugin) return undefined
-  let seen = 0
-  for (const pad of plugin.gamepads) {
-    if (!pad) continue
-    if (seen === index) return pad
-    seen++
-  }
-  return undefined
+function gamepadAt(index: number): GamepadState | undefined {
+  return gamepads.getAll()[index]
 }
 
-function buttonPressed(
-  pad: Phaser.Input.Gamepad.Gamepad,
-  index: number,
-): boolean {
-  return pad.buttons[index]?.pressed ?? false
-}
-
-function readPad(pad: Phaser.Input.Gamepad.Gamepad): PadSnapshot {
+function readPad(pad: GamepadState): PadSnapshot {
   return {
     up: pad.up,
     down: pad.down,
     left: pad.left,
     right: pad.right,
-    a: buttonPressed(pad, BUTTON_A),
-    b: buttonPressed(pad, BUTTON_B),
-    x: buttonPressed(pad, BUTTON_X),
-    lb: buttonPressed(pad, BUTTON_LB),
-    rb: buttonPressed(pad, BUTTON_RB),
-    start: buttonPressed(pad, BUTTON_START),
+    a: pad.A,
+    b: pad.B,
+    x: pad.X,
+    lb: pad.L1,
+    rb: pad.R1,
+    start: pad.start,
     stickX: pad.leftStick.x,
     stickY: pad.leftStick.y,
   }
@@ -271,7 +246,7 @@ export function bindGamepad(
   }
 
   const poll = () => {
-    const pad = gamepadAt(scene, padIndex)
+    const pad = gamepadAt(padIndex)
     if (!pad) {
       for (const action of PAD_ACTIONS) setHeld(action, false)
       stickHorizontal = 0
@@ -339,7 +314,7 @@ export function bindMenuGamepad(
   let primed = false
 
   const poll = () => {
-    const pad = gamepadAt(scene, padIndex)
+    const pad = gamepadAt(padIndex)
     if (!pad) {
       up = false
       down = false

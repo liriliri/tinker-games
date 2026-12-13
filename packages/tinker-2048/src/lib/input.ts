@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { gamepads } from 'tinker-share/lib/gamepad'
 import type { Direction } from '../game/GameManager'
 
 const KEY_MAP: Record<number, Direction> = {
@@ -218,7 +219,7 @@ export function bindGamepad(
 
   const pollGamepad = () => {
     if (!scene.sys.isActive()) return
-    const pad = scene.input.gamepad?.pad1
+    const pad = gamepads.first()
     if (!pad) return
 
     if (pad.up && !prevUp) {
@@ -243,8 +244,7 @@ export function bindGamepad(
     }
     prevConfirm = pad.A
 
-    // The standard gamepad mapping puts Select/Back on button index 8.
-    const selectPressed = !!(pad.buttons[8] && pad.buttons[8].pressed)
+    const selectPressed = pad.select
     if (selectPressed && !prevSelect) {
       handlers.onSelect?.()
     }

@@ -1,5 +1,6 @@
 import each from "licia/each";
 import throttle from "licia/throttle";
+import { gamepads } from "tinker-share/lib/gamepad";
 import type { ChessScene } from "./scene";
 import type { GameUi } from "../ui/view";
 import type { Difficulty, Mode, Phase } from "../game/state";
@@ -168,11 +169,11 @@ export function bindInput(
   let lastGamepadMove = 0;
   let lastGamepadAction = false;
   const pollGamepad = throttle((now: number) => {
-    const pad = navigator.getGamepads?.()[0];
+    const pad = gamepads.first();
     if (!pad || actions.getPhase() !== "play") return;
     const threshold = 0.55;
-    const x = pad.axes[0] ?? 0;
-    const y = pad.axes[1] ?? 0;
+    const x = pad.leftStick.x;
+    const y = pad.leftStick.y;
     const direction: [number, number] | null =
       Math.abs(x) > Math.abs(y)
         ? x > threshold
@@ -189,7 +190,7 @@ export function bindInput(
       actions.moveCursor(direction[0], direction[1]);
       lastGamepadMove = now;
     }
-    const action = Boolean(pad.buttons[0]?.pressed);
+    const action = pad.A;
     if (action && !lastGamepadAction) {
       const cursor = actions.getCursor();
       actions.selectCell(cursor.row, cursor.column);

@@ -3,6 +3,7 @@ import $class from 'licia/$class'
 import $css from 'licia/$css'
 import isFn from 'licia/isFn'
 import once from 'licia/once'
+import { gamepads } from 'tinker-share/lib/gamepad'
 
 type Axis = [number, number]
 
@@ -48,23 +49,15 @@ function mergeAxes(...axes: Axis[]): Axis {
 }
 
 function getGamepadAxis(): Axis {
-  const gamepads = navigator.getGamepads?.()
-  if (!gamepads) {
-    return [0, 0]
-  }
-
   let stickX = 0
   let stickY = 0
   let dpadX = 0
   let dpadY = 0
 
-  for (const pad of gamepads) {
-    if (!pad) {
-      continue
-    }
-
-    const nextStickX = applyDeadzone(pad.axes[0] ?? 0, STICK_DEADZONE)
-    const nextStickY = applyDeadzone(pad.axes[1] ?? 0, STICK_DEADZONE)
+  for (const pad of gamepads.getAll()) {
+    const nextStickX = applyDeadzone(pad.leftStick.x, STICK_DEADZONE)
+    // The world axis points up, while the stick points up as negative.
+    const nextStickY = applyDeadzone(-pad.leftStick.y, STICK_DEADZONE)
 
     if (Math.abs(nextStickX) > Math.abs(stickX)) {
       stickX = nextStickX
@@ -73,22 +66,21 @@ function getGamepadAxis(): Axis {
       stickY = nextStickY
     }
 
-    const { buttons } = pad
-    if (buttons[14]?.pressed) {
+    if (pad.left) {
       dpadX = -1
-    } else if (buttons[15]?.pressed) {
+    } else if (pad.right) {
       dpadX = 1
     }
-    if (buttons[12]?.pressed) {
+    if (pad.up) {
       dpadY = 1
-    } else if (buttons[13]?.pressed) {
+    } else if (pad.down) {
       dpadY = -1
     }
   }
 
   return [
     clamp(pickAxis(stickX, dpadX), -1, 1),
-    clamp(pickAxis(-stickY, dpadY), -1, 1),
+    clamp(pickAxis(stickY, dpadY), -1, 1),
   ]
 }
 

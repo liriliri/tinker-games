@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import clamp from 'licia/clamp'
+import { gamepads } from 'tinker-share/lib/gamepad'
 import { Announcer } from '../gameObjects/Announcer'
 import { Backdrop } from '../gameObjects/Backdrop'
 import { BoardView } from '../gameObjects/BoardView'
@@ -138,12 +139,9 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(COLORS.background)
     startBgm()
 
-    const gamepad = this.input.gamepad
-    if (gamepad) {
-      this.gamepadConnected = gamepad.total > 0
-      gamepad.on('connected', this.onGamepadChange, this)
-      gamepad.on('disconnected', this.onGamepadChange, this)
-    }
+    this.gamepadConnected = gamepads.total > 0
+    gamepads.on('connected', this.onGamepadChange, this)
+    gamepads.on('disconnected', this.onGamepadChange, this)
 
     this.setupGame()
     this.buildView()
@@ -473,7 +471,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onGamepadChange(): void {
-    this.gamepadConnected = (this.input.gamepad?.total ?? 0) > 0
+    this.gamepadConnected = gamepads.total > 0
     this.overlayButtons[this.overlayFocus]?.setHighlighted(
       this.gamepadConnected,
     )
@@ -857,9 +855,8 @@ export class GameScene extends Phaser.Scene {
   private cleanup(): void {
     this.events.off(RELAYOUT_EVENT, this.relayout, this)
     stopBgm()
-    const gamepad = this.input.gamepad
-    gamepad?.off('connected', this.onGamepadChange, this)
-    gamepad?.off('disconnected', this.onGamepadChange, this)
+    gamepads.off('connected', this.onGamepadChange, this)
+    gamepads.off('disconnected', this.onGamepadChange, this)
     this.clearOverlay()
     this.destroyView()
     this.menuKeyBinding?.destroy()

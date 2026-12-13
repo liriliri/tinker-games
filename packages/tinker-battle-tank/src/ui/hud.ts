@@ -3,10 +3,10 @@ import contain from 'licia/contain'
 import each from 'licia/each'
 import lpad from 'licia/lpad'
 import { isTouchPrimary } from 'tinker-share/lib/device'
-import { getGamepads, readPadAxes } from 'tinker-share/lib/gamepad'
+import { gamepads } from 'tinker-share/lib/gamepad'
 import { stageSelectCount } from '../game/randomStage'
 import { STAGES } from '../game/stages'
-import { MENU_GAMEPAD_DEADZONE } from '../lib/input'
+import { MENU_GAMEPAD_DEADZONE, readPadAxes } from '../lib/input'
 import { t } from '../lib/i18n'
 import { MenuRuins } from './menuRuins'
 
@@ -493,18 +493,13 @@ export class Hud {
     let right = false
     let confirm = false
 
-    for (const pad of getGamepads()) {
-      if (!pad) continue
+    for (const pad of gamepads.getAll()) {
       const { x, y } = readPadAxes(pad, MENU_GAMEPAD_DEADZONE)
       if (y < 0) up = true
       if (y > 0) down = true
       if (x < 0) left = true
       if (x > 0) right = true
-      if (
-        pad.buttons[0]?.pressed ||
-        pad.buttons[1]?.pressed ||
-        pad.buttons[9]?.pressed
-      ) {
+      if (pad.A || pad.B || pad.start) {
         confirm = true
       }
     }

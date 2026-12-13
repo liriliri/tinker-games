@@ -1,6 +1,6 @@
 name: Publish to NPM
 
-run-name: Publish ${{ github.event.inputs.game }} to NPM
+run-name: Publish ${{ inputs.game }} to NPM
 
 on:
   workflow_dispatch:
@@ -26,6 +26,15 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - run: |
           npm i
-          cd packages/tinker-${{ github.event.inputs.game }}
+          cd packages/tinker-${{ inputs.game }}
           npm run build
           npm publish
+
+  deploy:
+    needs: publish
+    permissions:
+      contents: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      game: ${{ inputs.game }}
+    secrets: inherit

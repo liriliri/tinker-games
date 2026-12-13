@@ -1,6 +1,6 @@
 name: Deploy to Server
 
-run-name: Deploy ${{ github.event.inputs.game }} to Server
+run-name: Deploy ${{ inputs.game }} to Server
 
 on:
   workflow_dispatch:
@@ -8,6 +8,15 @@ on:
       game:
         description: 'Game'
         required: true
+  workflow_call:
+    inputs:
+      game:
+        description: 'Game'
+        required: true
+        type: string
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
@@ -21,7 +30,7 @@ jobs:
           node-version: '24.x'
       - run: |
           npm i
-          cd packages/tinker-${{ github.event.inputs.game }}
+          cd packages/tinker-${{ inputs.game }}
           npm run build
           node ../../script/ga.js dist/index.html
           mkdir ../deploy
@@ -32,5 +41,5 @@ jobs:
           username: ${{ secrets.USERNAME }}
           password: ${{ secrets.PASSWORD }}
           source: "packages/deploy/"
-          target: "/var/www/liriliri/tinker/games/${{ github.event.inputs.game }}"
+          target: "/var/www/liriliri/tinker/games/${{ inputs.game }}"
           strip_components: 2

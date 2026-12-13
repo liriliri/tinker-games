@@ -2,7 +2,7 @@ import $class from 'licia/$class'
 import each from 'licia/each'
 import startWith from 'licia/startWith'
 import { usesTouchControls } from 'tinker-share/lib/device'
-import { getGamepads, readPadAxes } from 'tinker-share/lib/gamepad'
+import { gamepads, type GamepadState } from 'tinker-share/lib/gamepad'
 import type { Direction } from '../game/types'
 import { t } from './i18n'
 
@@ -44,6 +44,22 @@ export const DRIVE_GAMEPAD_DEADZONE = 0.28
 
 /** Dead zone while navigating menus — looser, the stick acts as a cursor. */
 export const MENU_GAMEPAD_DEADZONE = 0.45
+
+/**
+ * Reads a pad's left stick plus d-pad into a normalised axis pair.
+ * The d-pad wins over the stick, matching console layout conventions.
+ */
+export function readPadAxes(pad: GamepadState, deadzone: number) {
+  let x = pad.leftStick.x
+  let y = pad.leftStick.y
+  if (Math.abs(x) < deadzone) x = 0
+  if (Math.abs(y) < deadzone) y = 0
+  if (pad.left) x = -1
+  if (pad.right) x = 1
+  if (pad.up) y = -1
+  if (pad.down) y = 1
+  return { x, y }
+}
 
 function tryCapturePointer(target: EventTarget | null, pointerId: number) {
   try {
@@ -111,11 +127,10 @@ export class GameInput {
    * the HUD swaps its control hint. Touching the screen takes them back.
    */
   pollInputMode() {
-    const pads = getGamepads()
+    const pads = gamepads.getAll()
     let connected = false
     let active = false
     for (const pad of pads) {
-      if (!pad) continue
       connected = true
       for (const button of pad.buttons) {
         if (button.pressed) {
@@ -388,15 +403,14 @@ export class GameInput {
 
   /** Standard mapping: button 9 is Start. */
   private readPadPause() {
-    for (const pad of getGamepads()) {
-      if (pad?.buttons[9]?.pressed) return true
+    for (const pad of gamepads.getAll()) {
+      if (pad.start) return true
     }
     return false
   }
 
   private readGamepad(player: 0 | 1) {
-    for (const pad of getGamepads()) {
-      if (!pad) continue
+    for (const pad of gamepads.getAll()) {
       const matches = player === 1 ? pad.index % 2 === 1 : pad.index % 2 === 0
       if (!matches) continue
 

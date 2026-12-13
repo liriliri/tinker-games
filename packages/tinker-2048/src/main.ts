@@ -6,35 +6,6 @@ import { bindRenderScale } from './lib/scale'
 import { FIELD_WIDTH, GAME_HEIGHT } from './lib/layout'
 import { initLanguage } from './lib/i18n'
 
-// Patch Phaser GamepadPlugin.stopListeners to safely handle null gamepad entries.
-// Phaser 3.90.0 bug: stopListeners iterates this.gamepads[i].removeAllListeners()
-// without null-checking entries that may have been cleaned up during scene transitions.
-const GamepadPluginProto = (Phaser.Input.Gamepad as Record<string, unknown>)
-  .GamepadPlugin as { prototype: { stopListeners: () => void } } | undefined
-if (GamepadPluginProto?.prototype?.stopListeners) {
-  GamepadPluginProto.prototype.stopListeners = function (this: {
-    target?: EventTarget
-    onGamepadHandler?: (e: Event) => void
-    sceneInputPlugin?: {
-      pluginEvents?: { off: (e: string, fn: unknown) => void }
-    }
-    gamepads?: Array<{ removeAllListeners: () => void } | undefined>
-    update?: unknown
-  }) {
-    this.target?.removeEventListener('gamepadconnected', this.onGamepadHandler!)
-    this.target?.removeEventListener(
-      'gamepaddisconnected',
-      this.onGamepadHandler!,
-    )
-    this.sceneInputPlugin?.pluginEvents?.off('update', this.update)
-    if (this.gamepads) {
-      for (let i = 0; i < this.gamepads.length; i++) {
-        this.gamepads[i]?.removeAllListeners()
-      }
-    }
-  } as unknown as () => void
-}
-
 async function init() {
   await initLanguage()
 
@@ -52,9 +23,6 @@ async function init() {
     scale: {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
-    },
-    input: {
-      gamepad: true,
     },
     callbacks: {
       postBoot: (game) => {

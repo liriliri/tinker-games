@@ -1,6 +1,6 @@
 {
   "name": "tinker-chinese-chess",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Play Chinese chess against a friend or a thoughtful computer opponent.",
   "files": [
     "dist/",

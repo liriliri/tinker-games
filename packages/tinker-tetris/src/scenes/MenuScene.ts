@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { gamepads } from 'tinker-share/lib/gamepad'
 import { Backdrop } from '../gameObjects/Backdrop'
 import { BlockRain } from '../gameObjects/BlockRain'
 import { DESIGN_WIDTH } from '../lib/layout'
@@ -45,12 +46,9 @@ export class MenuScene extends Phaser.Scene {
 
     // A controller can already be plugged in, so its state has to be known
     // before the view is built.
-    const gamepad = this.input.gamepad
-    if (gamepad) {
-      this.gamepadConnected = gamepad.total > 0
-      gamepad.on('connected', this.onGamepadChange, this)
-      gamepad.on('disconnected', this.onGamepadChange, this)
-    }
+    this.gamepadConnected = gamepads.total > 0
+    gamepads.on('connected', this.onGamepadChange, this)
+    gamepads.on('disconnected', this.onGamepadChange, this)
 
     this.buildView()
 
@@ -244,15 +242,14 @@ export class MenuScene extends Phaser.Scene {
 
   /** A controller shows the hint and marks the selected button. */
   private onGamepadChange(): void {
-    this.gamepadConnected = (this.input.gamepad?.total ?? 0) > 0
+    this.gamepadConnected = gamepads.total > 0
     this.syncSelection()
   }
 
   private cleanup(): void {
     this.events.off(RELAYOUT_EVENT, this.relayout, this)
-    const gamepad = this.input.gamepad
-    gamepad?.off('connected', this.onGamepadChange, this)
-    gamepad?.off('disconnected', this.onGamepadChange, this)
+    gamepads.off('connected', this.onGamepadChange, this)
+    gamepads.off('disconnected', this.onGamepadChange, this)
     this.padBinding?.destroy()
     this.padBinding = null
     this.keyBinding?.destroy()

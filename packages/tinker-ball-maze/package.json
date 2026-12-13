@@ -1,6 +1,6 @@
 {
   "name": "tinker-ball-maze",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Roll the ball through the maze and find the exit!",
   "files": [
     "dist/",

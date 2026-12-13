@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import clamp from 'licia/clamp'
 import find from 'licia/find'
 import some from 'licia/some'
-import { firstGamepad, padSign, readDpad } from 'tinker-share/lib/gamepad'
+import { gamepads, type GamepadState } from 'tinker-share/lib/gamepad'
 import { Game, type KeyState } from '../game/Game'
 import { unlockAudio } from '../game/sfx'
 import { TouchStick } from '../ui/TouchStick'
@@ -85,6 +85,7 @@ export class GameScene extends Phaser.Scene {
 
     const touchAiming = this.syncTouch()
 
+    gamepads.update()
     this.readPad()
     if (this.consumePauseEdge()) this.engine.requestPause()
     if (!touchAiming) this.syncPointer()
@@ -108,7 +109,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private readPad() {
-    const pad = firstGamepad()
+    const pad = gamepads.first()
     if (!pad) {
       this.usingPad = false
       this.engine.setPad({
@@ -125,21 +126,20 @@ export class GameScene extends Phaser.Scene {
       return
     }
 
-    const factor = padSign.update(pad, performance.now())
-    const dpad = readDpad(pad)
-
-    let x = stickAxis(pad.axes[0])
-    let y = factor * stickAxis(pad.axes[1])
-    if (dpad.x !== 0) x = dpad.x
-    if (dpad.y !== 0) y = dpad.y
+    let x = stickAxis(pad.leftStick.x)
+    let y = stickAxis(pad.leftStick.y)
+    if (pad.left) x = -1
+    if (pad.right) x = 1
+    if (pad.up) y = -1
+    if (pad.down) y = 1
     const padMove = x !== 0 || y !== 0
     if (!padMove) {
       x = this.moveAxis.x
       y = this.moveAxis.y
     }
-    const aimX = stickAxis(pad.axes[2])
-    const aimY = factor * stickAxis(pad.axes[3])
-    const bomb = (pad.buttons[7]?.value ?? 0) > PAD_DEAD || padButton(pad, 7)
+    const aimX = stickAxis(pad.rightStick.x)
+    const aimY = stickAxis(pad.rightStick.y)
+    const bomb = (pad.buttons[7]?.value ?? 0) > PAD_DEAD || pad.R2
     if (padMove || aimX !== 0 || aimY !== 0 || padHeld(pad)) {
       this.usingPad = true
     }
@@ -154,7 +154,7 @@ export class GameScene extends Phaser.Scene {
     })
 
     // South (A) is OpenGW's start, same as clicking to fire.
-    const start = padButton(pad, 0)
+    const start = pad.A
     if (start && !this.padStartWas) {
       unlockAudio()
       this.engine.onPointerDown(true)
@@ -166,7 +166,7 @@ export class GameScene extends Phaser.Scene {
     const key = this.pauseEdge
     this.pauseEdge = false
     // Standard mapping: button 9 is Start, OpenGW's gamepad pause.
-    const pad = !!firstGamepad()?.buttons[9]?.pressed
+    const pad = !!gamepads.first()?.start
     const padEdge = pad && !this.padPauseWas
     this.padPauseWas = pad
     return key || padEdge
@@ -302,13 +302,9 @@ function stickAxis(value: number | undefined) {
   return Math.sign(v) * clamp((mag - PAD_DEAD) / (1 - PAD_DEAD), 0, 1)
 }
 
-function padButton(pad: Gamepad, index: number) {
-  return !!pad.buttons[index]?.pressed
-}
-
-function padHeld(pad: Gamepad) {
+function padHeld(pad: GamepadState) {
   return some(
     pad.buttons,
-    (button) => !!button?.pressed || (button?.value ?? 0) > PAD_DEAD,
+    (button) => button.pressed || button.value > PAD_DEAD,
   )
 }

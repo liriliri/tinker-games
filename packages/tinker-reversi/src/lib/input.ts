@@ -1,4 +1,5 @@
 import each from "licia/each";
+import { gamepads } from "tinker-share/lib/gamepad";
 import type { Difficulty, Mode, Phase } from "../game/state";
 import type { ReversiScene } from "./scene";
 import type { GameUi } from "../ui/view";
@@ -182,8 +183,8 @@ export function bindInput(
   let lastGamepadMove = 0;
   let lastGamepadAction = false;
   const pollGamepad = () => {
-    const pad = navigator.getGamepads?.()[0];
-    const action = Boolean(pad?.buttons[0]?.pressed);
+    const pad = gamepads.first();
+    const action = pad?.A ?? false;
     if (
       !pad ||
       actions.getPhase() === "menu" ||
@@ -194,8 +195,8 @@ export function bindInput(
       return;
     }
     const threshold = 0.55;
-    const x = pad.axes[0] ?? 0;
-    const y = pad.axes[1] ?? 0;
+    const x = pad.leftStick.x;
+    const y = pad.leftStick.y;
     const direction: [number, number] | null =
       Math.abs(x) > Math.abs(y)
         ? x > threshold

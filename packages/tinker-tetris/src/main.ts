@@ -26,10 +26,6 @@ async function init() {
     audio: {
       noAudio: true,
     },
-    // Phaser keeps the gamepad plugin off unless it is asked for.
-    input: {
-      gamepad: true,
-    },
     scale: {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
