@@ -1,0 +1,34 @@
+{
+  "name": "tinker-hungry-fish",
+  "version": "0.1.0",
+  "description": "Eat smaller fish and dodge predators to become the biggest fish on the reef.",
+  "files": [
+    "dist/",
+    "icon.png"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liriliri/tinker-games.git"
+  },
+  "keywords": [
+    "tinker",
+    "game"
+  ],
+  "tinker": {
+    "name": "Hungry Fish",
+    "main": "dist/index.html",
+    "icon": "icon.png",
+    "category": "entertainment",
+    "locales": {
+      "zh-CN": {
+        "name": "大鱼吃小鱼",
+        "description": "吞下小鱼，躲开天敌，成长为珊瑚礁里最大的鱼！"
+      }
+    }
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "format": "prettier \"src/**/*.ts\" \"*.{html,json,ts}\" --write"
+  }
+}

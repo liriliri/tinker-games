@@ -4,11 +4,12 @@ Monorepo-only shared helpers for Tinker games (`private`, not published).
 
 ## Scope
 
-This package is **non-visual infrastructure only**. Each game owns its own look: layout, HUD, controls, etc.
+This package contains shared helpers and reusable Three.js models. Each game owns its own look: layout, HUD, controls, etc.
 
 Do put here:
 
 - Device / environment detection shared across games
+- Three.js models and their textures under `src/models`
 - Small utilities with no game-specific knowledge
 
 Do **not** add shared components, styles, or design tokens — those belong to the game that uses them.
@@ -52,3 +53,13 @@ devices:
 
 UA Client Hints cannot help either: `Sec-CH-UA-Mobile` is a boolean, and a
 tablet answers `?0`, the same value a desktop sends.
+
+## Model preview
+
+Run `npm run dev` in `packages/share` to open the Vite viewer. Drag to orbit,
+scroll to zoom, and right-drag to pan. On touchscreens, use two fingers to
+pan or pinch to zoom.
+
+Register new models in `src/preview/models.ts` with a display name, group and
+a factory returning a Three.js root and animation callback. Keep preview setup separate from the
+model exports used by games.
