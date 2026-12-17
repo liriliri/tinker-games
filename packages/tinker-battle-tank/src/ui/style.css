@@ -266,9 +266,9 @@ body.is-menu .overlay {
 
 .menu-banner {
   display: block;
-  width: min(1100px, 96vw);
+  width: min(860px, 84vw);
   height: auto;
-  max-height: min(48vmin, 520px);
+  max-height: min(38vmin, 420px);
   object-fit: contain;
   user-select: none;
   pointer-events: none;
@@ -350,7 +350,7 @@ body.is-menu .overlay {
   background: transparent;
   color: #f0f0f0;
   font: inherit;
-  font-size: clamp(13px, 3.2vmin, 24px);
+  font-size: clamp(14px, 3.6vmin, 30px);
   font-weight: 700;
   letter-spacing: 0.22em;
   text-align: left;
@@ -399,7 +399,7 @@ body.is-menu .overlay {
   bottom: clamp(10px, 2.4vmin, 22px);
   margin: 0;
   max-width: min(42vw, 320px);
-  font-size: clamp(8px, 1.4vmin, 11px);
+  font-size: clamp(9px, 1.6vmin, 12px);
   font-weight: 700;
   letter-spacing: 0.1em;
   line-height: 1.4;
@@ -427,20 +427,24 @@ body.is-menu .overlay {
   z-index: 0;
   width: 100%;
   /* Keep the wash low so the title banner stays on black. */
-  height: clamp(180px, 34vh, 340px);
+  height: clamp(280px, 50vh, 500px);
   overflow: hidden;
   pointer-events: none;
   background: linear-gradient(
     to top,
     #07080a 0%,
-    #0c0e12 12%,
-    #13161c 26%,
-    #1b1f26 40%,
-    #242932 52%,
-    #2d333d 62%,
-    rgba(45, 51, 61, 0.7) 72%,
-    rgba(34, 39, 47, 0.38) 82%,
-    rgba(22, 25, 31, 0.14) 90%,
+    #0c0e12 7%,
+    #13161c 15%,
+    #1b1f26 24%,
+    #242932 33%,
+    #2d333d 41%,
+    rgba(45, 51, 61, 0.78) 49%,
+    rgba(43, 48, 57, 0.62) 57%,
+    rgba(40, 45, 54, 0.48) 65%,
+    rgba(36, 41, 49, 0.35) 72%,
+    rgba(31, 36, 43, 0.24) 79%,
+    rgba(25, 29, 35, 0.15) 85%,
+    rgba(18, 21, 26, 0.08) 92%,
     rgba(0, 0, 0, 0) 100%
   );
 }
@@ -466,7 +470,7 @@ body.is-menu .overlay {
 
 @media (max-width: 640px) {
   .menu-banner {
-    max-height: min(40vmin, 420px);
+    max-height: min(32vmin, 340px);
   }
 
   .fc-label {
@@ -535,7 +539,7 @@ body:not(.is-menu) .overlay {
 }
 
 .fc-options--popup .fc-label {
-  font-size: clamp(13px, 2.8vmin, 20px);
+  font-size: clamp(14px, 3.1vmin, 24px);
 }
 
 /* Solid block cursor — no tank sprite, just a classic arcade pointer. */
