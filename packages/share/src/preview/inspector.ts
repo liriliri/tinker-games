@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-export function inspector(scene: T.Scene) {
+export function inspector(scene: T.Scene, invalidate: () => void) {
   const panel = document.querySelector('aside')!
   const wire = document.querySelector<HTMLElement>('#wire')!
   const caps = document.querySelector<HTMLElement>('#caps')!
@@ -29,6 +29,7 @@ export function inspector(scene: T.Scene) {
     button.onclick = () => {
       markActive(button)
       action()
+      invalidate()
     }
     parent.insertBefore(button, parent.querySelector('label'))
     return button
@@ -74,6 +75,7 @@ export function inspector(scene: T.Scene) {
   color.oninput = () => {
     markColor()
     applyColor()
+    invalidate()
   }
   markColor()
   const preset = localStorage.getItem('matcap') || 'porcelain'
@@ -88,7 +90,7 @@ export function inspector(scene: T.Scene) {
     const url = new URL(`./matcaps/${name}.png`, import.meta.url).href
     const button = choice('#caps div', name, () => {
       if (!textures.has(name)) {
-        const texture = loader.load(url)
+        const texture = loader.load(url, invalidate)
         texture.colorSpace = T.SRGBColorSpace
         textures.set(name, texture)
       }

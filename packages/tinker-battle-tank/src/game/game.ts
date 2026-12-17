@@ -1,3 +1,4 @@
+import type { TankLevel } from 'tinker-share/models/tank'
 import clamp from 'licia/clamp'
 import contain from 'licia/contain'
 import each from 'licia/each'
@@ -77,7 +78,6 @@ import type {
   PowerUpName,
   Rect,
   Tank,
-  TankLevel,
 } from './types'
 import {
   bulletInterval,

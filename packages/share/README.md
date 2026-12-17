@@ -61,5 +61,5 @@ scroll to zoom, and right-drag to pan. On touchscreens, use two fingers to
 pan or pinch to zoom.
 
 Register new models in `src/preview/models.ts` with a display name, group and
-a factory returning a Three.js root and animation callback. Keep preview setup separate from the
+a factory returning a Three.js root and an optional animation callback. Keep preview setup separate from the
 model exports used by games.

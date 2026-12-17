@@ -3,8 +3,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import clamp from 'licia/clamp'
 import each from 'licia/each'
 import seedRandom from 'licia/seedRandom'
-import { fbm, smoothstep } from '../../lib/noise'
-import { dataToTexture } from '../../lib/texture'
+import { fbm, smoothstep } from 'tinker-share/lib/noise'
+import { dataToTexture } from 'tinker-share/lib/texture'
 
 /** Local Y of the canopy volume centre (used by the volumetric leaf shader). */
 const TREE_CANOPY_CENTER_Y = 0.24

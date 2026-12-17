@@ -21,7 +21,7 @@ scene.add(stage)
 function makeEntry(model: Preview) {
   function create() {
     const instance = model.create()
-    instance.update(0, 0)
+    instance.update?.(0, 0)
     const bounds = new T.Box3().setFromObject(instance.root)
     return {
       ...instance,
@@ -47,7 +47,13 @@ function makeEntry(model: Preview) {
 const entries = models.map(makeEntry)
 type Entry = (typeof entries)[number]
 let selected = entries[0]
-const draw = inspector(scene)
+let dirty = true
+function invalidate() {
+  dirty = true
+}
+const draw = inspector(scene, invalidate)
+controls.addEventListener('change', invalidate)
+canvas.addEventListener('webglcontextrestored', invalidate)
 const flight = new PointerLockControls(camera, canvas)
 const keys = new Set<string>()
 const narrow = matchMedia('(max-width:720px)')
@@ -92,6 +98,8 @@ function mount(entry: Entry) {
 function frame(entry: Entry, camera: T.PerspectiveCamera) {
   mount(entry)
   camera.position.set(0, 0, fitDistance(entry, camera.aspect))
+  if (entry.elevation)
+    camera.position.applyAxisAngle(new T.Vector3(1, 0, 0), -entry.elevation)
   camera.lookAt(0, 0, 0)
   camera.updateProjectionMatrix()
 }
@@ -103,6 +111,7 @@ function fitDistance(entry: Entry, aspect: number) {
   return distance * 1.35 + size.z / 2
 }
 function reset() {
+  invalidate()
   span = selected.instance.size.length()
   controls.reset()
   frame(selected, camera)
@@ -112,6 +121,7 @@ function select(entry: Entry) {
   selected.button.removeAttribute('aria-current')
   selected = entry
   entry.button.setAttribute('aria-current', 'true')
+  play.hidden = !entry.instance.update
   document.title = entry.name + ' - Model Viewer'
   if (narrow.matches) nav.hidden = true
   reset()
@@ -128,6 +138,7 @@ for (const entry of entries) {
   entry.button.onclick = () => select(entry)
 }
 function resize() {
+  invalidate()
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
   renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
   const aspect = canvas.clientWidth / canvas.clientHeight
@@ -184,6 +195,7 @@ const observer = new IntersectionObserver((changes) => {
   }
 })
 fishTexturesReady.then(() => {
+  invalidate()
   for (const entry of entries) observer.observe(entry.button)
 })
 resize()
@@ -253,12 +265,18 @@ const clock = new T.Clock()
 let time = 0
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05)
-  if (playing) {
+  if (playing && selected.instance.update) {
     time += dt
     selected.instance.update(time, dt)
+    invalidate()
   }
   if (controls.enabled) controls.update(dt)
-  else if (flight.isLocked) move(dt)
+  else if (flight.isLocked) {
+    move(dt)
+    invalidate()
+  }
+  if (!dirty && !pending.size) return
   if (pending.size) renderThumbnail()
   draw(renderer, camera)
+  dirty = false
 })

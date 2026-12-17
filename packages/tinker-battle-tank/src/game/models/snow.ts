@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import extend from 'licia/extend'
-import { fbm, smoothstep } from '../../lib/noise'
+import { fbm, smoothstep } from 'tinker-share/lib/noise'
 import { BRICK_GRID, FIELD_BLOCKS, FIELD_SIZE, STEEL_GRID } from '../constants'
 import type { Battlefield } from '../battlefield'
 

@@ -1,6 +1,6 @@
-export type Direction = 'up' | 'down' | 'left' | 'right'
+import type { TankLevel } from 'tinker-share/models/tank'
 
-export type TankLevel = 'basic' | 'fast' | 'power' | 'armor'
+export type Direction = 'up' | 'down' | 'left' | 'right'
 
 export type TankSide = 'player' | 'bot'
 

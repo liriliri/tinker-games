@@ -2,10 +2,9 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import type { PowerUpName } from '../types'
-import { createTankModel } from './buildTank'
-import { mergeGroupByMaterial } from './merge'
-import { standardMaterial } from './camo'
-import { enableShadows } from './shadow'
+import { createTankModel, standardMaterial } from 'tinker-share/models/tank'
+import { mergeGroupByMaterial } from 'tinker-share/lib/merge'
+import { enableShadows } from 'tinker-share/lib/shadow'
 
 /** Meshopt-compressed HQ emblem (public/models/eagle.glb). */
 const EAGLE_MODEL_URL = 'models/eagle.glb'

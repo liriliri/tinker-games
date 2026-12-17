@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { createRockMaps } from '../rocks'
-import type { SurfaceMaps } from '../../lib/texture'
+import type { SurfaceMaps } from 'tinker-share/lib/texture'
 import { createConcreteMaterial } from './concrete'
 
 /** Channel depth below the concrete deck. */

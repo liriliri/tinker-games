@@ -1,4 +1,4 @@
-export { TANK_PALETTES, resolveBotPalette, powerUpFlashAmount } from './palette'
+export { resolveBotPalette, powerUpFlashAmount } from './palette'
 export {
   createShieldModel,
   createBulletModel,
@@ -41,5 +41,3 @@ export {
   createRiverFloorMaterial,
   createRiverMaterial,
 } from './river'
-export { createTankModel, tankTrackHalfWidth } from './buildTank'
-export { applyCamoMap } from './camo'

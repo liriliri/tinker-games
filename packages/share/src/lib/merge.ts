@@ -23,12 +23,13 @@ export function mergeGroupByMaterial(
   const rootInverse = new THREE.Matrix4().copy(group.matrixWorld).invert()
 
   interface Bucket {
+    sources: THREE.Mesh[]
     geometries: THREE.BufferGeometry[]
     castShadow: boolean
     receiveShadow: boolean
   }
   const buckets = new Map<THREE.Material, Bucket>()
-  const sources: THREE.Mesh[] = []
+  const originals = new Set<THREE.BufferGeometry>()
 
   group.traverse((child) => {
     const mesh = child as THREE.Mesh
@@ -44,20 +45,21 @@ export function mergeGroupByMaterial(
 
     const bucket = buckets.get(mesh.material)
     if (bucket) {
+      bucket.sources.push(mesh)
       bucket.geometries.push(geometry)
       bucket.castShadow ||= mesh.castShadow
       bucket.receiveShadow ||= mesh.receiveShadow
     } else {
       buckets.set(mesh.material, {
+        sources: [mesh],
         geometries: [geometry],
         castShadow: mesh.castShadow,
         receiveShadow: mesh.receiveShadow,
       })
     }
-    sources.push(mesh)
   })
 
-  if (sources.length === 0) return
+  if (!buckets.size) return
 
   for (const [material, bucket] of buckets) {
     const merged =
@@ -71,10 +73,9 @@ export function mergeGroupByMaterial(
       continue
     }
 
-    for (const mesh of sources) {
-      if (mesh.material !== material) continue
+    for (const mesh of bucket.sources) {
       mesh.parent?.remove(mesh)
-      mesh.geometry.dispose()
+      originals.add(mesh.geometry)
     }
 
     if (options.shared) merged.userData.shared = true
@@ -89,6 +90,7 @@ export function mergeGroupByMaterial(
     }
   }
 
+  for (const geometry of originals) geometry.dispose()
   pruneEmptyGroups(group)
 }
 
@@ -119,8 +121,8 @@ function bakeGeometry(source: THREE.BufferGeometry) {
 /** Drops the sub-groups that only existed to hold merged-away parts. */
 function pruneEmptyGroups(group: THREE.Object3D) {
   for (const child of [...group.children]) {
-    if (child.children.length > 0) continue
-    if ((child as THREE.Mesh).isMesh) continue
-    child.parent?.remove(child)
+    if (!(child instanceof THREE.Group)) continue
+    pruneEmptyGroups(child)
+    if (!child.children.length) group.remove(child)
   }
 }

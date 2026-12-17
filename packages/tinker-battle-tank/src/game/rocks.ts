@@ -4,8 +4,8 @@ import each from 'licia/each'
 import random from 'licia/random'
 import seedRandom from 'licia/seedRandom'
 import some from 'licia/some'
-import { fbm, smoothstep } from '../lib/noise'
-import { dataToTexture, heightToNormalData } from '../lib/texture'
+import { fbm, smoothstep } from 'tinker-share/lib/noise'
+import { dataToTexture, heightToNormalData } from 'tinker-share/lib/texture'
 
 /**
  * Beach rubble inspired by tinker-aquarium `createRubble`, with procedural

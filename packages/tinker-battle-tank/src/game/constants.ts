@@ -16,8 +16,6 @@ export const STEEL_GRID = 26
 export const BRICK_SIZE = 1 / 4
 export const STEEL_SIZE = 1 / 2
 
-/** Local X of each tread centreline (matches createTankModel running gear). */
-export const TANK_TRACK_HALF_WIDTH = 0.3
 /** Reference bullet is 3 px wide → 3/16 of a cell. */
 export const BULLET_SIZE = 3 / 16
 
@@ -127,7 +125,5 @@ export const SNOW_SPEED_SCALE = 0.5
  * drains until the tank leaves snow or hits a wall.
  */
 export const SNOW_SLIDE_DISTANCE = 0.35
-
-export const TANK_LEVELS = ['basic', 'fast', 'power', 'armor'] as const
 
 export const PLAYER_START_LIVES = 3

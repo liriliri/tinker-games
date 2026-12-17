@@ -1,12 +1,12 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
-import { fbm, smoothstep } from '../../lib/noise'
+import { fbm, smoothstep } from 'tinker-share/lib/noise'
 import {
   dataToTexture,
   heightToNormalData,
   writeGray,
   writeRgba,
-} from '../../lib/texture'
+} from 'tinker-share/lib/texture'
 import { STEEL_SIZE } from '../constants'
 
 export function createSteelGeometry() {

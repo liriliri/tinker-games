@@ -1,11 +1,7 @@
 import clamp from 'licia/clamp'
-import {
-  BULLET_INTERVAL,
-  BULLET_SPEED,
-  MOVE_SPEED,
-  TANK_LEVELS,
-} from './constants'
-import type { Tank, TankLevel } from './types'
+import { BULLET_INTERVAL, BULLET_SPEED, MOVE_SPEED } from './constants'
+import type { Tank } from './types'
+import { TANK_LEVELS, type TankLevel } from 'tinker-share/models/tank'
 
 export function moveSpeed(tank: Tank) {
   if (tank.side === 'player') {

@@ -1,13 +1,13 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
-import { fbm, smoothstep } from '../../lib/noise'
+import { fbm, smoothstep } from 'tinker-share/lib/noise'
 import {
   dataToTexture,
   heightToNormalData,
   writeGray,
   writeRgba,
   type SurfaceMaps,
-} from '../../lib/texture'
+} from 'tinker-share/lib/texture'
 
 /**
  * Procedural blast scar: soft-edged soot, ash rim, recessed bowl normals.

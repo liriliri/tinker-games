@@ -1,7 +1,9 @@
 import * as THREE from 'three'
-import { TANK_LEVELS } from './constants'
-import { createTankModel, TANK_PALETTES } from './models'
-import type { TankLevel } from './types'
+import {
+  createTankModel,
+  TANK_LEVELS,
+  type TankLevel,
+} from 'tinker-share/models/tank'
 
 export interface StatisticsLabels {
   stage: string
@@ -240,7 +242,7 @@ export class StatisticsView {
       const level = TANK_LEVELS[i]
       const z = FIRST_TANK_Z - i * TANK_SPACING
       this.tankZs.push(z)
-      const tank = createTankModel(level, TANK_PALETTES[level])
+      const tank = createTankModel(level)
       tank.scale.setScalar(TANK_SCALE)
       tank.position.set(0, 0, z)
       tank.rotation.y = 0

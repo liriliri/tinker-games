@@ -1,3 +1,6 @@
+export const TANK_LEVELS = ['basic', 'fast', 'power', 'armor'] as const
+export type TankLevel = (typeof TANK_LEVELS)[number]
+
 /**
  * Kit blueprint for a Battle City tank.
  *
@@ -13,16 +16,10 @@ export interface TankKitSpec {
   gun: { length: number; radius: number }
   /** Road-wheel count along each track. */
   wheels: number
-  /** Visual recipe borrowed from the reference silhouette. */
   style: 'patton' | 'abrams' | 'challenger'
   /**
    * Overall beam scale (tracks + hull). Default 1; basic is narrower so it
    * reads apart from the short fast Patton.
    */
   widthScale?: number
-  /** Extra gameplay cues (ERA tiles, rear spoiler, etc.). */
-  extras?: {
-    era?: boolean
-    spoiler?: boolean
-  }
 }

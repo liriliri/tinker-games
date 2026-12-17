@@ -2,9 +2,8 @@ import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import extend from 'licia/extend'
 import random from 'licia/random'
-import { fbm, hash2 } from '../lib/noise'
-import { TANK_TRACK_HALF_WIDTH } from './constants'
-import { TRACK_SPAN_SCALE } from './models/buildTank'
+import { fbm, hash2 } from 'tinker-share/lib/noise'
+import { TRACK_HALF_WIDTH_REF } from 'tinker-share/models/tank'
 import {
   MAX_SNOW_RUTS,
   SNOW_RUT_LIFE,
@@ -80,9 +79,6 @@ function createWetMask(
 
 const MAX_TANK_RIPPLES = 20
 const MAX_TRACK_MARKS = 32
-
-/** Reference tread half-width at widthScale 1 (matches createTankModel). */
-const TRACK_HALF_WIDTH_REF = TANK_TRACK_HALF_WIDTH * TRACK_SPAN_SCALE
 
 /** How long a tread-watermark batch lingers (whole trail fades together). */
 const TRACK_MARK_LIFE = 1.85

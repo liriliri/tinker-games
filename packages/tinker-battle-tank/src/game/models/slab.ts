@@ -1,13 +1,13 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
-import { fbm, hash2, smoothstep } from '../../lib/noise'
+import { fbm, hash2, smoothstep } from 'tinker-share/lib/noise'
 import {
   dataToTexture,
   heightToNormalData,
   writeGray,
   writeRgba,
   type SurfaceMaps,
-} from '../../lib/texture'
+} from 'tinker-share/lib/texture'
 
 /**
  * Concrete panel slab (ironfrontier-inspired): soft seams, mottling, formwork

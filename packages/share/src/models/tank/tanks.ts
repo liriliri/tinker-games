@@ -1,7 +1,6 @@
-import type { TankLevel } from '../types'
-import type { TankKitSpec } from './types'
+import type { TankKitSpec, TankLevel } from './types'
 
-/** M48A5 Patton — classic boxy US medium. */
+/** M48A5 Patton — faceted cast turret. */
 const basicTank: TankKitSpec = {
   hull: { w: 3.63, h: 1.15, l: 6.93 },
   turret: { w: 2.48, h: 0.72, l: 2.9, z: 0.35 },
@@ -19,7 +18,6 @@ const fastTank: TankKitSpec = {
   gun: { length: 1.45, radius: 0.075 },
   wheels: 4,
   style: 'patton',
-  extras: { spoiler: true },
 }
 
 /** M1A1 Abrams HC — angular wedge turret and long gun. */
@@ -38,7 +36,6 @@ const armorTank: TankKitSpec = {
   gun: { length: 2.75, radius: 0.11 },
   wheels: 6,
   style: 'challenger',
-  extras: { era: true },
 }
 
 /** Per-level kit blueprints (proportions from claude-tanks). */

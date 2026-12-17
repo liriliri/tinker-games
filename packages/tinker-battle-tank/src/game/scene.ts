@@ -24,7 +24,7 @@ import { createSea, DECK_CLEARANCE, ISLAND_TOP_Y } from './sea'
 import type { SeaSystem } from './sea'
 import { createSkyDome } from './sky'
 import { StatisticsView, type StatisticsFrame } from './statisticsView'
-import type { Bullet, Direction, PowerUp, Tank, TankLevel } from './types'
+import type { Bullet, Direction, PowerUp, Tank } from './types'
 import {
   brickTintRgb,
   createBrickGeometry,
@@ -50,8 +50,6 @@ import {
   createSteelGeometry,
   createSteelMaps,
   createSteelMaterial,
-  createTankModel,
-  tankTrackHalfWidth,
   createTreeGeometry,
   createTreeMaterial,
   createRiverFloorMaterial,
@@ -62,12 +60,17 @@ import {
   RIVER_WATER_OFFSET,
   powerUpFlashAmount,
   resolveBotPalette,
+} from './models'
+import {
+  createTankModel,
+  tankTrackHalfWidth,
   TANK_PALETTES,
   applyCamoMap,
-} from './models'
-import type { TankPalette } from './models/palette'
+  type TankPalette,
+  type TankLevel,
+} from 'tinker-share/models/tank'
 import type { SnowMaps } from './models/snow'
-import type { SurfaceMaps } from '../lib/texture'
+import type { SurfaceMaps } from 'tinker-share/lib/texture'
 
 /** Camera tilt away from a perfect top-down view, in radians. */
 const CAMERA_TILT = (20 * Math.PI) / 180

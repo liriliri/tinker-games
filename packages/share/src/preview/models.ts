@@ -1,4 +1,9 @@
 import * as T from 'three'
+import {
+  createTankModel,
+  TANK_LEVELS,
+  type TankLevel,
+} from '../models/tank/buildTank'
 import { fish, type Species } from '../models/fish/fish'
 import { gardens } from '../models/reef/garden'
 import { shoal } from '../models/reef/shoal'
@@ -6,9 +11,10 @@ import { shoal } from '../models/reef/shoal'
 export interface Preview {
   name: string
   group: string
+  elevation?: number
   create(): {
     root: T.Object3D
-    update(time: number, dt: number): void
+    update?(time: number, dt: number): void
   }
 }
 
@@ -31,6 +37,26 @@ function specimen(kind: Species): Preview {
         root: model.body,
         update: (time, dt) => model.swim(time, false, dt),
       }
+    },
+  }
+}
+
+const tankNames: Record<TankLevel, string> = {
+  basic: 'M48A5 Patton',
+  fast: 'M46 Patton',
+  power: 'M1A1 Abrams HC',
+  armor: 'Challenger 2',
+}
+
+function tank(level: TankLevel): Preview {
+  return {
+    group: 'Tanks',
+    elevation: 0.29,
+    name: tankNames[level],
+    create() {
+      const root = createTankModel(level)
+      root.rotation.y = Math.PI / 3
+      return { root }
     },
   }
 }
@@ -62,4 +88,5 @@ export const models: Preview[] = [
       }
     },
   },
+  ...TANK_LEVELS.map(tank),
 ]
