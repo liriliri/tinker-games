@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import type { PowerUpName } from '../types'
-import { createTankModel, standardMaterial } from 'tinker-share/models/tank'
+import { standardMaterial } from 'tinker-share/models/vehicles/tank'
+import { spawnTank } from './tanks'
 import { mergeGroupByMaterial } from 'tinker-share/lib/merge'
 import { enableShadows } from 'tinker-share/lib/shadow'
 
@@ -561,7 +562,7 @@ export function createPowerUpModel(name: PowerUpName) {
   const group = new THREE.Group()
 
   if (name === 'tank') {
-    const mini = createTankModel('basic', POWER_UP_TANK_PALETTE)
+    const mini = spawnTank('basic', POWER_UP_TANK_PALETTE).root
     mini.scale.setScalar(0.52)
     mini.position.y = 0.02
     group.add(mini)

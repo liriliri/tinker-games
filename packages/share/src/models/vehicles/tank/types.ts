@@ -1,5 +1,5 @@
-export const TANK_LEVELS = ['basic', 'fast', 'power', 'armor'] as const
-export type TankLevel = (typeof TANK_LEVELS)[number]
+import type models from './models'
+export type TankKind = keyof typeof models
 
 /**
  * Kit blueprint for a Battle City tank.

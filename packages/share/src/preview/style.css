@@ -32,6 +32,28 @@ aside {
   width: 208px;
   padding: 8px;
   overflow: auto;
+  --thumb: light-dark(#929292, #707070);
+}
+@supports not selector(::-webkit-scrollbar) {
+  :is(nav, aside) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--thumb) transparent;
+  }
+}
+:is(nav, aside)::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:is(nav, aside)::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: var(--thumb) padding-box;
+}
+:is(nav, aside)::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted);
+}
+:is(nav, aside)::-webkit-scrollbar-thumb:active {
+  background-color: var(--blue);
 }
 nav {
   border-right: 1px solid var(--line);
@@ -42,7 +64,54 @@ h2 {
   color: var(--muted);
   margin: 2px 4px 6px;
 }
-nav h2:not(:first-child),
+nav header {
+  position: sticky;
+  top: -8px;
+  z-index: 1;
+  background: var(--window);
+  padding: 8px 0;
+  margin-top: -8px;
+}
+nav input {
+  width: 100%;
+  background: var(--well);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font: inherit;
+  padding: 7px 9px;
+}
+nav input:focus {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+nav summary {
+  padding: 6px 4px;
+  cursor: pointer;
+  font-weight: 600;
+  border-radius: 4px;
+}
+nav summary:hover {
+  background: var(--hover);
+}
+nav summary span {
+  float: right;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+nav details details {
+  margin-left: 9px;
+}
+nav details details summary,
+nav p {
+  color: var(--muted);
+  font-size: 11px;
+}
+nav > details + details {
+  border-top: 1px solid var(--line);
+  margin-top: 5px;
+  padding-top: 5px;
+}
 section {
   margin-top: 14px;
 }
@@ -65,7 +134,7 @@ button:is([aria-current='true'], [aria-pressed='true']):enabled {
   background: var(--soft);
   color: var(--blue);
 }
-nav button,
+nav button:not([hidden]),
 #modes button {
   width: 100%;
   display: flex;
@@ -74,6 +143,7 @@ nav button,
   margin-bottom: 4px;
 }
 nav canvas {
+  flex-shrink: 0;
   width: 50px;
   height: 36px;
   border-radius: 3px;
@@ -116,9 +186,6 @@ aside {
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 4px 6px;
-}
-
-[role='toolbar'] {
   display: flex;
   gap: 2px;
   z-index: 2;

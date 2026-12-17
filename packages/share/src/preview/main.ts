@@ -2,9 +2,9 @@ import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js'
 import { inspector } from './inspector'
-import { models, type Preview } from './models'
-import { reefLights } from '../models/reef/garden'
-import { fishTexturesReady } from '../models/fish/scales'
+import { models, type Model } from './models'
+import { reefLights } from '../lib/lights'
+import { library } from './library'
 import './style.css'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!
@@ -18,10 +18,10 @@ reefLights(scene)
 const stage = new T.Group()
 scene.add(stage)
 
-function makeEntry(model: Preview) {
-  function create() {
-    const instance = model.create()
-    instance.update?.(0, 0)
+function makeEntry(model: Model) {
+  async function create() {
+    const instance = await model.create()
+    instance.root.rotation.y = model.preview?.yaw ?? 0
     const bounds = new T.Box3().setFromObject(instance.root)
     return {
       ...instance,
@@ -29,7 +29,8 @@ function makeEntry(model: Preview) {
       size: bounds.getSize(new T.Vector3()),
     }
   }
-  let instance: ReturnType<typeof create> | undefined
+  let users = 0
+  let loading: ReturnType<typeof create> | undefined
   const thumbnail = document.createElement('canvas')
   thumbnail.width = 100
   thumbnail.height = 72
@@ -37,8 +38,29 @@ function makeEntry(model: Preview) {
   button.append(thumbnail, model.name)
   return {
     ...model,
-    get instance() {
-      return (instance ??= create())
+    async load() {
+      users++
+      try {
+        const instance = await (loading ??= create())
+        button.removeAttribute('title')
+        return {
+          ...model,
+          thumbnail,
+          button,
+          instance,
+          release() {
+            if (--users === 0) {
+              instance.dispose()
+              loading = undefined
+            }
+          },
+        }
+      } catch (error) {
+        users--
+        loading = undefined
+        button.title = 'Failed to load. Click to retry.'
+        console.error(error)
+      }
     },
     thumbnail,
     button,
@@ -46,7 +68,9 @@ function makeEntry(model: Preview) {
 }
 const entries = models.map(makeEntry)
 type Entry = (typeof entries)[number]
-let selected = entries[0]
+type Loaded = NonNullable<Awaited<ReturnType<Entry['load']>>>
+let selected: Loaded | undefined
+let requested: Entry
 let dirty = true
 function invalidate() {
   dirty = true
@@ -91,19 +115,22 @@ inspect.onclick = () => {
   pressed(inspect, !panel.hidden)
 }
 
-function mount(entry: Entry) {
+function mount(entry: Loaded) {
   stage.clear().add(entry.instance.root)
   stage.position.copy(entry.instance.center).negate()
 }
-function frame(entry: Entry, camera: T.PerspectiveCamera) {
+function frame(entry: Loaded, camera: T.PerspectiveCamera) {
   mount(entry)
   camera.position.set(0, 0, fitDistance(entry, camera.aspect))
-  if (entry.elevation)
-    camera.position.applyAxisAngle(new T.Vector3(1, 0, 0), -entry.elevation)
+  if (entry.preview?.elevation)
+    camera.position.applyAxisAngle(
+      new T.Vector3(1, 0, 0),
+      -entry.preview.elevation,
+    )
   camera.lookAt(0, 0, 0)
   camera.updateProjectionMatrix()
 }
-function fitDistance(entry: Entry, aspect: number) {
+function fitDistance(entry: Loaded, aspect: number) {
   const { size } = entry.instance
   const distance =
     Math.max(size.x / aspect, size.y) /
@@ -111,14 +138,20 @@ function fitDistance(entry: Entry, aspect: number) {
   return distance * 1.35 + size.z / 2
 }
 function reset() {
+  if (!selected) return
   invalidate()
   span = selected.instance.size.length()
   controls.reset()
   frame(selected, camera)
   controls.update()
 }
-function select(entry: Entry) {
-  selected.button.removeAttribute('aria-current')
+async function select(item: Entry) {
+  requested = item
+  const entry = await item.load()
+  if (!entry) return
+  if (requested !== item) return entry.release()
+  selected?.release()
+  selected?.button.removeAttribute('aria-current')
   selected = entry
   entry.button.setAttribute('aria-current', 'true')
   play.hidden = !entry.instance.update
@@ -126,23 +159,14 @@ function select(entry: Entry) {
   if (narrow.matches) nav.hidden = true
   reset()
 }
-let group = ''
-for (const entry of entries) {
-  if (entry.group !== group) {
-    group = entry.group
-    const heading = document.createElement('h2')
-    heading.textContent = group
-    nav.append(heading)
-  }
-  nav.append(entry.button)
-  entry.button.onclick = () => select(entry)
-}
+library(nav, entries)
+for (const entry of entries) entry.button.onclick = () => select(entry)
 function resize() {
   invalidate()
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
   renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
   const aspect = canvas.clientWidth / canvas.clientHeight
-  if (controls.enabled) {
+  if (selected && controls.enabled) {
     const scale =
       fitDistance(selected, aspect) / fitDistance(selected, camera.aspect)
     camera.position
@@ -155,7 +179,7 @@ function resize() {
 }
 // Draw one visible thumbnail per frame without resizing the viewer or moving its camera.
 const thumbnailCamera = camera.clone()
-const pending = new Set<Entry>()
+const pending = new Set<Loaded>()
 function renderThumbnail() {
   const entry = pending.values().next().value
   if (!entry) return
@@ -182,24 +206,26 @@ function renderThumbnail() {
       height,
     )
   renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight)
-  mount(selected)
+  if (selected) mount(selected)
+  else stage.clear()
+  entry.release()
 }
 const byButton = new Map<Element, Entry>(
   entries.map((entry) => [entry.button, entry]),
 )
 const observer = new IntersectionObserver((changes) => {
   for (const change of changes) {
+    if (!change.isIntersecting) continue
+    observer.unobserve(change.target)
     const entry = byButton.get(change.target)!
-    if (change.isIntersecting) pending.add(entry)
-    else pending.delete(entry)
+    entry.load().then((loaded) => {
+      if (loaded) pending.add(loaded)
+    })
   }
 })
-fishTexturesReady.then(() => {
-  invalidate()
-  for (const entry of entries) observer.observe(entry.button)
-})
+for (const entry of entries) observer.observe(entry.button)
 resize()
-select(selected)
+select(entries[0])
 new ResizeObserver(resize).observe(canvas)
 
 function setRotate(value: boolean) {
@@ -242,7 +268,9 @@ canvas.onclick = () => {
   }
   if (!controls.enabled) flight.lock()
 }
-window.onkeydown = (e) => keys.add(e.code)
+window.onkeydown = (e) => {
+  if (!(e.target instanceof HTMLInputElement)) keys.add(e.code)
+}
 window.onkeyup = (e) => keys.delete(e.code)
 window.onblur = () => keys.clear()
 flight.addEventListener('unlock', () => keys.clear())
@@ -262,12 +290,10 @@ button('fullscreen').onclick = () =>
     ? document.exitFullscreen()
     : document.documentElement.requestFullscreen()
 const clock = new T.Clock()
-let time = 0
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05)
-  if (playing && selected.instance.update) {
-    time += dt
-    selected.instance.update(time, dt)
+  if (playing && selected?.instance.update) {
+    selected.instance.update(dt)
     invalidate()
   }
   if (controls.enabled) controls.update(dt)

@@ -1,4 +1,4 @@
-import type { TankLevel } from 'tinker-share/models/tank'
+import type { TankLevel } from './models/tanks'
 import clamp from 'licia/clamp'
 import contain from 'licia/contain'
 import each from 'licia/each'

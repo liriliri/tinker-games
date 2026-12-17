@@ -3,8 +3,6 @@ import * as T from 'three'
 import type { Species } from './profiles'
 import { buildFish } from './anatomy'
 
-export type { Species } from './profiles'
-
 function rig(kind: Species) {
   const model = buildFish(kind)
   const lensMaterial = cornea(kind)
@@ -30,40 +28,37 @@ function rig(kind: Species) {
   }
 }
 
-export function fish(
-  species?: Record<Species, { speed: number }>,
-  initial?: Species,
-) {
+export function buildFishRig(kind: Species) {
   const body = new T.Group()
   const pivot = new T.Group()
+  const active = rig(kind)
   body.add(pivot)
-  const cache = new Map<Species, ReturnType<typeof rig>>()
-  let active: ReturnType<typeof rig>
-  let speed = 1
+  pivot.add(active.model)
   let heading = 1
   let turn = 0,
     bend = 0
-  function change(kind: Species) {
-    if (!cache.has(kind)) cache.set(kind, rig(kind))
-    active = cache.get(kind)!
-    pivot.clear()
-    pivot.add(active.model)
-    speed = species?.[kind].speed ?? 1
-  }
   function face(dir: number) {
     bend = 0
     heading = dir
     turn = dir < 0 ? 1 : 0
     pivot.rotation.y = -Math.PI * turn
   }
-  if (initial) change(initial)
-  function swim(time: number, intro = false, dt = 0, dx = 0, dy = 0) {
+  function swim(
+    time: number,
+    dt: number,
+    {
+      intro,
+      dx,
+      dy,
+      strokeRate,
+    }: { intro: boolean; dx: number; dy: number; strokeRate: number },
+  ) {
     if (Math.abs(dx) > 0.002) heading = Math.sign(dx)
     const goal = heading < 0 ? 1 : 0
     turn += T.MathUtils.clamp(goal - turn, -dt / 0.41, dt / 0.41)
     const yaw = T.MathUtils.smoothstep(turn, 0, 1)
     bend = T.MathUtils.damp(bend, Math.sin(Math.PI * turn) * heading, 21, dt)
-    const t = time * speed * (intro ? 4.6 : 8)
+    const t = time * strokeRate * (intro ? 4.6 : 8)
     const { spine, tail, fins, model } = active
     // Yaw through the camera-facing pose. Pitch stays local to the fish at both headings.
     pivot.rotation.y = intro
@@ -99,5 +94,5 @@ export function fish(
       fin.rotation.x = side * (0.25 + 0.26 * Math.sin(stroke - 0.5))
     }
   }
-  return { body, change, face, swim }
+  return { body, face, swim }
 }

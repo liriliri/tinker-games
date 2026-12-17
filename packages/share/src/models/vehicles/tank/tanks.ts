@@ -1,7 +1,7 @@
-import type { TankKitSpec, TankLevel } from './types'
+import type { TankKitSpec, TankKind } from './types'
 
 /** M48A5 Patton — faceted cast turret. */
-const basicTank: TankKitSpec = {
+const m48a5Kit: TankKitSpec = {
   hull: { w: 3.63, h: 1.15, l: 6.93 },
   turret: { w: 2.48, h: 0.72, l: 2.9, z: 0.35 },
   gun: { length: 2.15, radius: 0.09 },
@@ -12,7 +12,7 @@ const basicTank: TankKitSpec = {
 }
 
 /** M46 Patton — shorter hull, reads as the light / fast silhouette. */
-const fastTank: TankKitSpec = {
+const m46Kit: TankKitSpec = {
   hull: { w: 3.51, h: 1.05, l: 5.96 },
   turret: { w: 2.06, h: 0.68, l: 2.4, z: 0.15 },
   gun: { length: 1.45, radius: 0.075 },
@@ -21,7 +21,7 @@ const fastTank: TankKitSpec = {
 }
 
 /** M1A1 Abrams HC — angular wedge turret and long gun. */
-const powerTank: TankKitSpec = {
+const m1a1Kit: TankKitSpec = {
   hull: { w: 3.71, h: 1.12, l: 7.89 },
   turret: { w: 3.4, h: 0.7, l: 3.6, z: 0.2 },
   gun: { length: 3.35, radius: 0.1 },
@@ -30,7 +30,7 @@ const powerTank: TankKitSpec = {
 }
 
 /** Challenger 2 — chunky British box turret with applique. */
-const armorTank: TankKitSpec = {
+const challenger2Kit: TankKitSpec = {
   hull: { w: 3.5, h: 1.2, l: 7.5 },
   turret: { w: 2.9, h: 0.78, l: 3.4, z: 0.55 },
   gun: { length: 2.75, radius: 0.11 },
@@ -39,9 +39,9 @@ const armorTank: TankKitSpec = {
 }
 
 /** Per-level kit blueprints (proportions from claude-tanks). */
-export const TANK_KITS: Record<TankLevel, TankKitSpec> = {
-  basic: basicTank,
-  fast: fastTank,
-  power: powerTank,
-  armor: armorTank,
+export const TANK_KITS: Record<TankKind, TankKitSpec> = {
+  m48a5: m48a5Kit,
+  m46: m46Kit,
+  m1a1: m1a1Kit,
+  challenger2: challenger2Kit,
 }

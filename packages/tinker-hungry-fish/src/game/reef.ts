@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { gardens, reefLights } from 'tinker-share/models/reef/garden'
-import { shoal } from 'tinker-share/models/reef/shoal'
+import { reefLights } from 'tinker-share/lib/lights'
+import { reefGarden, fishSchool } from 'tinker-share/models/environments/reef'
 import { sunlight } from './sunlight'
 
 export function reef(scene: T.Scene) {
@@ -59,8 +59,13 @@ export function reef(scene: T.Scene) {
     drift.add(b)
     return b
   })
-  const patches = gardens(scene)
-  const schools = [shoal(scene, 1), shoal(scene, -1)]
+  const view = { width: 6, x: 0, y: 0 }
+  const background = [
+    reefGarden.create({ view }),
+    fishSchool.create({ view }),
+    fishSchool.create({ view, direction: -1 }),
+  ]
+  for (const model of background) scene.add(model.root)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const layers = [
     { name: 'ocean', speed: 0.85 },
@@ -71,7 +76,6 @@ export function reef(scene: T.Scene) {
     element: document.querySelector<HTMLElement>('.lagoon .' + name),
     speed,
   }))
-  const focus = new T.Vector2()
   const illuminate = sunlight(scene)
 
   return (dt: number, width: number, hero: T.Vector3, intro: boolean) => {
@@ -79,11 +83,11 @@ export function reef(scene: T.Scene) {
 
     const dx = intro ? 0.38 * Math.sin(time * 0.36) : (0.81 * hero.x) / width
     const dy = intro ? 0.1 * Math.cos(time * 0.5) : 0.085 * hero.y
-    focus.x = T.MathUtils.damp(focus.x, reduced.matches ? 0 : dx, 3.5, dt)
-    focus.y = T.MathUtils.damp(focus.y, reduced.matches ? 0 : dy, 3.5, dt)
-    const { x, y } = focus
-    patches(time, width, x, y)
-    for (const school of schools) school(time, width, x, y)
+    view.x = T.MathUtils.damp(view.x, reduced.matches ? 0 : dx, 3.5, dt)
+    view.y = T.MathUtils.damp(view.y, reduced.matches ? 0 : dy, 3.5, dt)
+    const { x, y } = view
+    view.width = width
+    for (const model of background) model.update?.(reduced.matches ? 0 : dt)
     drift.position.set(-1.21 * x, -1.21 * y, 0)
     plankton.position.set(
       0.25 * Math.sin(time * 0.33) - 0.57 * x,

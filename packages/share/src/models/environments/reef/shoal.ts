@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 // Muted silhouettes keep distant schools distinct from edible fish.
-export function shoal(scene: T.Scene, dir: number) {
+export function shoal(scene: T.Object3D, dir: number) {
   const geometry = new T.BufferGeometry()
   const vertices: number[] = [],
     faces: number[] = []

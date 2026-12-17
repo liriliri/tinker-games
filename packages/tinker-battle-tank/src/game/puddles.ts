@@ -3,7 +3,7 @@ import clamp from 'licia/clamp'
 import extend from 'licia/extend'
 import random from 'licia/random'
 import { fbm, hash2 } from 'tinker-share/lib/noise'
-import { TRACK_HALF_WIDTH_REF } from 'tinker-share/models/tank'
+import { TRACK_HALF_WIDTH_REF } from './models/tanks'
 import {
   MAX_SNOW_RUTS,
   SNOW_RUT_LIFE,
@@ -381,7 +381,7 @@ export interface WetGroundSystem {
     timeSec: number,
     /** Yaw in radians (same as tank group.rotation.y). */
     yaw: number,
-    /** Tread centreline half-width in world units (from tankTrackHalfWidth). */
+    /** Tread centreline half-width in world units. */
     trackHalfWidth?: number,
   ) => void
   clearTank: (tankId: number) => void

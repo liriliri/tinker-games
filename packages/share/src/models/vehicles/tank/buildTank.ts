@@ -1,39 +1,35 @@
 import * as THREE from 'three'
 import { block, drum, loft, oval, plate } from './geometry'
 import { applyCamoMap, standardMaterial } from './camo'
-import { mergeGroupByMaterial } from '../../lib/merge'
+import { mergeGroupByMaterial } from '../../../lib/merge'
 import { TANK_PALETTES, type TankPalette } from './palette'
-import { enableShadows } from '../../lib/shadow'
+import { enableShadows } from '../../../lib/shadow'
 import { TANK_KITS } from './tanks'
-import type { TankLevel } from './types'
-
-export { TANK_PALETTES, type TankPalette } from './palette'
-export { TANK_LEVELS, type TankLevel } from './types'
-export { applyCamoMap, standardMaterial } from './camo'
+import type { TankKind } from './types'
 
 /** Fit the longer hull edge inside one Battle City cell (margin so guns clear walls). */
-const TARGET_SPAN = 0.76
+export const TARGET_SPAN = 0.76
 /** Beam scale vs gameplay tread spacing — keeps the mesh inside the cell. */
 const TRACK_SPAN_SCALE = 0.88
-export const TRACK_HALF_WIDTH_REF = 0.3 * TRACK_SPAN_SCALE
+const TRACK_HALF_WIDTH_REF = 0.3 * TRACK_SPAN_SCALE
 
 /** World X of each tread centreline for this kit (matches running-gear mesh). */
-export function tankTrackHalfWidth(level: TankLevel) {
-  return TRACK_HALF_WIDTH_REF * (TANK_KITS[level].widthScale ?? 1)
+export function tankTrackHalfWidth(kind: TankKind) {
+  return TRACK_HALF_WIDTH_REF * (TANK_KITS[kind].widthScale ?? 1)
 }
 
 // Geometry is merged once per kit. Instances retain independent paint for hit flashes.
-const tankPrototypes = new Map<TankLevel, THREE.Group>()
+const tankPrototypes = new Map<TankKind, THREE.Group>()
 
 /**
- * A tank instance for `level`, painted in `palette`.
- * Geometry is shared with every other tank of the same level.
+ * A tank instance for `kind`, painted in `palette`.
+ * Geometry is shared with every other tank of the same kind.
  */
-export function createTankModel(
-  level: TankLevel,
-  palette: TankPalette = TANK_PALETTES[level],
+export function buildTank(
+  kind: TankKind,
+  palette: TankPalette = TANK_PALETTES[kind],
 ) {
-  const group = getTankPrototype(level).clone(true)
+  const group = getTankPrototype(kind).clone(true)
   for (const child of group.children) {
     if (!(child instanceof THREE.Mesh)) continue
     const material = child.material.clone()
@@ -43,10 +39,10 @@ export function createTankModel(
   return group
 }
 
-function getTankPrototype(level: TankLevel) {
-  const cached = tankPrototypes.get(level)
+function getTankPrototype(kind: TankKind) {
+  const cached = tankPrototypes.get(kind)
   if (cached) return cached
-  const group = buildTankGeometry(level)
+  const group = buildTankGeometry(kind)
   mergeGroupByMaterial(group, { shared: true })
   // Project the same camouflage field across adjacent panels and sloped faces.
   for (const child of group.children) {
@@ -62,7 +58,7 @@ function getTankPrototype(level: TankLevel) {
       )
     }
   }
-  tankPrototypes.set(level, group)
+  tankPrototypes.set(kind, group)
   return group
 }
 
@@ -72,9 +68,9 @@ function paint(role: 'body' | 'light' | 'dark') {
   return mat
 }
 
-function buildTankGeometry(level: TankLevel) {
+function buildTankGeometry(kind: TankKind) {
   const group = new THREE.Group()
-  const spec = TANK_KITS[level]
+  const spec = TANK_KITS[kind]
   const body = paint('body'),
     light = paint('light'),
     dark = paint('dark')
@@ -90,8 +86,8 @@ function buildTankGeometry(level: TankLevel) {
   })
   const patton = spec.style === 'patton',
     heavy = spec.style === 'challenger',
-    fast = level === 'fast'
-  const x = tankTrackHalfWidth(level)
+    fast = kind === 'm46'
+  const x = tankTrackHalfWidth(kind)
   const tread = heavy ? 0.106 : fast ? 0.076 : 0.09
   const w = x + tread / 2
   const l = TARGET_SPAN / 2
@@ -289,20 +285,27 @@ function buildTankGeometry(level: TankLevel) {
       plate(0, a * 0.81, -b * 0.86, b * 0.87, 0.018, 0.06),
       plate(h * 0.28, a, -b, b, 0.023, 0.072),
       plate(h * 0.81, a, -b, b * 0.94, 0.023, 0.068),
-      plate(h, a * 0.87, -b * 0.92, b * 0.72, 0.022, 0.058),
+      plate(h, a * 0.94, -b * 0.94, b * 0.76, 0.015, 0.034),
     )
+    // Thermal sight above the mantlet.
+    block(turret, dark, 0.112, 0.058, 0.086, 0, h, b * 0.66)
+    block(turret, track, 0.082, 0.034, 0.014, 0, h + 0.004, b * 0.91)
+    block(turret, light, 0.118, 0.012, 0.09, 0, h + 0.034, b * 0.66)
+    // Raised, segmented armour shoulders frame the Challenger's roof.
+    for (let i = 0; i < 3; i++) {
+      const panel = loft(
+        turret,
+        i === 1 ? dark : body,
+        plate(h * 0.22, 0.046, -0.043, 0.043, 0.006),
+        plate(h * 0.92, 0.046, -0.043, 0.043, 0.006),
+        plate(h * 1.08, 0.035, -0.038, 0.038, 0.005),
+      )
+      panel.position.set(-a, 0, -b + 0.056 + i * 0.091)
+      const opposite = panel.clone()
+      opposite.position.x = a
+      turret.add(opposite)
+    }
     for (const side of sides) {
-      for (let i = 0; i < 3; i++)
-        block(
-          turret,
-          body,
-          0.042,
-          h * 0.61,
-          0.075,
-          side * a,
-          h * 0.53,
-          -b + 0.067 + i * 0.08,
-        )
       for (let i = 0; i < 2; i++) {
         const cheek = block(
           turret,
@@ -323,11 +326,23 @@ function buildTankGeometry(level: TankLevel) {
       turret,
       body,
       plate(0, a * 0.7, -b * 0.78, b * 0.8, 0.028, 0.08),
-      plate(h * 0.39, a, -b * 1.14, b * 1.13, 0.025, 0.147),
-      plate(h * 0.83, a * 0.98, -b * 1.14, b * 0.82, 0.025, 0.11),
-      plate(h, a * 0.89, -b * 1.09, b * 0.59, 0.029, 0.08),
+      plate(h * 0.39, a, -b * 1.14, b * 1.19, 0.025, a * 0.78),
+      plate(h * 0.83, a * 0.98, -b * 1.14, b * 0.9, 0.025, a * 0.69),
+      plate(h, a * 0.83, -b * 1.09, b * 0.64, 0.029, a * 0.51),
     )
+    // Abrams ammunition blow-off panels across the rear bustle.
+    block(turret, track, a * 1.48, 0.008, b * 0.49, 0, h, -b * 0.77)
     for (const side of sides) {
+      block(
+        turret,
+        light,
+        a * 0.68,
+        0.012,
+        b * 0.41,
+        side * a * 0.36,
+        h + 0.009,
+        -b * 0.77,
+      )
       for (let i = 0; i < 3; i++) {
         block(
           turret,
@@ -405,11 +420,10 @@ function buildTankGeometry(level: TankLevel) {
   bore.position.set(0, gunY, tip - 0.007)
   turret.add(bore)
   drum(turret, rubber, 'z', r * 0.78, 0.003, 0, gunY, tip - 0.014)
-  group.userData.muzzleLocal = {
-    x: 0,
-    y: turret.position.y + gunY,
-    z: offset + tip,
-  }
+  const muzzleAnchor = new THREE.Object3D()
+  muzzleAnchor.name = 'muzzle'
+  muzzleAnchor.position.set(0, turret.position.y + gunY, offset + tip)
+  group.add(muzzleAnchor)
 
   const hatchX = -a * 0.32
   drum(turret, dark, 'y', 0.055, 0.028, hatchX, h, -0.028, 10, 0.045)
@@ -418,17 +432,6 @@ function buildTankGeometry(level: TankLevel) {
   block(turret, track, 0.042, 0.011, 0.012, a * 0.36, h + 0.007, 0.027)
   if (!patton) {
     for (const side of sides) {
-      block(turret, dark, 0.065, 0.009, 0.023, side * a * 0.62, h, -b * 0.67)
-      block(
-        turret,
-        steel,
-        0.035,
-        0.013,
-        0.012,
-        side * a * 0.62,
-        h + 0.004,
-        -b * 0.67,
-      )
       for (let i = 0; i < 3; i++) {
         const tube = drum(
           turret,
@@ -436,9 +439,9 @@ function buildTankGeometry(level: TankLevel) {
           'z',
           0.009,
           0.048,
-          side * (a * 0.78 - i * 0.019),
+          side * (a * (heavy ? 0.78 : 0.64) - i * 0.019),
           h * 0.69,
-          b * (heavy ? 0.79 : 0.58) + i * 0.014,
+          b * (heavy ? 0.79 : 0.45) + i * 0.014,
           7,
         )
         tube.rotation.set(1.02, side * 0.58, 0, 'YXZ')

@@ -1,4 +1,4 @@
-import type { TankLevel } from 'tinker-share/models/tank'
+import type { TankLevel } from './models/tanks'
 
 export type Direction = 'up' | 'down' | 'left' | 'right'
 

@@ -1,6 +1,6 @@
 import { TANK_KILL_SCORE } from '../game/constants'
 import type { StatisticsFrame, StatisticsLabels } from '../game/statisticsView'
-import { TANK_LEVELS, type TankLevel } from 'tinker-share/models/tank'
+import { TANK_LEVELS, type TankLevel } from '../game/models/tanks'
 import { emptyTankLevels } from '../game/values'
 
 export interface StatisticsInput {

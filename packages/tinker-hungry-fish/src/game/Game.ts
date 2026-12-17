@@ -1,7 +1,7 @@
-import { SPECIES, speciesAt } from './species'
+import { SPECIES, speciesAt, type Species } from './species'
 import * as T from 'three'
 import clamp from 'licia/clamp'
-import { fish, type Species } from 'tinker-share/models/fish'
+import { swimmer } from './swimmer'
 import { reef } from './reef'
 
 export const GOAL = 100
@@ -14,7 +14,7 @@ const RED = new T.MeshBasicMaterial({ color: 0xff344e })
 export class Game {
   scene = new T.Scene()
   camera = new T.OrthographicCamera(-8, 8, 5, -5, 0.1, 30)
-  hero = fish(SPECIES, speciesAt(START))
+  hero = swimmer(speciesAt(START))
   beacon = new T.Mesh(MARKER, new T.MeshBasicMaterial({ color: 0xffe568 }))
   species = speciesAt(START)
   onEvolve?: (kind: Species) => void
@@ -28,10 +28,10 @@ export class Game {
   )
   drift = reef(this.scene)
   school = Array.from({ length: 20 }, (_, i) => {
-    const model = fish(SPECIES)
+    const model = swimmer()
     const warning = new T.Mesh(MARKER, RED)
     warning.rotation.z = Math.PI
-    this.scene.add(model.body, warning)
+    this.scene.add(model.root, warning)
     return {
       ...model,
       kind: speciesAt(START),
@@ -68,8 +68,8 @@ export class Game {
   constructor() {
     this.camera.position.z = 10
     this.beacon.rotation.z = Math.PI
-    this.scene.add(this.hero.body, this.beacon)
-    this.hero.body.add(this.aura)
+    this.scene.add(this.hero.root, this.beacon)
+    this.hero.root.add(this.aura)
   }
   resize() {
     this.width = (5 * innerWidth) / innerHeight
@@ -95,22 +95,22 @@ export class Game {
       (1.45 + Math.random() * 1.55) *
       (danger ? 0.84 : 1)
     f.face(dir)
-    f.body.scale.setScalar(size)
+    f.root.scale.setScalar(size)
     const edge = this.width + size * 1.4
     f.warning.visible = false
     for (let attempt = 0; attempt < 12; attempt++) {
       const x = initial ? (Math.random() * 2 - 1) * this.width : -dir * edge
       f.base = (Math.random() - 0.5) * (7 - size)
       const y = f.base + this.offset(f)
-      f.body.position.set(x, y, 0)
+      f.root.position.set(x, y, 0)
       if (initial && Math.hypot(x, y) < size + 1) continue
       const crowded = this.school.some((other) => {
         if (
           other === f ||
-          (initial ? other.index >= f.index : !other.body.visible)
+          (initial ? other.index >= f.index : !other.root.visible)
         )
           return false
-        const p = other.body.position
+        const p = other.root.position
         return (
           Math.hypot(x - p.x, (y - p.y) * 1.5) <
           size + sizeOf(other.length) + 0.4
@@ -118,7 +118,7 @@ export class Game {
       })
       if (!crowded) return
     }
-    f.body.position.x = -dir * edge
+    f.root.position.x = -dir * edge
   }
   offset(f: (typeof this.school)[number]) {
     const { wave, rate } = SPECIES[f.kind]
@@ -130,30 +130,30 @@ export class Game {
     this.length = START
     this.combo = this.comboTime = this.score = 0
     this.hero.face(1)
-    this.hero.body.scale.setScalar(sizeOf(START))
+    this.hero.root.scale.setScalar(sizeOf(START))
     this.lives = 3
     this.eaten = 0
     this.shield = 2
     this.target.set(0, 0)
-    this.hero.body.position.set(0, 0, 1.25)
+    this.hero.root.position.set(0, 0, 1.25)
     this.school.forEach((f) => {
       this.spawn(f, true)
-      f.body.visible = f.index < this.density
+      f.root.visible = f.index < this.density
     })
   }
   update(dt: number, intro: boolean) {
     this.time += dt
-    this.drift(dt, this.width, this.hero.body.position, intro)
-    const { body } = this.hero
+    this.drift(dt, this.width, this.hero.root.position, intro)
+    const { root: body } = this.hero
 
     this.beacon.visible = !intro
     if (intro) {
-      this.hero.swim(this.time, true, dt)
+      this.hero.animate(this.time, true, dt)
       this.aura.visible = false
       body.scale.setScalar(Math.min(2.04, this.width * 0.69))
       body.position.set(0.22, 0.87 + 0.11 * Math.sin(this.time * 2), 0)
       this.school.forEach((f) => {
-        f.body.visible = f.warning.visible = false
+        f.root.visible = f.warning.visible = false
       })
       return
     }
@@ -183,16 +183,22 @@ export class Game {
       2,
     )
     if (this.keys.size) this.target.set(pos.x, pos.y)
-    this.hero.swim(this.time, false, dt, step.x, step.y / Math.max(0.001, dt))
+    this.hero.animate(
+      this.time,
+      false,
+      dt,
+      step.x,
+      step.y / Math.max(0.001, dt),
+    )
     for (const [i, f] of this.school.entries()) {
-      const p = f.body.position
-      if (!f.body.visible) {
+      const p = f.root.position
+      if (!f.root.visible) {
         if (i >= this.density) continue
         this.spawn(f)
-        f.body.visible = true
+        f.root.visible = true
       }
       const other = sizeOf(f.length)
-      f.swim(
+      f.animate(
         this.time + i,
         false,
         dt,
@@ -202,7 +208,7 @@ export class Game {
       p.x += f.speed * dt
       p.y = f.base + this.offset(f)
       if (p.x * Math.sign(f.speed) > this.width + other * 1.4) {
-        f.body.visible = f.warning.visible = false
+        f.root.visible = f.warning.visible = false
         continue
       }
       f.warning.visible = f.length > this.length
@@ -245,7 +251,7 @@ export class Game {
         this.combo = this.comboTime = 0
         this.onBite?.(0, 0)
       } else continue
-      f.body.visible = f.warning.visible = false
+      f.root.visible = f.warning.visible = false
       if (this.won || !this.lives) break
     }
     body.scale.setScalar(sizeOf(this.length))

@@ -1,4 +1,4 @@
-import type { Species } from 'tinker-share/models/fish'
+import type { Species } from '../game/species'
 
 type Locale = 'en' | 'zh-CN'
 

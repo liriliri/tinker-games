@@ -9,15 +9,14 @@
     "format": "prettier \"src/**/*.ts\" \"*.{html,json,ts}\" --write"
   },
   "exports": {
-    "./models/tank": "./src/models/tank/buildTank.ts",
+    "./models": "./src/models/defineModel.ts",
     "./lib/merge": "./src/lib/merge.ts",
     "./lib/shadow": "./src/lib/shadow.ts",
     "./lib/noise": "./src/lib/noise.ts",
     "./lib/texture": "./src/lib/texture.ts",
-    "./models/fish": "./src/models/fish/fish.ts",
-    "./models/reef/garden": "./src/models/reef/garden.ts",
-    "./models/reef/shoal": "./src/models/reef/shoal.ts",
     "./lib/device": "./src/lib/device.ts",
-    "./lib/gamepad": "./src/lib/gamepad.ts"
+    "./lib/gamepad": "./src/lib/gamepad.ts",
+    "./models/*": "./src/models/*/index.ts",
+    "./lib/lights": "./src/lib/lights.ts"
   }
 }

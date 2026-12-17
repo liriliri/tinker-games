@@ -312,6 +312,7 @@ export function buildFish(kind: Species) {
     )
     lips.position.set(nose - 0.012, -0.067, 0)
     lips.rotation.y = Math.PI / 2
+    lips.name = 'lips'
     model.add(lips)
   } else {
     const width =
@@ -375,6 +376,7 @@ export function buildFish(kind: Species) {
         model.add(tooth)
       }
     }
+    lips.name = 'lips'
     model.add(lips)
   }
   templates.set(kind, model)

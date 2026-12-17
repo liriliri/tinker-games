@@ -1,17 +1,13 @@
 import sum from 'licia/sum'
-import {
-  TANK_PALETTES,
-  type TankPalette,
-  type TankLevel,
-} from 'tinker-share/models/tank'
-
+import type { TankPalette } from 'tinker-share/models/vehicles/tank'
+import { PLAYER_PAINT, TANKS, type TankLevel } from './tanks'
 /** Flash schemes reuse the same muted paints so HP colour cycles stay readable. */
 type SchemeName = 'silver' | 'green' | 'yellow'
 
 const SCHEME_PALETTES: Record<SchemeName, TankPalette> = {
-  silver: TANK_PALETTES.basic,
-  green: TANK_PALETTES.player2,
-  yellow: TANK_PALETTES.player,
+  silver: TANKS.basic.palette,
+  green: PLAYER_PAINT.player2,
+  yellow: PLAYER_PAINT.player,
 }
 
 /**
@@ -67,7 +63,7 @@ export function resolveBotPalette(
     )
   }
   if (level !== 'armor') {
-    return TANK_PALETTES[level]
+    return TANKS[level].palette
   }
   const scheme = hp >= 4 ? ARMOR_HP_SCHEMES[4] : ARMOR_HP_SCHEMES[hp]
   if (scheme) {

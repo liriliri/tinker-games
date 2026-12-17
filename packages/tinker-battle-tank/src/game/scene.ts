@@ -62,13 +62,10 @@ import {
   resolveBotPalette,
 } from './models'
 import {
-  createTankModel,
-  tankTrackHalfWidth,
-  TANK_PALETTES,
   applyCamoMap,
   type TankPalette,
-  type TankLevel,
-} from 'tinker-share/models/tank'
+} from 'tinker-share/models/vehicles/tank'
+import { spawnTank, PLAYER_PAINT, type TankLevel } from './models/tanks'
 import type { SnowMaps } from './models/snow'
 import type { SurfaceMaps } from 'tinker-share/lib/texture'
 
@@ -115,21 +112,13 @@ const ADAPT_MISSED = 3
 /** Frames to ignore before adapting — startup compiles shaders and uploads textures. */
 const ADAPT_WARMUP_FRAMES = 30
 
-interface MuzzleLocal {
-  x: number
-  y: number
-  z: number
-}
-
 interface TankVisual {
-  group: THREE.Group
+  model: ReturnType<typeof spawnTank>
   shield: THREE.Group
   level: TankLevel
   /** Body/light/dark meshes that flash for armor HP and power-up carriers. */
   tintMeshes: THREE.Mesh[]
   lastPaletteKey: string
-  /** Gun tip in tank-local space (model faces +Z). */
-  muzzleLocal: MuzzleLocal
 }
 
 /** Scorch scar left on the deck after a tank blows up. */
@@ -949,45 +938,40 @@ export class BattleScene {
     }
   }
 
-  addTank(tank: Tank) {
-    const palette = this.paletteFor(tank, 0)
-    const group = createTankModel(tank.level, palette)
+  private createVisual(tank: Tank, clockMs: number): TankVisual {
+    const palette = this.paletteFor(tank, clockMs)
+    const model = spawnTank(tank.level, palette)
+    const group = model.root
     const shield = createShieldModel()
     group.add(shield)
     this.scene.add(group)
-    this.tankVisuals.set(tank.id, {
-      group,
+    const visual = {
+      model,
       shield,
       level: tank.level,
       tintMeshes: collectTintMeshes(group),
       lastPaletteKey: paletteKey(palette),
-      muzzleLocal: readMuzzleLocal(group),
-    })
+    }
+    this.tankVisuals.set(tank.id, visual)
+    return visual
+  }
+
+  private disposeVisual(visual: TankVisual) {
+    this.disposeObject(visual.shield)
+    visual.model.dispose()
+  }
+
+  addTank(tank: Tank) {
+    this.createVisual(tank, 0)
     this.updateTank(tank, 0)
   }
 
   updateTank(tank: Tank, clockMs = 0) {
     let visual = this.tankVisuals.get(tank.id)
     if (!visual) return
-
-    // Rebuild the mesh when a star power-up upgrades the tank's silhouette.
     if (visual.level !== tank.level) {
-      const palette = this.paletteFor(tank, clockMs)
-      this.scene.remove(visual.group)
-      this.disposeObject(visual.group)
-      const group = createTankModel(tank.level, palette)
-      const shield = createShieldModel()
-      group.add(shield)
-      this.scene.add(group)
-      visual = {
-        group,
-        shield,
-        level: tank.level,
-        tintMeshes: collectTintMeshes(group),
-        lastPaletteKey: paletteKey(palette),
-        muzzleLocal: readMuzzleLocal(group),
-      }
-      this.tankVisuals.set(tank.id, visual)
+      this.disposeVisual(visual)
+      visual = this.createVisual(tank, clockMs)
     } else if (tank.side === 'bot') {
       const palette = this.paletteFor(tank, clockMs)
       const glow = tank.withPowerUp ? powerUpFlashAmount(clockMs) : 0
@@ -1000,32 +984,32 @@ export class BattleScene {
     }
 
     const world = cellToWorld(tank.x + 0.5, tank.y + 0.5)
-    visual.group.rotation.y = directionRotation(tank.direction)
-    visual.group.scale.setScalar(1)
+    visual.model.root.rotation.y = directionRotation(tank.direction)
+    visual.model.root.scale.setScalar(1)
     this.updateShieldVisual(visual.shield, tank.helmetDuration, clockMs)
 
     // Flash into existence high above the cell, then drop onto the deck.
     if (tank.spawnProgress >= 1) {
-      visual.group.position.set(world.x, this.groundY, world.z)
-      visual.group.visible = tank.visible
+      visual.model.root.position.set(world.x, this.groundY, world.z)
+      visual.model.root.visible = tank.visible
     } else if (tank.spawnProgress < SPAWN_FLASH_END) {
       // Rapid blink at altitude — reads as a teleport / materialise.
       const blink =
         Math.sin((tank.spawnProgress / SPAWN_FLASH_END) * Math.PI * 6) > 0
-      visual.group.position.set(
+      visual.model.root.position.set(
         world.x,
         this.groundY + SPAWN_DROP_HEIGHT,
         world.z,
       )
-      visual.group.visible = tank.visible && blink
+      visual.model.root.visible = tank.visible && blink
     } else {
       const t = (tank.spawnProgress - SPAWN_FLASH_END) / (1 - SPAWN_FLASH_END)
       // Ease-in fall (accelerates), soft settle near the ground.
       const fall = t * t
       const settle = t * t * (3 - 2 * t)
       const height = SPAWN_DROP_HEIGHT * (1 - fall * 0.85 - settle * 0.15)
-      visual.group.position.set(world.x, this.groundY + height, world.z)
-      visual.group.visible = tank.visible
+      visual.model.root.position.set(world.x, this.groundY + height, world.z)
+      visual.model.root.visible = tank.visible
     }
 
     if (tank.visible && tank.spawnProgress >= 1) {
@@ -1034,8 +1018,8 @@ export class BattleScene {
         world.x,
         world.z,
         clockMs / 1000,
-        visual.group.rotation.y,
-        tankTrackHalfWidth(tank.level),
+        visual.model.root.rotation.y,
+        visual.model.trackHalfWidth,
       )
     }
   }
@@ -1080,9 +1064,7 @@ export class BattleScene {
 
   private paletteFor(tank: Tank, clockMs: number): TankPalette {
     if (tank.side === 'player') {
-      return tank.playerIndex === 0
-        ? TANK_PALETTES.player
-        : TANK_PALETTES.player2
+      return tank.playerIndex === 0 ? PLAYER_PAINT.player : PLAYER_PAINT.player2
     }
     return resolveBotPalette(tank.level, tank.hp, tank.withPowerUp, clockMs)
   }
@@ -1090,8 +1072,7 @@ export class BattleScene {
   removeTank(id: number) {
     const visual = this.tankVisuals.get(id)
     if (!visual) return
-    this.scene.remove(visual.group)
-    this.disposeObject(visual.group)
+    this.disposeVisual(visual)
     this.tankVisuals.delete(id)
     this.wetGround?.clearTank(id)
   }
@@ -1288,17 +1269,13 @@ export class BattleScene {
 
   private muzzleHeightFor(tankId: number) {
     const visual = this.tankVisuals.get(tankId)
-    return visual?.muzzleLocal.y ?? 0.42
+    return visual?.model.anchors.muzzle.position.y ?? 0.42
   }
 
   private getMuzzleWorld(tankId: number) {
     const visual = this.tankVisuals.get(tankId)
     if (!visual) return null
-    visual.group.updateMatrixWorld(true)
-    const { x, y, z } = visual.muzzleLocal
-    this.muzzleWorld.set(x, y, z)
-    visual.group.localToWorld(this.muzzleWorld)
-    return this.muzzleWorld
+    return visual.model.anchors.muzzle.getWorldPosition(this.muzzleWorld)
   }
 
   /**
@@ -1645,12 +1622,7 @@ export class BattleScene {
   }
 }
 
-function readMuzzleLocal(group: THREE.Group): MuzzleLocal {
-  const muzzle = group.userData.muzzleLocal as MuzzleLocal | undefined
-  return muzzle ?? { x: 0, y: 0.42, z: 0.55 }
-}
-
-function collectTintMeshes(group: THREE.Group) {
+function collectTintMeshes(group: THREE.Object3D) {
   const meshes: THREE.Mesh[] = []
   group.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return

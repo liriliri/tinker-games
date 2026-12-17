@@ -6,7 +6,16 @@
     <title>Model Viewer</title>
   </head>
   <body>
-    <nav aria-label="Models"></nav>
+    <nav aria-label="Models">
+      <header>
+        <input
+          type="search"
+          placeholder="Search models"
+          aria-label="Search models"
+        />
+      </header>
+      <p role="status" hidden>No matching models</p>
+    </nav>
     <main>
       <canvas id="view" aria-label="Model preview"></canvas>
       <div role="toolbar" aria-label="Viewer controls">

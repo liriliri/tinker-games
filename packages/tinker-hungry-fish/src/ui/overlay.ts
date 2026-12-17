@@ -1,7 +1,7 @@
 import { chime, enableAudio } from '../lib/audio'
 import { speciesName, t } from '../lib/i18n'
 import { GOAL, type Game } from '../game/Game'
-import type { Species } from 'tinker-share/models/fish'
+import type { Species } from '../game/species'
 
 export type Screen = 'intro' | 'playing' | 'paused' | 'end'
 
@@ -118,7 +118,7 @@ export class Overlay {
   }
 
   private bite(points: number, gain: number): void {
-    const pos = this.game.hero.body.position
+    const pos = this.game.hero.root.position
     const popup = document.createElement('output')
     popup.style.left =
       Math.max(16, Math.min(84, 50 + (50 * pos.x) / this.game.width)) + '%'

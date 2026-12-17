@@ -1,9 +1,5 @@
 import * as THREE from 'three'
-import {
-  createTankModel,
-  TANK_LEVELS,
-  type TankLevel,
-} from 'tinker-share/models/tank'
+import { spawnTank, TANK_LEVELS, type TankLevel } from './models/tanks'
 
 export interface StatisticsLabels {
   stage: string
@@ -115,6 +111,7 @@ type PlayerLayout = {
 export class StatisticsView {
   private readonly scene = new THREE.Scene()
   private readonly camera: THREE.OrthographicCamera
+  private readonly tanks: ReturnType<typeof spawnTank>[] = []
   private readonly tankRoot = new THREE.Group()
   private readonly tankZs: number[] = []
   private readonly overlay: HTMLCanvasElement
@@ -242,7 +239,9 @@ export class StatisticsView {
       const level = TANK_LEVELS[i]
       const z = FIRST_TANK_Z - i * TANK_SPACING
       this.tankZs.push(z)
-      const tank = createTankModel(level)
+      const model = spawnTank(level)
+      this.tanks.push(model)
+      const tank = model.root
       tank.scale.setScalar(TANK_SCALE)
       tank.position.set(0, 0, z)
       tank.rotation.y = 0
@@ -257,9 +256,8 @@ export class StatisticsView {
   }
 
   private clearTanks() {
-    while (this.tankRoot.children.length > 0) {
-      this.tankRoot.remove(this.tankRoot.children[0])
-    }
+    for (const tank of this.tanks) tank.dispose()
+    this.tanks.length = 0
     this.tankZs.length = 0
   }
 

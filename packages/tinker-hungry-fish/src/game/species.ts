@@ -1,4 +1,21 @@
-import type { Species } from 'tinker-share/models/fish'
+import {
+  tetra,
+  butterflyfish,
+  pufferfish,
+  lionfish,
+  swordfish,
+  shark,
+} from 'tinker-share/models/animals/fish'
+
+export const FISH = {
+  tetra,
+  butterfly: butterflyfish,
+  puffer: pufferfish,
+  lion: lionfish,
+  sword: swordfish,
+  shark,
+}
+export type Species = keyof typeof FISH
 
 export const SPECIES = {
   tetra: {
