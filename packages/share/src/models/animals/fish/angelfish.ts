@@ -1,3 +1,5 @@
+import models from './models'
+import { fishDefinition } from './share/definition'
 import type { Profile } from './share/types'
 import * as T from 'three'
 import { surface, ringSampler } from './share/geometry'
@@ -5,6 +7,7 @@ import { satin } from './share/scales'
 import { addLips } from './share/mouth'
 
 const profile: Profile = {
+  id: 'angelfish',
   rings: [
     [-0.84, 0.02, 0.01],
     [-0.76, 0.138, 0.045],
@@ -115,4 +118,7 @@ const profile: Profile = {
     addLips(body, { width: 0.061, center: 0.012 })
   },
 }
+/** Public model definition — importable on its own. */
+export const angelfish = fishDefinition(models.angelfish, profile)
+
 export default profile

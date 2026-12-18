@@ -61,10 +61,7 @@ import {
   powerUpFlashAmount,
   resolveBotPalette,
 } from './models'
-import {
-  applyCamoMap,
-  type TankPalette,
-} from 'tinker-share/models/vehicles/tank'
+import { applyCamoMap, type TankPalette } from 'tinker-share/models/vehicles/tank'
 import { spawnTank, PLAYER_PAINT, type TankLevel } from './models/tanks'
 import type { SnowMaps } from './models/snow'
 import type { SurfaceMaps } from 'tinker-share/lib/texture'

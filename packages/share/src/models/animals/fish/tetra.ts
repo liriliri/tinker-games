@@ -1,4 +1,6 @@
 import * as T from 'three'
+import models from './models'
+import { fishDefinition } from './share/definition'
 import type { Profile } from './share/types'
 import { surface } from './share/geometry'
 import { addLips } from './share/mouth'
@@ -46,6 +48,7 @@ function fin(
 }
 
 const profile: Profile = {
+  id: 'tetra',
   rings: [
     [-0.79, 0, 0],
     [-0.755, 0.104, 0.062],
@@ -175,4 +178,7 @@ const profile: Profile = {
     })
   },
 }
+/** Public model definition — importable on its own. */
+export const tetra = fishDefinition(models.tetra, profile)
+
 export default profile

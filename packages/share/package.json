@@ -17,6 +17,8 @@
     "./lib/device": "./src/lib/device.ts",
     "./lib/gamepad": "./src/lib/gamepad.ts",
     "./models/*": "./src/models/*/index.ts",
+    "./models/vehicles/tank/*": "./src/models/vehicles/tank/*.ts",
+    "./models/animals/fish/*": "./src/models/animals/fish/*.ts",
     "./lib/lights": "./src/lib/lights.ts"
   }
 }

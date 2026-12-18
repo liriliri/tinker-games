@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { surface } from './share/geometry'
+import models from './models'
+import { fishDefinition } from './share/definition'
 import type { Anatomy, Profile } from './share/types'
 
 const membrane = new T.MeshStandardMaterial({
@@ -87,6 +89,7 @@ function addSpines({ section, addFlexible }: Anatomy) {
 }
 
 const profile: Profile = {
+  id: 'puffer',
   rings: [
     [-0.83, 0.067, 0.05],
     [-0.75, 0.14, 0.095],
@@ -203,4 +206,7 @@ const profile: Profile = {
     }
   },
 }
+/** Public model definition — importable on its own. */
+export const pufferfish = fishDefinition(models.pufferfish, profile)
+
 export default profile

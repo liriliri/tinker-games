@@ -1,3 +1,5 @@
+import models from './models'
+import { fishDefinition } from './share/definition'
 import type { Profile } from './share/types'
 import * as T from 'three'
 import { surface, blade } from './share/geometry'
@@ -5,6 +7,7 @@ import { satin } from './share/scales'
 import { addLips } from './share/mouth'
 
 const profile: Profile = {
+  id: 'butterfly',
   rings: [
     [-0.84, 0.01, 0.008],
     [-0.76, 0.124, 0.046],
@@ -89,4 +92,7 @@ const profile: Profile = {
     addLips(body, { width: 0.061, center: 0.012 })
   },
 }
+/** Public model definition — importable on its own. */
+export const butterflyfish = fishDefinition(models.butterflyfish, profile)
+
 export default profile

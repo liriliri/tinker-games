@@ -1,4 +1,6 @@
 import * as T from 'three'
+import models from './models'
+import { fishDefinition } from './share/definition'
 import type { Anatomy, Profile } from './share/types'
 import { bisect, surface } from './share/geometry'
 import { sweptFin } from './share/fins'
@@ -38,6 +40,7 @@ function crease(
 const centerY = (x: number) =>
   -0.016 + 0.166 * T.MathUtils.smoothstep(x, 0.72, 1.22)
 const profile: Profile = {
+  id: 'shark',
   rings: [
     [-0.82, 0, 0],
     [-0.76, 0.081, 0.067],
@@ -237,4 +240,7 @@ const profile: Profile = {
     )
   },
 }
+/** Public model definition — importable on its own. */
+export const shark = fishDefinition(models.shark, profile)
+
 export default profile

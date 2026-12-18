@@ -1,6 +1,5 @@
 import * as T from 'three'
 import type { Profile } from './types'
-import type { Species } from './profiles'
 
 import { hash2 } from '../../../../lib/noise'
 import {
@@ -91,13 +90,13 @@ export const satin = new T.MeshStandardMaterial({
 })
 
 // Evaluate markings in rest space so they follow the skin without sliding during a stroke.
-export function skinFor(kind: Species, profile: Profile) {
+export function skinFor(profile: Profile) {
   const skin = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.5,
     normalMap: SCALE_MAP,
   })
-  skin.customProgramCacheKey = () => kind
+  skin.customProgramCacheKey = () => profile.id
   skin.onBeforeCompile = (shader) => {
     const { fineScales: fine, markings, coverage = '' } = profile
     const density =

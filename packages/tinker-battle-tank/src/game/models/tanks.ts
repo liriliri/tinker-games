@@ -1,10 +1,8 @@
-import {
-  m48a5,
-  m46,
-  m1a1,
-  challenger2,
-  type TankPalette,
-} from 'tinker-share/models/vehicles/tank'
+import { m48a5 } from 'tinker-share/models/vehicles/tank/m48a5'
+import { m46 } from 'tinker-share/models/vehicles/tank/m46'
+import { m1a1 } from 'tinker-share/models/vehicles/tank/m1a1'
+import { challenger2 } from 'tinker-share/models/vehicles/tank/challenger2'
+import type { TankPalette } from 'tinker-share/models/vehicles/tank'
 
 export const TANKS = {
   basic: m48a5,

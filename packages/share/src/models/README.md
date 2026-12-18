@@ -5,6 +5,47 @@ Use `models.ts` for lightweight definitions and `index.ts` for public exports.
 The viewer discovers the default object in every `models.ts`. It loads builders
 when a thumbnail becomes visible or a model is selected.
 
+A family with several models keeps one file per model next to `index.ts` and
+`models.ts`, and moves the shared builders into a `share/` folder:
+
+```
+vehicles/tank/
+  index.ts          # public exports for the whole family
+  models.ts         # lightweight catalog
+  m48a5.ts          # one file per model: its kit spec plus its definition
+  m46.ts
+  m1a1.ts
+  challenger2.ts
+  share/
+    buildTank.ts    # builders shared by every model
+    camo.ts
+    definition.ts   # turns a kit spec into a public model definition
+    geometry.ts
+    types.ts
+```
+
+Every model file is self-contained, so a consumer that needs a single model
+imports it on its own instead of pulling in the whole family:
+
+```ts
+import { m1a1 } from 'tinker-share/models/vehicles/tank/m1a1'
+import { shark } from 'tinker-share/models/animals/fish/shark'
+```
+
+The family entry stays the public face of the family, and the shared paint
+helpers come from it as well:
+
+```ts
+import {
+  m48a5,
+  m46,
+  m1a1,
+  challenger2,
+  applyCamoMap,
+  standardMaterial,
+} from 'tinker-share/models/vehicles/tank'
+```
+
 ## Using a model
 
 ```ts

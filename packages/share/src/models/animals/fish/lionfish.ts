@@ -1,3 +1,5 @@
+import models from './models'
+import { fishDefinition } from './share/definition'
 import type { Profile } from './share/types'
 import * as T from 'three'
 import { surface, tube } from './share/geometry'
@@ -21,6 +23,7 @@ spottedFin.onBeforeCompile = (shader) => {
 }
 
 const profile: Profile = {
+  id: 'lion',
   rings: [
     [-0.83, 0.025, 0.016],
     [-0.742, 0.131, 0.075],
@@ -267,4 +270,7 @@ const profile: Profile = {
     })
   },
 }
+/** Public model definition — importable on its own. */
+export const lionfish = fishDefinition(models.lionfish, profile)
+
 export default profile

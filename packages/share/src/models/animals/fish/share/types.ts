@@ -12,6 +12,8 @@ export interface Anatomy {
 }
 
 export interface Profile {
+  /** Species key — unique per fish, used as the shader program cache key. */
+  id: string
   // The trunk runs along +X. Rings specify X, vertical radius and lateral radius.
   rings: [number, number, number][]
   colors: [back: number, flank: number, belly: number, fin: number]
@@ -49,3 +51,8 @@ export interface Profile {
   addMouth(body: Anatomy): void
   stroke?(fin: T.Object3D, side: number, stroke: number, bend: number): void
 }
+
+/** Options every fish model accepts. */
+export type FishOptions = { /** Hue rotation in degrees. */ hue?: number } & (
+  { origin?: 'center'; length?: number } | { origin: 'native'; length?: never }
+)

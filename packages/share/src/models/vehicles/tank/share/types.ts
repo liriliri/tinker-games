@@ -1,5 +1,9 @@
-import type models from './models'
-export type TankKind = keyof typeof models
+/** Factory paint: body / light / dark panels tinted through the camo map. */
+export interface TankPalette {
+  body: number
+  light: number
+  dark: number
+}
 
 /**
  * Kit blueprint for a Battle City tank.
@@ -22,4 +26,17 @@ export interface TankKitSpec {
    * reads apart from the short fast Patton.
    */
   widthScale?: number
+  /**
+   * Light and fast silhouette: slimmer tread, no muzzle brake, rear stowage
+   * box instead of the commander's smoke.
+   */
+  fast?: boolean
+  /** Factory paint for this tank. */
+  palette: TankPalette
+}
+
+/** Options every tank model accepts. */
+export interface TankOptions {
+  palette?: TankPalette
+  hullLength?: number
 }

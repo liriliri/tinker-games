@@ -1,11 +1,9 @@
-import {
-  tetra,
-  butterflyfish,
-  pufferfish,
-  lionfish,
-  swordfish,
-  shark,
-} from 'tinker-share/models/animals/fish'
+import { tetra } from 'tinker-share/models/animals/fish/tetra'
+import { butterflyfish } from 'tinker-share/models/animals/fish/butterflyfish'
+import { pufferfish } from 'tinker-share/models/animals/fish/pufferfish'
+import { lionfish } from 'tinker-share/models/animals/fish/lionfish'
+import { swordfish } from 'tinker-share/models/animals/fish/swordfish'
+import { shark } from 'tinker-share/models/animals/fish/shark'
 
 export const FISH = {
   tetra,

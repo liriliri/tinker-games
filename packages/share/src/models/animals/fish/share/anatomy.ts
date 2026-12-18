@@ -1,13 +1,12 @@
 import { addEye } from './eyes'
 import * as T from 'three'
-import { profiles, type Species } from './profiles'
+import type { Profile } from './types'
 import { skinFor } from './scales'
 import { bisect, surface, ringSampler } from './geometry'
-const templates = new Map<Species, T.Group>()
-export function buildFish(kind: Species) {
-  const cached = templates.get(kind)
+const templates = new Map<Profile, T.Group>()
+export function buildFish(profile: Profile) {
+  const cached = templates.get(profile)
   if (cached) return cached.clone()
-  const profile = profiles[kind]
   const {
     rings,
     eye,
@@ -62,7 +61,7 @@ export function buildFish(kind: Species) {
     geometry.morphAttributes.position = [flex]
   }
   flexSpine(trunk)
-  const skinMesh = new T.Mesh(trunk, skinFor(kind, profile))
+  const skinMesh = new T.Mesh(trunk, skinFor(profile))
   skinMesh.name = 'spine'
   model.add(skinMesh)
   const tail = new T.Group()
@@ -93,10 +92,10 @@ export function buildFish(kind: Species) {
     paddle.name = side === 1 ? 'port' : 'starboard'
     model.add(paddle)
     profile.addSide(body, paddle, side)
-    addEye(model, kind, side, head, midline(eye.x))
+    addEye(model, profile, side, head, midline(eye.x))
     profile.addGills?.(body, side)
   }
   profile.addMouth(body)
-  templates.set(kind, model)
+  templates.set(profile, model)
   return model.clone()
 }

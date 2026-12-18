@@ -1,11 +1,9 @@
 import * as THREE from 'three'
 import { block, drum, loft, oval, plate } from './geometry'
 import { applyCamoMap, standardMaterial } from './camo'
-import { mergeGroupByMaterial } from '../../../lib/merge'
-import { TANK_PALETTES, type TankPalette } from './palette'
-import { enableShadows } from '../../../lib/shadow'
-import { TANK_KITS } from './tanks'
-import type { TankKind } from './types'
+import { mergeGroupByMaterial } from '../../../../lib/merge'
+import { enableShadows } from '../../../../lib/shadow'
+import type { TankKitSpec, TankPalette } from './types'
 
 /** Fit the longer hull edge inside one Battle City cell (margin so guns clear walls). */
 export const TARGET_SPAN = 0.76
@@ -14,22 +12,22 @@ const TRACK_SPAN_SCALE = 0.88
 const TRACK_HALF_WIDTH_REF = 0.3 * TRACK_SPAN_SCALE
 
 /** World X of each tread centreline for this kit (matches running-gear mesh). */
-export function tankTrackHalfWidth(kind: TankKind) {
-  return TRACK_HALF_WIDTH_REF * (TANK_KITS[kind].widthScale ?? 1)
+export function tankTrackHalfWidth(spec: TankKitSpec) {
+  return TRACK_HALF_WIDTH_REF * (spec.widthScale ?? 1)
 }
 
 // Geometry is merged once per kit. Instances retain independent paint for hit flashes.
-const tankPrototypes = new Map<TankKind, THREE.Group>()
+const tankPrototypes = new Map<TankKitSpec, THREE.Group>()
 
 /**
- * A tank instance for `kind`, painted in `palette`.
- * Geometry is shared with every other tank of the same kind.
+ * A tank instance for `spec`, painted in `palette`.
+ * Geometry is shared with every other tank built from the same kit.
  */
 export function buildTank(
-  kind: TankKind,
-  palette: TankPalette = TANK_PALETTES[kind],
+  spec: TankKitSpec,
+  palette: TankPalette = spec.palette,
 ) {
-  const group = getTankPrototype(kind).clone(true)
+  const group = getTankPrototype(spec).clone(true)
   for (const child of group.children) {
     if (!(child instanceof THREE.Mesh)) continue
     const material = child.material.clone()
@@ -39,10 +37,10 @@ export function buildTank(
   return group
 }
 
-function getTankPrototype(kind: TankKind) {
-  const cached = tankPrototypes.get(kind)
+function getTankPrototype(spec: TankKitSpec) {
+  const cached = tankPrototypes.get(spec)
   if (cached) return cached
-  const group = buildTankGeometry(kind)
+  const group = buildTankGeometry(spec)
   mergeGroupByMaterial(group, { shared: true })
   // Project the same camouflage field across adjacent panels and sloped faces.
   for (const child of group.children) {
@@ -58,7 +56,7 @@ function getTankPrototype(kind: TankKind) {
       )
     }
   }
-  tankPrototypes.set(kind, group)
+  tankPrototypes.set(spec, group)
   return group
 }
 
@@ -68,9 +66,8 @@ function paint(role: 'body' | 'light' | 'dark') {
   return mat
 }
 
-function buildTankGeometry(kind: TankKind) {
+function buildTankGeometry(spec: TankKitSpec) {
   const group = new THREE.Group()
-  const spec = TANK_KITS[kind]
   const body = paint('body'),
     light = paint('light'),
     dark = paint('dark')
@@ -86,8 +83,8 @@ function buildTankGeometry(kind: TankKind) {
   })
   const patton = spec.style === 'patton',
     heavy = spec.style === 'challenger',
-    fast = kind === 'm46'
-  const x = tankTrackHalfWidth(kind)
+    fast = spec.fast === true
+  const x = tankTrackHalfWidth(spec)
   const tread = heavy ? 0.106 : fast ? 0.076 : 0.09
   const w = x + tread / 2
   const l = TARGET_SPAN / 2

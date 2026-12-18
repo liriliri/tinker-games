@@ -1,9 +1,9 @@
 import * as T from 'three'
-import { profiles, type Species } from './profiles'
+import type { Profile } from './types'
 import { buildFish } from './anatomy'
 
-function rig(kind: Species) {
-  const model = buildFish(kind)
+function rig(profile: Profile) {
+  const model = buildFish(profile)
   const fins = [
     [model.getObjectByName('port')!, 1],
     [model.getObjectByName('starboard')!, -1],
@@ -21,11 +21,11 @@ function rig(kind: Species) {
   }
 }
 
-export function buildFishRig(kind: Species) {
-  const strokeFin = profiles[kind].stroke
+export function buildFishRig(profile: Profile) {
+  const strokeFin = profile.stroke
   const body = new T.Group()
   const pivot = new T.Group()
-  const active = rig(kind)
+  const active = rig(profile)
   body.add(pivot)
   pivot.add(active.model)
   let heading = 1

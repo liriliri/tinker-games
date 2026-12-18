@@ -1,5 +1,7 @@
 import { sweptFin } from './share/fins'
 import * as T from 'three'
+import models from './models'
+import { fishDefinition } from './share/definition'
 import type { Profile } from './share/types'
 import { surface } from './share/geometry'
 
@@ -15,6 +17,7 @@ function foil(rows: [number, number, number][], thickness: number, silver = 0) {
 }
 
 const profile: Profile = {
+  id: 'sword',
   // Continue the upper jaw through the bill to keep a single smooth silhouette.
   rings: [
     [-0.82, 0, 0],
@@ -203,4 +206,7 @@ const profile: Profile = {
     model.add(mouth)
   },
 }
+/** Public model definition — importable on its own. */
+export const swordfish = fishDefinition(models.swordfish, profile)
+
 export default profile
