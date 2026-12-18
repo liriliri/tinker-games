@@ -1,8 +1,8 @@
-import type { Profile } from './shared/types'
+import type { Profile } from './share/types'
 import * as T from 'three'
-import { surface, tube } from './shared/geometry'
-import { satin } from './shared/scales'
-import { addLips } from './shared/mouth'
+import { surface, tube } from './share/geometry'
+import { satin } from './share/scales'
+import { addLips } from './share/mouth'
 // Spots follow the soft fin rays as they spread from the root.
 const spottedFin = satin.clone()
 spottedFin.onBeforeCompile = (shader) => {

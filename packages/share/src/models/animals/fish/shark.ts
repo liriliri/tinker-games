@@ -1,7 +1,7 @@
 import * as T from 'three'
-import type { Anatomy, Profile } from './shared/types'
-import { bisect, surface } from './shared/geometry'
-import { sweptFin } from './shared/fins'
+import type { Anatomy, Profile } from './share/types'
+import { bisect, surface } from './share/geometry'
+import { sweptFin } from './share/fins'
 
 const slate = new T.MeshStandardMaterial({
   vertexColors: true,

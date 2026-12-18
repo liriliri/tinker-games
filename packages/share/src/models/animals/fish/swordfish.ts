@@ -1,7 +1,7 @@
-import { sweptFin } from './shared/fins'
+import { sweptFin } from './share/fins'
 import * as T from 'three'
-import type { Profile } from './shared/types'
-import { surface } from './shared/geometry'
+import type { Profile } from './share/types'
+import { surface } from './share/geometry'
 
 const steel = new T.MeshStandardMaterial({
   vertexColors: true,

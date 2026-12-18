@@ -1,7 +1,7 @@
 import * as T from 'three'
-import type { Profile } from './shared/types'
-import { surface } from './shared/geometry'
-import { addLips } from './shared/mouth'
+import type { Profile } from './share/types'
+import { surface } from './share/geometry'
+import { addLips } from './share/mouth'
 
 const membrane = new T.MeshStandardMaterial({
   vertexColors: true,

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { surface } from './shared/geometry'
-import type { Anatomy, Profile } from './shared/types'
+import { surface } from './share/geometry'
+import type { Anatomy, Profile } from './share/types'
 
 const membrane = new T.MeshStandardMaterial({
   vertexColors: true,

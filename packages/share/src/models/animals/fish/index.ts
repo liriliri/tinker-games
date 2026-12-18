@@ -1,8 +1,8 @@
 import { Mesh, MeshStandardMaterial, Object3D } from 'three'
 import { createInstance, defineModel } from '../../defineModel'
-import { buildFishRig } from './shared/rig'
-import type { Species } from './shared/profiles'
-import { shiftHue } from './shared/scales'
+import { buildFishRig } from './share/rig'
+import type { Species } from './share/profiles'
+import { shiftHue } from './share/scales'
 import models from './models'
 
 export type FishOptions = { /** Hue rotation in degrees. */ hue?: number } & (

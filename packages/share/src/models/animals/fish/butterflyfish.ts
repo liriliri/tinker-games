@@ -1,8 +1,8 @@
-import type { Profile } from './shared/types'
+import type { Profile } from './share/types'
 import * as T from 'three'
-import { surface, blade } from './shared/geometry'
-import { satin } from './shared/scales'
-import { addLips } from './shared/mouth'
+import { surface, blade } from './share/geometry'
+import { satin } from './share/scales'
+import { addLips } from './share/mouth'
 
 const profile: Profile = {
   rings: [
