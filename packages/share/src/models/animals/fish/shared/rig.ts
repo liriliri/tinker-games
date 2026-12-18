@@ -1,34 +1,28 @@
-import { cornea } from './eyes'
 import * as T from 'three'
-import type { Species } from './profiles'
+import { profiles, type Species } from './profiles'
 import { buildFish } from './anatomy'
 
 function rig(kind: Species) {
   const model = buildFish(kind)
-  const lensMaterial = cornea(kind)
-  model.traverse((part) => {
-    if (part instanceof T.Mesh && part.name === 'cornea')
-      part.material = lensMaterial
-  })
   const fins = [
     [model.getObjectByName('port')!, 1],
     [model.getObjectByName('starboard')!, -1],
   ] as const
   for (const [fin] of fins) fin.rotation.order = 'YZX'
   return {
-    gaze: lensMaterial.userData.gaze as T.Vector2,
     model,
-    eyes: [
-      model.getObjectByName('leftEye')!,
-      model.getObjectByName('rightEye')!,
-    ],
-    spine: model.getObjectByName('spine') as T.Mesh,
+    spine: model.children.filter(
+      (part): part is T.Mesh =>
+        part instanceof T.Mesh &&
+        (part.name === 'spine' || part.name === 'sail'),
+    ),
     tail: model.getObjectByName('tail')!,
     fins,
   }
 }
 
 export function buildFishRig(kind: Species) {
+  const strokeFin = profiles[kind].stroke
   const body = new T.Group()
   const pivot = new T.Group()
   const active = rig(kind)
@@ -71,23 +65,16 @@ export function buildFishRig(kind: Species) {
       dt,
     )
     model.rotation.x = 0.045 * Math.sin(t * 0.46) + bend * 0.2
-    const blink = Math.max(0, 1 - Math.abs((time % 4.8) - 3.6) / 0.13)
-    for (const eye of active.eyes) {
-      eye.scale.y = eye.scale.x * (1 - 0.88 * blink * blink)
-    }
-    const { gaze } = active
-    const sideView = Math.abs(Math.cos(pivot.rotation.y))
-    const targetX =
-      0.37 - 0.205 * sideView + (intro ? 0.055 * Math.sin(time * 1.8) : 0)
-    const targetY = intro ? 0.068 * Math.sin(time * 2.4) : dy * 0.019
-    gaze.x = T.MathUtils.damp(gaze.x, targetX, 14, dt)
-    gaze.y = T.MathUtils.damp(gaze.y, targetY, 14, dt)
     const sway = 0.087 * Math.sin(t) + 0.235 * bend
-    spine.morphTargetInfluences![0] = sway
+    for (const part of spine) part.morphTargetInfluences![0] = sway
     tail.position.z = sway * 0.95
     tail.rotation.y = Math.sin(t - 0.85) * 0.53 + bend * 0.61
     for (const [fin, side] of fins) {
       const stroke = t * 0.77 + side * 0.18
+      if (strokeFin) {
+        strokeFin(fin, side, stroke, bend)
+        continue
+      }
       fin.rotation.y =
         side * (0.79 + 0.44 * Math.sin(stroke) + 0.18 * side * bend)
       fin.rotation.z = 0.08 + 0.31 * Math.cos(stroke)

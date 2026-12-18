@@ -7,6 +7,25 @@ import { reefLights } from '../lib/lights'
 import { library } from './library'
 import './style.css'
 
+const params = new URLSearchParams(location.search)
+function flag(key: string) {
+  const value = params.get(key)
+  if (value === 'true' || value === '1') return true
+  if (value === 'false' || value === '0') return false
+}
+function numeric(key: string) {
+  const value = params.get(key)?.trim()
+  if (value && Number.isFinite(Number(value))) return Number(value)
+}
+const modelName = params.get('model')?.trim().toLowerCase()
+const clean = flag('clean') ?? false
+const rotateOverride = flag('rotate')
+const yaw = numeric('yaw')
+const elevation = numeric('elevation')
+const zoom = numeric('zoom') ?? 1
+const time = numeric('time')
+document.body.classList.toggle('clean', clean)
+
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
 const camera = new T.PerspectiveCamera(36, 1, 0.01, 500)
@@ -21,8 +40,16 @@ scene.add(stage)
 function makeEntry(model: Model) {
   async function create() {
     const instance = await model.create()
-    instance.root.rotation.y = model.preview?.yaw ?? 0
-    const bounds = new T.Box3().setFromObject(instance.root)
+    const { root } = instance
+    // Morph bounds include the full tail bend. Measure the initial pose once
+    // in model space so neither swimming nor preview yaw shifts the pivot.
+    const fish = model.group === 'Fish'
+    const bounds = new T.Box3()
+    if (fish) bounds.setFromObject(root, true)
+    root.rotation.y = model.preview?.yaw ?? 0
+    if (fish)
+      bounds.applyMatrix4(new T.Matrix4().makeRotationY(root.rotation.y))
+    else bounds.setFromObject(root)
     return {
       ...instance,
       center: bounds.getCenter(new T.Vector3()),
@@ -91,7 +118,7 @@ const play = button('play'),
   inspect = button('inspect')
 const pressed = (element: HTMLButtonElement, value: boolean) =>
   element.setAttribute('aria-pressed', String(value))
-let playing = true
+let playing = flag('play') ?? (time === undefined || time < 0)
 let span = 1
 for (const icon of document.querySelectorAll('svg'))
   icon.setAttribute('viewBox', '0 0 24 24')
@@ -121,12 +148,22 @@ function mount(entry: Loaded) {
 }
 function frame(entry: Loaded, camera: T.PerspectiveCamera) {
   mount(entry)
-  camera.position.set(0, 0, fitDistance(entry, camera.aspect))
-  if (entry.preview?.elevation)
-    camera.position.applyAxisAngle(
-      new T.Vector3(1, 0, 0),
-      -entry.preview.elevation,
-    )
+  // URL overrides apply only to the main camera, never the library thumbnails.
+  const main = camera !== thumbnailCamera
+  const angle =
+    main && yaw !== undefined
+      ? (entry.preview?.yaw ?? 0) - T.MathUtils.degToRad(yaw)
+      : 0
+  const tilt =
+    main && elevation !== undefined
+      ? T.MathUtils.degToRad(T.MathUtils.clamp(elevation, -90, 90))
+      : (entry.preview?.elevation ?? 0)
+  const distance = fitDistance(entry, camera.aspect)
+  camera.position.setFromSphericalCoords(
+    main && zoom > 0 ? distance / zoom : distance,
+    Math.PI / 2 - tilt,
+    angle,
+  )
   camera.lookAt(0, 0, 0)
   camera.updateProjectionMatrix()
 }
@@ -153,6 +190,12 @@ async function select(item: Entry) {
   selected?.release()
   selected?.button.removeAttribute('aria-current')
   selected = entry
+  if (
+    time !== undefined &&
+    time > 0 &&
+    Object.values(entry.instance.animations).every((state) => state.time === 0)
+  )
+    entry.instance.update?.(time)
   entry.button.setAttribute('aria-current', 'true')
   play.hidden = !entry.instance.update
   document.title = entry.name + ' - Model Viewer'
@@ -225,22 +268,29 @@ const observer = new IntersectionObserver((changes) => {
 })
 for (const entry of entries) observer.observe(entry.button)
 resize()
-select(entries[0])
+const initial =
+  entries.find((entry) => entry.id === modelName) ??
+  entries.find((entry) => entry.name.toLowerCase() === modelName)
+select(initial ?? entries[0])
 new ResizeObserver(resize).observe(canvas)
 
 function setRotate(value: boolean) {
   controls.autoRotate = value
   pressed(rotate, value)
-  localStorage.setItem('autoRotate', String(value))
 }
-setRotate(localStorage.getItem('autoRotate') !== 'false')
-rotate.onclick = () => setRotate(!controls.autoRotate)
-play.onclick = () => {
-  playing = !playing
+setRotate(rotateOverride ?? localStorage.getItem('autoRotate') !== 'false')
+rotate.onclick = () => {
+  setRotate(!controls.autoRotate)
+  localStorage.setItem('autoRotate', String(controls.autoRotate))
+}
+function setPlaying(value: boolean) {
+  playing = value
   play.classList.toggle('alternate', !playing)
   play.title = playing ? 'Pause animation' : 'Play animation'
   pressed(play, playing)
 }
+setPlaying(playing)
+play.onclick = () => setPlaying(!playing)
 function setFlight(active: boolean) {
   if (active) setRotate(false)
   else if (!controls.enabled) {
@@ -257,10 +307,20 @@ function setFlight(active: boolean) {
   person.title = active
     ? 'Orbit view'
     : 'First person (click view to lock mouse)'
-  localStorage.setItem('viewMode', active ? 'firstPerson' : 'orbit')
 }
-person.onclick = () => setFlight(controls.enabled)
-setFlight(localStorage.getItem('viewMode') === 'firstPerson')
+person.onclick = () => {
+  const active = controls.enabled
+  setFlight(active)
+  localStorage.setItem('viewMode', active ? 'firstPerson' : 'orbit')
+  if (active) localStorage.setItem('autoRotate', 'false')
+}
+const useOrbit =
+  clean ||
+  rotateOverride !== undefined ||
+  yaw !== undefined ||
+  elevation !== undefined ||
+  zoom !== 1
+setFlight(!useOrbit && localStorage.getItem('viewMode') === 'firstPerson')
 canvas.onclick = () => {
   if (narrow.matches) {
     nav.hidden = true

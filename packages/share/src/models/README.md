@@ -87,6 +87,8 @@ Keep options optional. Preview yaw and elevation are in radians.
   the content inside it. Ground models use the bottom centre of the initial
   bounds. Swimming and flying models use the centre.
 - Fish default to a 1 m display length. Set a positive `length` to override it.
+  Pass `hue` in degrees to rotate body and fin colors per instance, e.g.
+  `angelfish.create({ hue: 150 })`. Eyes and lips keep their original colors.
   Tank scale uses the kit's hull length and preserves stylised proportions.
   Set `hullLength` to fit a tank to a game grid. Tank roots use the hull pivot.
   Fish with `origin: 'native'` keep their authored size and pivot. Reef models
@@ -104,6 +106,6 @@ Keep options optional. Preview yaw and elevation are in radians.
 List only instance-owned resources in `owned`. The helper deduplicates them,
 tracks instanced mesh buffers, removes the root and releases resources once.
 List private textures explicitly. Never dispose shared maps, cached geometry
-or template materials. Tank instances own cloned materials. Fish own their
-cornea material. Reef instances own their geometry and materials.
+or template materials. Tank instances own cloned materials. Fish own only their hue-adjusted
+materials. Reef instances own their geometry and materials.
 Callers own any objects they attach after creation.

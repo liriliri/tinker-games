@@ -12,9 +12,13 @@ function specimen(id: string, name: string) {
 }
 export default {
   tetra: specimen('tetra', 'Tetra'),
+  angelfish: specimen('angelfish', 'Angelfish'),
   butterflyfish: specimen('butterfly', 'Butterflyfish'),
-  pufferfish: specimen('puffer', 'Pufferfish'),
-  lionfish: specimen('lion', 'Lionfish'),
+  pufferfish: { ...specimen('puffer', 'Pufferfish'), preview: { yaw: 1.02 } },
+  lionfish: {
+    ...specimen('lion', 'Lionfish'),
+    preview: { yaw: -0.89, elevation: 0.145 },
+  },
   swordfish: specimen('sword', 'Swordfish'),
-  shark: specimen('shark', 'Shark'),
+  shark: { ...specimen('shark', 'Shark'), preview: { yaw: -0.96 } },
 } satisfies Record<string, ModelInfo>

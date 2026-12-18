@@ -156,6 +156,13 @@ main {
   background: radial-gradient(var(--dot) 1px, transparent 1px) 0 0/14px 14px
     var(--well);
 }
+body.clean nav,
+body.clean [role='toolbar'] {
+  display: none;
+}
+body.clean main {
+  background: #f1f4f8;
+}
 #view {
   display: block;
   width: 100%;

@@ -60,6 +60,22 @@ Run `npm run dev` in `packages/share` to open the Vite viewer. Drag to orbit,
 scroll to zoom, and right-drag to pan. On touchscreens, use two fingers to
 pan or pinch to zoom.
 
-Register new models in `src/preview/models.ts` with a display name, group and
-a factory returning a Three.js root and an optional animation callback. Keep preview setup separate from the
-model exports used by games.
+Open a specific model with `/?model=shark&rotate=false`. For a still image
+without the viewer UI, use
+`/?model=shark&rotate=false&play=false&yaw=-90&zoom=1.2&clean=true`.
+
+| Parameter   | Effect                                                                                                     |
+| ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `model`     | Catalog ID or display name, case insensitive. Unknown values select the first model.                       |
+| `rotate`    | Enable or disable automatic camera rotation.                                                               |
+| `play`      | Play or pause the model animation independently of rotation.                                               |
+| `time`      | Advance the animation by this many seconds on selection. Pauses by default unless `play=true`.             |
+| `yaw`       | Horizontal model angle in degrees. For fish, use 0 for front, -90 for left-facing and 90 for right-facing. |
+| `elevation` | Camera elevation in degrees from -90 to 90.                                                                |
+| `zoom`      | Positive magnification relative to the fitted view. Defaults to 1.                                         |
+| `clean`     | Hide the library and controls and use a plain light background.                                            |
+
+Boolean values accept `true`, `false`, `1` or `0`. URL overrides do not change
+saved preferences. Reset restores the initial camera angles and zoom.
+
+See [model conventions](src/models/README.md) for catalog registration and exports.
