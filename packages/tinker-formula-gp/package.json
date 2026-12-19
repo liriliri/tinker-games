@@ -1,0 +1,40 @@
+{
+  "name": "tinker-formula-gp",
+  "version": "0.1.0",
+  "description": "F1-style procedural 3D open-wheel racing — 20 cars, DRS/ERS, tyre wear, weather, all generated in code.",
+  "files": [
+    "dist/",
+    "icon.png"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liriliri/tinker-games.git"
+  },
+  "keywords": [
+    "tinker",
+    "game"
+  ],
+  "tinker": {
+    "name": "Formula GP",
+    "main": "dist/index.html",
+    "icon": "icon.png",
+    "category": "entertainment",
+    "locales": {
+      "zh-CN": {
+        "name": "极速方程式",
+        "description": "全程序化生成的 F1 风格 3D 方程式赛车——20 车同场、DRS/ERS、轮胎磨损与动态天气。"
+      }
+    }
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "format": "prettier \"src/**/*.ts\" \"*.{html,json,ts}\" --write"
+  },
+  "dependencies": {
+    "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "@types/three": "^0.185.4"
+  }
+}

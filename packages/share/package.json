@@ -13,11 +13,15 @@
     "./lib/merge": "./src/lib/merge.ts",
     "./lib/shadow": "./src/lib/shadow.ts",
     "./lib/noise": "./src/lib/noise.ts",
+    "./lib/assets": "./src/lib/assets.ts",
+    "./lib/rng": "./src/lib/rng.ts",
+    "./lib/procedural": "./src/lib/procedural.ts",
     "./lib/texture": "./src/lib/texture.ts",
     "./lib/device": "./src/lib/device.ts",
     "./lib/gamepad": "./src/lib/gamepad.ts",
     "./models/*": "./src/models/*/index.ts",
     "./models/vehicles/tank/*": "./src/models/vehicles/tank/*.ts",
+    "./models/vehicles/formula1/*": "./src/models/vehicles/formula1/*.ts",
     "./models/animals/fish/*": "./src/models/animals/fish/*.ts",
     "./lib/lights": "./src/lib/lights.ts"
   }

@@ -1,0 +1,129 @@
+/**
+ * The geometry kit: a small box-and-cylinder builder the environment assembles parts from.
+ */
+import * as THREE from 'three'
+import type { KitAddOptions, KitCylOptions } from './environmentCommon'
+import { _col, _m2, _v } from './environmentCommon'
+// ---- Geometry kit ----
+
+export class Kit {
+  pos: number[]
+  nrm: number[]
+  uv: number[]
+  col: number[]
+  idx: number[]
+  msk: number[]
+  uvScale: number
+  masked: boolean
+
+  constructor(uvScale = 0.5) {
+    this.pos = []
+    this.nrm = []
+    this.uv = []
+    this.col = []
+    this.idx = []
+    this.msk = []
+    this.uvScale = uvScale
+    this.masked = false
+  }
+
+  add(
+    geo: THREE.BufferGeometry,
+    {
+      x = 0,
+      y = 0,
+      z = 0,
+      rx = 0,
+      ry = 0,
+      rz = 0,
+      colour = 0xffffff,
+      uv = null,
+      uvo = null,
+      dispose = false,
+      mask = 0,
+      scale = null,
+    }: KitAddOptions = {},
+  ): this {
+    const g = geo.index ? geo.toNonIndexed() : geo
+    const m = new THREE.Matrix4()
+      .makeRotationFromEuler(new THREE.Euler(rx, ry, rz))
+      .setPosition(x, y, z)
+    if (scale) m.multiply(_m2.makeScale(scale[0], scale[1], scale[2]))
+    if (mask) this.masked = true
+    const p = (g.attributes.position as THREE.BufferAttribute).array
+    const na = (g.attributes.normal as THREE.BufferAttribute).array
+    const ua = g.attributes.uv
+      ? (g.attributes.uv as THREE.BufferAttribute).array
+      : null
+    const base = this.pos.length / 3
+    const nrmM = new THREE.Matrix3().getNormalMatrix(m)
+    const c = _col.set(colour)
+    const su = uv ? uv[0] : this.uvScale
+    const sv = uv ? uv[1] : this.uvScale
+    const ou = uvo ? uvo[0] : 0
+    const ov = uvo ? uvo[1] : 0
+    for (let i = 0; i < p.length; i += 3) {
+      _v.set(p[i], p[i + 1], p[i + 2]).applyMatrix4(m)
+      this.pos.push(_v.x, _v.y, _v.z)
+      _v.set(na[i], na[i + 1], na[i + 2])
+        .applyMatrix3(nrmM)
+        .normalize()
+      this.nrm.push(_v.x, _v.y, _v.z)
+      const j = (i / 3) * 2
+      this.uv.push((ua ? ua[j] : 0) * su + ou, (ua ? ua[j + 1] : 0) * sv + ov)
+      this.col.push(c.r, c.g, c.b)
+      this.msk.push(mask)
+    }
+    for (let i = 0; i < p.length / 3; i++) this.idx.push(base + i)
+    if (g !== geo) g.dispose()
+    if (dispose) geo.dispose()
+    return this
+  }
+
+  box(w: number, h: number, d: number, o: KitAddOptions = {}): this {
+    const g = new THREE.BoxGeometry(w, h, d)
+    this.add(g, {
+      ...o,
+      uv: o.uv ?? [Math.max(w, d) * this.uvScale, h * this.uvScale],
+      dispose: true,
+    })
+    return this
+  }
+
+  cyl(r: number, h: number, seg: number, o: KitCylOptions = {}): this {
+    const g = new THREE.CylinderGeometry(r, o.r2 ?? r, h, seg, 1)
+    this.add(g, {
+      ...o,
+      uv: o.uv ?? [r * 6 * this.uvScale, h * this.uvScale],
+      dispose: true,
+    })
+    return this
+  }
+
+  sph(r: number, seg: number, o: KitAddOptions = {}): this {
+    const g = new THREE.SphereGeometry(
+      r,
+      seg,
+      Math.max(3, Math.round(seg * 0.7)),
+    )
+    this.add(g, {
+      ...o,
+      uv: o.uv ?? [r * 6 * this.uvScale, r * 4 * this.uvScale],
+      dispose: true,
+    })
+    return this
+  }
+
+  build(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3))
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3))
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3))
+    if (this.masked)
+      g.setAttribute('aMask', new THREE.Float32BufferAttribute(this.msk, 1))
+    g.setIndex(this.idx)
+    g.computeBoundingSphere()
+    return g
+  }
+}

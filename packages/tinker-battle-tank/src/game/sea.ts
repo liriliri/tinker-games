@@ -494,8 +494,8 @@ export function createSea(options: {
   }
 
   let snowBeach = false
-  let snowMap: THREE.Texture | undefined
-  let snowNormal: THREE.Texture | undefined
+  let snowMap: THREE.Texture<HTMLImageElement> | undefined
+  let snowNormal: THREE.Texture<HTMLImageElement> | undefined
 
   const ensureSnowMaps = () => {
     if (snowMap && snowNormal) return
