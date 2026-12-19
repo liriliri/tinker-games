@@ -6,7 +6,7 @@ import {
   dataToTexture,
   heightToNormalData,
   writeGray,
-} from '../../../../lib/three/texture'
+} from '../../../../textures/share/texture'
 
 // Bake seamless linear masks once for all fish, including their mip levels.
 function mask(sample: (u: number, v: number) => number) {

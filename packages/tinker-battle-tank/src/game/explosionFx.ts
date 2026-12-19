@@ -1,7 +1,8 @@
+import { createSteelMaps } from 'tinker-share/textures/materials/steel'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import random from 'licia/random'
-import { createSteelMaps, createSteelMaterial } from './models/steel'
+import { createSteelMaterial } from './models/steel'
 
 const MAX_METAL = 120
 const MAX_EMBERS = 96

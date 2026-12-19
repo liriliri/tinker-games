@@ -6,7 +6,7 @@
 
 import { assets } from './assets'
 import { dataTexture } from '../../../../textures/share/surface'
-import { sobelNormalBytes } from '../../../../lib/three/texture'
+import { sobelNormalBytes } from '../../../../textures/share/texture'
 import { clamp } from '../../../../lib/math'
 import { seamlessFbm } from '../../../../textures/share/noise'
 import type { CarbonWeaveMaps, MipLevel } from './materialTypes'

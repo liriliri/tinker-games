@@ -9,28 +9,35 @@ This package contains shared helpers and reusable Three.js models. Each game own
 Do put here:
 
 - Device / environment detection shared across games
-- Three.js models and their textures under `src/models`
+- Three.js models under `src/models` and procedural textures under `src/textures`
 - Small utilities with no game-specific knowledge
 
 Do **not** add shared components, styles, or design tokens — those belong to the game that uses them.
 
-### The three tiers
+### Shared code
 
-Shared code lives at one of three levels. Pick the lowest one that fits.
+| Area | Location | Examples |
+| --- | --- | --- |
+| Game utilities | `src/lib/*.ts` | Device detection, gamepads, math and i18n |
+| Three.js utilities | `src/lib/three/` | Geometry and shadows |
+| Textures | `src/textures/<category>/` | Materials, terrain, roads, decals and masks |
+| Model families | `src/models/<category>/<family>/` | Model builders and family-specific helpers |
 
-| Tier           | Where                             | What belongs there                                                          |
-| -------------- | --------------------------------- | --------------------------------------------------------------------------- |
-| Game utilities | `src/lib/*.ts`                    | Anything a game may want on its own: `device`, `gamepad`, `math`, `i18n`    |
-| 3D toolbox     | `src/lib/three/*.ts`              | Helpers for building baked Three.js models: `geometry`, `shadow`, `texture` |
-| Model family   | `src/models/<category>/<family>/` | One family of models, plus the helpers only that family needs               |
+Import texture generators by file. Keep model-specific code such as the Formula 1
+asset registry in the model family's `share/` folder.
 
-`src/lib` is for code with no game and no family knowledge. A helper that only
-one model family needs belongs in that family's `share/` folder instead — the
-Formula 1 family owns the asset registry, the seeded random numbers and the
-procedural material library that its car is built from.
+```ts
+import { createBrickMaps } from 'tinker-share/textures/materials/brick'
+import { dataToTexture } from 'tinker-share/textures/share/texture'
+```
+
+The `create*Maps` generators for brick, steel, poured concrete, slabs, rock and
+craters return fresh textures. The caller owns their disposal. Generators using
+`textures/share/surface.ts` cache packed ORM maps. Clone those maps before
+changing repeat settings.
 
 `math.ts` holds the scalar maths (`clamp`, `lerp`, `smoothstep`) and the
-plain value-noise pair (`hash2`, `fbm`). The Formula 1 family keeps a
+plain value-noise pair (`hash2`, `fbm`). `textures/share/noise.ts` provides a
 second, lattice-based noise set for surfaces that must tile across u,v; the two
 are not interchangeable.
 

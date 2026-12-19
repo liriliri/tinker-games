@@ -13,7 +13,7 @@ import {
   setRepeat,
   type MaterialMaps,
 } from '../../../../textures/share/surface'
-import { sobelNormalBytes } from '../../../../lib/three/texture'
+import { sobelNormalBytes } from '../../../../textures/share/texture'
 import { seamlessFbm, makeRng } from '../../../../textures/share/noise'
 import * as THREE from 'three'
 

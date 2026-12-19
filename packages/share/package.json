@@ -18,7 +18,6 @@
     "./lib/math": "./src/lib/math.ts",
     "./lib/three/geometry": "./src/lib/three/geometry.ts",
     "./lib/three/shadow": "./src/lib/three/shadow.ts",
-    "./lib/three/texture": "./src/lib/three/texture.ts",
     "./models/*": "./src/models/*/index.ts",
     "./models/vehicles/tank/*": "./src/models/vehicles/tank/*.ts",
     "./models/vehicles/formula1/*": "./src/models/vehicles/formula1/*.ts",

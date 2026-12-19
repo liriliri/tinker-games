@@ -7,23 +7,10 @@ export {
   preloadEagleModel,
   EAGLE_GLOW_ALIVE,
 } from './props'
-export {
-  brickTintRgb,
-  createBrickGeometry,
-  createBrickMaps,
-  createBrickMaterial,
-} from './brick'
-export {
-  createSteelGeometry,
-  createSteelMaps,
-  createSteelMaterial,
-} from './steel'
-export { createConcreteMaps, createConcreteMaterial } from './concrete'
-export {
-  createSlabMaps,
-  createSlabMaterial,
-  createWorldUvRoundedBox,
-} from './slab'
+export { brickTintRgb, createBrickGeometry, createBrickMaterial } from './brick'
+export { createSteelGeometry, createSteelMaterial } from './steel'
+export { createConcreteMaterial } from './concrete'
+export { createSlabMaterial, createWorldUvRoundedBox } from './slab'
 export {
   buildSnowWallCells,
   createSnowGeometry,
@@ -31,7 +18,7 @@ export {
   createSnowMaskTexture,
   createSnowMaterial,
 } from './snow'
-export { createCraterMaps, createCraterMaterial } from './crater'
+export { createCraterMaterial } from './crater'
 export { createTreeGeometry, createTreeMaterial } from './tree'
 export {
   RIVER_DEPTH,

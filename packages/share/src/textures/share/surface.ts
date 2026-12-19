@@ -20,7 +20,7 @@
 
 import * as THREE from 'three'
 import { clamp } from '../../lib/math'
-import { dataToTexture, sobelNormalBytes } from '../../lib/three/texture'
+import { dataToTexture, sobelNormalBytes } from './texture'
 
 export interface MaterialMaps {
   map: THREE.DataTexture
@@ -107,7 +107,7 @@ export function disposeAll(): void {
 /**
  * Create a data texture with the current anisotropy setting.
  *
- * The bytes go through the shared helper in `lib/three/texture`; only the
+ * The bytes go through the shared helper in `textures/share/texture`; only the
  * anisotropy is decided here, because it follows the renderer the asset
  * registry was wired to.
  */

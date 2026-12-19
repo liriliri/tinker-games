@@ -1,3 +1,8 @@
+import { createCraterMaps } from 'tinker-share/textures/decals/crater'
+import { createConcreteMaps } from 'tinker-share/textures/materials/pouredConcrete'
+import { createSlabMaps } from 'tinker-share/textures/materials/slab'
+import { createSteelMaps } from 'tinker-share/textures/materials/steel'
+import { createBrickMaps } from 'tinker-share/textures/materials/brick'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import each from 'licia/each'
@@ -18,7 +23,11 @@ import type { Battlefield } from './battlefield'
 import { BrickDebrisSystem } from './brickDebris'
 import { ExplosionSystem } from './explosionFx'
 import { createGradePass } from './grade'
-import { augmentWetConcrete, createWetGroundSystem, type WetGroundSystem } from './puddles'
+import {
+  augmentWetConcrete,
+  createWetGroundSystem,
+  type WetGroundSystem,
+} from './puddles'
 
 import { createSea, DECK_CLEARANCE, ISLAND_TOP_Y, type SeaSystem } from './sea'
 
@@ -28,12 +37,9 @@ import type { Bullet, Direction, PowerUp, Tank } from './types'
 import {
   brickTintRgb,
   createBrickGeometry,
-  createBrickMaps,
   createBrickMaterial,
   createBulletModel,
-  createConcreteMaps,
   createConcreteMaterial,
-  createCraterMaps,
   createCraterMaterial,
   createEagleModel,
   EAGLE_GLOW_ALIVE,
@@ -44,11 +50,9 @@ import {
   createSnowMaterial,
   createPowerUpModel,
   createShieldModel,
-  createSlabMaps,
   createSlabMaterial,
   createWorldUvRoundedBox,
   createSteelGeometry,
-  createSteelMaps,
   createSteelMaterial,
   createTreeGeometry,
   createTreeMaterial,
@@ -61,10 +65,13 @@ import {
   powerUpFlashAmount,
   resolveBotPalette,
 } from './models'
-import { applyCamoMap, type TankPalette } from 'tinker-share/models/vehicles/tank'
+import {
+  applyCamoMap,
+  type TankPalette,
+} from 'tinker-share/models/vehicles/tank'
 import { spawnTank, PLAYER_PAINT, type TankLevel } from './models/tanks'
 import type { SnowMaps } from './models/snow'
-import type { SurfaceMaps } from 'tinker-share/lib/three/texture'
+import type { SurfaceMaps } from 'tinker-share/textures/share/texture'
 
 /** Camera tilt away from a perfect top-down view, in radians. */
 const CAMERA_TILT = (20 * Math.PI) / 180

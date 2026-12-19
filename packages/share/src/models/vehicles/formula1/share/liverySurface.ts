@@ -6,7 +6,7 @@
 
 import { assets } from './assets'
 import { makeCanvas } from '../../../../textures/share/canvas'
-import { sobelNormalBytes } from '../../../../lib/three/texture'
+import { sobelNormalBytes } from '../../../../textures/share/texture'
 import { clamp, smoothstep } from '../../../../lib/math'
 import { seamlessFbm, makeRng } from '../../../../textures/share/noise'
 import { V_CARBON_HI, V_CARBON_LO } from './liveryConstants'
