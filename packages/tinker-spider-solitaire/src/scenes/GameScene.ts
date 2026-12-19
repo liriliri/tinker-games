@@ -15,7 +15,7 @@ import { DifficultyDialog } from '../gameObjects/DifficultyDialog'
 import { GameOverlay, Toast } from '../gameObjects/GameOverlay'
 import { StatusBar } from '../gameObjects/StatusBar'
 import { TableLayer } from '../gameObjects/TableLayer'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import { getStorage, initStorage } from '../lib/storage'
 import { applyRenderScale, RELAYOUT_EVENT } from '../lib/scale'
 

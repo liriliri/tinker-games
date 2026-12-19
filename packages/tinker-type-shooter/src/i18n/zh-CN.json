@@ -1,0 +1,23 @@
+{
+  "title": "type shooter",
+  "newGame": "新游戏",
+  "settings": "设置",
+  "about": "关于",
+  "resume": "继续",
+  "back": "返回",
+  "backToTitle": "回到标题",
+  "sound": "音效",
+  "music": "音乐",
+  "settingsTitle": "设置",
+  "pausedTitle": "游戏暂停",
+  "finalScore": "最终得分",
+  "youReached": "到达波次",
+  "accuracy": "准确率",
+  "longestStreak": "最长连击",
+  "newPersonalBest": "刷新个人最佳",
+  "wave": "波次",
+  "waveClear": "第 {{n}} 波 清空",
+  "score": "得分",
+  "hint": "敲出单词即可射击！\n回车释放电磁脉冲",
+  "credits": "灵感来自 ztype 的打字射击游戏\n基于 phaser 3 构建"
+}

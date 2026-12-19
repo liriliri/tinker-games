@@ -1,0 +1,11 @@
+{
+  "youWin": "恭喜完成！",
+  "selectLevel": "选择难度",
+  "level_easy": "简单",
+  "level_medium": "中等",
+  "level_hard": "困难",
+  "level_insane": "极难",
+  "newGame": "新局",
+  "reset": "重置",
+  "hint": "提示"
+}

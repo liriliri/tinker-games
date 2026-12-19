@@ -2,7 +2,7 @@ import clamp from 'licia/clamp'
 import each from 'licia/each'
 import random from 'licia/random'
 import { getBestScore, setBestScore } from '../lib/storage'
-import { getFontFamily, t, tf } from '../lib/i18n'
+import { getFontFamily, t, tf } from 'tinker-share/lib/i18n'
 import { setContextAttribute } from './colors'
 import {
   BULLET_SPEED,

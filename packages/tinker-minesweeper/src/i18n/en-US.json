@@ -1,0 +1,8 @@
+{
+  "youWin": "You win!",
+  "gameOver": "Game over!",
+  "selectLevel": "Select Level",
+  "level_beginner": "Beginner",
+  "level_intermediate": "Intermediate",
+  "level_expert": "Expert"
+}

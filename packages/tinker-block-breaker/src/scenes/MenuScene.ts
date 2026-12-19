@@ -7,7 +7,7 @@ import { RELAYOUT_EVENT, centerDesignArea, s } from '../lib/scale'
 import { DEV_MODE } from '../lib/dev'
 import { getStorage } from '../lib/storage'
 import { setSoundEnabled } from '../lib/audio'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import {
   bindControls,
   createKeyPressGuard,

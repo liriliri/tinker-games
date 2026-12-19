@@ -28,11 +28,12 @@ import {
   startBgm,
   stopBgm,
 } from '../lib/audio'
-import { guardianName, t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import { bindControls, type ControlBinding } from '../lib/input'
 import { getStorage } from '../lib/storage'
 import { RELAYOUT_EVENT, centerDesignArea, s, toDesignX } from '../lib/scale'
 import { formatPoints } from '../lib/util'
+import { guardianName } from '../game/Guardian'
 import { COLORS, TEXT_COLORS } from '../ui/constants'
 import { addSharpText } from '../ui/sharpText'
 import { SCENE_MENU } from './MenuScene'

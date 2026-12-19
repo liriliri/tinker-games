@@ -1,0 +1,12 @@
+{
+  "leavePrompt": "Leave this puzzle?",
+  "switchPrompt": "Restart at the new difficulty?",
+  "failPrompt": "A piece got away",
+  "clearPrompt": "This picture is complete",
+  "clearNextPrompt": "Try the next difficulty?",
+  "cancel": "Cancel",
+  "confirm": "Confirm",
+  "retry": "Retry",
+  "back": "Back",
+  "next": "Next"
+}

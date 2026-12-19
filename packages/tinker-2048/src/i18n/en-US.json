@@ -1,0 +1,12 @@
+{
+  "score": "SCORE",
+  "best": "BEST",
+  "introPrefix": "Join the numbers and get to the ",
+  "introBold": "2048 tile!",
+  "newGame": "New Game",
+  "continue": "Continue",
+  "keepGoing": "Keep going",
+  "tryAgain": "Try again",
+  "youWin": "You win!",
+  "gameOver": "Game over!"
+}

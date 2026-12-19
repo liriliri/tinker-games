@@ -1,0 +1,26 @@
+{
+  "title": "Hungry Fish",
+  "evolved": "Evolved into ",
+  "species": {
+    "tetra": "Tetra",
+    "butterfly": "Butterflyfish",
+    "puffer": "Puffer",
+    "lion": "Lionfish",
+    "sword": "Swordfish",
+    "shark": "Shark"
+  },
+  "hint": "Eat smaller fish · Evolve into a shark",
+  "controls": "Move with mouse, touch or arrow keys",
+  "start": "Dive in",
+  "pause": "Pause",
+  "paused": "Paused",
+  "resume": "Resume",
+  "lost": "Game over",
+  "won": "King of the reef!",
+  "retry": "Play again",
+  "best": "Best",
+  "score": "Score",
+  "eaten": "Fish eaten",
+  "sound": "Sound",
+  "goal": "Grow to 100 cm · Avoid red markers"
+}

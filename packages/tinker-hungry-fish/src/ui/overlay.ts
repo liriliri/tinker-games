@@ -1,7 +1,7 @@
 import { chime, enableAudio } from '../lib/audio'
-import { speciesName, t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import { GOAL, type Game } from '../game/Game'
-import type { Species } from '../game/species'
+import { speciesName, type Species } from '../game/species'
 
 export type Screen = 'intro' | 'playing' | 'paused' | 'end'
 

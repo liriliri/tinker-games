@@ -40,43 +40,56 @@ The message tables are each game's own copy, so they stay in the game. What is
 shared is the runtime behind them: how the locale is detected, how Tinker
 hands the language over, and how a message is looked up.
 
+Each game keeps its copy in two JSON files, `src/i18n/en-US.json` and
+`src/i18n/zh-CN.json`, and hands them to the runtime once, from its entry
+point:
+
 ```ts
-// src/lib/i18n.ts in a game
-import { createI18n, type Locale } from 'tinker-share/lib/i18n'
+// src/main.ts in a game
+import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'
+import enUS from './i18n/en-US.json'
+import zhCN from './i18n/zh-CN.json'
 
-interface Messages {
-  score: string
-}
-
-const messages: Record<Locale, Messages> = {
-  en: { score: 'SCORE' },
-  'zh-CN': { score: '分数' },
-}
-
-export const { t, initLanguage, getFontFamily } = createI18n(messages, {
-  fonts: {
-    en: '"Helvetica Neue", Arial, sans-serif',
-    'zh-CN':
-      '"PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif',
+registerI18n(
+  { 'en-US': enUS, 'zh-CN': zhCN },
+  {
+    fonts: {
+      'en-US': '"Helvetica Neue", Arial, sans-serif',
+      'zh-CN':
+        '"PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif',
+    },
   },
-})
+)
 ```
 
-| Export            | Does                                                |
-| ----------------- | --------------------------------------------------- |
-| `t(key)`          | The message for a key                               |
-| `t(key, values)`  | The message, with `{{name}}` placeholders filled in |
-| `tf(key, values)` | The same, with the values required                  |
-| `table()`         | The whole table for the active locale               |
-| `initLanguage()`  | Ask Tinker for the language and switch to it        |
-| `getFontFamily()` | The font stack for the active locale                |
+Every module in the game then reads from that one runtime:
+
+```ts
+import { t } from 'tinker-share/lib/i18n'
+
+label.textContent = t('score')
+```
+
+The English file is the source of truth, and the two files have to carry the
+same keys: a key that is in one and missing from the other looks up as an
+empty string at runtime.
+
+| Export                 | Does                                                |
+| ---------------------- | --------------------------------------------------- |
+| `registerI18n(tables)` | Hand the runtime a game's copy — once, at startup   |
+| `t(key)`               | The message for a key                               |
+| `t(key, values)`       | The message, with `{{name}}` placeholders filled in |
+| `tf(key, values)`      | The same, with the values required                  |
+| `table()`              | The whole table for the active locale               |
+| `initLanguage()`       | Ask Tinker for the language and switch to it        |
+| `getFontFamily()`      | The font stack for the active locale                |
 
 The lookup comes from licia's `I18n`, so a key may also be a dotted path
 (`t('species.tetra')`) or a fallback chain (`t(['a.b', 'c'])`).
 
 A game that reads the table itself — rather than through `t` — can import
 `detectLocale` and `detectLocaleFallback` directly and keep its own
-`copy` table.
+`copy` table: `{ 'en-US': enUS, 'zh-CN': zhCN }`.
 
 ## Device
 

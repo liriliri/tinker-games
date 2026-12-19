@@ -1,9 +1,13 @@
 import { WebGLRenderer } from 'three'
 import { chime, enableAudio } from './lib/audio'
 import { Game } from './game/Game'
-import { initLanguage } from './lib/i18n'
+import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'
+import enUS from './i18n/en-US.json'
+import zhCN from './i18n/zh-CN.json'
 import { Overlay, type Screen } from './ui/overlay'
 import './ui/style.css'
+
+registerI18n({ 'en-US': enUS, 'zh-CN': zhCN })
 
 async function init() {
   await initLanguage()

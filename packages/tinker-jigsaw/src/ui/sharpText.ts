@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { getFontFamily } from '../lib/i18n'
+import { getFontFamily } from 'tinker-share/lib/i18n'
 import { s } from '../lib/scale'
 
 const COUNT_FONT =

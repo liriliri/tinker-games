@@ -1,0 +1,14 @@
+{
+  "sizeLabel": "{{n}}",
+  "scramble": "Scramble",
+  "hint": "Auto-solve",
+  "hintStop": "Stop auto-solve",
+  "best": "Best {{time}}",
+  "movesLabel": "Moves",
+  "webglError": "This browser cannot run WebGL, so the cube cannot be shown. Try a newer Chrome, Edge, or Safari, or turn on hardware acceleration.",
+  "cubeLabel": "Rubik's Cube",
+  "confirmScrambleTitle": "Scramble and lose progress?",
+  "confirmSizeTitle": "Change size and lose progress?",
+  "confirmCancel": "Cancel",
+  "confirmOk": "Confirm"
+}

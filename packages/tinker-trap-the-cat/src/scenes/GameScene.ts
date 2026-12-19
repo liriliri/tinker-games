@@ -23,7 +23,7 @@ import {
   isFairRandomStart,
   MAX_RANDOM_WALL_ATTEMPTS,
 } from '../game/playability'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import { Block } from '../gameObjects/Block'
 import { Cat } from '../gameObjects/Cat'
 import { HeaderBar } from '../gameObjects/HeaderBar'

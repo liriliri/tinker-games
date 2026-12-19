@@ -1,7 +1,7 @@
 import contain from 'licia/contain'
 import every from 'licia/every'
 import { setContextAttribute } from './colors'
-import { getFontFamily } from '../lib/i18n'
+import { getFontFamily } from 'tinker-share/lib/i18n'
 
 const MAP_LETTERS = "0123456789?abcdefghijklmnopqrstuvwxyz .-'/"
 const LETTERS = [

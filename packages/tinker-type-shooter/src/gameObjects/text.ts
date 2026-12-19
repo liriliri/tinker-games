@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { getFontFamily } from '../lib/i18n'
+import { getFontFamily } from 'tinker-share/lib/i18n'
 import { px } from '../lib/scale'
 
 /** Creates a text object whose font size is given in design pixels. */

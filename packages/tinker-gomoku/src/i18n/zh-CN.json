@@ -1,0 +1,23 @@
+{
+  "mode": "模式",
+  "local": "本地双人",
+  "computer": "电脑对战",
+  "difficulty": "难度",
+  "easy": "简单",
+  "normal": "普通",
+  "hard": "困难",
+  "start": "开始对局",
+  "playAgain": "再来一局",
+  "changeMode": "更换模式",
+  "sound": "声音",
+  "soundOff": "声音已关",
+  "menu": "菜单",
+  "black": "黑棋回合",
+  "white": "白棋回合",
+  "cpuThinking": "电脑思考中",
+  "yourMove": "你的回合 · 黑棋",
+  "blackWins": "黑棋获胜",
+  "whiteWins": "白棋获胜",
+  "draw": "和棋",
+  "full": "棋盘已满，双方未能连成五子。"
+}

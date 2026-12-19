@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { COLORS, TRANSITION_SPEED } from '../ui/constants'
 import { FIELD_WIDTH, GAME_CONTAINER_Y } from '../lib/layout'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import { s } from '../lib/scale'
 import { createButton } from '../ui/createButton'
 import { addSharpText } from '../ui/sharpText'

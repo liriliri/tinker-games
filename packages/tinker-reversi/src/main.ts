@@ -22,14 +22,10 @@ import {
   saveDifficulty,
   saveMode,
 } from "./lib/storage";
-import {
-  copy,
-  detectLocale,
-  detectLocaleFallback,
-  type Locale,
-} from "./lib/i18n";
+import { detectLocale, detectLocaleFallback, type Locale } from "tinker-share/lib/i18n";
 import {
   applyLocale as applyLocaleView,
+  copy,
   getGameUi,
   setDifficultySelection,
   setMenuVisible as setMenuVisibleView,

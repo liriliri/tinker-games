@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import max from 'licia/max'
 import { COLORS } from '../game/constants'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import { FIELD_WIDTH, GAME_HEIGHT } from '../lib/layout'
 import { s } from '../lib/scale'
 import { createTextButton } from '../ui/createTextButton'

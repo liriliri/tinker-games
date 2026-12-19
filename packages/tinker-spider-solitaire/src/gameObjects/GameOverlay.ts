@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { COLORS, FIELD_WIDTH } from '../game/constants'
 import { GAME_HEIGHT } from '../lib/layout'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import { s } from '../lib/scale'
 import { addSharpText } from '../ui/sharpText'
 

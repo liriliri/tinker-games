@@ -1,0 +1,11 @@
+{
+  "youWin": "Puzzle solved!",
+  "selectLevel": "Choose difficulty",
+  "level_easy": "Easy",
+  "level_medium": "Medium",
+  "level_hard": "Hard",
+  "level_insane": "Insane",
+  "newGame": "New",
+  "reset": "Reset",
+  "hint": "Hint"
+}

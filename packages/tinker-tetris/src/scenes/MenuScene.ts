@@ -5,7 +5,7 @@ import { BlockRain } from '../gameObjects/BlockRain'
 import { DESIGN_WIDTH } from '../lib/layout'
 import { RELAYOUT_EVENT, centerDesignArea, s } from '../lib/scale'
 import { getStorage } from '../lib/storage'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import {
   bindMenuGamepad,
   bindMenuKeys,

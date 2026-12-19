@@ -3,8 +3,22 @@ import { COLORS } from './game/constants'
 import { GalleryScene } from './scenes/GalleryScene'
 import { GameScene } from './scenes/GameScene'
 import { FIELD_WIDTH, GAME_HEIGHT } from './lib/layout'
-import { initLanguage } from './lib/i18n'
+import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'
+import enUS from './i18n/en-US.json'
+import zhCN from './i18n/zh-CN.json'
 import { bindRenderScale } from './lib/scale'
+
+registerI18n(
+  { 'en-US': enUS, 'zh-CN': zhCN },
+  {
+    fonts: {
+      'en-US':
+        '"Iowan Old Style", Palatino, "Palatino Linotype", "Songti SC", serif',
+      'zh-CN':
+        '"Songti SC", "STSong", "Source Han Serif SC", "Noto Serif SC", "PingFang SC", serif',
+    },
+  },
+)
 
 async function init() {
   await initLanguage()

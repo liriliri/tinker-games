@@ -1,9 +1,19 @@
 import Phaser from 'phaser'
 import { COLORS } from './game/constants'
-import { initLanguage } from './lib/i18n'
+import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'
+import enUS from './i18n/en-US.json'
+import zhCN from './i18n/zh-CN.json'
 import { BootScene } from './scenes/BootScene'
 import { GameScene } from './scenes/GameScene'
 import { TitleScene } from './scenes/TitleScene'
+
+registerI18n(
+  { 'en-US': enUS, 'zh-CN': zhCN },
+  {
+    fonts:
+      '"Avenir Next", "DIN Alternate", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif',
+  },
+)
 
 const MAX_PIXEL_RATIO = 3
 

@@ -4,7 +4,7 @@ import startWith from 'licia/startWith'
 import { usesTouchControls } from 'tinker-share/lib/device'
 import { gamepads, type GamepadState } from 'tinker-share/lib/gamepad'
 import type { Direction } from '../game/types'
-import { t } from './i18n'
+import { t } from 'tinker-share/lib/i18n'
 
 interface PlayerInput {
   /** Direction the player wants to face, or null when no key is held. */

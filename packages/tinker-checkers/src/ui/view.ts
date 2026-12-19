@@ -1,8 +1,14 @@
 import type { Difficulty } from "../game/ai";
 import { DARK, LIGHT, playerToSide } from "../game/rules";
 import { humanSide, type GameState, type Mode } from "../game/state";
-import { copy, type Copy, type Locale } from "../lib/i18n";
+import type { Locale } from "tinker-share/lib/i18n";
+import enUS from "../i18n/en-US.json";
+import zhCN from "../i18n/zh-CN.json";
 import each from "licia/each";
+
+export const copy = { "en-US": enUS, "zh-CN": zhCN };
+
+export type Copy = (typeof copy)[Locale];
 
 export type GameUi = {
   menu: HTMLElement;

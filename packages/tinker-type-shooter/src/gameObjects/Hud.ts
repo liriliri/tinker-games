@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import clamp from 'licia/clamp'
 import lpad from 'licia/lpad'
 import { COLORS, IDLE_HINT_DELAY, TEXTURE_PIXEL_RATIO } from '../game/constants'
-import { t, tf } from '../lib/i18n'
+import { t, tf } from 'tinker-share/lib/i18n'
 import { px, view } from '../lib/scale'
 import { makeText } from './text'
 

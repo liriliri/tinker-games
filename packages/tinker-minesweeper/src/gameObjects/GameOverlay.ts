@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { COLORS, TRANSITION_SPEED } from '../game/constants'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import { s } from '../lib/scale'
 import { addSharpText } from '../ui/sharpText'
 import { boardBounds, computeCellSize } from './gridLayout'

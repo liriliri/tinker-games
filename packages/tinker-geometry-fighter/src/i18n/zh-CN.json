@@ -1,0 +1,14 @@
+{
+  "title": "geometry fighter",
+  "start": "点击开火开始",
+  "gameOver": "游戏结束",
+  "newRecord": "-新纪录-",
+  "lives": "生命",
+  "bombs": "炸弹",
+  "multiplier": "x{{n}}",
+  "extraLife": "续命",
+  "extraBomb": "炸弹",
+  "weapon": "{{n}}发",
+  "paused": "已暂停",
+  "level": "难度"
+}

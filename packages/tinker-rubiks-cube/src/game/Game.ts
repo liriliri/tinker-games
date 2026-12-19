@@ -2,7 +2,7 @@ import clamp from 'licia/clamp'
 import contain from 'licia/contain'
 import min from 'licia/min'
 import { AudioKit } from '../lib/audio'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import {
   getBest,
   loadPrefs,

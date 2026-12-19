@@ -1,0 +1,14 @@
+{
+  "title": "geometry fighter",
+  "start": "fire to start",
+  "gameOver": "game over",
+  "newRecord": "-new record-",
+  "lives": "lives",
+  "bombs": "bombs",
+  "multiplier": "x{{n}}",
+  "extraLife": "1up",
+  "extraBomb": "bomb",
+  "weapon": "{{n}}-shot",
+  "paused": "paused",
+  "level": "level"
+}

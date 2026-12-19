@@ -31,7 +31,7 @@ import {
 } from '../gameObjects/Menu'
 import { volumeItems } from '../gameObjects/settingsItems'
 import { Starfield } from '../gameObjects/Starfield'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import { letterFromKey } from '../lib/input'
 import { px, updateView, view } from '../lib/scale'
 import { bindSceneEvents } from '../lib/scene'

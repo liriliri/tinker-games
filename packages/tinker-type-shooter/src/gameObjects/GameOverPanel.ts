@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import lpad from 'licia/lpad'
 import { COLORS } from '../game/constants'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import { px, view } from '../lib/scale'
 import { makeText } from './text'
 

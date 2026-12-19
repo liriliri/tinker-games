@@ -7,7 +7,7 @@ import { gamepads } from 'tinker-share/lib/gamepad'
 import { stageSelectCount } from '../game/randomStage'
 import { STAGES } from '../game/stages'
 import { MENU_GAMEPAD_DEADZONE, readPadAxes } from '../lib/input'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import { MenuRuins } from './menuRuins'
 
 interface HudCallbacks {

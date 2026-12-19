@@ -1,0 +1,14 @@
+{
+  "score": "得分",
+  "moves": "步数",
+  "newGame": "新游戏",
+  "youWin": "你赢了！",
+  "selectDifficulty": "选择难度",
+  "difficulty_easy": "简单（单色）",
+  "difficulty_medium": "中等（双色）",
+  "difficulty_hard": "困难（四色）",
+  "difficulty_easy_short": "简单",
+  "difficulty_medium_short": "中等",
+  "difficulty_hard_short": "困难",
+  "emptyColumn": "发牌前每列至少需要一张牌。"
+}

@@ -1,0 +1,8 @@
+{
+  "youWin": "你赢了！",
+  "gameOver": "游戏结束！",
+  "selectLevel": "选择难度",
+  "level_beginner": "初级",
+  "level_intermediate": "中级",
+  "level_expert": "高级"
+}

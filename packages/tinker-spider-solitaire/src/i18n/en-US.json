@@ -1,0 +1,14 @@
+{
+  "score": "Score",
+  "moves": "Moves",
+  "newGame": "New Game",
+  "youWin": "You win!",
+  "selectDifficulty": "Select Difficulty",
+  "difficulty_easy": "Easy (1 Suit)",
+  "difficulty_medium": "Medium (2 Suits)",
+  "difficulty_hard": "Hard (4 Suits)",
+  "difficulty_easy_short": "Easy",
+  "difficulty_medium_short": "Medium",
+  "difficulty_hard_short": "Hard",
+  "emptyColumn": "All columns must have at least one card before dealing."
+}

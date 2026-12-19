@@ -4,7 +4,7 @@ import {
   HEADER_PADDING_X,
   STATUS_FONT_SIZE,
 } from '../game/constants'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import { GameScene } from '../scenes/GameScene'
 import { s } from '../lib/scale'
 import { createActionButton } from '../ui/createActionButton'

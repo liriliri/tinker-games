@@ -9,9 +9,20 @@ import {
   STATUS_BAR_WIDTH,
 } from '../game/constants'
 import { GAME_HEIGHT } from '../lib/layout'
-import { difficultyShortLabel, t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import { s } from '../lib/scale'
 import { addSharpText } from '../ui/sharpText'
+
+function difficultyShortLabel(difficulty: 1 | 2 | 4): string {
+  switch (difficulty) {
+    case 1:
+      return t('difficulty_easy_short')
+    case 2:
+      return t('difficulty_medium_short')
+    case 4:
+      return t('difficulty_hard_short')
+  }
+}
 
 function statusBarOrigin() {
   return {

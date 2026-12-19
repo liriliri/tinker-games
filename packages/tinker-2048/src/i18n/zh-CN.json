@@ -1,0 +1,12 @@
+{
+  "score": "分数",
+  "best": "最佳",
+  "introPrefix": "合并数字，冲向 ",
+  "introBold": "2048 方块！",
+  "newGame": "新游戏",
+  "continue": "继续",
+  "keepGoing": "继续游戏",
+  "tryAgain": "再试一次",
+  "youWin": "你赢了！",
+  "gameOver": "游戏结束！"
+}

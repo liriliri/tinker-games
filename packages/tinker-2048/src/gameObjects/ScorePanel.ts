@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import { FIELD_WIDTH } from '../lib/layout'
 import { s } from '../lib/scale'
 import { getStorage } from '../lib/storage'

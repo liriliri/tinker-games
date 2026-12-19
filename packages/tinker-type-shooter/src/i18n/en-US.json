@@ -1,0 +1,23 @@
+{
+  "title": "type shooter",
+  "newGame": "new game",
+  "settings": "settings",
+  "about": "about",
+  "resume": "resume",
+  "back": "back",
+  "backToTitle": "back to title",
+  "sound": "sound",
+  "music": "music",
+  "settingsTitle": "settings",
+  "pausedTitle": "game paused",
+  "finalScore": "final score",
+  "youReached": "you reached",
+  "accuracy": "accuracy",
+  "longestStreak": "longest streak",
+  "newPersonalBest": "new personal best",
+  "wave": "wave",
+  "waveClear": "wave {{n}} clear",
+  "score": "score",
+  "hint": "type the words to shoot!\nenter for emp",
+  "credits": "a typing shooter inspired by ztype\nbuilt with phaser 3"
+}

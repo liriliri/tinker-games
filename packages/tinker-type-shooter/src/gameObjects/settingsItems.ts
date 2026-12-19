@@ -2,7 +2,7 @@ import clamp from 'licia/clamp'
 import { VOLUME_STEP } from '../game/constants'
 import { setMusicVolume } from '../game/music'
 import { setSoundVolume } from '../game/sfx'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import {
   getMusicVolume,
   getSoundVolume,

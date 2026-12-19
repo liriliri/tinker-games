@@ -24,12 +24,12 @@ import { AudioKit } from './lib/audio'
 import {
   detectLocale,
   detectLocaleFallback,
-  copy,
   type Locale,
-} from './lib/i18n'
+} from 'tinker-share/lib/i18n'
 import { cellToWorld, createScene, updateSceneMotion } from './lib/scene'
 import {
   applyLocale as applyLocaleView,
+  copy,
   getGameUi,
   setDifficultySelection,
   setMenuVisible,

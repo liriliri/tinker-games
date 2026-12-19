@@ -1,7 +1,11 @@
 import { Game } from './game/game'
 import { preloadEagleModel } from './game/models'
-import { initLanguage } from './lib/i18n'
+import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'
+import enUS from './i18n/en-US.json'
+import zhCN from './i18n/zh-CN.json'
 import './ui/style.css'
+
+registerI18n({ 'en-US': enUS, 'zh-CN': zhCN })
 
 const TITLE_BANNER = 'images/title_banner.png'
 

@@ -4,9 +4,23 @@ import { MenuScene } from './scenes/MenuScene'
 import { GameScene } from './scenes/GameScene'
 import { bindRenderScale } from './lib/scale'
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from './lib/layout'
-import { initLanguage } from './lib/i18n'
+import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'
+import enUS from './i18n/en-US.json'
+import zhCN from './i18n/zh-CN.json'
 import { toCss } from './lib/util'
 import { COLORS } from './ui/constants'
+
+registerI18n(
+  { 'en-US': enUS, 'zh-CN': zhCN },
+  {
+    fonts: {
+      'en-US':
+        '"Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", "Varela Round", "Nunito", "Trebuchet MS", "Helvetica Neue", Arial, sans-serif',
+      'zh-CN':
+        '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif',
+    },
+  },
+)
 
 async function init() {
   await initLanguage()

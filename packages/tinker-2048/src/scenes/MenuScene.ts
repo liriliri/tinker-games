@@ -5,7 +5,7 @@ import {
   GAME_CONTAINER_MARGIN_BOTTOM,
   GAME_HEIGHT,
 } from '../lib/layout'
-import { t } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import { bindGamepad, type GamepadBinding } from '../lib/input'
 import { getStorage } from '../lib/storage'
 import { applyRenderScale, RELAYOUT_EVENT, s } from '../lib/scale'

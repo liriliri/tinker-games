@@ -30,7 +30,7 @@ import {
   type PlayerLayout,
 } from '../lib/layout'
 import { pauseBgm, playSound, startBgm, stopBgm } from '../lib/audio'
-import { t, tf } from '../lib/i18n'
+import { t, tf } from 'tinker-share/lib/i18n'
 import {
   bindGamepad,
   bindMenuGamepad,

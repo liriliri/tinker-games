@@ -1,0 +1,14 @@
+{
+  "statusHint": "Click a dot to trap the cat",
+  "statusWin": "The cat has nowhere to go. You win!",
+  "statusLose": "The cat reached the edge. You lose!",
+  "statusGameOverReset": "Game over. Starting a new round",
+  "statusInvalidCell": "Invalid cell",
+  "statusAlreadyWall": "That dot is already a wall",
+  "statusCatPosition": "That is where the cat is standing",
+  "statusCatSurrender": "The cat gives up. You win!",
+  "statusClicked": "You clicked",
+  "statusNoUndo": "Nothing to undo",
+  "reset": "Reset",
+  "undo": "Undo"
+}

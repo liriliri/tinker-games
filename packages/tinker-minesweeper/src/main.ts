@@ -2,7 +2,20 @@ import Phaser from 'phaser'
 import { GameScene } from './scenes/GameScene'
 import { bindRenderScale } from './lib/scale'
 import { FIELD_WIDTH, GAME_HEIGHT } from './lib/layout'
-import { initLanguage } from './lib/i18n'
+import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'
+import enUS from './i18n/en-US.json'
+import zhCN from './i18n/zh-CN.json'
+
+registerI18n(
+  { 'en-US': enUS, 'zh-CN': zhCN },
+  {
+    fonts: {
+      'en-US': '"Helvetica Neue", Arial, sans-serif',
+      'zh-CN':
+        '"PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif',
+    },
+  },
+)
 
 async function init() {
   await initLanguage()

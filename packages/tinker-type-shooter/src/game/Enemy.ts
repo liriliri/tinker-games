@@ -9,7 +9,7 @@ import {
 } from './constants'
 import { distanceTo } from './geometry'
 import { drawScale } from './sprites'
-import { getFontFamily } from '../lib/i18n'
+import { getFontFamily } from 'tinker-share/lib/i18n'
 import { px, view } from '../lib/scale'
 import { pickWord } from './words'
 import type { SfxName } from './sfx'

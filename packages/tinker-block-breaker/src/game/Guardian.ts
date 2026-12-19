@@ -1,4 +1,27 @@
+import { table } from 'tinker-share/lib/i18n'
+import clamp from 'licia/clamp'
 import { FIELD_LEFT, FIELD_RIGHT, FIELD_TOP } from './constants'
+
+type Messages = typeof import('../i18n/en-US.json')
+
+type GuardianKey =
+  | 'guardian1'
+  | 'guardian2'
+  | 'guardian3'
+  | 'guardian4'
+  | 'guardian5'
+  | 'guardian6'
+  | 'guardian7'
+  | 'guardian8'
+  | 'guardian9'
+  | 'guardian10'
+
+/** The name of the guardian on a stage, counted from 1 for stage 20. */
+export function guardianName(tier: number): string {
+  const index = clamp(Math.round(tier), 1, 10)
+  const key = ('guardian' + index) as GuardianKey
+  return table<Messages>()[key]
+}
 
 export interface Guardian {
   /** 1 for stage 20, up to 10 for stage 200. */

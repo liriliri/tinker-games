@@ -1,0 +1,14 @@
+{
+  "statusHint": "点击小圆点，围住小猫",
+  "statusWin": "猫已经无路可走，你赢了",
+  "statusLose": "猫已经跑到地图边缘了，你输了",
+  "statusGameOverReset": "游戏已经结束，重新开局",
+  "statusInvalidCell": "代码错误，当前位置不存在",
+  "statusAlreadyWall": "点击位置已经是墙了，禁止点击",
+  "statusCatPosition": "点击位置是猫当前位置，禁止点击",
+  "statusCatSurrender": "猫认输，你赢了！",
+  "statusClicked": "您点击了",
+  "statusNoUndo": "无路可退！！！",
+  "reset": "重置",
+  "undo": "回退"
+}

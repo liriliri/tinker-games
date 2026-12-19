@@ -12,7 +12,7 @@ import {
 } from '../gameObjects/Menu'
 import { volumeItems } from '../gameObjects/settingsItems'
 import { Starfield } from '../gameObjects/Starfield'
-import { getFontFamily, t } from '../lib/i18n'
+import { getFontFamily, t } from 'tinker-share/lib/i18n'
 import { px, updateView, view } from '../lib/scale'
 import { bindSceneEvents } from '../lib/scene'
 import { SCENE_GAME } from './GameScene'
