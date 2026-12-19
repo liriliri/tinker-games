@@ -10,6 +10,7 @@
   },
   "exports": {
     "./textures/*": "./src/textures/*.ts",
+    "./shaders": "./src/shaders/defineShader.ts",
     "./shaders/*": "./src/shaders/*.ts",
     "./models": "./src/models/defineModel.ts",
     "./lib/device": "./src/lib/device.ts",

@@ -1,3 +1,5 @@
+import { defineShader } from '../defineShader'
+import shaders from './shaders'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 
 /**
@@ -70,6 +72,10 @@ const SaltlineGradeShader = {
   `,
 }
 
-export function createGradePass() {
+function create() {
   return new ShaderPass(SaltlineGradeShader)
 }
+
+export const grade = defineShader({ ...shaders.grade, create })
+
+export default shaders.grade

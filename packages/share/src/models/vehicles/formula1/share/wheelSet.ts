@@ -63,7 +63,7 @@ import {
   tyreMaps,
 } from './wheelTyre'
 import * as THREE from 'three'
-import { chainCompile } from '../../../../shaders/chainCompile'
+import { chainCompile } from '../../../../shaders/share/chainCompile'
 
 export class WheelSet {
   materials: WheelMaterials

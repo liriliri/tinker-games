@@ -4,8 +4,9 @@ import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockCont
 import { inspector } from './inspector'
 import { models, type Model } from './models'
 import { reefLights } from '../models/environments/reef/lights'
-import { materials } from './materials'
-import { library } from './library'
+import { shaderPreviews, type Preview } from './shaders'
+import { materials, studioEnvironment } from './materials'
+import { library, type Catalog } from './library'
 import './style.css'
 
 const params = new URLSearchParams(location.search)
@@ -18,7 +19,6 @@ function numeric(key: string) {
   const value = params.get(key)?.trim()
   if (value && Number.isFinite(Number(value))) return Number(value)
 }
-const modelName = params.get('model')?.trim().toLowerCase()
 const clean = flag('clean') ?? false
 const rotateOverride = flag('rotate')
 const yaw = numeric('yaw')
@@ -43,9 +43,9 @@ scene.add(softbox)
 const stage = new T.Group()
 scene.add(stage)
 
-function makeEntry(model: Model) {
+function makeEntry(model: Model, catalog: Catalog) {
   async function create() {
-    const instance = await model.create()
+    const instance: Preview = await model.create()
     const { root } = instance
     // Morph bounds include the full tail bend. Measure the initial pose once
     // in model space so neither swimming nor preview yaw shifts the pivot.
@@ -71,6 +71,7 @@ function makeEntry(model: Model) {
   button.append(thumbnail, model.name)
   return {
     ...model,
+    catalog,
     async load() {
       users++
       try {
@@ -78,6 +79,7 @@ function makeEntry(model: Model) {
         button.removeAttribute('title')
         return {
           ...model,
+          catalog,
           thumbnail,
           button,
           instance,
@@ -99,7 +101,12 @@ function makeEntry(model: Model) {
     button,
   }
 }
-const entries = [...models, ...materials(renderer)].map(makeEntry)
+const environment = studioEnvironment(renderer)
+const entries = [
+  ...models.map((m) => makeEntry(m, 'Models')),
+  ...materials(environment).map((m) => makeEntry(m, 'Materials')),
+  ...shaderPreviews(environment).map((m) => makeEntry(m, 'Shaders')),
+]
 type Entry = (typeof entries)[number]
 type Loaded = NonNullable<Awaited<ReturnType<Entry['load']>>>
 let selected: Loaded | undefined
@@ -124,6 +131,11 @@ const play = button('play'),
   inspect = button('inspect')
 const pressed = (element: HTMLButtonElement, value: boolean) =>
   element.setAttribute('aria-pressed', String(value))
+const original = button('original')
+original.onclick = () => {
+  pressed(original, original.getAttribute('aria-pressed') !== 'true')
+  invalidate()
+}
 let playing = flag('play') ?? (time === undefined || time < 0)
 let span = 1
 for (const icon of document.querySelectorAll('svg'))
@@ -149,7 +161,7 @@ inspect.onclick = () => {
 }
 
 function mount(entry: Loaded) {
-  const sample = entry.category === 'Materials'
+  const sample = entry.catalog !== 'Models' && !entry.instance.render
   modelLights.visible = !sample
   softbox.visible = sample
   stage.clear().add(entry.instance.root)
@@ -181,7 +193,12 @@ function fitDistance(entry: Loaded, aspect: number) {
   const distance =
     Math.max(size.x / aspect, size.y) /
     (2 * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))
-  if (entry.category === 'Materials') return distance * 1.43
+  if (entry.catalog === 'Shaders' && !entry.instance.render) {
+    // Horizontal tiles need room for the nearest corner as the camera orbits.
+    if (size.y < size.z * 0.1) return Math.max(size.x / aspect, size.z) * 2.48
+    return distance * 1.43
+  }
+  if (entry.catalog === 'Materials') return distance * 1.43
   return distance * 1.35 + size.z / 2
 }
 function reset() {
@@ -208,9 +225,9 @@ async function select(item: Entry) {
     entry.instance.update?.(time)
   entry.button.setAttribute('aria-current', 'true')
   play.hidden = !entry.instance.update
-  document.title =
-    entry.name +
-    (entry.category === 'Materials' ? ' - Material Viewer' : ' - Model Viewer')
+  original.hidden = !entry.instance.render
+  pressed(original, false)
+  document.title = entry.name + ' - ' + entry.catalog.slice(0, -1) + ' Viewer'
   if (narrow.matches) nav.hidden = true
   reset()
 }
@@ -234,6 +251,16 @@ function resize() {
 // Draw one visible thumbnail per frame without resizing the viewer or moving its camera.
 const thumbnailCamera = camera.clone()
 const pending = new Set<Loaded>()
+function render(entry: Loaded, view: T.PerspectiveCamera) {
+  const paint = () =>
+    view === thumbnailCamera
+      ? renderer.render(scene, view)
+      : draw(renderer, view)
+  const bypass =
+    view !== thumbnailCamera && original.getAttribute('aria-pressed') === 'true'
+  if (entry.instance.render && !bypass) entry.instance.render(renderer, paint)
+  else paint()
+}
 function renderThumbnail() {
   const entry = pending.values().next().value
   if (!entry) return
@@ -245,7 +272,7 @@ function renderThumbnail() {
   frame(entry, thumbnailCamera)
   const ratio = renderer.getPixelRatio()
   renderer.setViewport(0, 0, width / ratio, height / ratio)
-  renderer.render(scene, thumbnailCamera)
+  render(entry, thumbnailCamera)
   thumbnail
     .getContext('2d')!
     .drawImage(
@@ -267,7 +294,7 @@ function renderThumbnail() {
 const byButton = new Map<Element, Entry>(
   entries.map((entry) => [entry.button, entry]),
 )
-// Bake at most one visible material per frame.
+// Load at most one visible surface or effect per frame.
 const queued = new Set<Entry>()
 function bakeNext() {
   const item = queued.values().next().value
@@ -284,7 +311,7 @@ const observer = new IntersectionObserver((changes) => {
     if (!change.isIntersecting) continue
     observer.unobserve(change.target)
     const entry = byButton.get(change.target)!
-    if (entry.category === 'Materials') {
+    if (entry.catalog !== 'Models') {
       queued.add(entry)
       continue
     }
@@ -295,18 +322,20 @@ const observer = new IntersectionObserver((changes) => {
 })
 for (const entry of entries) observer.observe(entry.button)
 resize()
-const initial =
-  entries.find((entry) => entry.id === modelName) ??
-  entries.find((entry) => entry.name.toLowerCase() === modelName)
-const materialName = params.get('material')?.toLowerCase()
-const samples = entries.filter((entry) => entry.category === 'Materials')
+const catalog: Catalog = params.has('shader')
+  ? 'Shaders'
+  : params.has('material')
+    ? 'Materials'
+    : 'Models'
+const query = params
+  .get(catalog.slice(0, -1).toLowerCase())
+  ?.trim()
+  .toLowerCase()
+const candidates = entries.filter((item) => item.catalog === catalog)
 const first =
-  materialName !== undefined
-    ? (samples.find(
-        (item) =>
-          item.id === materialName || item.name.toLowerCase() === materialName,
-      ) ?? samples[0])
-    : (initial ?? entries[0])
+  candidates.find(
+    (item) => item.id === query || item.name.toLowerCase() === query,
+  ) ?? candidates[0]
 library(nav, entries, first, select)
 select(first)
 new ResizeObserver(resize).observe(canvas)
@@ -401,6 +430,6 @@ renderer.setAnimationLoop(() => {
   if (queued.size && !pending.size) bakeNext()
   if (!dirty && !pending.size) return
   if (pending.size) renderThumbnail()
-  draw(renderer, camera)
+  if (selected) render(selected, camera)
   dirty = false
 })

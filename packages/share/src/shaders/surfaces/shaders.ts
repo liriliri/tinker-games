@@ -1,0 +1,17 @@
+import type { ShaderInfo } from '../types'
+
+export default {
+  slab: {
+    id: 'slab',
+    name: 'Concrete Slab',
+    category: 'surfaces',
+    type: 'patch',
+  },
+  snow: { id: 'snow', name: 'Snow', category: 'surfaces', type: 'patch' },
+  wetConcrete: {
+    id: 'wet-concrete',
+    name: 'Wet Concrete',
+    category: 'surfaces',
+    type: 'patch',
+  },
+} as const satisfies Record<string, ShaderInfo>

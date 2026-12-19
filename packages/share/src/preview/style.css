@@ -29,7 +29,7 @@ body {
 }
 nav,
 aside {
-  width: 208px;
+  width: 228px;
   padding: 8px;
   overflow: auto;
   --thumb: light-dark(#929292, #707070);
@@ -294,6 +294,7 @@ section button[aria-current='true'],
 }
 #catalog button {
   flex: 1;
+  padding-inline: 4px;
   justify-content: center;
   margin: 0;
   border-radius: 5px;

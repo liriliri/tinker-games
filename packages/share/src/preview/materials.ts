@@ -56,10 +56,10 @@ const samples: [
   ['Terrain', 'gravel', 'Gravel', gravel],
 ]
 
-export function materials(renderer: T.WebGLRenderer): Model[] {
+export function studioEnvironment(renderer: T.WebGLRenderer) {
   // Keep studio reflections local to the samples so model lighting stays unchanged.
   let studio: T.Texture | undefined
-  function environment() {
+  return function environment() {
     if (!studio) {
       const room = new RoomEnvironment()
       const pmrem = new T.PMREMGenerator(renderer)
@@ -69,6 +69,9 @@ export function materials(renderer: T.WebGLRenderer): Model[] {
     }
     return studio
   }
+}
+
+export function materials(environment: () => T.Texture): Model[] {
   return samples.map(([group, id, name, bake]) => ({
     category: 'Materials',
     group,

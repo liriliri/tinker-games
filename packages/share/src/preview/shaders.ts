@@ -1,0 +1,442 @@
+import * as T from 'three'
+import { shaders } from '../shaders/catalog'
+import type { ModelInstance } from '../models/types'
+import { models, type Model } from './models'
+import { makeRng } from '../textures/share/noise'
+import { createLeafAlphaMap } from '../textures/masks/leaf'
+import { createWetMask } from '../textures/masks/wetness'
+import { createSlabMaps } from '../textures/materials/slab'
+import { createConcreteMaps } from '../textures/materials/pouredConcrete'
+import { createRockMaps } from '../textures/terrain/rock'
+
+export interface Preview extends ModelInstance {
+  render?(renderer: T.WebGLRenderer, draw: () => void): void
+}
+
+type Entry = (typeof shaders)[number]
+const uniform = <T>(value: T) => ({ value })
+const vectors = (count: number) =>
+  Array.from({ length: count }, () => new T.Vector4(0, 0, 0, 0))
+const horizontal = (size: number, segments = 1) =>
+  new T.PlaneGeometry(size, size, segments, segments).rotateX(-Math.PI / 2)
+function white() {
+  const mask = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
+  mask.needsUpdate = true
+  return mask
+}
+
+// Each sample owns its meshes and generated maps. The studio probe is shared.
+function sample(
+  root: T.Object3D,
+  textures: T.Texture[] = [],
+  animate?: (time: number) => void,
+): Preview {
+  let time = 0
+  animate?.(time)
+  return {
+    root,
+    anchors: {},
+    animations: {},
+    update: animate ? (dt) => animate((time += dt)) : undefined,
+    dispose() {
+      root.traverse((node) => {
+        if (node instanceof T.Mesh) {
+          node.geometry.dispose()
+          node.material.dispose()
+        }
+      })
+      for (const map of textures) map.dispose()
+    },
+  }
+}
+
+async function graded(entry: Entry): Promise<Preview> {
+  const effect = await entry.load()
+  if (effect.type !== 'pass') throw new Error('Expected a postprocessing pass')
+  const reef = await models.find((m) => m.id === 'reef-garden')!.create()
+  const pass = effect.create()
+  pass.renderToScreen = true
+  const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType })
+  const viewport = new T.Vector4()
+  return {
+    ...reef,
+    render(renderer, draw) {
+      renderer.getViewport(viewport)
+      const ratio = renderer.getPixelRatio()
+      target.setSize(
+        Math.round(viewport.z * ratio),
+        Math.round(viewport.w * ratio),
+      )
+      renderer.setRenderTarget(target)
+      try {
+        draw()
+      } finally {
+        renderer.setRenderTarget(null)
+      }
+      pass.render(renderer, target, target, 0, false)
+    },
+    dispose() {
+      reef.dispose()
+      target.dispose()
+      pass.dispose()
+    },
+  }
+}
+
+async function canopy() {
+  const { canopy } = await import('../shaders/environment/canopy')
+  const alphaMap = createLeafAlphaMap()
+  const mat = new T.MeshLambertMaterial({
+    alphaMap,
+    alphaTest: 0.5,
+    side: T.DoubleSide,
+  })
+  const uTime = uniform(0)
+  canopy.apply(
+    mat,
+    {
+      uTime,
+      uLightDirection: uniform(new T.Vector3(-1, 1, 1).normalize()),
+      uLitColor: uniform(new T.Color(0x74bc30)),
+      uShadowColor: uniform(new T.Color(0x082f22)),
+      uHighlightColor: uniform(new T.Color(0xd4ec58)),
+      uLeafSparse: uniform(0),
+    },
+    0,
+  )
+  const random = makeRng(24)
+  const positions: number[] = []
+  const uv: number[] = []
+  const card = new T.PlaneGeometry(0.36, 0.36).toNonIndexed()
+  const point = new T.Vector3()
+  const matrix = new T.Matrix4()
+  for (let i = 0; i < 620; i++) {
+    const center = new T.Vector3().setFromSphericalCoords(
+      Math.cbrt(random()),
+      Math.acos(random() * 2 - 1),
+      random() * Math.PI * 2,
+    )
+    center.y *= 0.78
+    matrix
+      .makeRotationFromEuler(
+        new T.Euler(random() * Math.PI, random() * Math.PI, random() * Math.PI),
+      )
+      .setPosition(center)
+    for (let j = 0; j < 6; j++) {
+      point
+        .fromBufferAttribute(card.attributes.position, j)
+        .applyMatrix4(matrix)
+      positions.push(point.x, point.y, point.z)
+      uv.push(card.attributes.uv.getX(j), card.attributes.uv.getY(j))
+    }
+  }
+  card.dispose()
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geometry.computeVertexNormals()
+  return sample(new T.Mesh(geometry, mat), [alphaMap], (t) => (uTime.value = t))
+}
+
+async function surface(id: string, environment: () => T.Texture) {
+  if (id === 'ground-probe') {
+    const { groundProbe } = await import('../shaders/lighting/groundProbe')
+    const mat = new T.MeshPhysicalMaterial({
+      color: 0xb02a14,
+      metalness: 0.55,
+      roughness: 0.21,
+      clearcoat: 1,
+      envMap: environment(),
+    })
+    groundProbe.apply(
+      mat,
+      new T.Vector3(0.6, 0.75, 0.12),
+      uniform(new T.Vector4(0.13, 0.124, 0.118, 0.4)),
+      uniform(new T.Vector3(0.45, 1.6, 0.9)),
+    )
+    return sample(new T.Mesh(new T.SphereGeometry(1, 96, 64), mat))
+  }
+  if (id === 'slab') {
+    const { slab } = await import('../shaders/surfaces/slab')
+    const maps = createSlabMaps(256)
+    for (const map of Object.values(maps)) map.repeat.set(4, 4)
+    const mat = new T.MeshStandardMaterial({
+      ...maps,
+      envMap: environment(),
+      envMapIntensity: 0.5,
+    })
+    slab.apply(mat)
+    return sample(new T.Mesh(horizontal(4), mat), Object.values(maps))
+  }
+  if (id !== 'snow' && id !== 'wet-concrete')
+    throw new Error('Missing preview for ' + id)
+  const mask = white()
+  const uTime = uniform(0)
+  const uMaskScale = uniform(1 / 4)
+  if (id === 'snow') {
+    const { snow, MAX_SNOW_RUTS } = await import('../shaders/surfaces/snow')
+    const maps = createRockMaps()
+    const pixels = maps.map.image.data!
+    for (let i = 0; i < pixels.length; i += 4) {
+      const l = 170 + pixels[i] * 0.45
+      pixels[i] = Math.min(l, 245)
+      pixels[i + 1] = Math.min(l + 5, 250)
+      pixels[i + 2] = Math.min(l + 12, 255)
+    }
+    const mat = new T.MeshStandardMaterial({
+      ...maps,
+      normalScale: new T.Vector2(2, 2),
+      envMap: environment(),
+      envMapIntensity: 0.34,
+    })
+    const marks = vectors(MAX_SNOW_RUTS)
+    const directions = vectors(MAX_SNOW_RUTS)
+    snow.apply(
+      mat,
+      {
+        uSnowMask: uniform(mask),
+        uMaskScale,
+        uSnowUvScale: uniform(0.45),
+        uSnowDisplace: uniform(0.24),
+      },
+      {
+        uTime,
+        uSnowRuts: uniform(marks),
+        uSnowRutDir: uniform(directions),
+        uSnowRutLife: uniform(3),
+      },
+    )
+    return sample(
+      new T.Mesh(horizontal(4, 112), mat),
+      [mask, ...Object.values(maps)],
+      (t) => {
+        uTime.value = t
+        marks.forEach((mark, i) => {
+          const z = ((t + 2 + Math.floor(i / 2) * 0.16) % 3.84) - 1.92
+          mark.set(
+            Math.sin(z * 1.5) * 0.45 + (i % 2 ? 0.36 : -0.36),
+            z,
+            t - Math.floor(i / 2) * 0.065,
+            1,
+          )
+          directions[i]
+            .set(0.675 * Math.cos(z * 1.5), 1, 0, 0)
+            .normalize()
+            .setW(1.45)
+        })
+      },
+    )
+  }
+  const { wetConcrete, MAX_TANK_RIPPLES, MAX_TRACK_MARKS } =
+    await import('../shaders/surfaces/wetConcrete')
+  const maps = createConcreteMaps(256)
+  const wet = createWetMask(256, 8)
+  const mat = new T.MeshStandardMaterial({
+    ...maps,
+    envMap: environment(),
+    envMapIntensity: 0.85,
+  })
+  const ripples = vectors(MAX_TANK_RIPPLES)
+  wetConcrete.apply(mat, {
+    uTime,
+    uMaskScale,
+    uWetG: uniform(1),
+    uMask: uniform(wet.texture),
+    uRiverMask: uniform(mask),
+    uRiverCut: uniform(0),
+    uSnowMask: uniform(null),
+    uSnowCover: uniform(0),
+    uRipples: uniform(ripples),
+    uTrackMarks: uniform(vectors(MAX_TRACK_MARKS)),
+    uTrackMarkDir: uniform(vectors(MAX_TRACK_MARKS)),
+  })
+  const basins: number[] = []
+  for (let i = 0; i < wet.data.length; i += 4)
+    if (wet.data[i] < 55) basins.push(i / 4)
+  const random = makeRng(8)
+  for (const ripple of ripples) {
+    if (!basins.length) break
+    const i = random.pick(basins)
+    const scale = 4 / wet.size
+    ripple.set(
+      (i % wet.size) * scale - 2,
+      Math.floor(i / wet.size) * scale - 2,
+      0,
+      1,
+    )
+  }
+  return sample(
+    new T.Mesh(horizontal(4), mat),
+    [mask, wet.texture, ...Object.values(maps)],
+    (t) => {
+      uTime.value = t
+      ripples.forEach((r, i) => (r.z = t - ((t + i * 0.23) % 1.35)))
+    },
+  )
+}
+
+function explosion(mat: T.ShaderMaterial) {
+  const count = 96
+  const geo = new T.InstancedBufferGeometry()
+  const plane = new T.PlaneGeometry()
+  geo.setIndex(plane.index)
+  geo.setAttribute('position', plane.attributes.position)
+  geo.setAttribute('uv', plane.attributes.uv)
+  geo.instanceCount = count
+  // The vertex shader positions the sprites, so the base quad can't supply bounds.
+  geo.boundingBox = new T.Box3(
+    new T.Vector3(-2, -2, -2),
+    new T.Vector3(2, 2, 2),
+  )
+  geo.boundingSphere = geo.boundingBox.getBoundingSphere(new T.Sphere())
+  function attribute(name: string, n: number) {
+    const a = new T.InstancedBufferAttribute(new Float32Array(n * count), n)
+    geo.setAttribute(name, a)
+    return a
+  }
+  const pos = attribute('iPos', 3),
+    size = attribute('iSize', 1),
+    rot = attribute('iRot', 1),
+    col = attribute('iCol', 4),
+    misc = attribute('iMisc', 4)
+  const random = makeRng(99)
+  const particles = Array.from({ length: count }, () => ({
+    dir: new T.Vector3().setFromSphericalCoords(
+      random.range(0.2, 1.4),
+      Math.acos(random() * 2 - 1),
+      random() * Math.PI * 2,
+    ),
+    seed: random(),
+  }))
+  mat.uniforms.uSunV = uniform(new T.Vector3(-0.5, 1, 0.5).normalize())
+  const uTime = (mat.uniforms.uTime = uniform(0))
+  return sample(new T.Mesh(geo, mat), [], (t) => {
+    uTime.value = t
+    const elapsed = (t + 0.39) % 2.5
+    particles.forEach(({ dir, seed }, i) => {
+      const smoke = i < 38,
+        spark = i >= 68
+      const age = Math.max(0, elapsed - seed * 0.16)
+      const distance = (1 - Math.exp(-age * 3)) * (spark ? 1.65 : 1)
+      const rise = smoke ? age * 0.63 : spark ? -age * age * 0.83 : age * 0.23
+      pos.setXYZ(
+        i,
+        dir.x * distance,
+        dir.y * distance + rise - 0.3,
+        dir.z * distance,
+      )
+      rot.setX(i, seed * 6 + age)
+      const life = Math.max(0, 1 - age / (smoke ? 2.3 : spark ? 1.35 : 0.96))
+      size.setX(
+        i,
+        smoke ? 0.5 + age * 0.7 : spark ? life * 0.18 : life * (1.2 + seed),
+      )
+      misc.setXYZW(i, smoke ? 0 : spark ? 2 : 1, age, seed, 0)
+      if (smoke) col.setXYZW(i, 0.36, 0.33, 0.31, life * 0.78)
+      else col.setXYZW(i, 1, 0.12 + 0.56 * life * seed, 0.02, life)
+    })
+    for (const a of [pos, size, rot, col, misc]) a.needsUpdate = true
+  })
+}
+
+async function program(entry: Entry) {
+  const shader = await entry.load()
+  if (shader.type !== 'shader') throw new Error('Expected a shader program')
+  const mat = new T.ShaderMaterial({
+    vertexShader: shader.vertexShader,
+    fragmentShader: shader.fragmentShader,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+  })
+  if (entry.id === 'explosion') return explosion(mat)
+  const uSunDir = uniform(new T.Vector3(-0.35, 0.65, 0.75).normalize())
+  if (entry.id === 'sky') {
+    mat.side = T.FrontSide
+    mat.uniforms = {
+      uSunDir,
+      uZenith: uniform(new T.Color(0x5289d6)),
+      uHorizon: uniform(new T.Color(0xc8d6e6)),
+      uGround: uniform(new T.Color(0x8a93a0)),
+      uSunColor: uniform(new T.Color(0xffe8c8)),
+    }
+    return sample(new T.Mesh(new T.SphereGeometry(1, 96, 64), mat), [], (t) =>
+      uSunDir.value
+        .set(Math.sin(t * 0.45 - 0.35), 0.37, Math.cos(t * 0.45 - 0.35))
+        .normalize(),
+    )
+  }
+  if (entry.category !== 'water')
+    throw new Error('Missing preview for ' + entry.id)
+  // Both water programs output linear color for the game's postprocessing pass.
+  // Here they render straight to the display.
+  mat.fragmentShader = mat.fragmentShader.replace(
+    /}\s*$/,
+    '\n#include <colorspace_fragment>\n}',
+  )
+  const sea = entry.id === 'sea'
+  const size = sea ? 20 : 5
+  uSunDir.value.set(-0.48, 0.86, -0.25).normalize()
+  const uTime = uniform(0)
+  const uEye = uniform(new T.Vector3())
+  const water = new T.Mesh(horizontal(size, 144), mat)
+  water.onBeforeRender = (_renderer, _scene, camera) =>
+    uEye.value.copy(camera.position)
+  const maps = createRockMaps(128)
+  const mask = white()
+  mat.uniforms = {
+    uTime,
+    uSunDir,
+    uEye,
+    ...(sea
+      ? {
+          uOctaves: uniform(4),
+          uQuayHalf: uniform(2),
+          uCornerR: uniform(1),
+          uShore: uniform(0.2),
+          uSeaSize: uniform(size),
+          uBeachSnow: uniform(0),
+          uSandMap: uniform(maps.map),
+          uSandRepeat: uniform(new T.Vector2(4, 4)),
+        }
+      : {
+          uRiverCut: uniform(1),
+          uRiverMask: uniform(mask),
+          uMaskScale: uniform(1 / size),
+        }),
+  }
+  const bed = new T.Mesh(
+    horizontal(size),
+    new T.MeshBasicMaterial({
+      map: maps.map,
+      color: sea ? 0xffdaa0 : 0x185679,
+    }),
+  )
+  bed.position.y = -0.04
+  return sample(
+    new T.Group().add(bed, water),
+    [...Object.values(maps), mask],
+    (t) => (uTime.value = t),
+  )
+}
+
+export function shaderPreviews(environment: () => T.Texture): Model[] {
+  return shaders.map((entry) => {
+    const { id, name, category, type, search } = entry
+    const flat = category === 'water' || category === 'surfaces'
+    return {
+      id,
+      name,
+      category: 'Shaders',
+      group: category[0].toUpperCase() + category.slice(1),
+      search,
+      preview: { elevation: flat ? 0.92 : 0.12 },
+      async create() {
+        if (type === 'pass') return graded(entry)
+        if (type === 'shader') return program(entry)
+        if (id === 'canopy') return canopy()
+        return surface(id, environment)
+      },
+    }
+  })
+}

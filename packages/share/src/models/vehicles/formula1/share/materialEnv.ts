@@ -1,4 +1,4 @@
-import { applyGroundProbe } from '../../../../shaders/groundProbe'
+import { groundProbe } from '../../../../shaders/lighting/groundProbe'
 /**
  * The environment response every car material shares.
  */
@@ -123,16 +123,7 @@ export function envResponse<T extends THREE.Material>(
   // writing one retunes the horizon on the whole car.
   mat.userData.apexGround = ENV_GROUND.value
   mat.userData.apexSkyCurve = ENV_SKY_CURVE.value
-  mat.onBeforeCompile = (shader) => {
-    applyGroundProbe(
-      shader,
-      gain,
-      ENV_GROUND,
-      ENV_SKY_CURVE,
-      Boolean(ENV_DEBUG),
-    )
-  }
-  mat.customProgramCacheKey = () => 'apexEnvGain'
+  groundProbe.apply(mat, gain, ENV_GROUND, ENV_SKY_CURVE, Boolean(ENV_DEBUG))
   // Other modules legitimately clone these (`wheels.js` derives the aero-cover
   // paint from `paintSecondary`, `livery.makeDecalPlane` clones `decal`), and a
   // bare clone would silently drop back to the renderer's 1.0 and stop matching

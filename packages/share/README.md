@@ -21,7 +21,36 @@ Do **not** add shared components, styles, or design tokens — those belong to t
 | Game utilities | `src/lib/*.ts` | Device detection, gamepads, math and i18n |
 | Three.js utilities | `src/lib/three/` | Geometry and shadows |
 | Textures | `src/textures/<category>/` | Materials, terrain, roads, decals and masks |
+| Shaders | `src/shaders/<category>/` | GLSL programs, material patches and postprocessing passes |
 | Model families | `src/models/<category>/<family>/` | Model builders and family-specific helpers |
+
+Import shaders directly from `tinker-share/shaders/<category>/<file>`.
+Each category's `shaders.ts` lists lightweight metadata keyed by file name.
+Use a unique kebab-case ID and export the definition under the same name
+as the file. The default export is its metadata, as for individual models.
+
+```ts
+import { defineShader } from '../defineShader'
+import shaders from './shaders'
+
+export const sea = defineShader({
+  ...shaders.sea,
+  vertexShader,
+  fragmentShader,
+})
+
+export default shaders.sea
+```
+
+- `shader` exposes `vertexShader` and `fragmentShader`. Pass those two fields
+  to Three.js and supply uniforms from the scene.
+- `patch` exposes `apply(material, ...args)`. Use `share/chainCompile` when
+  combining multiple patches on one material.
+- `pass` exposes `create()` to create a fresh postprocessing pass.
+
+Vite tools can import `shaders` from `tinker-share/shaders/catalog` to search
+metadata and call an entry's `load()` on demand. Games import the individual
+file to retain its exact material and uniform types.
 
 Import texture generators by file. Keep model-specific code such as the Formula 1
 asset registry in the model family's `share/` folder.
@@ -138,11 +167,16 @@ devices:
 UA Client Hints cannot help either: `Sec-CH-UA-Mobile` is a boolean, and a
 tablet answers `?0`, the same value a desktop sends.
 
-## Model preview
+## Model, material and shader preview
 
 Run `npm run dev` in `packages/share` to open the Vite viewer. Drag to orbit,
 scroll to zoom, and right-drag to pan. On touchscreens, use two fingers to
 pan or pinch to zoom.
+
+Select Shaders to browse effects by category. Open `/?shader=sea` to view
+animated waves or `/?shader=grade` to compare the reef with its original colors
+using the half-filled circle in the toolbar. The preview supplies sample
+geometry, textures and uniforms independently of the games.
 
 Open a specific model with `/?model=shark&rotate=false`. For a still image
 without the viewer UI, use
@@ -151,8 +185,10 @@ without the viewer UI, use
 | Parameter   | Effect                                                                                                     |
 | ----------- | ---------------------------------------------------------------------------------------------------------- |
 | `model`     | Catalog ID or display name, case insensitive. Unknown values select the first model.                       |
+| `material`  | Material ID or display name, e.g. `brushed-metal`. |
+| `shader`    | Shader ID or display name, e.g. `wet-concrete`. |
 | `rotate`    | Enable or disable automatic camera rotation.                                                               |
-| `play`      | Play or pause the model animation independently of rotation.                                               |
+| `play`      | Play or pause the animation independently of rotation.                                               |
 | `time`      | Advance the animation by this many seconds on selection. Pauses by default unless `play=true`.             |
 | `yaw`       | Horizontal model angle in degrees. For fish, use 0 for front, -90 for left-facing and 90 for right-facing. |
 | `elevation` | Camera elevation in degrees from -90 to 90.                                                                |

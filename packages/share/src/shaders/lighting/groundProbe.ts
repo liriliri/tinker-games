@@ -1,3 +1,5 @@
+import { defineShader } from '../defineShader'
+import shaders from './shaders'
 import * as THREE from 'three'
 
 const GROUND_PROBE = /* glsl */ `
@@ -46,20 +48,29 @@ const ENV_PARS =
     )
 
 /** Patch the physical environment chunk with a roughness-dependent horizon. */
-export function applyGroundProbe(
-  shader: THREE.WebGLProgramParametersWithUniforms,
+function apply(
+  material: THREE.Material,
   gain: THREE.Vector3,
   ground: THREE.IUniform<THREE.Vector4>,
   skyCurve: THREE.IUniform<THREE.Vector3>,
   debug = false,
 ) {
-  shader.uniforms.apexEnvGain = { value: gain }
-  shader.uniforms.apexGround = ground
-  shader.uniforms.apexSkyCurve = skyCurve
-  shader.fragmentShader =
-    (debug ? '#define GROUND_PROBE_DEBUG\n' : '') +
-    shader.fragmentShader.replace(
-      '#include <envmap_physical_pars_fragment>',
-      ENV_PARS,
-    )
+  // A clone can already have a probe. Replace it before adding wheel patches.
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.apexEnvGain = { value: gain }
+    shader.uniforms.apexGround = ground
+    shader.uniforms.apexSkyCurve = skyCurve
+    shader.fragmentShader =
+      (debug ? '#define GROUND_PROBE_DEBUG\n' : '') +
+      shader.fragmentShader.replace(
+        '#include <envmap_physical_pars_fragment>',
+        ENV_PARS,
+      )
+  }
+  material.customProgramCacheKey = () =>
+    debug ? 'apexEnvGain-debug' : 'apexEnvGain'
 }
+
+export const groundProbe = defineShader({ ...shaders.groundProbe, apply })
+
+export default shaders.groundProbe

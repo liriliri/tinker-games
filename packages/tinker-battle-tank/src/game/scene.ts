@@ -22,12 +22,9 @@ import {
 import type { Battlefield } from './battlefield'
 import { BrickDebrisSystem } from './brickDebris'
 import { ExplosionSystem } from './explosionFx'
-import { createGradePass } from './grade'
-import {
-  augmentWetConcrete,
-  createWetGroundSystem,
-  type WetGroundSystem,
-} from './puddles'
+import { wetConcrete } from 'tinker-share/shaders/surfaces/wetConcrete'
+import { grade } from 'tinker-share/shaders/postprocessing/grade'
+import { createWetGroundSystem, type WetGroundSystem } from './puddles'
 
 import { createSea, DECK_CLEARANCE, ISLAND_TOP_Y, type SeaSystem } from './sea'
 
@@ -188,7 +185,7 @@ export class BattleScene {
   private readonly renderer: THREE.WebGLRenderer
   private readonly composer: EffectComposer
   /** Grade + tone map + sRGB in a single full-screen pass. */
-  private readonly gradePass: ReturnType<typeof createGradePass>
+  private readonly gradePass: ReturnType<typeof grade.create>
   private readonly riverWater = createRiverMaterial(
     new THREE.Vector3(11, 13, 7),
     FIELD_SIZE,
@@ -267,7 +264,7 @@ export class BattleScene {
     // sRGB — one full-screen pass instead of two.
     this.composer = new EffectComposer(this.renderer)
     this.composer.addPass(new RenderPass(this.scene, this.camera))
-    this.gradePass = createGradePass()
+    this.gradePass = grade.create()
     this.composer.addPass(this.gradePass)
 
     this.resize()
@@ -357,7 +354,7 @@ export class BattleScene {
       color: 0xd0d5dc,
       exclusive: true,
     })
-    augmentWetConcrete(arenaMaterial, this.wetGround.uniforms)
+    wetConcrete.apply(arenaMaterial, this.wetGround.uniforms)
 
     const arena = new THREE.Mesh(
       new THREE.PlaneGeometry(FIELD_SIZE, FIELD_SIZE),
@@ -527,7 +524,7 @@ export class BattleScene {
     this.scene.add(this.steelMesh)
 
     // River trough: concrete underlay (seals holes) + curb on the rim.
-    // Do NOT augmentWetConcrete — that shader discards river UVs and would erase the trough.
+    // Do NOT apply wetConcrete — that shader discards river UVs and would erase the trough.
     const bedMaps = this.arenaConcrete ?? createConcreteMaps(512)
     const floorMaterial = createRiverFloorMaterial(bedMaps)
 

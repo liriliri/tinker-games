@@ -1,6 +1,7 @@
 import type { Model } from './models'
 
-type Item = Model & { button: HTMLButtonElement }
+export type Catalog = 'Models' | 'Materials' | 'Shaders'
+type Item = Model & { button: HTMLButtonElement; catalog: Catalog }
 
 function branch(parent: HTMLElement, label: string) {
   const details = document.createElement('details')
@@ -52,17 +53,16 @@ export function library<T extends Item>(
     }
   }
   const branches: (ReturnType<typeof branch> & { items: Item[] })[] = []
-  const models = entries.filter((item) => item.category !== 'Materials')
-  const materials = entries.filter((item) => item.category === 'Materials')
-  groups(nav, models, 'category')
-  groups(nav, materials, 'group')
   const tabs = nav.querySelectorAll<HTMLButtonElement>('#catalog button')
   let current = initial
-  function switchTo(samples: boolean) {
-    tabs.forEach((tab, index) =>
-      tab.setAttribute('aria-pressed', String(index === Number(samples))),
+  function switchTo() {
+    tabs.forEach((tab) =>
+      tab.setAttribute(
+        'aria-pressed',
+        String(tab.textContent === current.catalog),
+      ),
     )
-    const label = samples ? 'materials' : 'models'
+    const label = current.catalog.toLowerCase()
     input.placeholder = 'Search ' + label
     input.setAttribute('aria-label', input.placeholder)
     empty.textContent = 'No matching ' + label
@@ -70,12 +70,14 @@ export function library<T extends Item>(
     filter()
     current.button.scrollIntoView({ block: 'nearest' })
   }
-  for (const [index, items] of [models, materials].entries()) {
+  for (const tab of tabs) {
+    const items = entries.filter((item) => item.catalog === tab.textContent)
+    groups(nav, items, tab.textContent === 'Models' ? 'category' : 'group')
     let last = items.includes(initial) ? initial : items[0]
-    tabs[index].onclick = () => {
+    tab.onclick = () => {
       if (items.includes(current)) return
       current = last
-      switchTo(index === 1)
+      switchTo()
       select(last)
     }
     for (const item of items)
@@ -88,7 +90,7 @@ export function library<T extends Item>(
     const terms = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean)
     for (const entry of entries)
       entry.button.hidden =
-        materials.includes(entry) !== materials.includes(current) ||
+        entry.catalog !== current.catalog ||
         !terms.every((term) => entry.search.includes(term))
     for (const branch of branches)
       branch.filter(
@@ -98,5 +100,5 @@ export function library<T extends Item>(
     empty.hidden = entries.some((item) => !item.button.hidden)
   }
   input.oninput = filter
-  switchTo(materials.includes(initial))
+  switchTo()
 }

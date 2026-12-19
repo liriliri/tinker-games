@@ -11,6 +11,7 @@
         <div id="catalog" role="group" aria-label="Asset type">
           <button aria-pressed="true">Models</button>
           <button aria-pressed="false">Materials</button>
+          <button aria-pressed="false">Shaders</button>
         </div>
         <input
           type="search"
@@ -36,9 +37,20 @@
             <circle cx="6" cy="5" r="2" />
           </svg>
         </button>
-        <button id="inspect" title="Model inspector" aria-pressed="false">
+        <button id="inspect" title="Display modes" aria-pressed="false">
           <svg>
             <path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" />
+          </svg>
+        </button>
+        <button
+          id="original"
+          title="Show original colors"
+          aria-pressed="false"
+          hidden
+        >
+          <svg>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 3v18M12 3a9 9 0 0 1 0 18Z" fill="currentColor" />
           </svg>
         </button>
         <button id="rotate" title="Auto rotate">
