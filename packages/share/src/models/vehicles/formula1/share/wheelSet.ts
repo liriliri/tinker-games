@@ -7,7 +7,7 @@
 import { assets } from './assets'
 import { mergeGeometries } from '../../../../lib/three/geometry'
 import { clamp } from '../../../../lib/math'
-import { hashSeed, makeRng } from './rng'
+import { hashSeed, makeRng } from '../../../../textures/share/noise'
 import { setEnvGain } from './materialEnv'
 import {
   COVER_OUTER,
@@ -63,7 +63,7 @@ import {
   tyreMaps,
 } from './wheelTyre'
 import * as THREE from 'three'
-import { chainCompile } from './wheelShader'
+import { chainCompile } from '../../../../shaders/chainCompile'
 
 export class WheelSet {
   materials: WheelMaterials

@@ -6,8 +6,12 @@
     <title>Model Viewer</title>
   </head>
   <body>
-    <nav aria-label="Models">
+    <nav aria-label="Asset library">
       <header>
+        <div id="catalog" role="group" aria-label="Asset type">
+          <button aria-pressed="true">Models</button>
+          <button aria-pressed="false">Materials</button>
+        </div>
         <input
           type="search"
           placeholder="Search models"
@@ -17,9 +21,9 @@
       <p role="status" hidden>No matching models</p>
     </nav>
     <main>
-      <canvas id="view" aria-label="Model preview"></canvas>
+      <canvas id="view" aria-label="3D preview"></canvas>
       <div role="toolbar" aria-label="Viewer controls">
-        <button id="library" title="Models">
+        <button id="library" title="Asset library">
           <svg><path d="M3 4h18v16H3zM9 4v16" /></svg>
         </button>
         <button id="person" title="First person (click view to lock mouse)">

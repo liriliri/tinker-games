@@ -1,0 +1,28 @@
+import { clamp } from '../../lib/math'
+import { seamlessFbm, worley } from '../share/noise'
+import { bakeSurface, cached, type MaterialMaps } from '../share/surface'
+
+export interface GravelOptions {
+  size?: number
+  key?: string
+}
+
+export function gravel(options: GravelOptions = {}): MaterialMaps {
+  const { size = 512 } = options
+  return cached(options.key ?? `gravel:${size}`, () =>
+    bakeSurface(size, 2.6, 1.5, (u, v, t) => {
+      const s1 = 1 - worley(u, v, 26, 5)
+      const s2 = 1 - worley(u, v, 55, 17)
+      const s3 = seamlessFbm(u, v, { freq: 150, octaves: 2, seed: 29 })
+      const stone = clamp(s1 * 0.7 + s2 * 0.45, 0, 1)
+      const l = 0.34 + stone * 0.24 + s3 * 0.06
+      t.r = l * 1.06
+      t.g = l
+      t.b = l * 0.86
+      t.h = stone * 0.85 + s3 * 0.15
+      t.ao = 0.5 + stone * 0.5
+      t.rough = clamp(0.9 - stone * 0.12, 0.6, 1)
+      t.metal = 0
+    }),
+  )
+}

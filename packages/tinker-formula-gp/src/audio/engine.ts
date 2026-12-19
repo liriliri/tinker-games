@@ -23,7 +23,7 @@
  */
 
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
-import { rngFor, type Rng } from 'tinker-share/models/vehicles/formula1'
+import { rngFor, type Rng } from 'tinker-share/textures/share/noise'
 
 const SPEED_OF_SOUND = 343
 

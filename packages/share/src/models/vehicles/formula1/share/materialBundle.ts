@@ -5,7 +5,12 @@
  */
 
 import { assets } from './assets'
-import { cloneMaps, mapsToMaterial, rubber, setRepeat } from './procedural'
+import { rubber } from '../../../../textures/materials/rubber'
+import {
+  cloneMaps,
+  mapsToMaterial,
+  setRepeat,
+} from '../../../../textures/share/surface'
 import { clamp, lerp } from '../../../../lib/math'
 import { buildTeamDecals } from './liveryDecals'
 import { bodySurfaceMaps } from './liverySurface'

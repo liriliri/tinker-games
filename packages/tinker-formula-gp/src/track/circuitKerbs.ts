@@ -2,7 +2,12 @@
  * Kerbs: the painted, sausage and astro rumble strips along the track edge.
  */
 import * as THREE from 'three'
-import { assets, hashSeed, makeRng, cloneMaps, concrete, grass, kerbStripe, mapsToMaterial, setRepeat } from 'tinker-share/models/vehicles/formula1'
+import { assets } from 'tinker-share/models/vehicles/formula1'
+import { concrete } from 'tinker-share/textures/road/concrete'
+import { grass } from 'tinker-share/textures/terrain/grass'
+import { hashSeed, makeRng } from 'tinker-share/textures/share/noise'
+import { kerbStripe } from 'tinker-share/textures/road/kerbStripe'
+import { cloneMaps, mapsToMaterial, setRepeat } from 'tinker-share/textures/share/surface'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 
 

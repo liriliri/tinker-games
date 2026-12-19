@@ -4,8 +4,8 @@
  * THE RIGHT FLANK IS ROTATED 180 deg, NOT MIRRORED: v is the ring angle measured UP from +X (so canvas Y runs the other way) and an observer on the right sees the nose on their right (so u runs right-to-left). Two flips = a 180 deg rotation, so face: right draws with scale(-1, -1).
  */
 
-import type { Ctx2D } from './procedural'
-import { makeRng } from './rng'
+import type { Ctx2D } from '../../../../textures/share/canvas'
+import { makeRng } from '../../../../textures/share/noise'
 import {
   BODY_V,
   FILL_SPONSORS,

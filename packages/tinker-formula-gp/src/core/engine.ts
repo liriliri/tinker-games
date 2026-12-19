@@ -37,7 +37,8 @@
 
 import * as THREE from 'three'
 
-import { assets, type CarModel, type WheelSet, makeRng, hashSeed } from 'tinker-share/models/vehicles/formula1'
+import { assets, type CarModel, type WheelSet } from 'tinker-share/models/vehicles/formula1'
+import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
 import { Input } from './input'
 import { Sky } from '../render/sky'
 import { Lighting } from '../render/lighting'

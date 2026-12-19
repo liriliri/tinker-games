@@ -3,7 +3,7 @@
  */
 
 import { assets } from './assets'
-import { makeCanvas, type Canvas2D } from './procedural'
+import { makeCanvas, type Canvas2D } from '../../../../textures/share/canvas'
 import { LIVERY_H, LIVERY_SS, LIVERY_W } from './liveryConstants'
 import { basecoatTeam, paintDefault } from './liveryMarkings'
 import { ctx2d } from './liveryPainter'

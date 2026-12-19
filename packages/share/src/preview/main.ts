@@ -4,6 +4,7 @@ import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockCont
 import { inspector } from './inspector'
 import { models, type Model } from './models'
 import { reefLights } from '../models/environments/reef/lights'
+import { materials } from './materials'
 import { library } from './library'
 import './style.css'
 
@@ -33,7 +34,12 @@ const controls = new OrbitControls(camera, canvas)
 controls.enableDamping = true
 controls.autoRotateSpeed = 1
 const scene = new T.Scene()
-reefLights(scene)
+const modelLights = new T.Group()
+reefLights(modelLights)
+scene.add(modelLights)
+const softbox = new T.DirectionalLight(0xffffff, 1.65)
+softbox.position.set(-4, 5, 3)
+scene.add(softbox)
 const stage = new T.Group()
 scene.add(stage)
 
@@ -93,7 +99,7 @@ function makeEntry(model: Model) {
     button,
   }
 }
-const entries = models.map(makeEntry)
+const entries = [...models, ...materials(renderer)].map(makeEntry)
 type Entry = (typeof entries)[number]
 type Loaded = NonNullable<Awaited<ReturnType<Entry['load']>>>
 let selected: Loaded | undefined
@@ -143,6 +149,9 @@ inspect.onclick = () => {
 }
 
 function mount(entry: Loaded) {
+  const sample = entry.category === 'Materials'
+  modelLights.visible = !sample
+  softbox.visible = sample
   stage.clear().add(entry.instance.root)
   stage.position.copy(entry.instance.center).negate()
 }
@@ -172,6 +181,7 @@ function fitDistance(entry: Loaded, aspect: number) {
   const distance =
     Math.max(size.x / aspect, size.y) /
     (2 * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))
+  if (entry.category === 'Materials') return distance * 1.43
   return distance * 1.35 + size.z / 2
 }
 function reset() {
@@ -198,12 +208,13 @@ async function select(item: Entry) {
     entry.instance.update?.(time)
   entry.button.setAttribute('aria-current', 'true')
   play.hidden = !entry.instance.update
-  document.title = entry.name + ' - Model Viewer'
+  document.title =
+    entry.name +
+    (entry.category === 'Materials' ? ' - Material Viewer' : ' - Model Viewer')
   if (narrow.matches) nav.hidden = true
   reset()
 }
-library(nav, entries)
-for (const entry of entries) entry.button.onclick = () => select(entry)
+
 function resize() {
   invalidate()
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -256,11 +267,27 @@ function renderThumbnail() {
 const byButton = new Map<Element, Entry>(
   entries.map((entry) => [entry.button, entry]),
 )
+// Bake at most one visible material per frame.
+const queued = new Set<Entry>()
+function bakeNext() {
+  const item = queued.values().next().value
+  if (!item) return
+  queued.delete(item)
+  if (item.button.getClientRects().length)
+    item.load().then((loaded) => {
+      if (loaded) pending.add(loaded)
+    })
+  else observer.observe(item.button)
+}
 const observer = new IntersectionObserver((changes) => {
   for (const change of changes) {
     if (!change.isIntersecting) continue
     observer.unobserve(change.target)
     const entry = byButton.get(change.target)!
+    if (entry.category === 'Materials') {
+      queued.add(entry)
+      continue
+    }
     entry.load().then((loaded) => {
       if (loaded) pending.add(loaded)
     })
@@ -271,7 +298,17 @@ resize()
 const initial =
   entries.find((entry) => entry.id === modelName) ??
   entries.find((entry) => entry.name.toLowerCase() === modelName)
-select(initial ?? entries[0])
+const materialName = params.get('material')?.toLowerCase()
+const samples = entries.filter((entry) => entry.category === 'Materials')
+const first =
+  materialName !== undefined
+    ? (samples.find(
+        (item) =>
+          item.id === materialName || item.name.toLowerCase() === materialName,
+      ) ?? samples[0])
+    : (initial ?? entries[0])
+library(nav, entries, first, select)
+select(first)
 new ResizeObserver(resize).observe(canvas)
 
 function setRotate(value: boolean) {
@@ -361,6 +398,7 @@ renderer.setAnimationLoop(() => {
     move(dt)
     invalidate()
   }
+  if (queued.size && !pending.size) bakeNext()
   if (!dirty && !pending.size) return
   if (pending.size) renderThumbnail()
   draw(renderer, camera)

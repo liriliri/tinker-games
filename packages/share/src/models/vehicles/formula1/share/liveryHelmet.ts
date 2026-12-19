@@ -4,7 +4,7 @@
 
 import { assets } from './assets'
 import { loft } from '../../../../lib/three/geometry'
-import { makeCanvas, type Canvas2D } from './procedural'
+import { makeCanvas, type Canvas2D } from '../../../../textures/share/canvas'
 import { ctx2d } from './liveryPainter'
 import type { Driver, Team } from './types'
 import * as THREE from 'three'

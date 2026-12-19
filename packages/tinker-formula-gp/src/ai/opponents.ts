@@ -34,7 +34,8 @@
 
 import * as THREE from 'three'
 import { clamp, lerp } from 'tinker-share/lib/math'
-import { makeRng, hashSeed, type Rng, buildLiveryTexture, createCarModel, type CarModel, type GridEntry } from 'tinker-share/models/vehicles/formula1'
+import { buildLiveryTexture, createCarModel, type CarModel, type GridEntry } from 'tinker-share/models/vehicles/formula1'
+import { makeRng, hashSeed, type Rng } from 'tinker-share/textures/share/noise'
 import {
   Vehicle,
   type VehicleCircuit,

@@ -2,7 +2,12 @@
  * Terrain, run-off, verge and service road: the ground the circuit sits on.
  */
 import * as THREE from 'three'
-import { assets, grass, gravel, asphalt, mapsToMaterial, setRepeat, cloneMaps, makeRng, hashSeed, seamlessFbm, ridged } from 'tinker-share/models/vehicles/formula1'
+import { assets } from 'tinker-share/models/vehicles/formula1'
+import { asphalt } from 'tinker-share/textures/road/asphalt'
+import { grass } from 'tinker-share/textures/terrain/grass'
+import { gravel } from 'tinker-share/textures/terrain/gravel'
+import { makeRng, hashSeed, seamlessFbm, ridged } from 'tinker-share/textures/share/noise'
+import { mapsToMaterial, setRepeat, cloneMaps } from 'tinker-share/textures/share/surface'
 
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { type CorridorInfo, type EnvironmentCircuitNearest, type EnvironmentCircuitSample, type PaintBucket, ARMCO, CARVE_DEPTH, TECPRO, TYRES, UP, VERGE_DROP, VERGE_TAIL, WALL, _fa, _fb, _m2, _v } from '../environmentCommon'

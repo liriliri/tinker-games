@@ -5,10 +5,10 @@
  */
 
 import { assets } from './assets'
-import { dataTexture } from './procedural'
+import { dataTexture } from '../../../../textures/share/surface'
 import { sobelNormalBytes } from '../../../../lib/three/texture'
 import { clamp } from '../../../../lib/math'
-import { seamlessFbm } from './rng'
+import { seamlessFbm } from '../../../../textures/share/noise'
 import type { CarbonWeaveMaps, MipLevel } from './materialTypes'
 import * as THREE from 'three'
 

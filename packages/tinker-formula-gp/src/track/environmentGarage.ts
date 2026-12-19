@@ -2,7 +2,7 @@
  * Procedural canvas textures for the pit garages and the garage signage.
  */
 import * as THREE from 'three'
-import { makeRng, hashSeed } from 'tinker-share/models/vehicles/formula1'
+import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
 import { clamp } from 'tinker-share/lib/math'
 import { TEAMS } from '../car/teams'
 import { _col } from './environmentCommon'

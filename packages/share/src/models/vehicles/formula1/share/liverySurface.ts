@@ -5,10 +5,10 @@
  */
 
 import { assets } from './assets'
-import { makeCanvas } from './procedural'
+import { makeCanvas } from '../../../../textures/share/canvas'
 import { sobelNormalBytes } from '../../../../lib/three/texture'
 import { clamp, smoothstep } from '../../../../lib/math'
-import { seamlessFbm, makeRng } from './rng'
+import { seamlessFbm, makeRng } from '../../../../textures/share/noise'
 import { V_CARBON_HI, V_CARBON_LO } from './liveryConstants'
 import { PANEL_LINES } from './liveryMarkings'
 import { ctx2d, dataTex, gauss, gridSample } from './liveryPainter'

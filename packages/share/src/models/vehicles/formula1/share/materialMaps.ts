@@ -5,14 +5,16 @@
 import { assets } from './assets'
 import {
   brushedMetal,
+  type BrushedMetalOptions,
+} from '../../../../textures/materials/brushedMetal'
+import {
   cloneMaps,
   dataTexture,
   setRepeat,
-  type BrushedMetalOptions,
   type MaterialMaps,
-} from './procedural'
+} from '../../../../textures/share/surface'
 import { sobelNormalBytes } from '../../../../lib/three/texture'
-import { seamlessFbm, makeRng } from './rng'
+import { seamlessFbm, makeRng } from '../../../../textures/share/noise'
 import * as THREE from 'three'
 
 function normalTex(bytes: Uint8Array, size: number): THREE.DataTexture {

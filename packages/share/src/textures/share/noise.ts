@@ -1,15 +1,4 @@
-/**
- * FORMULA GP — deterministic randomness.
- *
- * Every random value in the game must come from here so captures are
- * byte-reproducible. `Math.random` is banned outside this module.
- *
- * The noise here is the seamless kind: it tiles across u,v in [0,1), which
- * is what the track surfaces need. The cheaper value-noise pair in
- * `lib/math` is not interchangeable with it.
- */
-
-/** Global master seed. Change it and the whole world regenerates identically. */
+/** Seeded randomness and periodic noise for seamless tiles. */
 const MASTER_SEED = 0x5f1a17
 
 /** Seeded generator returned by `makeRng` / `rngFor`. */

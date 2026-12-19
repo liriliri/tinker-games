@@ -7,7 +7,7 @@
 import { assets } from './assets'
 import { loft, mergeGeometries } from '../../../../lib/three/geometry'
 import { clamp, lerp, smoothstep } from '../../../../lib/math'
-import { hashSeed, makeRng } from './rng'
+import { hashSeed, makeRng } from '../../../../textures/share/noise'
 import {
   HALF_PROFILE,
   PROFILE,

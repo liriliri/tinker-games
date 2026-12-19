@@ -5,7 +5,7 @@
  */
 
 import * as THREE from 'three'
-import { makeRng, hashSeed, seamlessFbm, type Rng } from 'tinker-share/models/vehicles/formula1'
+import { makeRng, hashSeed, seamlessFbm, type Rng } from 'tinker-share/textures/share/noise'
 import { clamp } from 'tinker-share/lib/math'
 
 // -- Public shapes --

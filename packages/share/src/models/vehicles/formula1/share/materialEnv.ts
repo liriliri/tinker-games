@@ -1,3 +1,4 @@
+import { applyGroundProbe } from '../../../../shaders/groundProbe'
 /**
  * The environment response every car material shares.
  */
@@ -46,84 +47,12 @@ const ENV_GROUND = { value: new THREE.Vector4(0.13, 0.124, 0.118, 0.4) }
  */
 const ENV_SKY_CURVE = { value: new THREE.Vector3(0.45, 1.6, 0.9) }
 
-const FORMULA_ENV_GROUND = /* glsl */ `
-uniform vec3 apexEnvGain;
-uniform vec4 apexGround;
-uniform vec3 apexSkyCurve;
-
-vec3 apexSkyContrast( const in vec3 rad, const in vec3 avg ) {
-  vec3 e = max( vec3( 0.0 ), ( rad - avg * apexSkyCurve.x ) * apexSkyCurve.y );
-  float k = smoothstep( apexSkyCurve.z, apexSkyCurve.z * 2.5, dot( rad, vec3( 0.2126, 0.7152, 0.0722 ) ) );
-  return mix( e, rad, k );
-}
-
-vec3 apexGroundProbe( const in vec3 rawSky, const in vec3 skyAvg, const in vec3 dir, const in float rough ) {
-  vec3 skyRad = apexSkyContrast( rawSky, skyAvg );
-  // A polished coat resolves a LINE; a satin surface resolves a gradient. The
-  // square keeps the clearcoat (rough ~0.03) at well under a degree of arc while
-  // matte carbon (~0.45) softens across a quarter of the hemisphere.
-  float soft = 0.014 + rough * rough * 1.35;
-
-  // 1. Below the horizon: tarmac. Dark, slightly warm, and lit by the same sky
-  //    the probe already measured, so it needs no CPU-side upkeep.
-  float below = smoothstep( -soft, soft, -dir.y );
-  vec3 env = mix( skyRad, skyAvg * apexGround.rgb, below );
-
-  // 2. ACROSS the horizon: the trackside furniture. This band is the reason the
-  //    number is not simply "sky above, road below". Armco is ~1 m and the
-  //    hoardings ~2 m, so from a car's own eye level they cover the first few
-  //    degrees ABOVE the horizon as well as hiding the road immediately behind
-  //    them — and they are dark. Without it, every near-grazing reflection on
-  //    the car returns bright horizon sky, and since Schlick hands a clearcoat
-  //    almost all of the environment at grazing incidence, a nose cone seen
-  //    head-on turns into the silver-pink smear this file has fought twice. The
-  //    band widens with the lobe so a rough surface averages across it.
-  float band = exp2( -pow2( ( dir.y - 0.015 ) / max( 0.075, soft ) ) );
-#ifdef FORMULA_ENV_DEBUG
-  // ?envdbg=1 — false-colour what each pixel's reflection actually SEES.
-  // RED = tarmac, GREEN = the trackside band, BLUE = open sky. Use it before
-  // believing anything about this function: "the nose is too bright" looks
-  // identical whether the nose is mirroring the sky, the horizon or the sun.
-  return vec3( below, band * 0.72, max( 0.0, 1.0 - below - band * 0.72 ) ) * 0.5;
-#endif
-  return mix( env, skyAvg * apexGround.a, band * 0.72 );
-}
-`
-
 /** `?envdbg=1` paints the reflection classification. See `apexGroundProbe`. */
 const ENV_DEBUG = (() => {
   if (typeof location === 'undefined') return 0
   const v = new URLSearchParams(location.search).get('envdbg')
   return v ? parseInt(v, 10) : 0
 })()
-
-const ENV_PARS =
-  FORMULA_ENV_GROUND +
-  THREE.ShaderChunk.envmap_physical_pars_fragment
-    .replace(
-      'return PI * envMapColor.rgb * envMapIntensity;',
-      'return PI * envMapColor.rgb * envMapIntensity * apexEnvGain.x;',
-    )
-    .replace(
-      'return envMapColor.rgb * envMapIntensity;',
-      'vec3 apexSkyAvg = textureCubeUV( envMap, vec3( 0.0, 1.0, 0.0 ), 1.0 ).rgb * envMapIntensity;\n' +
-        '\t\t\tvec3 apexRad = apexGroundProbe( envMapColor.rgb * envMapIntensity, apexSkyAvg, reflectVec, roughness );\n' +
-        // SPECULAR DESATURATION (apexEnvGain.z), and it is the fix for cobalt carbon.
-        // A dark, near-black part under an open sky has NO diffuse colour of its own
-        // to compete with its own reflection, so whatever hue the probe carries is
-        // the hue of the part: measured on `beauty`, the front wing read
-        // 10/19/49 (B-R +39, sat 0.79) and setting this material's specular gain to
-        // zero took it to 1/1/13 — the cobalt was ENTIRELY the reflected sky, not
-        // the albedo and not the ambient (the diffuse gain measured pixel-neutral).
-        // Physically the missing term is that an epoxy resin coat over black
-        // filament is a broadband dielectric mirror sitting inside a wing box: it
-        // sees the underside of the nose, the tyres and the road far more than it
-        // sees zenith. Rather than fake that with an occlusion map that does not
-        // exist, roll the CHROMA of the reflection toward its own luminance by a
-        // per-material amount. Paint keeps its sky colour (z = 0) because a lacquered
-        // flank genuinely does mirror a blue sky; carbon does not.
-        '\t\t\treturn mix( apexRad, vec3( dot( apexRad, vec3( 0.2126, 0.7152, 0.0722 ) ) ), apexEnvGain.z ) * apexEnvGain.y;',
-    )
 
 /**
  * THE REFLECTION IS NOT A LIGHTING KNOB, AND THIS IS WHAT KEEPS THEM APART.
@@ -195,18 +124,13 @@ export function envResponse<T extends THREE.Material>(
   mat.userData.apexGround = ENV_GROUND.value
   mat.userData.apexSkyCurve = ENV_SKY_CURVE.value
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.apexEnvGain = { value: gain }
-    // ONE shared uniform object for every patched material on all twenty cars,
-    // the same trick `lighting.js` uses for the cascade breaks: retuning the
-    // horizon is a single write.
-    shader.uniforms.apexGround = ENV_GROUND
-    shader.uniforms.apexSkyCurve = ENV_SKY_CURVE
-    shader.fragmentShader =
-      (ENV_DEBUG ? '#define FORMULA_ENV_DEBUG\n' : '') +
-      shader.fragmentShader.replace(
-        '#include <envmap_physical_pars_fragment>',
-        ENV_PARS,
-      )
+    applyGroundProbe(
+      shader,
+      gain,
+      ENV_GROUND,
+      ENV_SKY_CURVE,
+      Boolean(ENV_DEBUG),
+    )
   }
   mat.customProgramCacheKey = () => 'apexEnvGain'
   // Other modules legitimately clone these (`wheels.js` derives the aero-cover

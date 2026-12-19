@@ -5,11 +5,18 @@
  */
 
 import { assets } from './assets'
-import { COMPOUND_COLOURS } from './procedural'
 import { clamp, lerp } from '../../../../lib/math'
-import { hashSeed, makeRng } from './rng'
+import { hashSeed, makeRng } from '../../../../textures/share/noise'
 import type { TyreMaps } from './wheelTypes'
 import * as THREE from 'three'
+
+const COMPOUND_COLOURS = {
+  soft: '#e10600',
+  medium: '#f5d000',
+  hard: '#efefef',
+  inter: '#2fbf3f',
+  wet: '#1d6fe0',
+} as const
 
 export const TYRE_RADIUS = 0.36 // 720 mm outer diameter
 export const TYRE_HALF_WIDTH_FRONT = 0.1525 // 305 section

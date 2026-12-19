@@ -16,7 +16,8 @@
 
 import * as THREE from 'three'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
-import { makeRng, hashSeed, type Rng, assets } from 'tinker-share/models/vehicles/formula1'
+import { assets } from 'tinker-share/models/vehicles/formula1'
+import { makeRng, hashSeed, type Rng } from 'tinker-share/textures/share/noise'
 
 
 // -- Collaborator contracts (structural — only what this module touches) --

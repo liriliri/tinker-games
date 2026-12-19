@@ -2,7 +2,10 @@
  * Barriers, hoardings, catch fence and tyre walls along the edge of the run-off.
  */
 import * as THREE from 'three'
-import { assets, brushedMetal, mapsToMaterial, setRepeat, cloneMaps, makeRng, hashSeed } from 'tinker-share/models/vehicles/formula1'
+import { assets } from 'tinker-share/models/vehicles/formula1'
+import { brushedMetal } from 'tinker-share/textures/materials/brushedMetal'
+import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
+import { mapsToMaterial, setRepeat, cloneMaps } from 'tinker-share/textures/share/surface'
 
 import { clamp, lerp } from 'tinker-share/lib/math'
 import { type EmitColumn, type MeshBucket, type RailPostPlacement, type TecproPlacement, type TrackRibbonRow, type TracksidePost, CHUNKS, FENCE_POST_SPACING, FENCE_TILE, HOARD_H, HOARD_PANELS, HOARD_REPEAT, TECPRO, TECPRO_PITCH, TYRES, UP, WALL, _col, _m, _one, _q, _q2, _qb, _v, _v2 } from '../environmentCommon'

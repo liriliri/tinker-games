@@ -2,7 +2,8 @@
  * Shaders and figure helpers for the crowd, flags and grass tufts.
  */
 import * as THREE from 'three'
-import { assets, CROWD_COLS, CROWD_ROWS } from 'tinker-share/models/vehicles/formula1'
+import { assets } from 'tinker-share/models/vehicles/formula1'
+import { CROWD_COLS, CROWD_ROWS } from 'tinker-share/textures/sprites/crowd'
 
 import type { FigurePose, TurfGradeOptions } from './environmentCommon'
 import { Kit } from './environmentKit'

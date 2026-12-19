@@ -2,7 +2,12 @@
  * The pit lane, the gantries over the start line and the start lights.
  */
 import * as THREE from 'three'
-import { assets, concrete, asphalt, brushedMetal, mapsToMaterial, setRepeat, cloneMaps, makeRng, hashSeed } from 'tinker-share/models/vehicles/formula1'
+import { assets } from 'tinker-share/models/vehicles/formula1'
+import { asphalt } from 'tinker-share/textures/road/asphalt'
+import { concrete } from 'tinker-share/textures/road/concrete'
+import { brushedMetal } from 'tinker-share/textures/materials/brushedMetal'
+import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
+import { mapsToMaterial, setRepeat, cloneMaps } from 'tinker-share/textures/share/surface'
 
 import { TEAMS } from '../../car/teams'
 import { type EnvironmentCircuitSample, UP, _col, _fa, _fb, _m, _m2, _one, _q, _qb, _v, _v2, _v3 } from '../environmentCommon'

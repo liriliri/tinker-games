@@ -25,7 +25,12 @@ function branch(parent: HTMLElement, label: string) {
   }
 }
 
-export function library(nav: HTMLElement, entries: Item[]) {
+export function library<T extends Item>(
+  nav: HTMLElement,
+  entries: T[],
+  initial: T,
+  select: (item: T) => void,
+) {
   const input = nav.querySelector('input')!
   const empty = nav.querySelector('p')!
   function groups(
@@ -47,11 +52,44 @@ export function library(nav: HTMLElement, entries: Item[]) {
     }
   }
   const branches: (ReturnType<typeof branch> & { items: Item[] })[] = []
-  groups(nav, entries, 'category')
+  const models = entries.filter((item) => item.category !== 'Materials')
+  const materials = entries.filter((item) => item.category === 'Materials')
+  groups(nav, models, 'category')
+  groups(nav, materials, 'group')
+  const tabs = nav.querySelectorAll<HTMLButtonElement>('#catalog button')
+  let current = initial
+  function switchTo(samples: boolean) {
+    tabs.forEach((tab, index) =>
+      tab.setAttribute('aria-pressed', String(index === Number(samples))),
+    )
+    const label = samples ? 'materials' : 'models'
+    input.placeholder = 'Search ' + label
+    input.setAttribute('aria-label', input.placeholder)
+    empty.textContent = 'No matching ' + label
+    input.value = ''
+    filter()
+    current.button.scrollIntoView({ block: 'nearest' })
+  }
+  for (const [index, items] of [models, materials].entries()) {
+    let last = items.includes(initial) ? initial : items[0]
+    tabs[index].onclick = () => {
+      if (items.includes(current)) return
+      current = last
+      switchTo(index === 1)
+      select(last)
+    }
+    for (const item of items)
+      item.button.onclick = () => {
+        current = last = item
+        select(item)
+      }
+  }
   function filter() {
     const terms = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean)
     for (const entry of entries)
-      entry.button.hidden = !terms.every((term) => entry.search.includes(term))
+      entry.button.hidden =
+        materials.includes(entry) !== materials.includes(current) ||
+        !terms.every((term) => entry.search.includes(term))
     for (const branch of branches)
       branch.filter(
         branch.items.filter((item) => !item.button.hidden).length,
@@ -60,5 +98,5 @@ export function library(nav: HTMLElement, entries: Item[]) {
     empty.hidden = entries.some((item) => !item.button.hidden)
   }
   input.oninput = filter
-  filter()
+  switchTo(materials.includes(initial))
 }
