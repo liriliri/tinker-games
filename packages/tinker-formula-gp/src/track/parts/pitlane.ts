@@ -3,21 +3,27 @@
  */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
+import { garageShellGeometry, garageMaterial } from 'tinker-share/models/environments/pitlane/garageShell'
+import { garageInteriorGeometry, garageInteriorMaterial } from 'tinker-share/models/environments/pitlane/garageInterior'
+import { garageFitoutGeometry, garageFitoutMaterial } from 'tinker-share/models/environments/pitlane/garageFitout'
+import { pitWallGeometry, pitWallMaterial } from 'tinker-share/models/environments/pitlane/pitWall'
+import { pitStackGeometry } from 'tinker-share/models/environments/pitlane/pitStack'
+import { trolleyGeometry } from 'tinker-share/models/environments/pitlane/trolley'
+import { tyreBlanketGeometry, pitBlanketMaterial } from 'tinker-share/models/environments/pitlane/tyreBlanket'
+import { wheelGunGeometry } from 'tinker-share/models/environments/pitlane/wheelGun'
+import { pitKitMaterial } from 'tinker-share/models/environments/pitlane/share/materials'
+import { GARAGE } from 'tinker-share/models/environments/pitlane/share/garage'
+import { startGantryGeometry, startGantryMaterial } from 'tinker-share/models/environments/trackside/startGantry'
+import { startLightBarGeometry, startLightBarMaterial } from 'tinker-share/models/environments/trackside/startLightBar'
+import { startLightGeometry, startLightMaterial } from 'tinker-share/models/environments/trackside/startLight'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
-import { concrete } from 'tinker-share/textures/road/concrete'
-import { brushedMetal } from 'tinker-share/textures/materials/brushedMetal'
 import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
 import { mapsToMaterial, setRepeat, cloneMaps } from 'tinker-share/textures/share/surface'
 
 import { TEAMS } from '../../car/teams'
 import { type EnvironmentCircuitSample, UP, _col, _fa, _fb, _m, _m2, _one, _q, _qb, _v, _v2, _v3 } from '../environmentCommon'
 
-import {
-  GARAGE_SIGN_ROWS,
-  garageInteriorTexture,
-  garageSignTexture,
-} from '../environmentGarage'
-import { Kit } from '../environmentKit'
+import { GARAGE_SIGN_ROWS, garageSignTexture } from '../environmentGarage'
 import { breakTiling } from '../environmentShaders'
 import {
   DISPLAY,
@@ -263,120 +269,7 @@ export const pitlanePart = {
 
     // ---------------------------------------------------------------------
     // ---------------------------------------------------------------------
-    const GW = 17.0,
-      GD = 15.0,
-      GH = 7.4 // bay width (= bay pitch), depth, eaves
-    const OW = 11.6,
-      OH = 4.7 // door opening
-    const BD = 7.2 // depth of the lit working bay
-    const IW = OW + 1.0 // interior width
-
-    const garageGeo = assets.geometry('env/garageShell', () => {
-      const k = new Kit(0.4)
-      const pw = (GW - OW) / 2
-      for (const sx of [-1, 1]) {
-        k.box(pw, GH, 0.55, {
-          x: sx * (OW / 2 + pw / 2),
-          y: GH / 2,
-          z: -0.275,
-          colour: 0xb7bdc3,
-        })
-      }
-      k.box(OW, GH - OH, 0.55, {
-        y: OH + (GH - OH) / 2,
-        z: -0.275,
-        colour: 0xaeb4ba,
-      })
-      k.box(OW - 1.2, GH - OH - 1.05, 0.14, {
-        y: OH + (GH - OH) / 2 + 0.1,
-        z: -0.62,
-        colour: 0x9298a0,
-      })
-      k.box(GW, 0.2, 0.68, { y: OH + 0.86, z: -0.24, colour: 0xd4d9de })
-      for (const sx of [-1, 1]) {
-        k.box(1.15, GH, 0.34, {
-          x: sx * (OW / 2 + 0.58),
-          y: GH / 2,
-          z: 0.17,
-          colour: 0xe6eaee,
-        })
-        k.box(0.85, GH, 0.3, {
-          x: sx * (GW / 2 - 0.43),
-          y: GH / 2,
-          z: 0.15,
-          colour: 0xdde2e7,
-        })
-        k.box(0.34, OH, 0.62, {
-          x: sx * (OW / 2 + 0.17),
-          y: OH / 2,
-          z: -0.31,
-          colour: 0x8b9299,
-        })
-        k.box(0.32, GH, GD, {
-          x: sx * (GW / 2 - 0.16),
-          y: GH / 2,
-          z: -GD / 2,
-          colour: 0xd2d7dc,
-        })
-      }
-      k.box(GW, 0.62, 0.72, { y: 0.31, z: -0.2, colour: 0x8f959b })
-      k.box(GW, 0.1, 0.74, { y: 0.64, z: -0.21, colour: 0x767c82 })
-      k.box(GW, 0.16, 0.62, { y: GH - 0.1, z: -0.2, colour: 0x7e848a })
-      k.box(GW, GH, 0.35, { y: GH / 2, z: -GD + 0.175, colour: 0xd6dae0 })
-      k.box(OW, 0.6, 0.55, { y: OH + 0.3, z: -0.34, colour: 0x2b3036 })
-      k.cyl(0.27, OW - 0.3, 8, {
-        y: OH + 0.34,
-        z: -0.72,
-        rz: Math.PI / 2,
-        colour: 0x5a6067,
-      })
-      k.box(GW, 0.34, GD + 0.55, {
-        y: GH + 0.17,
-        z: -GD / 2 + 0.27,
-        colour: 0xccd2d8,
-      })
-      k.box(GW, 0.2, 0.32, { y: GH + 0.06, z: 0.3, colour: 0x969ca2 })
-      k.box(GW, 1.58, 0.26, { y: GH + 0.79, z: 0.13, colour: 0xc4cad0 })
-      const uz = -GD / 2 - 1.4,
-        ud = GD - 4.2
-      k.box(GW, 3.0, ud, { y: GH + 1.85, z: uz, colour: 0xdadfe4 })
-      k.box(GW - 1.0, 1.55, 0.22, {
-        y: GH + 2.05,
-        z: uz + ud / 2 + 0.1,
-        colour: 0x39444d,
-      })
-      k.box(GW, 0.3, ud + 0.6, { y: GH + 3.45, z: uz, colour: 0xc8ced4 })
-      const gz = uz + ud / 2 + 0.16
-      k.box(GW - 1.0, 0.16, 0.3, { y: GH + 2.82, z: gz, colour: 0xe2e6ea }) // head
-      k.box(GW - 1.0, 0.2, 0.34, { y: GH + 1.26, z: gz, colour: 0xd0d5da }) // cill
-      for (let i = 0; i < 12; i++) {
-        const x = -(GW - 1.2) / 2 + i * ((GW - 1.2) / 11)
-        k.box(0.13, 1.55, 0.3, { x, y: GH + 2.05, z: gz, colour: 0xdbe0e5 })
-      }
-      k.box(GW - 1.2, 0.09, 0.27, { y: GH + 2.52, z: gz, colour: 0xb9c1c8 })
-      k.box(GW - 1.2, 0.34, 0.26, {
-        y: GH + 2.66,
-        z: gz - 0.02,
-        colour: 0x6d7d8c,
-      })
-      k.box(GW, 0.1, 0.1, {
-        y: GH + 1.02,
-        z: uz + ud / 2 + 1.5,
-        colour: 0xc4cad0,
-      })
-      for (let i = 0; i < 8; i++) {
-        k.box(0.09, 0.95, 0.09, {
-          x: -GW / 2 + 0.6 + i * ((GW - 1.2) / 7),
-          y: GH + 0.55,
-          z: uz + ud / 2 + 1.5,
-          colour: 0xb0b7bd,
-        })
-      }
-      return k.build()
-    })
-    const concreteMaps = assets.get('env/concreteMaps', () =>
-      setRepeat(cloneMaps(concrete.create({ stain: 0.55 })), 1, 1),
-    )
+    const garageGeo = assets.geometry('env/garageShell', garageShellGeometry)
     /**
      * APRON BOUNCE. The pit building faces the racing surface, which on the
      * morning `grid` shot means it faces AWAY from a 22-degree sun: the facade
@@ -389,139 +282,18 @@ export const pitlanePart = {
      * measurement: 0.185 puts the shaded facade at sRGB 55-60, against 3 before
      * and 97 for the strip-lit interior behind the opening.
      */
-    const garageMat = assets.material(
-      'env/garage',
-      () =>
-        new THREE.MeshStandardMaterial({
-          ...mapsToMaterial(concreteMaps),
-          vertexColors: true,
-          color: 0xffffff,
-          roughness: 0.74,
-          metalness: 0.04,
-          envMapIntensity: 0.95,
-          emissive: 0xa8a294,
-          emissiveIntensity: 0.185,
-        }),
-    )
+    const garageMat = assets.material('env/garage', garageMaterial)
     const garages = new THREE.InstancedMesh(garageGeo, garageMat, nBoxes)
     garages.name = 'Garages'
     garages.castShadow = garages.receiveShadow = true
 
-    const interiorGeo = assets.geometry('env/garageInterior', () => {
-      const k = new Kit(1)
-      const zc = -(BD / 2 + 0.55)
-      const H: [number, number] = [0.5, 0.5]
-      k.box(IW, 0.16, BD, { y: 0.08, z: zc, uv: H, uvo: [0, 0] }) // floor
-      k.box(IW, 0.3, BD, { y: OH + 0.15, z: zc, uv: H, uvo: [0.5, 0] }) // ceiling
-      k.box(IW, OH, 0.34, { y: OH / 2, z: -(BD + 0.55), uv: H, uvo: [0, 0.5] })
-      for (const sx of [-1, 1]) {
-        k.box(0.3, OH, BD, {
-          x: sx * (IW / 2 + 0.15),
-          y: OH / 2,
-          z: zc,
-          uv: H,
-          uvo: [0.5, 0.5],
-        })
-      }
-      return k.build()
-    })
-    const interiorMat = assets.material('env/garageInteriorMat', () => {
-      const tex = garageInteriorTexture()
-      const m = new THREE.MeshStandardMaterial({
-        map: tex,
-        emissive: 0xffffff,
-        emissiveIntensity: 1.0,
-        roughness: 0.86,
-        metalness: 0.0,
-        envMapIntensity: 0.5,
-      })
-      m.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <emissivemap_fragment>',
-          `
-            #include <emissivemap_fragment>
-            totalEmissiveRadiance = diffuseColor.rgb * vec3( 0.142, 0.135, 0.118 )
-                                  + vec3( 0.0140, 0.0128, 0.0106 );`,
-        )
-      }
-      m.customProgramCacheKey = () => 'apex-garage-interior-fill'
-      return m
-    })
+    const interiorGeo = assets.geometry('env/garageInterior', garageInteriorGeometry)
+    const interiorMat = assets.material('env/garageInteriorMat', garageInteriorMaterial)
     const interiors = new THREE.InstancedMesh(interiorGeo, interiorMat, nBoxes)
     interiors.name = 'GarageInteriors'
     interiors.receiveShadow = true
 
-    const fitGeo = assets.geometry('env/garageFitout', () => {
-      const k = new Kit(0.7)
-      k.box(IW - 0.4, 0.16, 0.3, { y: OH - 0.55, z: -2.6, colour: 0xaeb4ba })
-      k.box(IW - 0.4, 0.16, 0.3, { y: OH - 0.55, z: -5.2, colour: 0xaeb4ba })
-      for (const sx of [-1, 1])
-        k.box(0.16, 0.9, 0.16, {
-          x: sx * (IW / 2 - 0.6),
-          y: OH - 1.0,
-          z: -3.9,
-          colour: 0x9ba1a7,
-        })
-      // Strip lights: the only genuinely bright thing in the room, and what
-      for (const z of [-1.9, -4.4, -6.9])
-        k.box(IW - 2.2, 0.1, 0.26, {
-          y: OH - 0.16,
-          z,
-          colour: 0xffffff,
-          mask: 1,
-        })
-      k.box(IW - 2.6, 0.1, 0.7, { y: 0.92, z: -BD - 0.05, colour: 0xc2c8ce })
-      for (const sx of [-1, 0, 1])
-        k.box(0.1, 0.9, 0.1, {
-          x: sx * (IW / 2 - 1.7),
-          y: 0.45,
-          z: -BD + 0.15,
-          colour: 0x8f959b,
-        })
-      k.box(1.05, 1.55, 0.62, {
-        x: -IW / 2 + 0.9,
-        y: 0.78,
-        z: -5.9,
-        colour: 0x5b626a,
-      })
-      k.box(1.05, 1.55, 0.62, {
-        x: IW / 2 - 0.9,
-        y: 0.78,
-        z: -5.9,
-        colour: 0x5b626a,
-      })
-      k.box(0.85, 0.95, 0.55, {
-        x: IW / 2 - 1.1,
-        y: 0.48,
-        z: -2.3,
-        colour: 0x6e757c,
-      })
-      for (let t = 0; t < 5; t++) {
-        for (let u = 0; u < 4; u++) {
-          k.cyl(0.35, 0.25, 10, {
-            x: -IW / 2 + 0.55,
-            y: 0.14 + u * 0.26,
-            z: -2.2 - t * 0.78,
-            colour: 0x4b4d50,
-          })
-        }
-      }
-      k.box(1.75, 0.42, 4.4, { y: 0.34, z: -4.2, colour: 0xbcc2c8 })
-      k.box(1.05, 0.36, 2.2, { y: 0.68, z: -4.0, colour: 0xc8ced4 })
-      k.box(1.55, 0.14, 0.7, { y: 0.24, z: -1.9, colour: 0xa8aeb4 })
-      k.box(1.78, 0.09, 0.55, { y: 0.5, z: -4.2, colour: 0x8a9098 }) // seam over the sidepod
-      for (const sx of [-1, 1]) {
-        for (const z of [-2.9, -5.5])
-          k.cyl(0.34, 0.34, 8, {
-            x: sx * 0.78,
-            y: 0.34,
-            z,
-            rz: Math.PI / 2,
-            colour: 0x35383c,
-          })
-      }
-      return k.build()
-    })
+    const fitGeo = assets.geometry('env/garageFitout', garageFitoutGeometry)
     /**
      * INTERIOR FILL. `emissive` in three is a flat per-material constant, which
      * is why the previous attempt had to be set so low that it did nothing: one
@@ -530,43 +302,7 @@ export const pitlanePart = {
      * cover comes up to sRGB ~120, the tyres stay at ~35, and the strip lights
      * (`aMask`, 2.4x) are the brightest thing in the bay by a factor of four.
      */
-    const fitMat = assets.material('env/garageFitout', () => {
-      const m = new THREE.MeshStandardMaterial({
-        color: 0xf2f4f6,
-        vertexColors: true,
-        roughness: 0.8,
-        metalness: 0.15,
-        emissive: 0xffffff,
-        emissiveIntensity: 1.0,
-        envMapIntensity: 0.4,
-      })
-      m.onBeforeCompile = (shader) => {
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            '#include <common>',
-            '#include <common>\nattribute float aMask;\nvarying float vApexLamp;',
-          )
-          .replace(
-            '#include <color_vertex>',
-            '#include <color_vertex>\nvApexLamp = aMask;',
-          )
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            '#include <common>',
-            '#include <common>\nvarying float vApexLamp;',
-          )
-          .replace(
-            '#include <emissivemap_fragment>',
-            `
-            #include <emissivemap_fragment>
-            totalEmissiveRadiance = diffuseColor.rgb * vec3( 0.142, 0.135, 0.118 )
-                                  * ( 1.0 + 3.0 * vApexLamp )
-                                  + vec3( 0.0140, 0.0128, 0.0106 );`,
-          )
-      }
-      m.customProgramCacheKey = () => 'apex-garage-fitout-fill'
-      return m
-    })
+    const fitMat = assets.material('env/garageFitout', garageFitoutMaterial)
     const fitouts = new THREE.InstancedMesh(fitGeo, fitMat, nBoxes)
     fitouts.name = 'GarageFitout'
     fitouts.receiveShadow = true
@@ -601,11 +337,11 @@ export const pitlanePart = {
       const b = sp.length / 3
       const v0 = 1 - (i + 1) / GARAGE_SIGN_ROWS,
         v1 = 1 - i / GARAGE_SIGN_ROWS
-      const yb = _v.y + GH + 0.2,
-        yt = _v.y + GH + 1.46
+      const yb = _v.y + GARAGE.eaves + 0.2,
+        yt = _v.y + GARAGE.eaves + 1.46
       for (const [ex, u] of [
-        [-GW / 2, 0],
-        [GW / 2, 1],
+        [-GARAGE.width / 2, 0],
+        [GARAGE.width / 2, 1],
       ]) {
         _v2
           .copy(_v)
@@ -685,24 +421,8 @@ export const pitlanePart = {
     signs.name = 'GarageSigns'
     group.add(garages, interiors, fitouts, signs)
 
-    const wallGeo = assets.geometry('env/pitwall', () =>
-      new Kit(0.5)
-        .box(6.1, 1.06, 0.44, { y: 0.53, colour: 0xe4e7ea })
-        .box(6.1, 0.13, 0.54, { y: 1.11, colour: 0xbfc4c9 })
-        .build(),
-    )
-    const wallMat = assets.material(
-      'env/pitwall',
-      () =>
-        new THREE.MeshStandardMaterial({
-          ...mapsToMaterial(concreteMaps),
-          vertexColors: true,
-          color: 0xffffff,
-          roughness: 0.8,
-          metalness: 0,
-          envMapIntensity: 0.8,
-        }),
-    )
+    const wallGeo = assets.geometry('env/pitwall', pitWallGeometry)
+    const wallMat = assets.material('env/pitwall', pitWallMaterial)
     const wallCount = Math.floor(laneLength / 6.1)
     const wall = new THREE.InstancedMesh(wallGeo, wallMat, wallCount)
     // instanced quad can only show the WHOLE texture, so every segment wore all
@@ -750,112 +470,13 @@ export const pitlanePart = {
     pwG.computeVertexNormals()
     group.add(wall, new THREE.Mesh(pwG, pwAdMat))
 
-    const stackGeo = assets.geometry('env/pitstack', () => {
-      const k = new Kit(0.8)
-      for (let i = 0; i < 5; i++)
-        k.cyl(0.34, 0.24, 10, { y: 0.13 + i * 0.25, colour: 0x1e1e20 })
-      return k.build()
-    })
-    const trolleyGeo = assets.geometry('env/trolley', () => {
-      const k = new Kit(0.8)
-      k.box(1.52, 0.6, 0.66, { y: 0.52, colour: 0xc9ced3 })
-      for (let d = 0; d < 4; d++)
-        k.box(1.42, 0.025, 0.7, { y: 0.26 + d * 0.135, colour: 0x5c6268 })
-      k.box(1.56, 0.09, 0.72, { y: 0.87, colour: 0x9aa0a6 }) // worktop
-      k.box(1.3, 0.05, 0.54, { y: 0.925, colour: 0x3f454b }) // rubber mat
-      k.box(1.44, 0.11, 0.1, { y: 0.795, z: -0.34, colour: 0xd8b23a }) // team band
-      k.box(0.075, 0.46, 0.075, { x: -0.72, y: 1.1, colour: 0x8d9298 }) // handle stanchions
-      k.box(0.075, 0.46, 0.075, { x: 0.72, y: 1.1, colour: 0x8d9298 })
-      k.box(1.58, 0.065, 0.065, { y: 1.32, colour: 0xa8adb2 }) // handle bar
-      for (const sx of [-1, 1]) {
-        for (const sz of [-1, 1]) {
-          k.cyl(0.085, 0.055, 8, {
-            x: sx * 0.6,
-            y: 0.1,
-            z: sz * 0.24,
-            rz: Math.PI / 2,
-            colour: 0x1c1e21,
-          })
-        }
-      }
-      return k.build()
-    })
-    const kitMat = assets.material(
-      'env/pitkit',
-      () =>
-        new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          vertexColors: true,
-          roughness: 0.88,
-          metalness: 0.05,
-          envMapIntensity: 0.65,
-        }),
-    )
-    const blanketMat = assets.material('env/pitblanket', () => {
-      const m = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        vertexColors: true,
-        roughness: 0.85,
-        metalness: 0.02,
-        envMapIntensity: 0.6,
-      })
-      m.onBeforeCompile = (shader) => {
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            '#include <common>',
-            '#include <common>\nattribute vec3 aBlanket;\nattribute float aMask;',
-          )
-          .replace(
-            '#include <color_vertex>',
-            '#include <color_vertex>\nvColor.xyz *= mix( vec3( 1.0 ), aBlanket, aMask );',
-          )
-      }
-      m.customProgramCacheKey = () => 'apex-pit-blanket'
-      return m
-    })
+    const stackGeo = assets.geometry('env/pitstack', pitStackGeometry)
+    const trolleyGeo = assets.geometry('env/trolley', trolleyGeometry)
+    const kitMat = assets.material('env/pitkit', pitKitMaterial)
+    const blanketMat = assets.material('env/pitblanket', pitBlanketMaterial)
 
-    const blanketGeo = assets.geometry('env/tyreblanket', () => {
-      const k = new Kit(0.8)
-      for (let i = 0; i < 4; i++) {
-        k.cyl(0.36, 0.3, 12, {
-          x: (i - 1.5) * 0.34,
-          y: 0.37,
-          z: 0.02 * i,
-          rx: Math.PI / 2,
-          rz: 0.05 * (i % 2 ? 1 : -1),
-          colour: i % 2 ? 0x2b2d31 : 0x232529,
-        })
-        k.cyl(0.365, 0.1, 12, {
-          x: (i - 1.5) * 0.34,
-          y: 0.37,
-          z: 0.02 * i,
-          rx: Math.PI / 2,
-          rz: 0.05 * (i % 2 ? 1 : -1),
-          colour: 0xd8dbdf,
-          mask: 1,
-        })
-      }
-      k.box(1.62, 0.07, 0.42, { y: 0.045, colour: 0x8d9298 }) // the rack
-      return k.build()
-    })
-    const gunGeo = assets.geometry('env/wheelgun', () =>
-      new Kit(0.8)
-        .box(0.16, 0.17, 0.42, { y: 0.1, colour: 0xcf4a1e })
-        .cyl(0.045, 0.3, 8, {
-          y: 0.1,
-          z: 0.32,
-          rx: Math.PI / 2,
-          colour: 0x6e747a,
-        })
-        .box(0.09, 0.1, 0.1, { y: 0.05, z: -0.24, colour: 0x2a2d31 })
-        .cyl(0.02, 1.1, 6, {
-          y: 0.02,
-          z: -0.8,
-          rx: Math.PI / 2,
-          colour: 0x1c1e21,
-        })
-        .build(),
-    )
+    const blanketGeo = assets.geometry('env/tyreblanket', tyreBlanketGeometry)
+    const gunGeo = assets.geometry('env/wheelgun', wheelGunGeometry)
 
     const stackM: THREE.Matrix4[] = [],
       trolleyM: THREE.Matrix4[] = [],
@@ -962,74 +583,8 @@ export const pitlanePart = {
     group.name = 'Gantries'
     const span = c.halfWidth * 2 + 22
 
-    const gantryGeo = assets.geometry('env/gantry', () => {
-      const k = new Kit(0.35)
-      const legH = 9.8
-      for (const dy of [-0.55, 0.55]) {
-        for (const dz of [-0.5, 0.5])
-          k.box(span, 0.2, 0.2, { y: legH + dy, z: dz })
-      }
-      const bays = 22
-      for (let i = 0; i <= bays; i++) {
-        const x = -span / 2 + (i * span) / bays
-        k.box(0.13, 1.35, 0.13, {
-          x,
-          y: legH,
-          z: -0.5,
-          rz: 0.55 * (i % 2 ? 1 : -1),
-        })
-        k.box(0.13, 1.35, 0.13, {
-          x,
-          y: legH,
-          z: 0.5,
-          rz: 0.55 * (i % 2 ? -1 : 1),
-        })
-        if (i % 2 === 0) k.box(0.13, 0.13, 1.2, { x, y: legH + 0.55 })
-      }
-      for (const side of [-1, 1]) {
-        const lx = side * (span / 2 - 0.6)
-        for (const dz of [-0.55, 0.55]) {
-          k.box(0.26, legH, 0.26, { x: lx, y: legH / 2, z: dz })
-          k.box(0.26, legH, 0.26, { x: lx - side * 1.15, y: legH / 2, z: dz })
-        }
-        for (let i = 0; i < 7; i++) {
-          k.box(1.55, 0.12, 0.12, {
-            x: lx - side * 0.58,
-            y: 0.9 + i * 1.35,
-            z: -0.55,
-          })
-          k.box(1.55, 0.12, 0.12, {
-            x: lx - side * 0.58,
-            y: 0.9 + i * 1.35,
-            z: 0.55,
-          })
-          k.box(0.12, 1.75, 0.12, {
-            x: lx - side * 0.58,
-            y: 1.5 + i * 1.35,
-            z: -0.55,
-            rz: 0.7 * (i % 2 ? 1 : -1),
-          })
-        }
-        k.box(2.0, 0.4, 1.7, { x: lx - side * 0.58, y: 0.2, colour: 0xd0d4d8 })
-      }
-      return k.build()
-    })
-    const gantryMat = assets.material(
-      'env/gantryMat',
-      () =>
-        new THREE.MeshStandardMaterial({
-          ...mapsToMaterial(
-            assets.get('env/railMaps', () =>
-              setRepeat(cloneMaps(brushedMetal.create({ roughBase: 0.45 })), 1, 1),
-            ),
-          ),
-          vertexColors: true,
-          color: 0xd2d6da,
-          roughness: 0.8,
-          metalness: 0.85,
-          envMapIntensity: 1.2,
-        }),
-    )
+    const gantryGeo = assets.geometry(`env/gantry-${span}`, () => startGantryGeometry(span))
+    const gantryMat = assets.material('env/gantryMat', startGantryMaterial)
     const bannerW = span - 5,
       bannerH = 2.1
     const bannerMat = boardMaterial(
@@ -1068,49 +623,17 @@ export const pitlanePart = {
     const sf = place(0)
     for (const z of c.drsZones) place(z.startS)
 
-    const barGeo = assets.geometry('env/lightbar', () =>
-      new Kit(0.5)
-        .box(9.6, 1.8, 0.36, { colour: 0x0a0b0d })
-        .box(10.0, 0.16, 0.5, { y: 0.98, colour: 0x2a2d31 })
-        .box(10.0, 0.16, 0.5, { y: -0.98, colour: 0x2a2d31 })
-        .build(),
-    )
-    const barMat = assets.material(
-      'env/lightbarMat',
-      () =>
-        new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          vertexColors: true,
-          roughness: 0.4,
-          metalness: 0.2,
-          envMapIntensity: 0.8,
-        }),
-    )
+    const barGeo = assets.geometry('env/lightbar', startLightBarGeometry)
+    const barMat = assets.material('env/lightbarMat', startLightBarMaterial)
     const bar = new THREE.Mesh(barGeo, barMat)
     bar.position.copy(sf.base).addScaledVector(UP, 8.2)
     bar.quaternion.copy(sf.q)
     group.add(bar)
 
-    const lightGeo = new THREE.SphereGeometry(0.26, 12, 8)
+    const lightGeo = assets.geometry('env/startlight', startLightGeometry)
     // three folds `instanceColor` into `vColor`, and `vColor` only multiplies
     // `diffuseColor` — `totalEmissiveRadiance` never sees it. So `setStartLights`
-    const lightMat = assets.material('env/startlight', () => {
-      const m = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.25,
-        metalness: 0.1,
-        emissive: new THREE.Color(0xff1a06),
-        emissiveIntensity: 3.6,
-      })
-      m.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <emissivemap_fragment>',
-          '#include <emissivemap_fragment>\n\t#ifdef USE_COLOR\n\ttotalEmissiveRadiance *= vColor.rgb;\n\t#endif',
-        )
-      }
-      m.customProgramCacheKey = () => 'apex-startlight-emissive'
-      return m
-    })
+    const lightMat = assets.material('env/startlight', startLightMaterial)
     const lights = new THREE.InstancedMesh(lightGeo, lightMat, 10)
     lights.instanceColor = new THREE.InstancedBufferAttribute(
       new Float32Array(30),

@@ -1,8 +1,38 @@
-/**
- * The geometry kit: a small box-and-cylinder builder the environment assembles parts from.
- */
 import * as THREE from 'three'
-import { type KitAddOptions, type KitCylOptions, _col, _m2, _v } from './environmentCommon'
+
+/**
+ * The geometry kit: a small box-and-cylinder builder that assembles props from
+ * primitives. Every part is appended to flat buffers, so a whole prop ends up
+ * as ONE geometry with vertex colours — which is what lets a hundred fence
+ * posts share a single draw call.
+ *
+ * Each vertex carries a `mask` value alongside its colour: 0 means "painted
+ * as authored", 1 means "tint this with a per-instance colour". Materials read
+ * the mask to know which parts take the instance colour.
+ */
+
+export interface KitAddOptions {
+  x?: number
+  y?: number
+  z?: number
+  rx?: number
+  ry?: number
+  rz?: number
+  colour?: THREE.ColorRepresentation
+  uv?: [number, number] | null
+  uvo?: [number, number] | null
+  dispose?: boolean
+  mask?: number
+  scale?: [number, number, number] | null
+}
+
+export interface KitCylOptions extends KitAddOptions {
+  r2?: number
+}
+
+const _col = new THREE.Color()
+const _m2 = new THREE.Matrix4()
+const _v = new THREE.Vector3()
 
 export class Kit {
   pos: number[]

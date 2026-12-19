@@ -1,6 +1,6 @@
 import { writeHeightNormals } from './texture'
 import * as THREE from 'three'
-import { textureAnisotropy } from './surface'
+import { cached, textureAnisotropy } from './surface'
 
 export type Canvas2D = HTMLCanvasElement | OffscreenCanvas
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -48,6 +48,36 @@ export function canvasTexture(
   t.anisotropy = textureAnisotropy
   t.needsUpdate = true
   return t
+}
+
+/**
+ * Draw a canvas texture through a callback and memoise it by key, so a scene
+ * never bakes the same sheet twice.
+ */
+export function drawCanvasTexture(
+  key: string,
+  w: number,
+  h: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  o: {
+    srgb?: boolean
+    wrapS?: THREE.Wrapping
+    wrapT?: THREE.Wrapping
+  } = {},
+): THREE.CanvasTexture {
+  return cached(`canvas:${key}`, () => {
+    const cv = document.createElement('canvas')
+    cv.width = w
+    cv.height = h
+    draw(cv.getContext('2d')!, w, h)
+    const t = new THREE.CanvasTexture(cv)
+    t.colorSpace = o.srgb === false ? THREE.NoColorSpace : THREE.SRGBColorSpace
+    t.wrapS = o.wrapS ?? THREE.RepeatWrapping
+    t.wrapT = o.wrapT ?? THREE.ClampToEdgeWrapping
+    t.anisotropy = textureAnisotropy
+    t.needsUpdate = true
+    return t
+  })
 }
 
 // Read the red channel as a seamless height field.

@@ -49,24 +49,6 @@ export interface CorridorInfo {
   type: number
 }
 
-export interface KitAddOptions {
-  x?: number
-  y?: number
-  z?: number
-  rx?: number
-  ry?: number
-  rz?: number
-  colour?: THREE.ColorRepresentation
-  uv?: [number, number] | null
-  uvo?: [number, number] | null
-  dispose?: boolean
-  mask?: number
-  scale?: [number, number, number] | null
-}
-
-export interface KitCylOptions extends KitAddOptions {
-  r2?: number
-}
 
 export interface Sponsor {
   n: string

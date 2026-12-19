@@ -4,7 +4,7 @@ import { assets } from 'tinker-share/models/vehicles/formula1'
 import { CROWD_COLS, CROWD_ROWS } from 'tinker-share/textures/sprites/crowd'
 
 import type { FigurePose, TurfGradeOptions } from './environmentCommon'
-import { Kit } from './environmentKit'
+import { Kit } from 'tinker-share/lib/three/kit'
 
 export const CROWD_VERT = `
 attribute vec2 aCell;

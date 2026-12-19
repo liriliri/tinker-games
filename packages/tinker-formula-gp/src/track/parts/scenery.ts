@@ -18,7 +18,7 @@ import {
   crownAtlas,
   treeMassTexture,
 } from '../environmentFoliage'
-import { Kit } from '../environmentKit'
+import { Kit } from 'tinker-share/lib/three/kit'
 import { TUFT_FRAG, TUFT_VERT } from '../environmentShaders'
 import { canvasTexture } from '../environmentTextures'
 import type { Environment } from '../environment'

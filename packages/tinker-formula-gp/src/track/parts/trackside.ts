@@ -3,14 +3,20 @@
  */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
-import { brushedMetal } from 'tinker-share/textures/materials/brushedMetal'
+import { armcoGateGeometry } from 'tinker-share/models/environments/trackside/armcoGate'
+import { armcoPostGeometry, armcoPostMaterial } from 'tinker-share/models/environments/trackside/armcoPost'
+import { debrisFencePostGeometry, debrisFencePostMaterial } from 'tinker-share/models/environments/trackside/debrisFencePost'
+import { tecProBlockGeometry, tecProMaterial } from 'tinker-share/models/environments/trackside/tecProBlock'
+import { tyreBandGeometry, tyreBandMaterial } from 'tinker-share/models/environments/trackside/tyreBand'
+import { tyreBeltGeometry, tyreBeltMaterial } from 'tinker-share/models/environments/trackside/tyreBelt'
+import { tyreStackGeometry, tyreWallMaterial } from 'tinker-share/models/environments/trackside/tyreStack'
 import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
-import { mapsToMaterial, setRepeat, cloneMaps } from 'tinker-share/textures/share/surface'
+import { mapsToMaterial } from 'tinker-share/textures/share/surface'
+import { railMaps } from 'tinker-share/models/share/surfaces'
 
 import { clamp, lerp } from 'tinker-share/lib/math'
 import { type EmitColumn, type MeshBucket, type RailPostPlacement, type TecproPlacement, type TrackRibbonRow, type TracksidePost, CHUNKS, FENCE_POST_SPACING, FENCE_TILE, HOARD_H, HOARD_PANELS, HOARD_REPEAT, TECPRO, TECPRO_PITCH, TYRES, UP, WALL, _col, _m, _one, _q, _q2, _qb, _v, _v2 } from '../environmentCommon'
 
-import { Kit } from '../environmentKit'
 import {
   boardMaterial,
   canvasTexture,
@@ -59,12 +65,9 @@ export const tracksidePart = {
       wall.push([lerp(a[0], b[0], t), lerp(a[1], b[1], t)])
     }
 
-    const railMaps = assets.get('env/railMaps', () =>
-      setRepeat(cloneMaps(brushedMetal.create({ roughBase: 0.45 })), 1, 1),
-    )
     const railMat = assets.material('env/armco', () => {
       const m = new THREE.MeshStandardMaterial({
-        ...mapsToMaterial(railMaps),
+        ...mapsToMaterial(railMaps()),
         vertexColors: true,
         // Galvanised W-beam, not chrome: it must not be the brightest thing in
         color: 0xb8bdc2,
@@ -468,35 +471,9 @@ export const tracksidePart = {
    */
 
   _railPosts(this: Environment, list: RailPostPlacement[]): THREE.Group {
-    const geo = assets.geometry('env/railpost', () =>
-      new Kit(0.8)
-        .box(0.15, 1.24, 0.075, { y: 0.62, colour: 0x6e747a })
-        .box(0.055, 1.16, 0.075, { y: 0.6, z: -0.075, colour: 0x5a6066 })
-        .box(0.13, 0.24, 0.09, { y: 0.72, z: 0.08, colour: 0x878d93 })
-        .box(0.1, 0.1, 0.06, { y: 0.44, z: 0.075, colour: 0x878d93 })
-        .build(),
-    )
-    const mat = assets.material(
-      'env/railpost',
-      () =>
-        new THREE.MeshStandardMaterial({
-          color: 0x9aa0a6,
-          vertexColors: true,
-          roughness: 0.72,
-          metalness: 0.85,
-          envMapIntensity: 0.55,
-        }),
-    )
-    const gateGeo = assets.geometry('env/railgate', () =>
-      new Kit(0.8)
-        .box(0.19, 1.62, 0.11, { y: 0.81, colour: 0x767c82 })
-        .box(0.075, 1.54, 0.11, { y: 0.79, z: -0.095, colour: 0x5a6066 })
-        .box(0.15, 0.26, 0.13, { y: 0.74, z: 0.09, colour: 0x9299a0 })
-        .box(0.205, 0.17, 0.145, { y: 1.34, colour: 0xd8b02a })
-        .box(0.205, 0.085, 0.15, { y: 1.42, colour: 0x24262a })
-        .box(0.1, 0.1, 0.52, { y: 1.02, z: 0.3, colour: 0x878d93 }) // hinge arm
-        .build(),
-    )
+    const geo = assets.geometry('env/railpost', armcoPostGeometry)
+    const mat = assets.material('env/railpost', armcoPostMaterial)
+    const gateGeo = assets.geometry('env/railgate', armcoGateGeometry)
     const group = new THREE.Group()
     group.name = 'BarrierPosts'
     const line = list.filter((o) => !o.gate)
@@ -536,28 +513,8 @@ export const tracksidePart = {
    */
 
   _fencePosts(this: Environment, list: TracksidePost[]): THREE.InstancedMesh {
-    const geo = assets.geometry('env/fencepost', () =>
-      new Kit(0.6)
-        .box(0.09, 4.62, 0.075, { y: 2.31 }) // mast
-        .box(0.075, 1.42, 0.065, { y: 5.28, z: -0.3, rx: -0.46 }) // cranked head
-        .box(0.2, 0.06, 0.09, { y: 4.58, colour: 0xb4b8bc }) // head bracket
-        .box(0.26, 0.16, 0.26, { y: 0.08, colour: 0x9a9d9f }) // base plate
-        .box(0.055, 0.62, 0.055, { y: 1.44, z: 0.3, rx: 0.72 }) // rear stay
-        .box(0.045, 0.045, 0.3, { y: 2.6, z: 0.14 }) // rail cleats
-        .box(0.045, 0.045, 0.3, { y: 4.1, z: 0.14 })
-        .build(),
-    )
-    const mat = assets.material(
-      'env/fencepost',
-      () =>
-        new THREE.MeshStandardMaterial({
-          color: 0x5c6268,
-          vertexColors: true,
-          roughness: 0.66,
-          metalness: 0.75,
-          envMapIntensity: 0.55,
-        }),
-    )
+    const geo = assets.geometry('env/fencepost', debrisFencePostGeometry)
+    const mat = assets.material('env/fencepost', debrisFencePostMaterial)
     const inst = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length))
     inst.castShadow = true
     inst.receiveShadow = true
@@ -585,56 +542,8 @@ export const tracksidePart = {
    */
 
   _tecpro(this: Environment, list: TecproPlacement[]): THREE.InstancedMesh {
-    const geo = assets.geometry('env/tecpro', () => {
-      const k = new Kit(0.5)
-      const grime = (y: number): number =>
-        0.6 + 0.4 * clamp((y - 0.1) / 0.55, 0, 1)
-      for (const y of [0.32, 0.88]) {
-        k.cyl(0.3, 1.02, 12, { y, rz: Math.PI / 2, colour: 0xffffff, mask: 1 })
-        k.cyl(0.302, 0.34, 12, {
-          y: y - 0.13,
-          rz: Math.PI / 2,
-          colour: _col.setScalar(grime(y - 0.13)).getHex(),
-          mask: 1,
-        })
-      }
-      for (const y of [0.32, 0.88]) {
-        k.cyl(0.305, 0.16, 12, {
-          x: 0.44,
-          y,
-          rz: Math.PI / 2,
-          colour: 0xb8bab8,
-        })
-      }
-      k.box(1.06, 0.075, 0.68, { y: 1.2, colour: 0xd6d8da })
-      k.box(1.06, 0.055, 0.3, { y: 1.185, colour: 0x2a2d31 })
-      k.box(1.06, 0.11, 0.64, { y: 0.6, colour: 0x2a2d31 })
-      k.box(0.1, 0.3, 0.72, { x: -0.53, y: 0.6, colour: 0x9ba1a7 })
-      k.box(0.1, 0.3, 0.72, { x: 0.53, y: 0.6, colour: 0x9ba1a7 })
-      return k.build()
-    })
-    const mat = assets.material('env/tecproMat', () => {
-      const m = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        vertexColors: true,
-        roughness: 0.62,
-        metalness: 0.0,
-        envMapIntensity: 0.7,
-      })
-      m.onBeforeCompile = (shader) => {
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            '#include <common>',
-            '#include <common>\nattribute vec3 aTec;\nattribute float aMask;',
-          )
-          .replace(
-            '#include <color_vertex>',
-            '#include <color_vertex>\nvColor.xyz *= mix( vec3( 1.0 ), aTec, aMask );',
-          )
-      }
-      m.customProgramCacheKey = () => 'apex-tecpro-mask'
-      return m
-    })
+    const geo = assets.geometry('env/tecpro', tecProBlockGeometry)
+    const mat = assets.material('env/tecproMat', tecProMaterial)
     const inst = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length))
     const tecCol = new Float32Array(Math.max(1, list.length) * 3)
     inst.castShadow = true
@@ -670,44 +579,10 @@ export const tracksidePart = {
     const group = new THREE.Group()
     group.name = 'TyreWalls'
 
-    const geo = assets.geometry('env/tyrestack', () => {
-      const k = new Kit(1.2)
-      for (let i = 0; i < 4; i++) {
-        k.cyl(0.365, 0.155, 12, {
-          y: 0.09 + i * 0.25,
-          colour: i % 2 ? 0x2c2c2e : 0x232326,
-        })
-        k.cyl(0.315, 0.105, 12, { y: 0.215 + i * 0.25, colour: 0x18191c })
-      }
-      return k.build()
-    })
-    const mat = assets.material(
-      'env/tyrewall',
-      () =>
-        new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          vertexColors: true,
-          roughness: 0.93,
-          metalness: 0.0,
-          envMapIntensity: 0.55,
-        }),
-    )
-    const beltGeo = assets.geometry('env/tyrebelt', () =>
-      new Kit(0.5)
-        .box(0.84, 1.1, 0.06, { y: 0.56, z: -0.4, colour: 0xf2f3f0 })
-        .build(),
-    )
-    const beltMat = assets.material(
-      'env/tyrebeltMat',
-      () =>
-        new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          vertexColors: true,
-          roughness: 0.7,
-          metalness: 0.0,
-          envMapIntensity: 0.8,
-        }),
-    )
+    const geo = assets.geometry('env/tyrestack', tyreStackGeometry)
+    const mat = assets.material('env/tyrewall', tyreWallMaterial)
+    const beltGeo = assets.geometry('env/tyrebelt', tyreBeltGeometry)
+    const beltMat = assets.material('env/tyrebeltMat', tyreBeltMaterial)
 
     const stacks: THREE.Matrix4[] = [],
       belts: THREE.Matrix4[] = [],
@@ -784,22 +659,8 @@ export const tracksidePart = {
     group.name = 'StagedTyres'
     const rng = makeRng(hashSeed('staged-tyres'))
 
-    const bandGeo = assets.geometry('env/tyreband', () =>
-      new Kit(1.0)
-        .cyl(0.378, 0.145, 12, { y: 0.585, colour: 0xffffff })
-        .build(),
-    )
-    const bandMat = assets.material(
-      'env/tyrebandMat',
-      () =>
-        new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          vertexColors: true,
-          roughness: 0.78,
-          metalness: 0.0,
-          envMapIntensity: 0.55,
-        }),
-    )
+    const bandGeo = assets.geometry('env/tyreband', tyreBandGeometry)
+    const bandMat = assets.material('env/tyrebandMat', tyreBandMaterial)
     const BELT = [0x2a568f, 0x9e3335, 0xb9bcb8, 0xb3872a]
     const stacks: THREE.Matrix4[] = [],
       belts: THREE.Matrix4[] = [],
