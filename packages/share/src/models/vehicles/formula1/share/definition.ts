@@ -1,38 +1,63 @@
+import { buildLiveryTexture } from './livery/texture'
 import { createInstance, defineModel } from '../../../defineModel'
 import type { ModelInfo, ModelInstance } from '../../../types'
-import { createCarModel, type CarModel } from './chassis'
-import { REFERENCE_TEAM } from './reference'
-import type { Formula1Options } from './types'
+import { createCarModel, type CarModel } from './buildCar'
+import type {
+  Formula1Options,
+  CarEntry,
+  FormulaKit,
+  DetailLevel,
+  Team,
+} from './types'
 
-/**
- * A car plus the handles a game needs to drive it.
- *
- * The root is the scene node; the car is the model itself - wheels, DRS flap,
- * body meshes and the local-space anchor points the cameras and the AI read.
- */
 export interface Formula1Instance extends ModelInstance {
   car: CarModel
 }
 
-/**
- * Public model definition for the formula car.
- *
- * The car is physics driven, so the instance exposes the model next to the
- * shared instance contract: a consumer that only wants to look at the car
- * never touches the model handle.
- */
-export function formula1Definition(info: ModelInfo) {
+export function formula1Definition(info: ModelInfo, kit: FormulaKit) {
+  const showcase: Team = {
+    ...kit.palette,
+    id: kit.id,
+    name: info.name,
+    short: kit.id.toUpperCase(),
+    metallic: 0.3,
+    drivers: [
+      {
+        name: info.name.split(' ')[0].toUpperCase(),
+        code: kit.id.toUpperCase(),
+        number: kit.number,
+      },
+    ],
+  }
+
+  function createCar(entry: CarEntry, detail: DetailLevel, seat?: number) {
+    return createCarModel(entry, {
+      chassis: kit,
+      liveryTexture: buildLiveryTexture(entry.team, entry.driver, seat),
+      detail,
+    })
+  }
+
   return defineModel({
     ...info,
+    createCar,
     create(options: Formula1Options = {}): Formula1Instance {
-      const team = options.team ?? REFERENCE_TEAM
+      const team = options.team ?? showcase
       const driver = options.driver ?? team.drivers[0]
-      const car = createCarModel({ team, driver }, { detail: options.detail })
+      const car = createCar(
+        { team, driver },
+        options.detail ?? 'high',
+        options.seat,
+      )
       const instance = createInstance(car.group, {
         origin: 'native',
-        // The car own anchors are local-space points, not nodes, so they stay
-        // on the model handle rather than in the shared contract.
-        anchors: {},
+        anchors: { steeringWheel: car.driver.wheel },
+        animation: {
+          name: 'steering',
+          sample(time) {
+            car.setSteer(Math.sin(time * 1.25) * 0.22)
+          },
+        },
         owned: (mesh) =>
           Array.isArray(mesh.material) ? mesh.material : [mesh.material],
       })

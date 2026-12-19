@@ -77,29 +77,41 @@ export function heightToNormalData(
   wrap = false,
 ) {
   const normals = new Uint8Array(size * size * 4)
-  const at = (x: number, y: number) => {
-    if (wrap) {
-      const sx = ((x % size) + size) % size
-      const sy = ((y % size) + size) % size
-      return height[sy * size + sx]
-    }
-    const sx = x < 0 ? 0 : x > size - 1 ? size - 1 : x
-    const sy = y < 0 ? 0 : y > size - 1 ? size - 1 : y
-    return height[sy * size + sx]
-  }
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const dx = (at(x + 1, y) - at(x - 1, y)) * strength
-      const dy = (at(x, y + 1) - at(x, y - 1)) * strength
+  writeHeightNormals(
+    normals,
+    size,
+    size,
+    (x, y) => height[y * size + x],
+    strength,
+    wrap,
+  )
+  return normals
+}
+
+export function writeHeightNormals(
+  normals: Uint8Array | Uint8ClampedArray,
+  width: number,
+  height: number,
+  sample: (x: number, y: number) => number,
+  strength: number,
+  wrap: boolean,
+) {
+  for (let y = 0; y < height; y++) {
+    const up = y === 0 ? (wrap ? height - 1 : 0) : y - 1
+    const down = y === height - 1 ? (wrap ? 0 : y) : y + 1
+    for (let x = 0; x < width; x++) {
+      const left = x === 0 ? (wrap ? width - 1 : 0) : x - 1
+      const right = x === width - 1 ? (wrap ? 0 : x) : x + 1
+      const dx = (sample(right, y) - sample(left, y)) * strength
+      const dy = (sample(x, down) - sample(x, up)) * strength
       const invLen = 1 / Math.hypot(dx, dy, 1)
-      const pixel = (y * size + x) * 4
+      const pixel = (y * width + x) * 4
       normals[pixel] = byte(0.5 - dx * invLen * 0.5)
       normals[pixel + 1] = byte(0.5 - dy * invLen * 0.5)
       normals[pixel + 2] = byte(0.5 + 0.5 * invLen)
       normals[pixel + 3] = 255
     }
   }
-  return normals
 }
 
 /**

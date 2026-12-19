@@ -69,6 +69,7 @@ interface CameraTelemetry {
 
 /** Live follow target: the car state passed to `follow()` / `update()`. */
 export interface FollowTarget {
+  driver?: THREE.Object3D
   position: THREE.Vector3
   quaternion: THREE.Quaternion
   speed?: number
@@ -839,6 +840,7 @@ export class CameraRig {
   // config
 
   follow(target: FollowTarget): this {
+    if (this.target?.driver) this.target.driver.visible = true
     this.target = target
     return this
   }
@@ -1183,6 +1185,8 @@ export class CameraRig {
       this.prevMode === 'cockpit' && this._blend < 1 ? 1 - this._blend : 0
     const w = Math.max(wIn, wOut)
 
+    const driver = this.target?.driver
+    if (driver) driver.visible = !K.interior || w <= 0.001
     if (!K.interior || w <= 0.001) {
       if (this.interior) {
         this.interior.group.visible = false
@@ -1218,6 +1222,7 @@ export class CameraRig {
 
   /** Release the cockpit prop. The rig itself owns no other GPU resources. */
   dispose(): this {
+    if (this.target?.driver) this.target.driver.visible = true
     if (this.interior) {
       this.interior.group.removeFromParent()
       this.interior.visor.removeFromParent()

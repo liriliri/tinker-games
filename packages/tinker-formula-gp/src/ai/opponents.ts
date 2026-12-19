@@ -34,7 +34,8 @@
 
 import * as THREE from 'three'
 import { clamp, lerp } from 'tinker-share/lib/math'
-import { buildLiveryTexture, createCarModel, type CarModel, type GridEntry } from 'tinker-share/models/vehicles/formula1'
+import type { CarModel, DetailLevel } from 'tinker-share/models/vehicles/formula1'
+import type { GridEntry } from '../car/teams'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/textures/share/noise'
 import {
   Vehicle,
@@ -1175,7 +1176,7 @@ interface OpponentFieldOptions {
   scene: THREE.Object3D
   entries: GridEntry[]
   playerIndex?: number
-  detail?: string
+  detail?: DetailLevel
   /** Never read — the compound spread is fixed. */
   compounds?: boolean
 }
@@ -1216,10 +1217,11 @@ export class OpponentField {
       const slot = circuit.gridSlot(i)
       vehicle.reset({ s: slot.s, lateral: slot.lateral })
 
-      const model = createCarModel(entry, {
-        liveryTexture: buildLiveryTexture(entry.team, entry.driver),
-        detail: i === playerIndex ? 'high' : detail,
-      })
+      const model = entry.team.model.createCar(
+        entry,
+        i === playerIndex ? 'high' : detail,
+        entry.seat,
+      )
       scene.add(model.group)
 
       const ai =
@@ -1506,7 +1508,8 @@ export class OpponentField {
       const m = c.model
       m.group.position.copy(v.position)
       m.group.quaternion.copy(v.quaternion)
-      m.setSteer(v.steerAngle())
+      m.setSteer(v.steerAngle(), v.controls.steer)
+      m.driver.setGear(v.gear)
       m.setWheelSpin(v.wheelSpin)
       m.setSuspension(v.suspension)
       m.setDRS(v.drsBlend)

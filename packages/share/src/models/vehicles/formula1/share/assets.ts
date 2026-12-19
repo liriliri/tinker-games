@@ -1,19 +1,9 @@
-/**
- * FORMULA GP — procedural asset registry.
- *
- * There are no files to load: every geometry, material and texture is baked in
- * JS. This registry exists so those bakes happen exactly once and can be
- * disposed as a unit. ALWAYS go through it for anything shared between
- * modules. Keys are namespaced with '/'.
- */
-
 import * as THREE from 'three'
 import {
   setTextureAnisotropy,
   disposeAll as disposeTextures,
 } from '../../../../textures/share/surface'
 
-/** Shape of a value that the registry may dispose of. */
 interface DisposableAsset {
   isBufferGeometry?: boolean
   isMaterial?: boolean
@@ -21,13 +11,11 @@ interface DisposableAsset {
   dispose?: () => void
 }
 
-/** One entry in the bake-time budget report returned by `slowest()`. */
 interface BakeTiming {
   key: string
   ms: number
 }
 
-/** Counts of memoised assets by key prefix. */
 interface AssetStats {
   total: number
   geo: number
@@ -36,7 +24,9 @@ interface AssetStats {
   other: number
 }
 
+// Shared assets live until registry disposal. Individual cars own their material clones.
 class AssetRegistry {
+  private readonly releases = new Map<string, () => void>()
   items: Map<string, unknown>
   timings: Map<string, number>
   renderer: THREE.WebGLRenderer | null
@@ -47,18 +37,18 @@ class AssetRegistry {
     this.renderer = null
   }
 
-  /** Wire the renderer so texture anisotropy matches hardware limits. */
   attachRenderer(renderer: THREE.WebGLRenderer): void {
     this.renderer = renderer
     setTextureAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()))
   }
 
-  /** Memoised factory. `factory` runs at most once per key. */
-  get<T>(key: string, factory: () => T): T {
+  get<T>(key: string, factory: () => T, release?: (value: T) => void): T {
     let v = this.items.get(key) as T | undefined
     if (v === undefined) {
       const t0 = typeof performance !== 'undefined' ? performance.now() : 0
-      v = factory()
+      const value = factory()
+      v = value
+      if (release) this.releases.set(key, () => release(value))
       this.timings.set(
         key,
         (typeof performance !== 'undefined' ? performance.now() : 0) - t0,
@@ -68,8 +58,16 @@ class AssetRegistry {
     return v
   }
 
-  geometry<T>(key: string, factory: () => T): T {
-    return this.get(`geo:${key}`, factory)
+  maps<T extends object>(key: string, factory: () => T): T {
+    return this.get(key, factory, (maps) => {
+      for (const value of new Set(Object.values(maps))) {
+        if (value?.isTexture) value.dispose()
+      }
+    })
+  }
+
+  geometry<T>(key: string, factory: () => T, release?: (value: T) => void): T {
+    return this.get(`geo:${key}`, factory, release)
   }
 
   material<T>(key: string, factory: () => T): T {
@@ -84,7 +82,6 @@ class AssetRegistry {
     return this.items.has(key)
   }
 
-  /** Bakes that took longer than `ms`, slowest first — for load-time budgeting. */
   slowest(n = 10): BakeTiming[] {
     return [...this.timings.entries()]
       .sort((a, b) => b[1] - a[1])
@@ -107,7 +104,12 @@ class AssetRegistry {
   }
 
   dispose(): void {
-    for (const v of this.items.values()) {
+    for (const [key, v] of this.items) {
+      const release = this.releases.get(key)
+      if (release) {
+        release()
+        continue
+      }
       if (!v) continue
       const d = v as DisposableAsset
       if (d.isBufferGeometry || d.isMaterial || d.isTexture) d.dispose?.()
@@ -119,11 +121,11 @@ class AssetRegistry {
         })
       }
     }
+    this.releases.clear()
     this.items.clear()
     this.timings.clear()
     disposeTextures()
   }
 }
 
-/** The one registry the game uses. */
 export const assets = new AssetRegistry()

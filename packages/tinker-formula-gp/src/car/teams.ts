@@ -4,12 +4,22 @@
  * The names, colours and numbers are this game's; the car model itself lives
  * in the tinker-share formula1 family and takes a palette from here.
  */
-import { setTeamRoster, type GridEntry, type Team } from 'tinker-share/models/vehicles/formula1'
+import {
+  w17,
+  sf26,
+  mcl40,
+  rb22,
+  type GridEntry as BaseGridEntry,
+  type Team,
+} from 'tinker-share/models/vehicles/formula1'
 
+type RaceTeam = Team & { model: typeof w17 }
+export type GridEntry = BaseGridEntry & { team: RaceTeam }
 
-export const TEAMS: Team[] = [
+const roster: RaceTeam[] = [
   {
     id: 'apex',
+    model: sf26,
     name: 'Apex Grand Prix',
     short: 'APX',
     primary: '#c8102e',
@@ -26,6 +36,7 @@ export const TEAMS: Team[] = [
   },
   {
     id: 'meridian',
+    model: w17,
     name: 'Meridian Works',
     short: 'MER',
     primary: '#00b3a4',
@@ -41,6 +52,7 @@ export const TEAMS: Team[] = [
   },
   {
     id: 'oryx',
+    model: rb22,
     name: 'Oryx Motorsport',
     short: 'ORX',
     primary: '#0a1f52',
@@ -56,6 +68,7 @@ export const TEAMS: Team[] = [
   },
   {
     id: 'sierra',
+    model: mcl40,
     name: 'Sierra Corse',
     short: 'SIE',
     primary: '#f45c0a',
@@ -71,6 +84,7 @@ export const TEAMS: Team[] = [
   },
   {
     id: 'astra',
+    model: w17,
     name: 'Astra Racing',
     short: 'AST',
     primary: '#00544a',
@@ -86,6 +100,7 @@ export const TEAMS: Team[] = [
   },
   {
     id: 'volta',
+    model: rb22,
     name: 'Volta Squadra',
     short: 'VLT',
     primary: '#1141c8',
@@ -101,6 +116,7 @@ export const TEAMS: Team[] = [
   },
   {
     id: 'nimbus',
+    model: sf26,
     name: 'Nimbus F1',
     short: 'NIM',
     primary: '#e3e7ec',
@@ -116,6 +132,7 @@ export const TEAMS: Team[] = [
   },
   {
     id: 'kestrel',
+    model: mcl40,
     name: 'Kestrel Racing',
     short: 'KES',
     primary: '#a3186f',
@@ -131,6 +148,7 @@ export const TEAMS: Team[] = [
   },
   {
     id: 'halcyon',
+    model: w17,
     name: 'Halcyon Motors',
     short: 'HAL',
     primary: '#30343c',
@@ -146,6 +164,7 @@ export const TEAMS: Team[] = [
   },
   {
     id: 'zephyr',
+    model: rb22,
     name: 'Zephyr GP',
     short: 'ZEP',
     primary: '#4fb2ee',
@@ -160,6 +179,11 @@ export const TEAMS: Team[] = [
     ],
   },
 ]
+
+export const TEAMS: RaceTeam[] = roster.map((team, sponsorIndex) => ({
+  ...team,
+  sponsorIndex,
+}))
 
 /** All 20 entries in championship order: { team, driver, number, index, seat }. */
 export function fullGrid(): GridEntry[] {
@@ -177,6 +201,3 @@ export function fullGrid(): GridEntry[] {
   })
   return out
 }
-
-// The painters pick a title sponsor by grid position, so they need the roster.
-setTeamRoster(TEAMS)

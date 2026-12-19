@@ -139,6 +139,30 @@ async function canopy() {
 }
 
 async function surface(id: string, environment: () => T.Texture) {
+  if (id === 'tyre-deformation') {
+    const { tyreDeformation } =
+      await import('../shaders/effects/tyreDeformation')
+    const mat = new T.MeshStandardMaterial({
+      color: 0x464950,
+      roughness: 0.62,
+      envMap: environment(),
+    })
+    const tyre = new T.Mesh(
+      new T.TorusGeometry(0.74, 0.26, 48, 128).rotateY(Math.PI / 2),
+      mat,
+    )
+    const load = tyreDeformation.apply(mat, { radius: 1, halfWidth: 0.26 })
+    const root = new T.Group()
+    root.rotation.y = -Math.PI / 3
+    root.add(tyre)
+    return sample(root, undefined, (t) => {
+      const compression = 0.08 + 0.07 * Math.sin(2 * t)
+      load.uSquash.value = compression
+      load.uBulge.value = compression * 1.8
+      tyre.rotation.x = load.uSpin.value = t
+      tyre.position.y = -compression
+    })
+  }
   if (id === 'ground-probe') {
     const { groundProbe } = await import('../shaders/lighting/groundProbe')
     const mat = new T.MeshPhysicalMaterial({

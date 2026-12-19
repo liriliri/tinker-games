@@ -1,17 +1,17 @@
-export { formula1 } from './f1'
-export { REFERENCE_TEAM } from './share/reference'
-export { setTeamRoster, teamIndex } from './share/roster'
 export { formula1Definition } from './share/definition'
 export type { Formula1Instance } from './share/definition'
-export { createCarModel, type CarModel } from './share/chassis'
-export { buildWheelSet, type WheelSet, type TyreCompound } from './share/wheels'
-export { createCarMaterials, type CarMaterials } from './share/materials'
-export { buildLiveryTexture } from './share/livery'
+export { createCarModel, type CarModel } from './share/buildCar'
+export { buildWheelSet, type WheelSet } from './share/wheels/wheelSet'
+export type { TyreCompound } from './share/wheels/tyre'
+export { createCarMaterials } from './share/materials/createMaterials'
+export type { CarMaterials } from './share/materials/types'
+export { buildLiveryTexture } from './share/livery/texture'
 export type {
   CarEntry,
   DetailLevel,
   Driver,
   Formula1Options,
+  FormulaKit,
   GridEntry,
   LiveryPainter,
   Team,
@@ -20,3 +20,7 @@ export type {
 } from './share/types'
 
 export { assets } from './share/assets'
+export { w17, default as w17Kit } from './w17'
+export { sf26, default as sf26Kit } from './sf26'
+export { mcl40, default as mcl40Kit } from './mcl40'
+export { rb22, default as rb22Kit } from './rb22'

@@ -1,17 +1,9 @@
-/**
- * The model contract for the formula car: the palette a livery is painted
- * from, the driver it belongs to, and the knobs the style painters read.
- *
- * A game owns its roster (teams, drivers, numbers) and hands the model a
- * palette; the model owns everything that turns a palette into paint.
- */
 import type { Ctx2D } from '../../../../textures/share/canvas'
 
-/** Base-painter selector: one of the style painters below. */
 export type TeamStyle =
   'flash' | 'wave' | 'wedge' | 'split' | 'panel' | 'chevron'
 
-/** Per-team knobs read by the style painters. Colour slots are hex strings; geometry slots are fractions of u / v. */
+// Colours are hex strings. Positions are fractions of the livery UV range.
 export interface TeamTone {
   nose?: string
   spine?: number
@@ -26,14 +18,12 @@ export interface TeamTone {
   [key: string]: string | number | boolean | undefined
 }
 
-/** One driver entry on a team. */
 export interface Driver {
   name: string
   code: string
   number: number
 }
 
-/** A bespoke livery painter; `team.paint` overrides the default stack. */
 export type LiveryPainter = (
   ctx: Ctx2D,
   W: number,
@@ -43,51 +33,69 @@ export type LiveryPainter = (
   seat: number,
 ) => void
 
-/** One constructor entry in `TEAMS`. */
 export interface Team {
+  sponsorIndex?: number
   id: string
   name: string
   short: string
-  /** Display colour (HUD, timing tower, hoardings) — NOT the painted base. */
   primary: string
-  /** Paint reflectance for the base coat; see `basecoatTeam`. */
+  // Overrides the display colour for painted surfaces.
   basecoat?: string
   secondary: string
   accent: string
   metallic: number
   style: TeamStyle
   tone?: TeamTone
+  // Replaces the default livery painter.
   paint?: LiveryPainter
   drivers: Driver[]
 }
 
-/** One car on the grid, in championship order. */
-/** What the model needs to build one car: a palette and the driver in it. */
 export interface CarEntry {
   team: Team
   driver: Driver
 }
 
-/** One car on the grid, in championship order. */
 export interface GridEntry extends CarEntry {
   number: number
   index: number
   seat: number
 }
 
-/** Geometry budget: high is the player's car, low is the AI field. */
 export type DetailLevel = 'high' | 'low'
 
-/** What a consumer passes to build one car. */
 export interface Formula1Options {
-  /**
-   * The palette the livery is painted from. Defaults to the showcase team.
-   */
   team?: Team
-  /** The driver whose number and helmet the car carries. */
   driver?: Driver
-  /** Which seat of the team the driver sits in; selects the sponsor block. */
   seat?: number
-  /** Geometry budget. Defaults to the showcase detail. */
   detail?: DetailLevel
+}
+
+// Car-local metres, with +X right, +Y up and -Z forward. Order sections by increasing Z.
+export interface FormulaKit {
+  id: string
+  number: number
+  airbox: [halfWidth: number, height: number, roundness: number]
+  palette: Pick<Team, 'primary' | 'secondary' | 'accent' | 'style'>
+  nose: [
+    z: number,
+    halfWidth: number,
+    bottom: number,
+    top: number,
+    roundness: number,
+  ][]
+  pod: [
+    z: number,
+    inside: number,
+    outside: number,
+    bottom: number,
+    top: number,
+    waist: number,
+    crown: number,
+  ][]
+  cover: [z: number, halfWidth: number, bottom: number, top: number][]
+  fin: [z: number, height: number][]
+  inlet: 'overbite' | 'shelf' | 'split' | 'vertical'
+  wing: { sweep: number; arch: number; elements: 3 | 4; painted: boolean }
+  vents: number
 }

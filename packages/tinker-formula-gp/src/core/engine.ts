@@ -494,6 +494,7 @@ class CarLOD {
         const bucket = n.slice(5)
         add(child, BODY_LOD[bucket] ?? 3, BODY_SHADOW_LOD[bucket] ?? 3)
       } else if (n === 'teamDecals') add(child, 0)
+      else if (child === model.driver.root && model.detail === 'low') add(child, 0)
     }
 
     const set = model.wheels
@@ -1404,6 +1405,7 @@ export class Engine {
       quaternion: this.player.vehicle.quaternion,
       speed: 0,
       telemetry: this.player.vehicle.telemetry,
+      driver: this.player.model.driver.root,
     }
     this.rig.follow(this._target)
     this.rig.setMode('chase')
