@@ -1,6 +1,20 @@
 import type { TextureInfo } from '../types'
 
 export default {
+  lensDirt: {
+    id: 'lens-dirt',
+    name: 'Lens Dirt',
+    category: 'masks',
+    type: 'mask',
+    ownership: 'owned',
+  },
+  swirlNormal: {
+    id: 'swirl-normal',
+    name: 'Swirl Normal',
+    category: 'masks',
+    type: 'mask',
+    ownership: 'owned',
+  },
   leaf: {
     id: 'leaf',
     name: 'Leaf Mask',

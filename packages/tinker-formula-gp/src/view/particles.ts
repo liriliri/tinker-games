@@ -1,12 +1,10 @@
+import { swirlNormal } from 'tinker-share/textures/masks/swirlNormal'
+import { debris } from 'tinker-share/textures/sprites/debris'
+import { smokePuff } from 'tinker-share/textures/sprites/smokePuff'
 /** Particle emission: smoke, spray, sparks, marbles and contact debris. */
 export type { ParticleCar } from './particleTypes'
 import * as THREE from 'three'
-import {
-  makeRng,
-  hashSeed,
-  seamlessFbm,
-  type Rng,
-} from 'tinker-share/textures/share/noise'
+import { makeRng, hashSeed, type Rng } from 'tinker-share/textures/share/noise'
 import { clamp } from 'tinker-share/lib/math'
 import type {
   CarbonShardsOptions,
@@ -19,178 +17,11 @@ import type {
   ParticleSurface,
   ParticlesOptions,
   ParticlesPostFX,
-  SmokeLobe,
   SmokeOptions,
   SparksOptions,
   SprayOptions,
 } from './particleTypes'
 import { Pool } from './particlePool'
-
-function dataTexture(
-  px: Uint8Array,
-  w: number,
-  h: number,
-  colorSpace: THREE.ColorSpace = THREE.SRGBColorSpace,
-): THREE.DataTexture {
-  const t = new THREE.DataTexture(
-    px,
-    w,
-    h,
-    THREE.RGBAFormat,
-    THREE.UnsignedByteType,
-  )
-  t.colorSpace = colorSpace
-  t.minFilter = THREE.LinearMipmapLinearFilter
-  t.magFilter = THREE.LinearFilter
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
-  t.generateMipmaps = true
-  t.anisotropy = 4
-  t.needsUpdate = true
-  return t
-}
-
-const B = (v: number): number => Math.max(0, Math.min(255, Math.round(v * 255)))
-
-/** 2x2 atlas of four smoke puffs. Alpha is the density; RED carries a smoothed thickness for self-shadowing. */
-function smokePuffAtlas(cell = 256): THREE.DataTexture {
-  const size = cell * 2
-  const px = new Uint8Array(size * size * 4)
-  const rng = makeRng(hashSeed('fx/smokePuff'))
-  const cells: Array<{ lobes: SmokeLobe[]; seed: number }> = []
-  for (let c = 0; c < 4; c++) {
-    const lobes: SmokeLobe[] = []
-    const n = 4 + ((rng() * 3) | 0)
-    for (let i = 0; i < n; i++) {
-      lobes.push({
-        x: (rng() - 0.5) * 0.42,
-        y: (rng() - 0.5) * 0.42,
-        r: 0.3 + rng() * 0.26,
-        w: 0.55 + rng() * 0.45,
-      })
-    }
-    cells.push({ lobes, seed: 100 + c * 37 })
-  }
-
-  for (let cy = 0; cy < 2; cy++) {
-    for (let cx = 0; cx < 2; cx++) {
-      const c = cells[cy * 2 + cx]
-      for (let y = 0; y < cell; y++) {
-        for (let x = 0; x < cell; x++) {
-          const u = (x + 0.5) / cell - 0.5
-          const v = (y + 0.5) / cell - 0.5
-          let d = 0
-          for (const l of c.lobes) {
-            const dr = Math.hypot(u - l.x, v - l.y) / l.r
-            d += Math.max(0, 1 - dr * dr) * l.w
-          }
-          d = Math.min(1, d * 0.85)
-          const n1 = seamlessFbm(x / cell, y / cell, {
-            freq: 4,
-            octaves: 4,
-            seed: c.seed,
-          })
-          const n2 = seamlessFbm(x / cell + 0.31, y / cell + 0.17, {
-            freq: 11,
-            octaves: 4,
-            seed: c.seed + 11,
-          })
-          const n3 = seamlessFbm(x / cell + 0.62, y / cell + 0.44, {
-            freq: 27,
-            octaves: 3,
-            seed: c.seed + 23,
-          })
-          let a =
-            d * (0.35 + 1.05 * n1) * (0.6 + 0.75 * n2) * (0.78 + 0.42 * n3)
-          const edge = Math.max(Math.abs(u), Math.abs(v)) * 2
-          a *= Math.max(0, 1 - Math.pow(edge, 4))
-          // SOFT KNEE, NOT A CLAMP: `min(1, a * 1.5)` saturated everything but the rim
-          // and the sprite read as a flat-topped disc. An exponential knee never reaches 1.
-          a = 1 - Math.exp(-a * 1.75)
-          const thick = Math.min(
-            1,
-            Math.pow(d, 0.75) * (0.55 + 0.75 * n1) * 1.25,
-          )
-          const i = ((cy * cell + y) * size + (cx * cell + x)) * 4
-          px[i] = B(thick)
-          px[i + 1] = B(0.5 + n1 * 0.5)
-          px[i + 2] = B(n2)
-          px[i + 3] = B(a)
-        }
-      }
-    }
-  }
-  return dataTexture(px, size, size, THREE.NoColorSpace)
-}
-
-function debrisAtlas(cell = 64): THREE.DataTexture {
-  const size = cell * 2
-  const px = new Uint8Array(size * size * 4)
-  const shape = (k: number, u: number, v: number): number => {
-    const r = Math.hypot(u, v)
-    if (k === 0) return r < 0.42 ? 1 : 0 // marble
-    if (k === 1) {
-      // angular stone
-      const a = Math.atan2(v, u)
-      const rr = 0.3 + 0.1 * Math.cos(a * 5 + 0.7) + 0.05 * Math.cos(a * 3)
-      return r < rr ? 1 : 0
-    }
-    if (k === 2)
-      return Math.abs(u) < 0.055 - Math.abs(v) * 0.08 && Math.abs(v) < 0.44
-        ? 1
-        : 0 // blade
-    return Math.abs(u * 0.9 + v * 0.35) < 0.3 - Math.abs(v) * 0.5 &&
-      Math.abs(v) < 0.4
-      ? 1
-      : 0 // shard
-  }
-  for (let cy = 0; cy < 2; cy++) {
-    for (let cx = 0; cx < 2; cx++) {
-      const k = cy * 2 + cx
-      for (let y = 0; y < cell; y++) {
-        for (let x = 0; x < cell; x++) {
-          const u = (x + 0.5) / cell - 0.5
-          const v = (y + 0.5) / cell - 0.5
-          let a = 0
-          for (let sy = -1; sy <= 1; sy++) {
-            for (let sx = -1; sx <= 1; sx++)
-              a += shape(k, u + sx / (cell * 2.2), v + sy / (cell * 2.2))
-          }
-          a /= 9
-          const lit = 0.55 + 0.45 * clamp(0.5 - v * 1.6, 0, 1)
-          const i = ((cy * cell + y) * size + (cx * cell + x)) * 4
-          px[i] = B(lit)
-          px[i + 1] = B(lit)
-          px[i + 2] = B(lit)
-          px[i + 3] = B(a)
-        }
-      }
-    }
-  }
-  return dataTexture(px, size, size, THREE.NoColorSpace)
-}
-
-/** Swirl normal + radial mask for the refraction pool. RG = xy gradient, A = mask. */
-function swirlNormal(size = 128): THREE.DataTexture {
-  const px = new Uint8Array(size * size * 4)
-  const h = (x: number, y: number): number =>
-    seamlessFbm(x / size, y / size, { freq: 4, octaves: 4, seed: 77 })
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = (x + 0.5) / size - 0.5,
-        v = (y + 0.5) / size - 0.5
-      const gx = h(x + 1, y) - h(x - 1, y)
-      const gy = h(x, y + 1) - h(x, y - 1)
-      const r = Math.hypot(u, v) * 2
-      const mask = Math.pow(clamp(1 - r, 0, 1), 1.5)
-      const i = (y * size + x) * 4
-      px[i] = B(0.5 + gx * 3.5)
-      px[i + 1] = B(0.5 + gy * 3.5)
-      px[i + 2] = 128
-      px[i + 3] = B(mask)
-    }
-  }
-  return dataTexture(px, size, size, THREE.NoColorSpace)
-}
 
 // -- Shaders --
 
@@ -538,9 +369,9 @@ export class Particles {
 
     this.speedStreaks = o.speedStreaks ?? 1
 
-    const puff = smokePuffAtlas()
-    const chips = debrisAtlas()
-    const swirl = swirlNormal()
+    const puff = smokePuff.create()
+    const chips = debris.create()
+    const swirl = swirlNormal.create()
     this._textures = [puff, chips, swirl]
 
     const A = THREE.AdditiveBlending

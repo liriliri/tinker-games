@@ -1,3 +1,5 @@
+import { spriteMaterial } from 'tinker-share/shaders/environment/spectators'
+import { wavingFlag } from 'tinker-share/shaders/environment/wavingFlag'
 /**
  * Grandstands, the crowd and the people on the infield.
  */
@@ -34,13 +36,10 @@ import {
 
 import {
   FIGURE_POSES,
-  FLAG_FRAG,
-  FLAG_VERT,
   SKIN_TONES,
   figureGeometry,
   figureMaterial,
-  spriteMaterial,
-} from '../environment/shaders'
+} from 'tinker-share/models/characters/people'
 import {
   DISPLAY,
   boardMaterial,
@@ -416,8 +415,8 @@ export const standsPart = {
         uWidth: { value: w },
         uTime,
       }),
-      vertexShader: FLAG_VERT,
-      fragmentShader: FLAG_FRAG,
+      vertexShader: wavingFlag.vertexShader,
+      fragmentShader: wavingFlag.fragmentShader,
       side: THREE.DoubleSide,
       fog: true,
     })
@@ -457,12 +456,14 @@ export const standsPart = {
   _buildPeople(this: Environment): THREE.Group {
     const group = new THREE.Group()
     group.name = 'People'
-    const mat = figureMaterial()
+    const mat = assets.material('env/figureMat', figureMaterial)
     const rng = makeRng(hashSeed('people'))
     for (let pose = 0; pose < FIGURE_POSES; pose++) {
       const list = this._people.filter((f) => f.pose === pose)
       if (!list.length) continue
-      const geo = figureGeometry(pose)
+      const geo = assets.geometry(`env/figure-${pose}`, () =>
+        figureGeometry(pose),
+      )
       const inst = new THREE.InstancedMesh(geo, mat, list.length)
       inst.castShadow = true
       inst.receiveShadow = true

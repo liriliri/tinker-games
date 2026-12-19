@@ -1,9 +1,10 @@
+import { makeLookLUT } from 'tinker-share/textures/share/lookLut'
+import { lensDirt } from 'tinker-share/textures/masks/lensDirt'
 /** Post stack: HDR target, bloom, DOF, motion blur, TAA and the grade. */
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js'
-import { makeRng } from 'tinker-share/textures/share/noise'
 import { clamp } from 'tinker-share/lib/math'
 import {
   BLOOM_DOWN_FRAG,
@@ -22,167 +23,6 @@ import {
   RESOLVE_FRAG,
   TILE_MAX_FRAG,
 } from './postfxShaders'
-
-interface LookLutOptions {
-  contrast?: number
-  pivot?: number
-  shadowTint?: number[]
-  highlightTint?: number[]
-  saturation?: number
-  lift?: number
-  toe?: number
-  shoulder?: number
-  highlightDesat?: number
-  highlightDesatPower?: number
-}
-
-function makeLookLUT(size = 32, o: LookLutOptions = {}): THREE.Data3DTexture {
-  const {
-    contrast = 1.22,
-    pivot = 0.4,
-    // THE SHADOW TINT USED TO CARRY 34 POINTS OF BLUE AGAINST -4 OF GREEN.
-    // On the biggest surface in every frame that is what made dry asphalt
-    // read violet: mid tarmac sat at G 3.3 below R and 6.6 below B. Some of
-    // that is physical, but the grade was doubling it.
-    shadowTint = [-0.016, 0.0, 0.02],
-    highlightTint = [0.034, 0.011, -0.028],
-    saturation = 1.24,
-    // LIFT IS ZERO ON PURPOSE. A positive lift plus the aerial-perspective fog
-    // put the 1st-percentile luminance at 0.065, so nothing in the frame was
-    // darker than 10% grey and the image had no dark anchor. ACES owns the toe.
-    lift = 0.0,
-    toe = 0.2,
-    shoulder = 0.1,
-    // How hard saturation rolls off in the highlights. It exists so the sun disc stays white; at 0.45 it was also draining twenty liveries in full sunlight.
-    highlightDesat = 0.3,
-    highlightDesatPower = 6.0,
-  } = o
-  const data = new Uint8Array(size * size * size * 4)
-  let i = 0
-  // Filmic S: a soft toe and shoulder on top of the linear contrast stretch.
-  const curve = (v: number): number => {
-    let x = THREE.MathUtils.clamp(pivot + (v - pivot) * contrast, 0, 1)
-    x = x - toe * x * (1 - x) * (1 - x) * 3.0 + shoulder * x * x * (1 - x) * 3.0
-    return THREE.MathUtils.clamp(x, 0, 1)
-  }
-  for (let bz = 0; bz < size; bz++) {
-    for (let gy = 0; gy < size; gy++) {
-      for (let rx = 0; rx < size; rx++) {
-        let r = curve(rx / (size - 1))
-        let g = curve(gy / (size - 1))
-        let bl = curve(bz / (size - 1))
-        const lum = 0.2126 * r + 0.7152 * g + 0.0722 * bl
-        const sw = Math.pow(1 - lum, 2.2)
-        const hw = Math.pow(lum, 2.0)
-        r += shadowTint[0] * sw + highlightTint[0] * hw + lift * sw
-        g += shadowTint[1] * sw + highlightTint[1] * hw + lift * sw
-        bl += shadowTint[2] * sw + highlightTint[2] * hw + lift * sw
-        const l2 = 0.2126 * r + 0.7152 * g + 0.0722 * bl
-        // Saturation rolls off in the far highlights so the sun stays white.
-        const sat =
-          saturation *
-          (1 -
-            highlightDesat *
-              Math.pow(THREE.MathUtils.clamp(l2, 0, 1), highlightDesatPower))
-        r = l2 + (r - l2) * sat
-        g = l2 + (g - l2) * sat
-        bl = l2 + (bl - l2) * sat
-        data[i++] = THREE.MathUtils.clamp(r, 0, 1) * 255
-        data[i++] = THREE.MathUtils.clamp(g, 0, 1) * 255
-        data[i++] = THREE.MathUtils.clamp(bl, 0, 1) * 255
-        data[i++] = 255
-      }
-    }
-  }
-  const tex = new THREE.Data3DTexture(data, size, size, size)
-  tex.format = THREE.RGBAFormat
-  tex.type = THREE.UnsignedByteType
-  tex.minFilter = tex.magFilter = THREE.LinearFilter
-  tex.wrapS = tex.wrapT = tex.wrapR = THREE.ClampToEdgeWrapping
-  tex.unpackAlignment = 1
-  tex.needsUpdate = true
-  return tex
-}
-
-interface LensBlob {
-  x: number
-  y: number
-  rx: number
-  ry: number
-  a: number
-  w: number
-}
-
-interface LensSpeck {
-  x: number
-  y: number
-  r: number
-  w: number
-}
-
-/** Procedural lens-dirt: a few greasy smudges plus dust specks. */
-function makeLensDirt(size = 256): THREE.DataTexture {
-  const rng = makeRng(0x0d1a7)
-  const data = new Uint8Array(size * size * 4)
-  const blobs: LensBlob[] = []
-  for (let i = 0; i < 26; i++) {
-    blobs.push({
-      x: rng(),
-      y: rng(),
-      rx: 0.02 + rng() * 0.13,
-      ry: 0.02 + rng() * 0.09,
-      a: rng() * Math.PI,
-      w: 0.25 + rng() * 0.75,
-    })
-  }
-  const specks: LensSpeck[] = []
-  for (let i = 0; i < 300; i++) {
-    specks.push({
-      x: rng(),
-      y: rng(),
-      r: 0.0015 + rng() * 0.006,
-      w: 0.3 + rng() * 0.7,
-    })
-  }
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = x / size,
-        v = y / size
-      let acc = 0
-      for (const b of blobs) {
-        const dx = u - b.x,
-          dy = v - b.y
-        const c = Math.cos(b.a),
-          s = Math.sin(b.a)
-        const px = (dx * c + dy * s) / b.rx,
-          py = (-dx * s + dy * c) / b.ry
-        const d = px * px + py * py
-        if (d < 1) acc += (1 - d) * (1 - d) * b.w * 0.5
-      }
-      for (const p of specks) {
-        const dx = u - p.x,
-          dy = v - p.y
-        const d = Math.sqrt(dx * dx + dy * dy) / p.r
-        if (d < 1) acc += (1 - d) * p.w
-      }
-      // Edges of a lens are always dirtier than the middle.
-      const r2 = (u - 0.5) ** 2 + (v - 0.5) ** 2
-      acc *= 0.45 + r2 * 2.6
-      const c = Math.min(1, acc) * 255
-      const i4 = (y * size + x) * 4
-      data[i4] = c
-      data[i4 + 1] = c * 0.94
-      data[i4 + 2] = c * 0.86
-      data[i4 + 3] = 255
-    }
-  }
-  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping
-  tex.minFilter = THREE.LinearFilter
-  tex.magFilter = THREE.LinearFilter
-  tex.needsUpdate = true
-  return tex
-}
 
 // Halton(2,3), the standard TAA jitter sequence.
 function halton(index: number, base: number): number {
@@ -905,8 +745,19 @@ export class PostFX {
       { blending: THREE.AdditiveBlending, transparent: true },
     )
 
-    this.lut = makeLookLUT(32)
-    this.dirt = makeLensDirt(256)
+    this.lut = makeLookLUT(32, {
+      contrast: 1.22,
+      pivot: 0.4,
+      shadowTint: [-0.016, 0.0, 0.02],
+      highlightTint: [0.034, 0.011, -0.028],
+      saturation: 1.24,
+      lift: 0.0,
+      toe: 0.2,
+      shoulder: 0.1,
+      highlightDesat: 0.3,
+      highlightDesatPower: 6.0,
+    })
+    this.dirt = lensDirt.create()
     this.compositeMat = mat(COMPOSITE_FRAG, {
       tDiffuse: { value: null },
       tBloom: { value: this.bloomRT[0].texture },

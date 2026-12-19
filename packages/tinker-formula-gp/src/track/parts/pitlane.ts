@@ -66,7 +66,7 @@ import {
 } from '../environment/common'
 
 import { GARAGE_SIGN_ROWS, garageSignTexture } from '../environment/garage'
-import { breakTiling } from '../environment/shaders'
+import { breakTiling } from 'tinker-share/shaders/surfaces/breakTiling'
 import {
   DISPLAY,
   boardMaterial,
@@ -128,7 +128,7 @@ export const pitlanePart = {
       setRepeat(cloneMaps(asphalt.create({ wear: 0.2, key: 'pit' })), 1, 1),
     )
     const laneMat = assets.material('env/pitlane', () =>
-      breakTiling(
+      breakTiling.apply(
         new THREE.MeshStandardMaterial({
           ...mapsToMaterial(maps),
           vertexColors: true,

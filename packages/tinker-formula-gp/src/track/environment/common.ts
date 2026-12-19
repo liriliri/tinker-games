@@ -1,3 +1,4 @@
+import { type TreeMassOptions } from 'tinker-share/textures/terrain/treeMass'
 /**
  * Shared types, constants and scratch objects for the environment builder.
  */
@@ -73,62 +74,11 @@ export interface BoardTexturesResult {
   panelTexels: number
 }
 
-export interface CanvasTextureOptions {
-  srgb?: boolean
-  wrapS?: THREE.Wrapping
-  wrapT?: THREE.Wrapping
-}
-
 export interface AerialPerspectiveOptions {
   k?: number
   max?: number
   desat?: number
   key: string
-}
-
-export interface TreeMassOptions {
-  dark?: number[]
-  lit?: number[]
-  solid?: number
-  chew?: number
-  blobs?: number
-  relief?: number
-  form?: number
-  hue?: number
-  crown?: number
-}
-
-export interface TurfGradeOptions {
-  shadow?: THREE.ColorRepresentation
-  mid?: THREE.ColorRepresentation
-  dry?: THREE.ColorRepresentation
-  dirt?: THREE.ColorRepresentation
-  stripeMetres?: number
-  stripeAxis?: number
-  stripeAmount?: number
-  uvPerMetre?: number
-  stripeWorld?: boolean
-  stripeAngle?: number
-  macroA?: number
-  macroB?: number
-  parcelMetres?: number
-  parcelAmount?: number
-  fine?: number
-  key?: string
-}
-
-export interface FigurePose {
-  ankle: number[]
-  knee: number[]
-  hip: number[]
-  sh: number[]
-  elbow: number[]
-  wrist: number[]
-  foot: number
-  split?: number[]
-  armSplit?: number[]
-  armY?: number[]
-  lean?: number
 }
 
 export interface Bounds2D {

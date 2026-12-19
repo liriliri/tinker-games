@@ -179,8 +179,6 @@ export interface EnvironmentParts {
   _buildTrees(): THREE.Group
   _buildSpectatorEstate(): THREE.Group
   _buildFarLandscape(): THREE.Group
-  _cityGeometry(kind: number): THREE.BufferGeometry
-  _facadeTexture(): THREE.CanvasTexture
   _buildDistantBuildings(): THREE.Group
 }
 

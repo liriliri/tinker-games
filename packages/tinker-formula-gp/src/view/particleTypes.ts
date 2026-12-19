@@ -159,12 +159,3 @@ export interface ParticleSpawnOptions {
   gravity?: number
   floor?: number
 }
-
-export interface SmokeLobe {
-  x: number
-  y: number
-  r: number
-  w: number
-}
-
-// -- Local sprite bakes --

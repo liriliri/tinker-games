@@ -24,13 +24,15 @@ import {
 } from './shaders'
 import {
   DETAIL_WORLD_SIZE,
+  asphaltDetail,
+} from 'tinker-share/textures/road/asphaltDetail'
+import {
   GRID_BOX_L,
   GRID_BOX_W,
   GRID_COLS,
   GRID_ROWS,
-  asphaltDetailTexture,
-  gridBoxAtlas,
-} from './textures'
+  gridBox,
+} from 'tinker-share/textures/decals/gridBox'
 import type { RibbonBuffer, Sample } from './types'
 import type { Circuit } from '.'
 export const circuitSurfacePart = {
@@ -53,7 +55,7 @@ export const circuitSurfacePart = {
         setRepeat(m, 1, 1)
         return m
       })
-      const detail = assets.texture('track/detail', asphaltDetailTexture)
+      const detail = assets.texture('track/detail', asphaltDetail.create)
 
       const mat = new THREE.MeshStandardMaterial({
         ...mapsToMaterial(maps),
@@ -506,7 +508,7 @@ export const circuitSurfacePart = {
     // culled: the grid shot had twenty cars sitting on completely unmarked
     // asphalt. v is flipped instead, since v = 0 is the ahead end of the cell.
     {
-      const atlas = assets.texture('track/gridAtlas', gridBoxAtlas)
+      const atlas = assets.texture('track/gridAtlas', gridBox.create)
       const pos: number[] = [],
         uv: number[] = [],
         idx: number[] = []

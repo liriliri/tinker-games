@@ -1,3 +1,21 @@
+import { grassBlade } from 'tinker-share/textures/terrain/grassBlade'
+import { treeCrown } from 'tinker-share/textures/sprites/treeCrown'
+import { facade as facadeTexture } from 'tinker-share/textures/scenic/facade'
+import type { TreeMassOptions } from 'tinker-share/textures/terrain/treeMass'
+import { grassTuft } from 'tinker-share/shaders/environment/grassTuft'
+import {
+  treeTrunkGeometry,
+  canopyGeometry,
+  bushGeometry,
+  hedgeGeometry,
+  woodlandGeometry,
+  grassClumpGeometry,
+} from 'tinker-share/models/environments/vegetation'
+import {
+  parkedCarGeometry,
+  coachGeometry,
+} from 'tinker-share/models/vehicles/traffic'
+import { buildingGeometry } from 'tinker-share/models/environments/city'
 /**
  * Vegetation, the spectator estate, the far landscape and the distant buildings.
  */
@@ -6,14 +24,13 @@ import { assets } from 'tinker-share/models/vehicles/formula1'
 import { concrete } from 'tinker-share/textures/road/concrete'
 import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
 import { setRepeat, cloneMaps } from 'tinker-share/textures/share/surface'
-import { mergeGeometries } from 'tinker-share/lib/three/geometry'
+
 import { setShadows } from 'tinker-share/lib/three/shadow'
 
 import { clamp, lerp } from 'tinker-share/lib/math'
 import {
   type CityBand,
   type MassBand,
-  type TreeMassOptions,
   UP,
   _col,
   _m,
@@ -25,15 +42,7 @@ import {
   _v3,
 } from '../environment/common'
 
-import {
-  aerialPerspective,
-  bladeCardTexture,
-  crownAtlas,
-  treeMassTexture,
-} from '../environment/foliage'
-import { Kit } from 'tinker-share/lib/three/kit'
-import { TUFT_FRAG, TUFT_VERT } from '../environment/shaders'
-import { canvasTexture } from '../environment/textures'
+import { aerialPerspective, treeMassTexture } from '../environment/foliage'
 import type { Environment } from '../environment'
 export const sceneryPart = {
   _buildGrassTufts(this: Environment): THREE.Group {
@@ -43,16 +52,12 @@ export const sceneryPart = {
     const c = this.circuit
     const n = c.samples.length
     const rng = this.rng
-    const tex = bladeCardTexture('env/blade', 0.34)
+    const tex = assets.texture('env/blade', () =>
+      grassBlade.create({ key: 'env/blade', dry: 0.34 }),
+    )
     const FADE = new THREE.Vector2(26, 52)
 
-    const card = (() => {
-      const a = new THREE.PlaneGeometry(0.58, 0.42)
-      a.translate(0, 0.21, 0)
-      const b = a.clone()
-      b.rotateY(Math.PI / 2)
-      return mergeGeometries([a, b])
-    })()
+    const card = grassClumpGeometry()
 
     const TOTAL = this.detail === 'medium' ? 46000 : 132000
     const CH = 40
@@ -142,8 +147,8 @@ export const sceneryPart = {
             uFade: { value: FADE },
             uTime: uT,
           }),
-          vertexShader: TUFT_VERT,
-          fragmentShader: TUFT_FRAG,
+          vertexShader: grassTuft.vertexShader,
+          fragmentShader: grassTuft.fragmentShader,
           side: THREE.DoubleSide,
           fog: true,
         }),
@@ -162,13 +167,7 @@ export const sceneryPart = {
     const c = this.circuit
     const rng = this.rng
 
-    const trunkGeo = assets.geometry('env/trunk', () =>
-      new Kit(0.7)
-        .cyl(0.17, 3.9, 6, { y: 1.95, r2: 0.35 })
-        .cyl(0.1, 1.9, 5, { y: 4.3, x: 0.36, rz: -0.42, r2: 0.16 })
-        .cyl(0.1, 1.9, 5, { y: 4.2, x: -0.34, rz: 0.45, r2: 0.16 })
-        .build(),
-    )
+    const trunkGeo = assets.geometry('env/trunk', treeTrunkGeometry)
     const trunkMat = assets.material(
       'env/trunkMat',
       () =>
@@ -182,38 +181,10 @@ export const sceneryPart = {
     )
 
     const canopyGeo = (cell: number): THREE.BufferGeometry =>
-      assets.geometry(`env/canopy-${cell}`, () => {
-        const mk = (
-          w: number,
-          h: number,
-          y: number,
-          ry: number,
-          c: number,
-          flip: boolean,
-        ): THREE.PlaneGeometry => {
-          const p = new THREE.PlaneGeometry(w, h)
-          const uv = p.attributes.uv
-          const ox = (c % 2) * 0.5,
-            oy = ((c >> 1) & 1) * 0.5
-          for (let i = 0; i < uv.count; i++) {
-            const u = flip ? 1 - uv.getX(i) : uv.getX(i)
-            uv.setXY(i, ox + u * 0.5, oy + uv.getY(i) * 0.5)
-          }
-          uv.needsUpdate = true
-          p.translate(0, y, 0)
-          p.rotateY(ry)
-          return p
-        }
-        return mergeGeometries([
-          mk(7.4, 7.0, 6.0, 0, cell, false),
-          mk(6.9, 6.5, 5.7, Math.PI / 2, (cell + 1) & 3, true),
-          mk(5.0, 4.5, 7.4, Math.PI / 4, (cell + 2) & 3, false),
-          mk(4.6, 4.2, 4.6, -Math.PI / 3, (cell + 3) & 3, true),
-        ])
-      })
+      assets.geometry(`env/canopy-${cell}`, () => canopyGeometry(cell))
     const canopyMat = assets.material('env/canopyMat', () => {
       const m = new THREE.MeshStandardMaterial({
-        map: crownAtlas(),
+        map: assets.texture('env/crowns', treeCrown.create),
         alphaTest: 0.42,
         side: THREE.DoubleSide,
         roughness: 0.92,
@@ -348,14 +319,7 @@ export const sceneryPart = {
       group.add(canopies)
     }
 
-    const bushGeo = assets.geometry('env/bush', () => {
-      const a = new THREE.PlaneGeometry(5.4, 1.7)
-      a.translate(0, 0.85, 0)
-      const b = new THREE.PlaneGeometry(1.5, 1.5)
-      b.translate(0, 0.75, 0)
-      b.rotateY(Math.PI / 2)
-      return mergeGeometries([a, b])
-    })
+    const bushGeo = assets.geometry('env/bush', bushGeometry)
     const bushMat = assets.material(
       'env/bushMat',
       () =>
@@ -422,8 +386,8 @@ export const sceneryPart = {
     const n = c.samples.length
     const rng = makeRng(hashSeed('estate'))
 
-    const carGeo = carParkGeometry()
-    const coachGeo = coachGeometry()
+    const carGeo = assets.geometry('env/parkcar', parkedCarGeometry)
+    const coachGeo = assets.geometry('env/coach', coachGeometry)
     const bodyMat = assets.material(
       'env/parkBody',
       () =>
@@ -522,14 +486,7 @@ export const sceneryPart = {
     const rng = makeRng(hashSeed('farland'))
 
     // --- hedgerow field boundaries, on the same 165 m grid as the parcels ----
-    const hedgeGeo = assets.geometry('env/hedgeSeg', () => {
-      const a = new THREE.PlaneGeometry(8.4, 2.5)
-      a.translate(0, 1.25, 0)
-      const b = new THREE.PlaneGeometry(2.3, 2.2)
-      b.translate(0, 1.1, 0)
-      b.rotateY(Math.PI / 2)
-      return mergeGeometries([a, b])
-    })
+    const hedgeGeo = assets.geometry('env/hedgeSeg', hedgeGeometry)
     const hedgeMat = assets.material('env/hedgeMat', () =>
       aerialPerspective(
         new THREE.MeshStandardMaterial({
@@ -617,31 +574,9 @@ export const sceneryPart = {
       key: string,
       variant: number,
     ): THREE.BufferGeometry =>
-      assets.geometry(`env/mass-${key}-${variant}`, () => {
-        const u0 = [0.0, 0.26, 0.48, 0.14, 0.36, 0.05][variant]
-        const u1 = u0 + [0.44, 0.5, 0.52, 0.62, 0.38, 0.58][variant]
-        const hs = [1.0, 0.88, 1.12, 0.94, 1.22, 0.8][variant]
-        const bend = [0.28, 0.2, 0.36, 0.24, 0.15, 0.33][variant]
-        const flip = variant & 1
-        const win = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
-          const uv = g.attributes.uv
-          for (let i = 0; i < uv.count; i++) {
-            const u = uv.getX(i)
-            uv.setX(i, flip ? lerp(u1, u0, u) : lerp(u0, u1, u))
-          }
-          uv.needsUpdate = true
-          return g
-        }
-        const a = win(new THREE.PlaneGeometry(w, h * hs))
-        a.translate(0, (h * hs) / 2, 0)
-        const l = a.clone()
-        l.rotateY(bend)
-        l.translate(-w * 0.42, 0, 0)
-        const r = a.clone()
-        r.rotateY(-bend)
-        r.translate(w * 0.42, 0, 0)
-        return mergeGeometries([a, l, r])
-      })
+      assets.geometry(`env/mass-${key}-${variant}`, () =>
+        woodlandGeometry(w, h, variant),
+      )
     const massMat = (key: string, o: TreeMassOptions): THREE.Material =>
       assets.material(`env/massMat-${key}`, () =>
         aerialPerspective(
@@ -825,156 +760,12 @@ export const sceneryPart = {
     setShadows(group, false, false)
     return group
   },
-  _cityGeometry(this: Environment, kind: number): THREE.BufferGeometry {
-    return assets.geometry(`env/city-${kind}`, () => {
-      const k = new Kit(1 / 8)
-      if (kind === 0) {
-        k.box(34, 52, 22, { y: 26 })
-        k.box(35.2, 1.1, 23.2, { y: 52.4, colour: 0xa9b0b6 })
-        k.box(14, 3.4, 10, { y: 54.3, x: -5, colour: 0x99a0a6 })
-        k.box(1.0, 7.0, 1.0, { y: 56.0, x: 9, colour: 0x8b9298 })
-      } else if (kind === 1) {
-        k.box(30, 34, 26, { y: 17 })
-        k.box(24, 30, 21, { y: 49 })
-        k.box(17, 26, 15, { y: 77 })
-        k.box(18, 1.2, 16, { y: 90.4, colour: 0xa9b0b6 })
-        k.cyl(0.55, 16, 6, { y: 98.5, colour: 0x8b9298 })
-      } else if (kind === 2) {
-        k.box(62, 11, 34, { y: 5.5, colour: 0xc4c7c2 })
-        k.box(63.4, 1.6, 35.4, { y: 11.6, colour: 0x9ba1a5 })
-        for (let i = -1; i <= 1; i++) {
-          k.box(4.4, 1.1, 33, { x: i * 15, y: 12.5, colour: 0xb6bcc0 })
-        }
-        k.box(9, 4.2, 7, { x: 24, y: 2.1, colour: 0xb0b4b0 })
-      } else if (kind === 3) {
-        for (let i = 0; i < 4; i++) {
-          k.cyl(4.6, 26, 12, { x: (i - 1.5) * 10.2, y: 13, colour: 0xcbcec8 })
-          k.cyl(4.8, 1.4, 12, {
-            x: (i - 1.5) * 10.2,
-            y: 26.3,
-            colour: 0x9ea4a8,
-          })
-        }
-        k.box(44, 6, 12, { y: 3, z: 10, colour: 0xa8aca8 })
-      } else if (kind === 4) {
-        k.cyl(3.6, 78, 14, { y: 39, r2: 2.2 })
-        for (let i = 0; i < 3; i++)
-          k.cyl(2.55 + i * 0.28, 5.0, 14, { y: 66 - i * 18, colour: 0xb4623c })
-        k.box(16, 9, 12, { y: 4.5, z: 9, colour: 0xa5a9a5 })
-      } else if (kind === 6) {
-        for (let i = 0; i < 7; i++) {
-          const w = 8.5 + (i % 3) * 1.4
-          k.box(w, 7.2 + (i % 2) * 1.1, 10.5, {
-            x: (i - 3) * 9.6,
-            y: 3.6,
-            colour: 0xb8b2a6,
-          })
-          k.box(w + 0.6, 0.35, 6.0, {
-            x: (i - 3) * 9.6,
-            y: 8.6,
-            z: -2.5,
-            rx: 0.52,
-            colour: 0x7a6a5c,
-          })
-          k.box(w + 0.6, 0.35, 6.0, {
-            x: (i - 3) * 9.6,
-            y: 8.6,
-            z: 2.5,
-            rx: -0.52,
-            colour: 0x8b7b6c,
-          })
-          k.box(0.9, 1.6, 0.9, {
-            x: (i - 3) * 9.6 + 2.6,
-            y: 10.6,
-            colour: 0x9c8f80,
-          })
-        }
-      } else if (kind === 7) {
-        k.box(74, 9.5, 40, { y: 4.75, colour: 0xb4b8b4 })
-        for (let i = 0; i < 6; i++) {
-          k.box(74, 0.4, 5.2, {
-            y: 10.9,
-            z: (i - 2.5) * 6.6 - 1.4,
-            rx: 0.62,
-            colour: 0xa2a8ac,
-          })
-          k.box(74, 3.2, 0.3, {
-            y: 11.1,
-            z: (i - 2.5) * 6.6 + 1.6,
-            colour: 0x6f7c85,
-          })
-        }
-        k.cyl(2.4, 30, 12, { x: -30, y: 15, z: 16, r2: 1.9, colour: 0xc0bcb2 })
-        k.box(16, 4.0, 9, { x: 30, y: 2.0, z: 24, colour: 0xaeb2ae })
-      } else {
-        k.box(23, 118, 23, { y: 59, colour: 0x9fb0bd })
-        k.box(24.4, 1.4, 24.4, { y: 118.9, colour: 0xa9b0b6 })
-        k.box(11, 5.0, 11, { y: 121.8, colour: 0x939aa0 })
-        k.cyl(0.5, 22, 6, { y: 135.5, colour: 0x8b9298 })
-        k.box(38, 13, 34, { y: 6.5, colour: 0xb2b7ba })
-      }
-      return k.build()
-    })
-  },
-  _facadeTexture(this: Environment): THREE.CanvasTexture {
-    return canvasTexture(
-      'env/facade',
-      256,
-      256,
-      (ctx: CanvasRenderingContext2D, w: number, h: number) => {
-        const r = makeRng(hashSeed('facade'))
-        ctx.fillStyle = '#b9bcbd'
-        ctx.fillRect(0, 0, w, h)
-        const bays = 4,
-          floors = 4
-        const bw = w / bays,
-          fh = h / floors
-        for (let f = 0; f < floors; f++) {
-          ctx.fillStyle = `rgb(${152 + Math.floor(r() * 14)},${156 + Math.floor(r() * 14)},${158 + Math.floor(r() * 14)})`
-          ctx.fillRect(0, f * fh, w, fh * 0.3)
-          for (let b = 0; b < bays; b++) {
-            const gx = b * bw + bw * 0.16,
-              gy = f * fh + fh * 0.34
-            const gw = bw * 0.68,
-              gh = fh * 0.52
-            const lit = 0.3 + r() * 0.42
-            ctx.fillStyle = `rgb(${Math.round(96 * lit + 34)},${Math.round(112 * lit + 40)},${Math.round(132 * lit + 48)})`
-            ctx.fillRect(gx, gy, gw, gh)
-            ctx.fillStyle = 'rgba(0,0,0,0.28)'
-            ctx.fillRect(gx, gy, gw, gh * 0.16)
-            if (r() < 0.22) {
-              ctx.fillStyle = 'rgba(226,224,214,0.62)'
-              ctx.fillRect(gx, gy, gw, gh * (0.25 + r() * 0.4))
-            }
-            ctx.fillStyle = 'rgba(255,255,255,0.14)'
-            ctx.fillRect(gx + gw * 0.46, gy, Math.max(1, gw * 0.05), gh)
-          }
-        }
-        ctx.fillStyle = 'rgba(255,255,255,0.16)'
-        for (let b = 0; b <= bays; b++) ctx.fillRect(b * bw - 1, 0, 2, h)
-        // PILASTARS. A 256 px tile of window detail mips to a flat grey by 1 km,
-        // vertical band survives the mip chain and reads as "building" at 3 km.
-        for (let b = 0; b < bays; b += 2) {
-          ctx.fillStyle = 'rgba(255,255,255,0.11)'
-          ctx.fillRect(b * bw, 0, bw * 0.3, h)
-          ctx.fillStyle = 'rgba(28,34,40,0.13)'
-          ctx.fillRect(b * bw + bw * 0.3, 0, bw * 0.14, h)
-        }
-        ctx.globalAlpha = 0.1
-        for (let i = 0; i < 40; i++) {
-          ctx.fillStyle = r() < 0.5 ? '#5c6166' : '#e6e8e6'
-          ctx.fillRect(r() * w, 0, 1 + r() * 3, h)
-        }
-        ctx.globalAlpha = 1
-      },
-    )
-  },
   _buildDistantBuildings(this: Environment): THREE.Group {
     const group = new THREE.Group()
     group.name = 'Skyline'
     const rng = this.rng
 
-    const facade = this._facadeTexture()
+    const facade = assets.texture('env/facade', facadeTexture.create)
     const cityMaps = assets.get('env/cityMaps', () =>
       setRepeat(cloneMaps(concrete.create({ stain: 0.4, key: 'city' })), 1, 1),
     )
@@ -1089,7 +880,7 @@ export const sceneryPart = {
       }
       for (const [kind, list] of buckets) {
         const inst = new THREE.InstancedMesh(
-          this._cityGeometry(kind),
+          assets.geometry(`env/city-${kind}`, () => buildingGeometry(kind)),
           mat,
           list.m.length,
         )
@@ -1107,49 +898,4 @@ export const sceneryPart = {
     setShadows(group, false, false)
     return group
   },
-}
-
-function carParkGeometry(): THREE.BufferGeometry {
-  return assets.geometry('env/parkcar', () => {
-    const k = new Kit(0.5)
-    k.box(1.78, 0.62, 4.28, { y: 0.66 }) // body
-    k.box(1.66, 0.52, 2.35, { y: 1.2, z: 0.1, colour: 0x5c6469 }) // glass house
-    k.box(1.72, 0.1, 2.1, { y: 1.46, z: 0.1, colour: 0xdadedb }) // roof highlight
-    for (const [x, z] of [
-      [-0.82, -1.42],
-      [0.82, -1.42],
-      [-0.82, 1.42],
-      [0.82, 1.42],
-    ]) {
-      k.cyl(0.31, 0.2, 8, { x, y: 0.31, z, rz: Math.PI / 2, colour: 0x1c1e20 })
-    }
-    return k.build()
-  })
-}
-
-function coachGeometry(): THREE.BufferGeometry {
-  return assets.geometry('env/coach', () => {
-    const k = new Kit(0.35)
-    k.box(2.55, 2.35, 12.0, { y: 1.85 })
-    k.box(2.58, 0.9, 9.6, { y: 2.35, z: -0.6, colour: 0x39434a }) // window band
-    k.box(2.3, 0.9, 0.1, { y: 2.35, z: -5.95, colour: 0x2f3a42 }) // screen
-    k.box(2.62, 0.16, 12.1, { y: 3.02, colour: 0xd6dad6 })
-    for (const z of [-4.2, 3.4, 4.6]) {
-      k.cyl(0.5, 0.28, 10, {
-        x: -1.15,
-        y: 0.5,
-        z,
-        rz: Math.PI / 2,
-        colour: 0x1a1c1e,
-      })
-      k.cyl(0.5, 0.28, 10, {
-        x: 1.15,
-        y: 0.5,
-        z,
-        rz: Math.PI / 2,
-        colour: 0x1a1c1e,
-      })
-    }
-    return k.build()
-  })
 }

@@ -1,0 +1,6 @@
+export * from './treeTrunk'
+export * from './canopy'
+export * from './bush'
+export * from './hedge'
+export * from './woodland'
+export * from './grassClump'

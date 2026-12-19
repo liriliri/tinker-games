@@ -139,6 +139,20 @@ async function canopy() {
 }
 
 async function surface(id: string, environment: () => T.Texture) {
+  if (id === 'break-tiling' || id === 'turf-grade') {
+    const { grass } = await import('../textures/terrain/grass')
+    const map = grass.create({ size: 128 }).map.clone()
+    map.repeat.set(12, 12)
+    const mat = new T.MeshStandardMaterial({ map, envMap: environment() })
+    if (id === 'break-tiling') {
+      const { breakTiling } = await import('../shaders/surfaces/breakTiling')
+      breakTiling.apply(mat)
+    } else {
+      const { turfGrade } = await import('../shaders/surfaces/turfGrade')
+      turfGrade.apply(mat, { stripeMetres: 3 })
+    }
+    return sample(new T.Mesh(horizontal(12), mat), () => map.dispose())
+  }
   if (id === 'tyre-deformation') {
     const { tyreDeformation } =
       await import('../shaders/effects/tyreDeformation')
@@ -377,6 +391,71 @@ function explosion(mat: T.ShaderMaterial) {
   })
 }
 
+async function cards(id: string, mat: T.ShaderMaterial) {
+  const people = id === 'spectators'
+  const flag = id === 'waving-flag'
+  const atlas = people ? await import('../textures/sprites/crowd') : undefined
+  const count = atlas ? Math.min(atlas.CROWD_COLS, 6) : 1
+  const geo = new T.PlaneGeometry(flag ? 2 : 1, 1, 32, 8)
+  const mesh = new T.InstancedMesh(geo, mat, count)
+  const phases = [],
+    cells = [],
+    tints = []
+  for (let i = 0; i < count; i++) {
+    mesh.setMatrixAt(
+      i,
+      new T.Matrix4().makeTranslation(i - (count - 1) / 2, 0, 0),
+    )
+    phases.push(i / count)
+    tints.push(1, 1, 1)
+    if (atlas) cells.push(i / atlas.CROWD_COLS, 0)
+    else cells.push(0)
+  }
+  geo.setAttribute(
+    'aPhase',
+    new T.InstancedBufferAttribute(new Float32Array(phases), 1),
+  )
+  geo.setAttribute(
+    'aTint',
+    new T.InstancedBufferAttribute(new Float32Array(tints), 3),
+  )
+  geo.setAttribute(
+    'aCell',
+    new T.InstancedBufferAttribute(new Float32Array(cells), people ? 2 : 1),
+  )
+  geo.setAttribute(
+    'aWin',
+    new T.InstancedBufferAttribute(new Float32Array([0, 1]), 2),
+  )
+  let map: T.Texture
+  if (atlas) {
+    map = atlas.crowd.create()
+  } else if (flag) {
+    map = white()
+  } else {
+    const { grassBlade } = await import('../textures/terrain/grassBlade')
+    map = grassBlade.create()
+  }
+  const uTime = uniform(0)
+  mat.uniforms = {
+    uTime,
+    uMap: uniform(map),
+    uWidth: uniform(2),
+    uLight: uniform(new T.Color(flag ? 0xffbf22 : 0xffffff)),
+    uFade: uniform(new T.Vector2(26, 52)),
+    uTurf: uniform(new T.Color(0x708940)),
+    uTurfDry: uniform(new T.Color(0xb4b056)),
+  }
+  return sample(
+    mesh,
+    () => {
+      mesh.dispose()
+      if (!people) map.dispose()
+    },
+    (t) => (uTime.value = t),
+  )
+}
+
 async function program(entry: Entry) {
   const shader = await entry.load()
   if (shader.type !== 'shader') throw new Error('Expected a shader program')
@@ -387,6 +466,8 @@ async function program(entry: Entry) {
     depthWrite: false,
     side: T.DoubleSide,
   })
+  if (['spectators', 'grass-tuft', 'waving-flag'].includes(entry.id))
+    return cards(entry.id, mat)
   if (entry.id === 'explosion') return explosion(mat)
   const uSunDir = uniform(new T.Vector3(-0.35, 0.65, 0.75).normalize())
   if (entry.id === 'sky') {

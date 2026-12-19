@@ -1,6 +1,18 @@
 import type { ShaderInfo } from '../types'
 
 export default {
+  turfGrade: {
+    id: 'turf-grade',
+    name: 'Turf Grade',
+    category: 'surfaces',
+    type: 'patch',
+  },
+  breakTiling: {
+    id: 'break-tiling',
+    name: 'Break Tiling',
+    category: 'surfaces',
+    type: 'patch',
+  },
   slab: {
     id: 'slab',
     name: 'Concrete Slab',

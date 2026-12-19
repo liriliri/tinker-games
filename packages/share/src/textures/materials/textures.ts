@@ -1,6 +1,13 @@
 import type { TextureInfo } from '../types'
 
 export default {
+  chainLink: {
+    id: 'chain-link',
+    name: 'Chain Link Fence',
+    category: 'materials',
+    type: 'sprite',
+    ownership: 'owned',
+  },
   brick: {
     id: 'brick',
     name: 'Brick',

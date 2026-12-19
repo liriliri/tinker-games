@@ -50,6 +50,13 @@ export function canvasTexture(
   return t
 }
 
+export interface PaintOptions {
+  anisotropy?: number
+  srgb?: boolean
+  wrapS?: THREE.Wrapping
+  wrapT?: THREE.Wrapping
+}
+
 /**
  * Draw a canvas texture through a callback and memoise it by key, so a scene
  * never bakes the same sheet twice.
@@ -59,25 +66,28 @@ export function drawCanvasTexture(
   w: number,
   h: number,
   draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
-  o: {
-    srgb?: boolean
-    wrapS?: THREE.Wrapping
-    wrapT?: THREE.Wrapping
-  } = {},
+  o: PaintOptions = {},
 ): THREE.CanvasTexture {
-  return cached(`canvas:${key}`, () => {
-    const cv = document.createElement('canvas')
-    cv.width = w
-    cv.height = h
-    draw(cv.getContext('2d')!, w, h)
-    const t = new THREE.CanvasTexture(cv)
-    t.colorSpace = o.srgb === false ? THREE.NoColorSpace : THREE.SRGBColorSpace
-    t.wrapS = o.wrapS ?? THREE.RepeatWrapping
-    t.wrapT = o.wrapT ?? THREE.ClampToEdgeWrapping
-    t.anisotropy = textureAnisotropy
-    t.needsUpdate = true
-    return t
-  })
+  return cached(`canvas:${key}`, () => paintCanvasTexture(w, h, draw, o))
+}
+
+export function paintCanvasTexture(
+  w: number,
+  h: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  o: PaintOptions = {},
+): THREE.CanvasTexture {
+  const cv = document.createElement('canvas')
+  cv.width = w
+  cv.height = h
+  draw(cv.getContext('2d')!, w, h)
+  const t = new THREE.CanvasTexture(cv)
+  t.colorSpace = o.srgb === false ? THREE.NoColorSpace : THREE.SRGBColorSpace
+  t.wrapS = o.wrapS ?? THREE.RepeatWrapping
+  t.wrapT = o.wrapT ?? THREE.ClampToEdgeWrapping
+  t.anisotropy = o.anisotropy ?? textureAnisotropy
+  t.needsUpdate = true
+  return t
 }
 
 // Read the red channel as a seamless height field.

@@ -30,6 +30,10 @@
     "./models/environments/trackside/*": "./src/models/environments/trackside/*.ts",
     "./models/environments/signage/*": "./src/models/environments/signage/*.ts",
     "./models/environments/pitlane/*": "./src/models/environments/pitlane/*.ts",
+    "./models/characters/people/*": "./src/models/characters/people/*.ts",
+    "./models/vehicles/traffic/*": "./src/models/vehicles/traffic/*.ts",
+    "./models/environments/city/*": "./src/models/environments/city/*.ts",
+    "./models/environments/vegetation/*": "./src/models/environments/vegetation/*.ts",
     "./models/share/*": "./src/models/share/*.ts"
   }
 }

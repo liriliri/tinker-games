@@ -38,7 +38,7 @@ import {
   _v,
 } from '../environment/common'
 
-import { turfGrade } from '../environment/shaders'
+import { turfGrade } from 'tinker-share/shaders/surfaces/turfGrade'
 import { SPONSORS, trackPaintTexture } from '../environment/textures'
 import type { Environment } from '../environment'
 export const terrainPart = {
@@ -485,7 +485,7 @@ export const terrainPart = {
       setRepeat(cloneMaps(grass.create({ dry: 0.34 })), 1, 1),
     )
     const mat = assets.material('env/grass', () =>
-      turfGrade(
+      turfGrade.apply(
         new THREE.MeshStandardMaterial({
           ...mapsToMaterial(maps),
           vertexColors: true,
@@ -811,7 +811,7 @@ varying float vEdge;`,
       setRepeat(cloneMaps(grass.create({ dry: 0.16, key: 'verge' })), 1, 1),
     )
     const mat = assets.material('env/verge', () =>
-      turfGrade(
+      turfGrade.apply(
         new THREE.MeshStandardMaterial({
           ...mapsToMaterial(maps),
           vertexColors: true,

@@ -1,6 +1,13 @@
 import type { TextureInfo } from '../types'
 
 export default {
+  asphaltDetail: {
+    id: 'asphalt-detail',
+    name: 'Asphalt Detail',
+    category: 'road',
+    type: 'mask',
+    ownership: 'owned',
+  },
   asphalt: {
     id: 'asphalt',
     name: 'Asphalt',
