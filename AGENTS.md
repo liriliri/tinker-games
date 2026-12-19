@@ -8,6 +8,7 @@ Monorepo with npm workspaces. Each game is a separate package under `packages/`.
 
 ```
 packages/
+  share/           # tinker-share: code shared between games
   tinker-xxx/
     src/
       main.ts       # Entry point
@@ -30,6 +31,30 @@ packages/
 ## Naming convention
 
 - Directory name and npm package name both use: `tinker-xxx` (e.g., `tinker-2048`, `tinker-ball-maze`)
+
+## Shared code
+
+`packages/share` is the `tinker-share` package: helpers that more than one
+game uses. It is private and never published. A game imports it as
+`tinker-share/<path>`.
+
+What goes in share:
+
+- Runtime behaviour that carries no game-specific knowledge — device
+  detection, the i18n lookup, the render scale
+- Three.js models, procedural textures and shaders
+
+What stays in the game:
+
+- Design constants, layout, HUD, controls and styles
+- The message tables (`src/i18n/*.json`)
+- The design size the game is authored against
+
+The render scale is the clearest case: `tinker-share/lib/scale` holds the
+algorithm, and each game's `src/lib/scale.ts` holds its own design size and
+re-exports `s()`. Check share before writing a helper a second time.
+
+See `packages/share/README.md` for the full list.
 
 ## TINKER configuration
 

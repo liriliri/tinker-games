@@ -18,7 +18,7 @@ Do **not** add shared components, styles, or design tokens — those belong to t
 
 | Area | Location | Examples |
 | --- | --- | --- |
-| Game utilities | `src/lib/*.ts` | Device detection, gamepads, math and i18n |
+| Game utilities | `src/lib/*.ts` | Device detection, gamepads, math, i18n and the render scale |
 | Three.js utilities | `src/lib/three/` | Geometry and shadows |
 | Textures | `src/textures/<category>/` | Materials, terrain, roads, decals and masks |
 | Shaders | `src/shaders/<category>/` | GLSL programs, material patches and postprocessing passes |
@@ -181,6 +181,70 @@ devices:
 
 UA Client Hints cannot help either: `Sec-CH-UA-Mobile` is a boolean, and a
 tablet answers `?0`, the same value a desktop sends.
+
+## Scale
+
+A game is authored against a design size in design pixels. The render scale
+grows and shrinks with the window, and every length in the game goes through
+`s()`.
+
+The design size belongs to the game. The algorithm belongs here.
+
+### A game drawn at a fixed size
+
+The canvas is the game, scaled to fit the window:
+
+```ts
+// src/lib/scale.ts in a game
+import { createScale } from 'tinker-share/lib/scale'
+import { FIELD_WIDTH, GAME_HEIGHT } from './layout'
+
+const scale = createScale({ width: FIELD_WIDTH, height: GAME_HEIGHT })
+
+export const s = scale.s
+export const applyRenderScale = scale.apply
+export const bindRenderScale = scale.bind
+```
+
+A scene that draws itself again when the window changes listens for
+`RELAYOUT_EVENT`:
+
+```ts
+import { RELAYOUT_EVENT } from 'tinker-share/lib/scale'
+
+this.events.on(RELAYOUT_EVENT, this.relayout, this)
+```
+
+A game whose canvas is not as tall as the design height — because the level
+decides how tall it is — says so:
+
+```ts
+const scale = createScale({
+  width: FIELD_WIDTH,
+  height: getReferenceGameHeight,
+  renderHeight: () => computeGamePixelHeight(computeCellSize()),
+})
+```
+
+### A game whose canvas covers the window
+
+The canvas is as large as the window and the design area sits centred inside
+it, so the backdrop reaches every edge:
+
+```ts
+import { createCanvasScale } from 'tinker-share/lib/scale'
+
+const scale = createCanvasScale({
+  width: DESIGN_WIDTH,
+  height: DESIGN_HEIGHT,
+})
+
+export const s = scale.s
+export const getVisibleArea = scale.getVisibleArea
+export const getVisibleDesignArea = scale.getVisibleDesignArea
+export const centerDesignArea = scale.centerDesignArea
+export const bindRenderScale = scale.bind
+```
 
 ## Model, material and shader preview
 

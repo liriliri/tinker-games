@@ -18,6 +18,7 @@
     "./lib/gamepad": "./src/lib/gamepad.ts",
     "./lib/i18n": "./src/lib/i18n.ts",
     "./lib/math": "./src/lib/math.ts",
+    "./lib/scale": "./src/lib/scale.ts",
     "./lib/three/geometry": "./src/lib/three/geometry.ts",
     "./lib/three/shadow": "./src/lib/three/shadow.ts",
     "./models/*": "./src/models/*/index.ts",
