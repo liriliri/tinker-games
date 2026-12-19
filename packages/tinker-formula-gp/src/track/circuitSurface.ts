@@ -39,7 +39,7 @@ export const circuitSurfacePart = {
         // a flat grey felt and there was no visible surface texture at all three
         // metres from the lens. At 2048 it is 6.6 texels and reads.
         const m = cloneMaps(
-          asphalt({
+          asphalt.create({
             size: 2048,
             wear: 0.24,
             coarse: 2.1,
@@ -404,7 +404,7 @@ export const circuitSurfacePart = {
     const mat = assets.material('track/line', () => {
       const maps = assets.get('track/lineMaps', () => {
         const m = cloneMaps(
-          paintedLine({
+          paintedLine.create({
             size: 512,
             wear: 0.58,
             edgeDirt: 1,

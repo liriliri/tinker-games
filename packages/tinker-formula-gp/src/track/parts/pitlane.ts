@@ -77,7 +77,7 @@ export const pitlanePart = {
     g.computeVertexNormals()
 
     const maps = assets.get('env/pitMaps', () =>
-      setRepeat(cloneMaps(asphalt({ wear: 0.2, key: 'pit' })), 1, 1),
+      setRepeat(cloneMaps(asphalt.create({ wear: 0.2, key: 'pit' })), 1, 1),
     )
     const laneMat = assets.material('env/pitlane', () =>
       breakTiling(
@@ -375,7 +375,7 @@ export const pitlanePart = {
       return k.build()
     })
     const concreteMaps = assets.get('env/concreteMaps', () =>
-      setRepeat(cloneMaps(concrete({ stain: 0.55 })), 1, 1),
+      setRepeat(cloneMaps(concrete.create({ stain: 0.55 })), 1, 1),
     )
     /**
      * APRON BOUNCE. The pit building faces the racing surface, which on the
@@ -1020,7 +1020,7 @@ export const pitlanePart = {
         new THREE.MeshStandardMaterial({
           ...mapsToMaterial(
             assets.get('env/railMaps', () =>
-              setRepeat(cloneMaps(brushedMetal({ roughBase: 0.45 })), 1, 1),
+              setRepeat(cloneMaps(brushedMetal.create({ roughBase: 0.45 })), 1, 1),
             ),
           ),
           vertexColors: true,

@@ -1,15 +1,16 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { CachedSurfaceOptions } from '../types'
 import { clamp } from '../../lib/math'
 import { seamlessFbm } from '../share/noise'
 import { bakeSurface, cached, type MaterialMaps } from '../share/surface'
 
-export interface CarbonFibreOptions {
-  size?: number
+export interface CarbonFibreOptions extends CachedSurfaceOptions {
   tows?: number
   tint?: number
-  key?: string
 }
 
-export function carbonFibre(options: CarbonFibreOptions = {}): MaterialMaps {
+function create(options: CarbonFibreOptions = {}): MaterialMaps {
   const { size = 512, tows = 12, tint = 0.0 } = options
   return cached(options.key ?? `carbon:${size}:${tows}:${tint}`, () =>
     bakeSurface(size, 1.1, 0.25, (u, v, t) => {
@@ -40,3 +41,7 @@ export function carbonFibre(options: CarbonFibreOptions = {}): MaterialMaps {
     }),
   )
 }
+
+export const carbonFibre = defineTexture({ ...textures.carbonFibre, create })
+
+export default textures.carbonFibre

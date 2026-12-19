@@ -1,4 +1,4 @@
-import { createBrickMaps } from 'tinker-share/textures/materials/brick'
+import { brick } from 'tinker-share/textures/materials/brick'
 import * as THREE from 'three'
 import random from 'licia/random'
 import type { Direction } from './types'
@@ -55,7 +55,7 @@ function directionKick(direction: Direction): { dx: number; dz: number } {
  */
 export class BrickDebrisSystem {
   private readonly mesh: THREE.InstancedMesh
-  private readonly maps = createBrickMaps(64)
+  private readonly maps = brick.create({ size: 64 })
   private readonly pieces: DebrisPiece[] = []
   private readonly matrix = new THREE.Matrix4()
   private readonly position = new THREE.Vector3()
@@ -193,9 +193,6 @@ export class BrickDebrisSystem {
     this.scene.remove(this.mesh)
     this.mesh.geometry.dispose()
     ;(this.mesh.material as THREE.Material).dispose()
-    this.maps.map.dispose()
-    this.maps.roughnessMap.dispose()
-    this.maps.aoMap.dispose()
-    this.maps.normalMap.dispose()
+    brick.dispose(this.maps)
   }
 }

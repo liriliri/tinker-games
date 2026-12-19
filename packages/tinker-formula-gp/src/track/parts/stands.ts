@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { concrete } from 'tinker-share/textures/road/concrete'
 import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
-import { crowdSprite, CROWD_COLS, CROWD_ROWS } from 'tinker-share/textures/sprites/crowd'
+import { crowd, CROWD_COLS, CROWD_ROWS } from 'tinker-share/textures/sprites/crowd'
 import { mapsToMaterial, setRepeat, cloneMaps } from 'tinker-share/textures/share/surface'
 
 import { lerp } from 'tinker-share/lib/math'
@@ -233,7 +233,7 @@ export const standsPart = {
     group.name = 'Grandstands'
     const geo = this._standModuleGeometry()
     const concreteMaps = assets.get('env/concreteMaps', () =>
-      setRepeat(cloneMaps(concrete({ stain: 0.55 })), 1, 1),
+      setRepeat(cloneMaps(concrete.create({ stain: 0.55 })), 1, 1),
     )
     const mat = assets.material('env/stand', () => {
       const m = new THREE.MeshStandardMaterial({
@@ -510,7 +510,7 @@ export const standsPart = {
       this.animated.push(uTime)
       const inst = new THREE.InstancedMesh(
         geo,
-        spriteMaterial(crowdSprite({}), uTime, 0.72),
+        spriteMaterial(crowd.create({}), uTime, 0.72),
         seats.length,
       )
       for (let i = 0; i < seats.length; i++) {

@@ -52,18 +52,33 @@ Vite tools can import `shaders` from `tinker-share/shaders/catalog` to search
 metadata and call an entry's `load()` on demand. Games import the individual
 file to retain its exact material and uniform types.
 
-Import texture generators by file. Keep model-specific code such as the Formula 1
-asset registry in the model family's `share/` folder.
+### Textures
+
+Import individual definitions from `tinker-share/textures/<category>/<file>`.
+Each definition accepts an options object and exposes the same release method.
 
 ```ts
-import { createBrickMaps } from 'tinker-share/textures/materials/brick'
-import { dataToTexture } from 'tinker-share/textures/share/texture'
+import { brick } from 'tinker-share/textures/materials/brick'
+
+const maps = brick.create({ size: 128 })
+// Release after the last mesh using these maps is removed.
+brick.dispose(maps)
 ```
 
-The `create*Maps` generators for brick, steel, poured concrete, slabs, rock and
-craters return fresh textures. The caller owns their disposal. Generators using
-`textures/share/surface.ts` cache packed ORM maps. Clone those maps before
-changing repeat settings.
+Register lightweight metadata in the category's `textures.ts`. Match the key to
+the file and named export, use a unique kebab-case ID, and export the metadata
+as the default. Wrap the generator with `defineTexture({ ...textures.brick, create })`.
+The Vite catalog in `tinker-share/textures/catalog` discovers these files and
+loads each implementation on demand.
+
+- `surface` returns PBR maps, either separate channels or a packed ORM texture.
+- `decal` returns maps with alpha in the albedo.
+- `mask` returns a texture or a texture with its CPU buffer and dimensions.
+- `sprite` returns an atlas. For the crowd atlas, `size` is the cell size.
+
+For `owned` results, `dispose(result)` releases all generated textures. For
+`shared` results it leaves the cache intact. Clone shared maps before changing
+repeat settings and call `disposeAll()` from `textures/share/surface` at teardown.
 
 `math.ts` holds the scalar maths (`clamp`, `lerp`, `smoothstep`) and the
 plain value-noise pair (`hash2`, `fbm`). `textures/share/noise.ts` provides a
@@ -173,6 +188,7 @@ Run `npm run dev` in `packages/share` to open the Vite viewer. Drag to orbit,
 scroll to zoom, and right-drag to pan. On touchscreens, use two fingers to
 pan or pinch to zoom.
 
+Materials shows surface maps on spheres and decals, masks and sprites on flat planes.
 Select Shaders to browse effects by category. Open `/?shader=sea` to view
 animated waves or `/?shader=grade` to compare the reef with its original colors
 using the half-filled circle in the toolbar. The preview supplies sample

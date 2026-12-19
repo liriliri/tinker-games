@@ -1,14 +1,15 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { CachedSurfaceOptions } from '../types'
 import { clamp } from '../../lib/math'
 import { seamlessFbm } from '../share/noise'
 import { bakeSurface, cached, type MaterialMaps } from '../share/surface'
 
-export interface RubberOptions {
-  size?: number
+export interface RubberOptions extends CachedSurfaceOptions {
   scuff?: number
-  key?: string
 }
 
-export function rubber(options: RubberOptions = {}): MaterialMaps {
+function create(options: RubberOptions = {}): MaterialMaps {
   const { size = 512, scuff = 0.3 } = options
   return cached(options.key ?? `rubber:${size}:${scuff}`, () =>
     bakeSurface(size, 1.0, 0.5, (u, v, t) => {
@@ -30,3 +31,7 @@ export function rubber(options: RubberOptions = {}): MaterialMaps {
     }),
   )
 }
+
+export const rubber = defineTexture({ ...textures.rubber, create })
+
+export default textures.rubber

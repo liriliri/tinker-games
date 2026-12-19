@@ -1,19 +1,19 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { TextureOptions, MaskData } from '../types'
 import * as THREE from 'three'
 import { clamp, fbm, hash2 } from '../../lib/math'
+
+export interface WetnessOptions extends TextureOptions {
+  seed?: number
+}
 
 /**
  * Saltline-style wetness height field (R). Higher = dry plateaus;
  * carved basins go low so the shader can form puddle → soak → damp.
  * Pass a different `seed` each run so puddle layout changes.
  */
-export function createWetMask(
-  size = 256,
-  seed = 0,
-): {
-  texture: THREE.DataTexture
-  data: Uint8Array
-  size: number
-} {
+function create({ size = 256, seed = 0 }: WetnessOptions = {}): MaskData {
   const s = seed | 0
   // Slightly fewer than the dense layout — still a handful of puddles.
   const basinCount = 8 + ((hash2(s, 1, 11) * 4) | 0)
@@ -67,3 +67,7 @@ export function createWetMask(
   texture.colorSpace = THREE.NoColorSpace
   return { texture, data, size }
 }
+
+export const wetness = defineTexture({ ...textures.wetness, create })
+
+export default textures.wetness

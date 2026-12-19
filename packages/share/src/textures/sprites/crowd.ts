@@ -1,3 +1,5 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
 import type * as THREE from 'three'
 import { canvas2d, canvasTexture, type Canvas2D } from '../share/canvas'
 import { makeRng, hashSeed } from '../share/noise'
@@ -6,14 +8,13 @@ import { cached } from '../share/surface'
 export const CROWD_COLS = 8
 export const CROWD_ROWS = 4
 
-export interface CrowdSpriteOptions {
-  cell?: number
+export interface CrowdOptions {
+  /** Size of one atlas cell in pixels. */
+  size?: number
 }
 
-export function crowdSprite(
-  options: CrowdSpriteOptions = {},
-): THREE.CanvasTexture<Canvas2D> {
-  const { cell = 64 } = options
+function create(options: CrowdOptions = {}): THREE.CanvasTexture<Canvas2D> {
+  const { size: cell = 64 } = options
   return cached(`crowd:${cell}`, () => {
     const W = cell * CROWD_COLS
     const H = cell * CROWD_ROWS
@@ -99,3 +100,7 @@ export function crowdSprite(
     return canvasTexture(c)
   })
 }
+
+export const crowd = defineTexture({ ...textures.crowd, create })
+
+export default textures.crowd

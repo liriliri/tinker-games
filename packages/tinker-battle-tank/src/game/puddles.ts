@@ -9,7 +9,7 @@ import {
   MAX_SNOW_RUTS,
   type SnowRutUniforms,
 } from 'tinker-share/shaders/surfaces/snow'
-import { createWetMask } from 'tinker-share/textures/masks/wetness'
+import { wetness } from 'tinker-share/textures/masks/wetness'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import random from 'licia/random'
@@ -78,7 +78,7 @@ export interface WetGroundSystem {
  * Only the arena slab should use the wet shader — apron outside steel stays dry.
  */
 export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
-  let maskBundle = createWetMask(256, random(0, 1e9))
+  let maskBundle = wetness.create({ size: 256, seed: random(0, 1e9) })
   let maskData = maskBundle.data
   let maskSize = maskBundle.size
   // Map field world XZ so ±halfField → UV 0..1.
@@ -270,12 +270,12 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
     snowRutUniforms,
     hideMeshes: [],
     reshuffle() {
-      const prev = maskBundle.texture
-      maskBundle = createWetMask(256, random(0, 1e9))
+      const prev = maskBundle
+      maskBundle = wetness.create({ size: 256, seed: random(0, 1e9) })
       maskData = maskBundle.data
       maskSize = maskBundle.size
       uniforms.uMask.value = maskBundle.texture
-      prev.dispose()
+      wetness.dispose(prev)
       clearMarks()
     },
     setSnowCells(snows) {
@@ -473,7 +473,7 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
       }
     },
     dispose() {
-      maskBundle.texture.dispose()
+      wetness.dispose(maskBundle)
       riverMask.texture.dispose()
     },
   }

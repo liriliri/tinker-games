@@ -1,5 +1,5 @@
 import { canopy } from 'tinker-share/shaders/environment/canopy'
-import { createLeafAlphaMap } from 'tinker-share/textures/masks/leaf'
+import { leaf } from 'tinker-share/textures/masks/leaf'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import each from 'licia/each'
@@ -91,7 +91,7 @@ export function createTreeMaterial() {
   /** 0 = full summer canopy; higher culls more leaf cards (winter). */
   const uLeafSparse = { value: 0 }
 
-  const alphaMap = createLeafAlphaMap()
+  const alphaMap = leaf.create()
   const material = new THREE.MeshLambertMaterial({
     color: 0xffffff,
     alphaMap,

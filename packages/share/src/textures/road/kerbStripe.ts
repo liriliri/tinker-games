@@ -1,3 +1,6 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { CachedSurfaceOptions } from '../types'
 import { clamp, lerp, smoothstep } from '../../lib/math'
 import { seamlessFbm } from '../share/noise'
 import {
@@ -7,15 +10,13 @@ import {
   type RGB,
 } from '../share/surface'
 
-export interface KerbStripeOptions {
-  size?: number
+export interface KerbStripeOptions extends CachedSurfaceOptions {
   a?: RGB
   c?: RGB
   blocks?: number
   ribs?: number
   bands?: boolean
   ribCycles?: number
-  key?: string
 }
 
 /**
@@ -31,7 +32,7 @@ export interface KerbStripeOptions {
  * profile like `|sin(u·π·18)|^0.6` aliases into a diagonal lattice — and the
  * bake strength is the physical `H * size / (8 * worldSize)` for H = 20 mm.
  */
-export function kerbStripe(options: KerbStripeOptions = {}): MaterialMaps {
+function create(options: KerbStripeOptions = {}): MaterialMaps {
   const {
     size = 512,
     a = [0.72, 0.1, 0.12],
@@ -73,3 +74,7 @@ export function kerbStripe(options: KerbStripeOptions = {}): MaterialMaps {
     }),
   )
 }
+
+export const kerbStripe = defineTexture({ ...textures.kerbStripe, create })
+
+export default textures.kerbStripe

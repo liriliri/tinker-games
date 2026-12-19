@@ -1,3 +1,6 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { CachedSurfaceOptions } from '../types'
 import { clamp, lerp, smoothstep } from '../../lib/math'
 import { valueNoise, makeRng, type FbmOptions } from '../share/noise'
 import { bakeSurface, cached, type MaterialMaps } from '../share/surface'
@@ -114,11 +117,9 @@ function chipAt(
 const _chipA = new Float32Array(2)
 const _chipB = new Float32Array(2)
 
-export interface AsphaltOptions {
-  size?: number
+export interface AsphaltOptions extends CachedSurfaceOptions {
   wear?: number
   coarse?: number
-  key?: string
 }
 
 /**
@@ -142,7 +143,7 @@ export interface AsphaltOptions {
  * No tar seams: isotropic ridged noise makes wandering closed loops, and a crack
  * seal is a nearly straight line.
  */
-export function asphalt(options: AsphaltOptions = {}): MaterialMaps {
+function create(options: AsphaltOptions = {}): MaterialMaps {
   const { size = 1024, wear = 0.45, coarse = 1 } = options
   const cells = Math.max(8, Math.round(143 * coarse)) // 13 mm
   const cellsF = Math.max(10, Math.round(cells * 1.618)) // 8 mm, incommensurate
@@ -202,3 +203,7 @@ export function asphalt(options: AsphaltOptions = {}): MaterialMaps {
     }),
   )
 }
+
+export const asphalt = defineTexture({ ...textures.asphalt, create })
+
+export default textures.asphalt

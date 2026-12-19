@@ -1,4 +1,4 @@
-import { createRockMaps } from 'tinker-share/textures/terrain/rock'
+import { rock } from 'tinker-share/textures/terrain/rock'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import each from 'licia/each'
@@ -70,7 +70,7 @@ export function createBeachRocks(options: {
 }): BeachRocks {
   const { quayHalf, beachWidth, islandDist, islandHeight, count = 9 } = options
 
-  const maps = createRockMaps(256)
+  const maps = rock.create({ size: 256 })
   maps.map.repeat.set(1.4, 1.4)
   maps.roughnessMap.repeat.copy(maps.map.repeat)
   maps.normalMap.repeat.copy(maps.map.repeat)

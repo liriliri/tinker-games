@@ -182,7 +182,7 @@ export const circuitKerbsPart = {
      * abutting the tarmac reads as a painted rectangle three metres from the
      * lens, which is what the chase frame showed. It has to narrow to a point
      * away from the kerb, and it has to carry the grass tile at its real world
-     * scale (u AND v in units of the 3 m `grass()` tile) or it magnifies into an
+     * scale (u AND v in units of the 3 m `grass.create()` tile) or it magnifies into an
      * untextured slab.
      */
     const astroRun = (
@@ -649,7 +649,7 @@ export const circuitKerbsPart = {
         // normal-mapped rib at a different pitch on top of them beats against
         // the geometry into a moire.
         const m = cloneMaps(
-          kerbStripe({
+          kerbStripe.create({
             size: 512,
             blocks: 6,
             ribs: 0,
@@ -680,7 +680,7 @@ export const circuitKerbsPart = {
 
     const astroMat = assets.material('track/astroturf', () => {
       const maps = assets.get('track/astroMaps', () => {
-        const m = cloneMaps(grass({ size: 512, dry: 0.02, key: 'track/astro' }))
+        const m = cloneMaps(grass.create({ size: 512, dry: 0.02, key: 'track/astro' }))
         setRepeat(m, 1, 1)
         return m
       })
@@ -705,7 +705,7 @@ export const circuitKerbsPart = {
     const sausageMat = assets.material('track/sausage', () => {
       const maps = assets.get('track/sausageMaps', () => {
         const m = cloneMaps(
-          kerbStripe({
+          kerbStripe.create({
             size: 256,
             blocks: 3,
             ribs: 0,
@@ -731,7 +731,7 @@ export const circuitKerbsPart = {
     const negMat = assets.material('track/negativekerb', () => {
       const maps = assets.get('track/negMaps', () => {
         const m = cloneMaps(
-          concrete({ size: 512, stain: 0.6, key: 'track/neg-concrete' }),
+          concrete.create({ size: 512, stain: 0.6, key: 'track/neg-concrete' }),
         )
         setRepeat(m, 1, 1)
         return m

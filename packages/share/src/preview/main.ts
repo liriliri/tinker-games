@@ -20,7 +20,7 @@ function numeric(key: string) {
   if (value && Number.isFinite(Number(value))) return Number(value)
 }
 const clean = flag('clean') ?? false
-const rotateOverride = flag('rotate')
+let rotateOverride = flag('rotate')
 const yaw = numeric('yaw')
 const elevation = numeric('elevation')
 const zoom = numeric('zoom') ?? 1
@@ -217,6 +217,13 @@ async function select(item: Entry) {
   selected?.release()
   selected?.button.removeAttribute('aria-current')
   selected = entry
+  // Keep atlases, decals and masks facing forward by default.
+  const flat = entry.catalog === 'Materials' && entry.instance.size.z === 0
+  setRotate(
+    controls.enabled &&
+      (rotateOverride ??
+        (!flat && localStorage.getItem('autoRotate') !== 'false')),
+  )
   if (
     time !== undefined &&
     time > 0 &&
@@ -344,9 +351,9 @@ function setRotate(value: boolean) {
   controls.autoRotate = value
   pressed(rotate, value)
 }
-setRotate(rotateOverride ?? localStorage.getItem('autoRotate') !== 'false')
 rotate.onclick = () => {
-  setRotate(!controls.autoRotate)
+  rotateOverride = !controls.autoRotate
+  setRotate(rotateOverride)
   localStorage.setItem('autoRotate', String(controls.autoRotate))
 }
 function setPlaying(value: boolean) {
@@ -378,7 +385,10 @@ person.onclick = () => {
   const active = controls.enabled
   setFlight(active)
   localStorage.setItem('viewMode', active ? 'firstPerson' : 'orbit')
-  if (active) localStorage.setItem('autoRotate', 'false')
+  if (active) {
+    rotateOverride = false
+    localStorage.setItem('autoRotate', 'false')
+  }
 }
 const useOrbit =
   clean ||

@@ -1,13 +1,13 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { CachedSurfaceOptions } from '../types'
 import { clamp } from '../../lib/math'
 import { seamlessFbm, worley } from '../share/noise'
 import { bakeSurface, cached, type MaterialMaps } from '../share/surface'
 
-export interface GravelOptions {
-  size?: number
-  key?: string
-}
+export type GravelOptions = CachedSurfaceOptions
 
-export function gravel(options: GravelOptions = {}): MaterialMaps {
+function create(options: GravelOptions = {}): MaterialMaps {
   const { size = 512 } = options
   return cached(options.key ?? `gravel:${size}`, () =>
     bakeSurface(size, 2.6, 1.5, (u, v, t) => {
@@ -26,3 +26,7 @@ export function gravel(options: GravelOptions = {}): MaterialMaps {
     }),
   )
 }
+
+export const gravel = defineTexture({ ...textures.gravel, create })
+
+export default textures.gravel

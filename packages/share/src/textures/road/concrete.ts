@@ -1,14 +1,15 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { CachedSurfaceOptions } from '../types'
 import { clamp, lerp, smoothstep } from '../../lib/math'
 import { seamlessFbm, worley } from '../share/noise'
 import { bakeSurface, cached, type MaterialMaps } from '../share/surface'
 
-export interface ConcreteOptions {
-  size?: number
+export interface ConcreteOptions extends CachedSurfaceOptions {
   stain?: number
-  key?: string
 }
 
-export function concrete(options: ConcreteOptions = {}): MaterialMaps {
+function create(options: ConcreteOptions = {}): MaterialMaps {
   const { size = 512, stain = 0.5 } = options
   return cached(options.key ?? `concrete:${size}:${stain}`, () =>
     bakeSurface(size, 1.0, 2, (u, v, t) => {
@@ -31,3 +32,7 @@ export function concrete(options: ConcreteOptions = {}): MaterialMaps {
     }),
   )
 }
+
+export const concrete = defineTexture({ ...textures.concrete, create })
+
+export default textures.concrete

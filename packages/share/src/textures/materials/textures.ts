@@ -1,0 +1,65 @@
+import type { TextureInfo } from '../types'
+
+export default {
+  brick: {
+    id: 'brick',
+    name: 'Brick',
+    category: 'materials',
+    type: 'surface',
+    ownership: 'owned',
+    preview: { normalScale: 0.95, tiles: 4 },
+  },
+  brushedMetal: {
+    id: 'brushed-metal',
+    name: 'Brushed Metal',
+    category: 'materials',
+    type: 'surface',
+    ownership: 'shared',
+  },
+  carbonFibre: {
+    id: 'carbon-fibre',
+    name: 'Carbon Fibre',
+    category: 'materials',
+    type: 'surface',
+    ownership: 'shared',
+  },
+  fabric: {
+    id: 'fabric',
+    name: 'Fabric',
+    category: 'materials',
+    type: 'surface',
+    ownership: 'shared',
+    preview: { size: 512 },
+  },
+  pouredConcrete: {
+    id: 'poured-concrete',
+    name: 'Poured Concrete',
+    category: 'materials',
+    type: 'surface',
+    ownership: 'owned',
+    preview: { normalScale: 0.28 },
+  },
+  rubber: {
+    id: 'rubber',
+    name: 'Rubber',
+    category: 'materials',
+    type: 'surface',
+    ownership: 'shared',
+  },
+  slab: {
+    id: 'slab',
+    name: 'Concrete Slab',
+    category: 'materials',
+    type: 'surface',
+    ownership: 'owned',
+    preview: { normalScale: 0.95, tiles: 2 },
+  },
+  steel: {
+    id: 'steel',
+    name: 'Steel Plate',
+    category: 'materials',
+    type: 'surface',
+    ownership: 'owned',
+    preview: { normalScale: 0.55, tiles: 3 },
+  },
+} as const satisfies Record<string, TextureInfo>

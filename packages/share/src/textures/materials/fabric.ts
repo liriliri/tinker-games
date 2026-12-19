@@ -1,3 +1,6 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { CachedSurfaceOptions } from '../types'
 import { clamp } from '../../lib/math'
 import { seamlessFbm } from '../share/noise'
 import {
@@ -7,13 +10,11 @@ import {
   type RGB,
 } from '../share/surface'
 
-export interface FabricOptions {
-  size?: number
+export interface FabricOptions extends CachedSurfaceOptions {
   colour?: RGB
-  key?: string
 }
 
-export function fabric(options: FabricOptions = {}): MaterialMaps {
+function create(options: FabricOptions = {}): MaterialMaps {
   const { size = 256, colour = [0.8, 0.8, 0.82] } = options
   return cached(options.key ?? `fabric:${size}:${colour.join()}`, () =>
     bakeSurface(size, 0.9, 1, (u, v, t) => {
@@ -32,3 +33,7 @@ export function fabric(options: FabricOptions = {}): MaterialMaps {
     }),
   )
 }
+
+export const fabric = defineTexture({ ...textures.fabric, create })
+
+export default textures.fabric

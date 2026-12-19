@@ -1,14 +1,15 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { CachedSurfaceOptions } from '../types'
 import { clamp, lerp } from '../../lib/math'
 import { seamlessFbm } from '../share/noise'
 import { bakeSurface, cached, type MaterialMaps } from '../share/surface'
 
-export interface GrassOptions {
-  size?: number
+export interface GrassOptions extends CachedSurfaceOptions {
   dry?: number
-  key?: string
 }
 
-export function grass(options: GrassOptions = {}): MaterialMaps {
+function create(options: GrassOptions = {}): MaterialMaps {
   const { size = 512, dry = 0.25 } = options
   return cached(options.key ?? `grass:${size}:${dry}`, () =>
     bakeSurface(size, 1.4, 3, (u, v, t) => {
@@ -27,3 +28,7 @@ export function grass(options: GrassOptions = {}): MaterialMaps {
     }),
   )
 }
+
+export const grass = defineTexture({ ...textures.grass, create })
+
+export default textures.grass

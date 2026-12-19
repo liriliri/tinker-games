@@ -454,7 +454,7 @@ export const terrainPart = {
     g.computeVertexNormals()
 
     const maps = assets.get('env/grassMaps', () =>
-      setRepeat(cloneMaps(grass({ dry: 0.34 })), 1, 1),
+      setRepeat(cloneMaps(grass.create({ dry: 0.34 })), 1, 1),
     )
     const mat = assets.material('env/grass', () =>
       turfGrade(
@@ -591,10 +591,10 @@ export const terrainPart = {
     g.computeVertexNormals()
 
     const asphaltMaps = assets.get('env/runoffMaps', () =>
-      setRepeat(cloneMaps(asphalt({ wear: 0.75, key: 'runoff' })), 1, 1),
+      setRepeat(cloneMaps(asphalt.create({ wear: 0.75, key: 'runoff' })), 1, 1),
     )
     const gravelMaps = assets.get('env/gravelMaps', () =>
-      setRepeat(cloneMaps(gravel({})), 1, 1),
+      setRepeat(cloneMaps(gravel.create({})), 1, 1),
     )
 
     const mat = assets.material('env/runoff', () => {
@@ -780,7 +780,7 @@ varying float vEdge;`,
     g.computeVertexNormals()
 
     const maps = assets.get('env/vergeMaps', () =>
-      setRepeat(cloneMaps(grass({ dry: 0.16, key: 'verge' })), 1, 1),
+      setRepeat(cloneMaps(grass.create({ dry: 0.16, key: 'verge' })), 1, 1),
     )
     const mat = assets.material('env/verge', () =>
       turfGrade(
@@ -887,7 +887,7 @@ varying float vEdge;`,
 
     const maps = assets.get('env/serviceMaps', () =>
       setRepeat(
-        cloneMaps(asphalt({ wear: 0.95, coarse: 0.8, key: 'service' })),
+        cloneMaps(asphalt.create({ wear: 0.95, coarse: 0.8, key: 'service' })),
         1,
         1,
       ),

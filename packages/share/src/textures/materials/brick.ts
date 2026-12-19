@@ -1,3 +1,6 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { TextureOptions } from '../types'
 import * as THREE from 'three'
 import { clamp, fbm, smoothstep } from '../../lib/math'
 import {
@@ -16,7 +19,7 @@ export interface BrickMaps extends SurfaceMaps {
  * Single clay brick face with a deep mortar rim and strong clay mottling.
  * Mid terracotta is baked in; instanceColor supplies per-block hue / value.
  */
-export function createBrickMaps(size = 128): BrickMaps {
+function create({ size = 128 }: TextureOptions = {}): BrickMaps {
   const albedo = new Uint8Array(size * size * 4)
   const rough = new Uint8Array(size * size * 4)
   const ao = new Uint8Array(size * size * 4)
@@ -119,3 +122,7 @@ export function createBrickMaps(size = 128): BrickMaps {
     ),
   }
 }
+
+export const brick = defineTexture({ ...textures.brick, create })
+
+export default textures.brick

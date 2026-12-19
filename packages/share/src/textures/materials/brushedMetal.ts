@@ -1,15 +1,16 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { CachedSurfaceOptions } from '../types'
 import { clamp } from '../../lib/math'
 import { seamlessFbm } from '../share/noise'
 import { bakeSurface, cached, type MaterialMaps } from '../share/surface'
 
-export interface BrushedMetalOptions {
-  size?: number
+export interface BrushedMetalOptions extends CachedSurfaceOptions {
   roughBase?: number
   anisotropy?: number
-  key?: string
 }
 
-export function brushedMetal(options: BrushedMetalOptions = {}): MaterialMaps {
+function create(options: BrushedMetalOptions = {}): MaterialMaps {
   const { size = 512, roughBase = 0.28, anisotropy = 1 } = options
   return cached(options.key ?? `metal:${size}:${roughBase}:${anisotropy}`, () =>
     bakeSurface(size, 0.6, 0.3, (u, v, t) => {
@@ -34,3 +35,7 @@ export function brushedMetal(options: BrushedMetalOptions = {}): MaterialMaps {
     }),
   )
 }
+
+export const brushedMetal = defineTexture({ ...textures.brushedMetal, create })
+
+export default textures.brushedMetal

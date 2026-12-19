@@ -963,7 +963,7 @@ export const sceneryPart = {
 
     const facade = this._facadeTexture()
     const cityMaps = assets.get('env/cityMaps', () =>
-      setRepeat(cloneMaps(concrete({ stain: 0.4, key: 'city' })), 1, 1),
+      setRepeat(cloneMaps(concrete.create({ stain: 0.4, key: 'city' })), 1, 1),
     )
     const mat = assets.material(
       'env/buildingMat',

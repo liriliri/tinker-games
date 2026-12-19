@@ -2119,7 +2119,7 @@ class CockpitInterior {
     // second channel, so it would multiply everything by the texel at (0,0).
     const weave = setRepeat(
       cloneMaps(
-        carbonFibre({ size: 512, tows: 14, key: 'camera/cockpit-weave' }),
+        carbonFibre.create({ size: 512, tows: 14, key: 'camera/cockpit-weave' }),
       ),
       2.2,
       2.2,
@@ -2150,7 +2150,7 @@ class CockpitInterior {
     //
     // THE SOFT GOODS NEED A SURFACE, NOT JUST A VALUE. Flat colours on smooth
     // primitives shade like modelling clay at cockpit range, so the glove, sleeve
-    // and cuff take `fabric()`'s normal + roughness; the albedo stays the
+    // and cuff take `fabric.create()`'s normal + roughness; the albedo stays the
     // calibrated value. `aoMap` is dropped for the uv1 reason above.
     //
     // A KNIT CELL IS 2 mm WHEREVER IT LANDS. The tile is 45 cells per UV unit, so
@@ -2162,7 +2162,7 @@ class CockpitInterior {
     // ROUGHNESS MAPS MULTIPLY. The `fabric` roughness channel averages ~0.86, so
     // each scalar below is pre-divided by that average; the MEAN roughness is
     // unchanged and only the variation is new.
-    const knitBase = fabric({ size: 512, key: 'camera/cockpit-knit' })
+    const knitBase = fabric.create({ size: 512, key: 'camera/cockpit-knit' })
     const knitFine = knitBase // repeat 1
     const knitCoarse = setRepeat(cloneMaps(knitBase), 3.6, 4.2) // sleeve/cuff
     const soft = (maps: MaterialMaps, scale: number) => ({

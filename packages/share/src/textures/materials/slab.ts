@@ -1,3 +1,6 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { TextureOptions } from '../types'
 import * as THREE from 'three'
 import { clamp, fbm, hash2, smoothstep } from '../../lib/math'
 import {
@@ -12,7 +15,7 @@ import {
  * Concrete panel slab (ironfrontier-inspired): soft seams, mottling, formwork
  * bands, light dirt. Each UV unit ≈ one world unit of panel.
  */
-export function createSlabMaps(size = 512): SurfaceMaps {
+function create({ size = 512 }: TextureOptions = {}): SurfaceMaps {
   const albedo = new Uint8Array(size * size * 4)
   const rough = new Uint8Array(size * size * 4)
   const height = new Float32Array(size * size)
@@ -146,3 +149,7 @@ export function createSlabMaps(size = 512): SurfaceMaps {
     ),
   }
 }
+
+export const slab = defineTexture({ ...textures.slab, create })
+
+export default textures.slab

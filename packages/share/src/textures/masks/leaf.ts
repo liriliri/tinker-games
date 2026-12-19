@@ -1,9 +1,12 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { TextureOptions } from '../types'
 import * as THREE from 'three'
 import { clamp, fbm, smoothstep } from '../../lib/math'
 import { dataToTexture } from '../share/texture'
 
 /** Jagged leaf-cluster mask (Three.js alphaMap reads the green channel). */
-export function createLeafAlphaMap(size = 128) {
+function create({ size = 128 }: TextureOptions = {}) {
   const data = new Uint8Array(size * size * 4)
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
@@ -30,3 +33,7 @@ export function createLeafAlphaMap(size = 128) {
   }
   return dataToTexture(data, size, THREE.NoColorSpace)
 }
+
+export const leaf = defineTexture({ ...textures.leaf, create })
+
+export default textures.leaf

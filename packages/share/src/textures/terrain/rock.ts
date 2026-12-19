@@ -1,3 +1,6 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { TextureOptions } from '../types'
 import * as THREE from 'three'
 import { clamp, fbm, smoothstep } from '../../lib/math'
 import {
@@ -7,7 +10,7 @@ import {
 } from '../share/texture'
 
 /** Light cool-grey stone — soft mottling only, no hairline cracks. */
-export function createRockMaps(size = 256): SurfaceMaps {
+function create({ size = 256 }: TextureOptions = {}): SurfaceMaps {
   const albedo = new Uint8Array(size * size * 4)
   const rough = new Uint8Array(size * size * 4)
   const height = new Float32Array(size * size)
@@ -67,3 +70,7 @@ export function createRockMaps(size = 256): SurfaceMaps {
     ),
   }
 }
+
+export const rock = defineTexture({ ...textures.rock, create })
+
+export default textures.rock

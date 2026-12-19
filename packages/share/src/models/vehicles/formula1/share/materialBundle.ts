@@ -347,7 +347,7 @@ export function createCarMaterials(
 
   // --- rubber, glass, trim -------------------------------------------------
   const rubberMaps = assets.get('mat:tyreMaps', () => {
-    const m = cloneMaps(rubber({ scuff: 0.35 }))
+    const m = cloneMaps(rubber.create({ scuff: 0.35 }))
     setRepeat(m, 6, 2)
     return m
   })

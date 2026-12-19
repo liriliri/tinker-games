@@ -9,6 +9,7 @@
     "format": "prettier \"src/**/*.ts\" \"*.{html,json,ts}\" --write"
   },
   "exports": {
+    "./textures": "./src/textures/defineTexture.ts",
     "./textures/*": "./src/textures/*.ts",
     "./shaders": "./src/shaders/defineShader.ts",
     "./shaders/*": "./src/shaders/*.ts",

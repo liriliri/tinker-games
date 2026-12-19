@@ -3,11 +3,6 @@ import { shaders } from '../shaders/catalog'
 import type { ModelInstance } from '../models/types'
 import { models, type Model } from './models'
 import { makeRng } from '../textures/share/noise'
-import { createLeafAlphaMap } from '../textures/masks/leaf'
-import { createWetMask } from '../textures/masks/wetness'
-import { createSlabMaps } from '../textures/materials/slab'
-import { createConcreteMaps } from '../textures/materials/pouredConcrete'
-import { createRockMaps } from '../textures/terrain/rock'
 
 export interface Preview extends ModelInstance {
   render?(renderer: T.WebGLRenderer, draw: () => void): void
@@ -28,7 +23,7 @@ function white() {
 // Each sample owns its meshes and generated maps. The studio probe is shared.
 function sample(
   root: T.Object3D,
-  textures: T.Texture[] = [],
+  release?: () => void,
   animate?: (time: number) => void,
 ): Preview {
   let time = 0
@@ -45,7 +40,7 @@ function sample(
           node.material.dispose()
         }
       })
-      for (const map of textures) map.dispose()
+      release?.()
     },
   }
 }
@@ -85,7 +80,8 @@ async function graded(entry: Entry): Promise<Preview> {
 
 async function canopy() {
   const { canopy } = await import('../shaders/environment/canopy')
-  const alphaMap = createLeafAlphaMap()
+  const { leaf } = await import('../textures/masks/leaf')
+  const alphaMap = leaf.create()
   const mat = new T.MeshLambertMaterial({
     alphaMap,
     alphaTest: 0.5,
@@ -135,7 +131,11 @@ async function canopy() {
   geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
   geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   geometry.computeVertexNormals()
-  return sample(new T.Mesh(geometry, mat), [alphaMap], (t) => (uTime.value = t))
+  return sample(
+    new T.Mesh(geometry, mat),
+    () => leaf.dispose(alphaMap),
+    (t) => (uTime.value = t),
+  )
 }
 
 async function surface(id: string, environment: () => T.Texture) {
@@ -158,7 +158,8 @@ async function surface(id: string, environment: () => T.Texture) {
   }
   if (id === 'slab') {
     const { slab } = await import('../shaders/surfaces/slab')
-    const maps = createSlabMaps(256)
+    const { slab: slabTexture } = await import('../textures/materials/slab')
+    const maps = slabTexture.create({ size: 256 })
     for (const map of Object.values(maps)) map.repeat.set(4, 4)
     const mat = new T.MeshStandardMaterial({
       ...maps,
@@ -166,7 +167,9 @@ async function surface(id: string, environment: () => T.Texture) {
       envMapIntensity: 0.5,
     })
     slab.apply(mat)
-    return sample(new T.Mesh(horizontal(4), mat), Object.values(maps))
+    return sample(new T.Mesh(horizontal(4), mat), () =>
+      slabTexture.dispose(maps),
+    )
   }
   if (id !== 'snow' && id !== 'wet-concrete')
     throw new Error('Missing preview for ' + id)
@@ -175,7 +178,8 @@ async function surface(id: string, environment: () => T.Texture) {
   const uMaskScale = uniform(1 / 4)
   if (id === 'snow') {
     const { snow, MAX_SNOW_RUTS } = await import('../shaders/surfaces/snow')
-    const maps = createRockMaps()
+    const { rock } = await import('../textures/terrain/rock')
+    const maps = rock.create()
     const pixels = maps.map.image.data!
     for (let i = 0; i < pixels.length; i += 4) {
       const l = 170 + pixels[i] * 0.45
@@ -208,7 +212,10 @@ async function surface(id: string, environment: () => T.Texture) {
     )
     return sample(
       new T.Mesh(horizontal(4, 112), mat),
-      [mask, ...Object.values(maps)],
+      () => {
+        mask.dispose()
+        rock.dispose(maps)
+      },
       (t) => {
         uTime.value = t
         marks.forEach((mark, i) => {
@@ -229,8 +236,11 @@ async function surface(id: string, environment: () => T.Texture) {
   }
   const { wetConcrete, MAX_TANK_RIPPLES, MAX_TRACK_MARKS } =
     await import('../shaders/surfaces/wetConcrete')
-  const maps = createConcreteMaps(256)
-  const wet = createWetMask(256, 8)
+  const { pouredConcrete } =
+    await import('../textures/materials/pouredConcrete')
+  const { wetness } = await import('../textures/masks/wetness')
+  const maps = pouredConcrete.create({ size: 256 })
+  const wet = wetness.create({ size: 256, seed: 8 })
   const mat = new T.MeshStandardMaterial({
     ...maps,
     envMap: environment(),
@@ -267,7 +277,11 @@ async function surface(id: string, environment: () => T.Texture) {
   }
   return sample(
     new T.Mesh(horizontal(4), mat),
-    [mask, wet.texture, ...Object.values(maps)],
+    () => {
+      mask.dispose()
+      wetness.dispose(wet)
+      pouredConcrete.dispose(maps)
+    },
     (t) => {
       uTime.value = t
       ripples.forEach((r, i) => (r.z = t - ((t + i * 0.23) % 1.35)))
@@ -310,7 +324,7 @@ function explosion(mat: T.ShaderMaterial) {
   }))
   mat.uniforms.uSunV = uniform(new T.Vector3(-0.5, 1, 0.5).normalize())
   const uTime = (mat.uniforms.uTime = uniform(0))
-  return sample(new T.Mesh(geo, mat), [], (t) => {
+  return sample(new T.Mesh(geo, mat), undefined, (t) => {
     uTime.value = t
     const elapsed = (t + 0.39) % 2.5
     particles.forEach(({ dir, seed }, i) => {
@@ -360,10 +374,13 @@ async function program(entry: Entry) {
       uGround: uniform(new T.Color(0x8a93a0)),
       uSunColor: uniform(new T.Color(0xffe8c8)),
     }
-    return sample(new T.Mesh(new T.SphereGeometry(1, 96, 64), mat), [], (t) =>
-      uSunDir.value
-        .set(Math.sin(t * 0.45 - 0.35), 0.37, Math.cos(t * 0.45 - 0.35))
-        .normalize(),
+    return sample(
+      new T.Mesh(new T.SphereGeometry(1, 96, 64), mat),
+      undefined,
+      (t) =>
+        uSunDir.value
+          .set(Math.sin(t * 0.45 - 0.35), 0.37, Math.cos(t * 0.45 - 0.35))
+          .normalize(),
     )
   }
   if (entry.category !== 'water')
@@ -382,7 +399,8 @@ async function program(entry: Entry) {
   const water = new T.Mesh(horizontal(size, 144), mat)
   water.onBeforeRender = (_renderer, _scene, camera) =>
     uEye.value.copy(camera.position)
-  const maps = createRockMaps(128)
+  const { rock } = await import('../textures/terrain/rock')
+  const maps = rock.create({ size: 128 })
   const mask = white()
   mat.uniforms = {
     uTime,
@@ -415,7 +433,10 @@ async function program(entry: Entry) {
   bed.position.y = -0.04
   return sample(
     new T.Group().add(bed, water),
-    [...Object.values(maps), mask],
+    () => {
+      mask.dispose()
+      rock.dispose(maps)
+    },
     (t) => (uTime.value = t),
   )
 }

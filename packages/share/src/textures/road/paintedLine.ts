@@ -1,3 +1,6 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { CachedSurfaceOptions } from '../types'
 import { clamp, lerp, smoothstep } from '../../lib/math'
 import { seamlessFbm } from '../share/noise'
 import {
@@ -7,12 +10,10 @@ import {
   type RGB,
 } from '../share/surface'
 
-export interface PaintedLineOptions {
-  size?: number
+export interface PaintedLineOptions extends CachedSurfaceOptions {
   colour?: RGB
   wear?: number
   edgeDirt?: number
-  key?: string
 }
 
 /**
@@ -23,7 +24,7 @@ export interface PaintedLineOptions {
  * broken fringe where the bead caught the tops of the chippings, and dirt
  * collects there. `edgeDirt` renders that fringe.
  */
-export function paintedLine(options: PaintedLineOptions = {}): MaterialMaps {
+function create(options: PaintedLineOptions = {}): MaterialMaps {
   const {
     size = 256,
     colour = [0.92, 0.92, 0.9],
@@ -52,3 +53,7 @@ export function paintedLine(options: PaintedLineOptions = {}): MaterialMaps {
       }),
   )
 }
+
+export const paintedLine = defineTexture({ ...textures.paintedLine, create })
+
+export default textures.paintedLine

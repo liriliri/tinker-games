@@ -278,7 +278,7 @@ export const signagePart = {
         new THREE.MeshStandardMaterial({
           ...mapsToMaterial(
             assets.get('env/concreteMaps', () =>
-              setRepeat(cloneMaps(concrete({ stain: 0.55 })), 1, 1),
+              setRepeat(cloneMaps(concrete.create({ stain: 0.55 })), 1, 1),
             ),
           ),
           vertexColors: true,
@@ -444,7 +444,7 @@ export const signagePart = {
         new THREE.MeshStandardMaterial({
           ...mapsToMaterial(
             assets.get('env/railMaps', () =>
-              setRepeat(cloneMaps(brushedMetal({ roughBase: 0.45 })), 1, 1),
+              setRepeat(cloneMaps(brushedMetal.create({ roughBase: 0.45 })), 1, 1),
             ),
           ),
           vertexColors: true,
@@ -760,7 +760,7 @@ export const signagePart = {
         new THREE.MeshStandardMaterial({
           ...mapsToMaterial(
             assets.get('env/concreteMaps', () =>
-              setRepeat(cloneMaps(concrete({ stain: 0.55 })), 1, 1),
+              setRepeat(cloneMaps(concrete.create({ stain: 0.55 })), 1, 1),
             ),
           ),
           vertexColors: true,

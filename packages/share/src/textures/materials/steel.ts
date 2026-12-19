@@ -1,3 +1,6 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { TextureOptions } from '../types'
 import * as THREE from 'three'
 import { clamp, fbm, smoothstep } from '../../lib/math'
 import {
@@ -16,7 +19,7 @@ export interface SteelMaps extends SurfaceMaps {
  * Armored steel plate: beveled rim, corner rivets, and brushed wear.
  * Cool grey is baked in; instance colors should stay near-white shades.
  */
-export function createSteelMaps(size = 128): SteelMaps {
+function create({ size = 128 }: TextureOptions = {}): SteelMaps {
   const albedo = new Uint8Array(size * size * 4)
   const rough = new Uint8Array(size * size * 4)
   const metal = new Uint8Array(size * size * 4)
@@ -126,3 +129,7 @@ export function createSteelMaps(size = 128): SteelMaps {
     ),
   }
 }
+
+export const steel = defineTexture({ ...textures.steel, create })
+
+export default textures.steel

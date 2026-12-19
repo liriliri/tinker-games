@@ -1,8 +1,8 @@
-import { createCraterMaps } from 'tinker-share/textures/decals/crater'
-import { createConcreteMaps } from 'tinker-share/textures/materials/pouredConcrete'
-import { createSlabMaps } from 'tinker-share/textures/materials/slab'
-import { createSteelMaps } from 'tinker-share/textures/materials/steel'
-import { createBrickMaps } from 'tinker-share/textures/materials/brick'
+import { crater } from 'tinker-share/textures/decals/crater'
+import { pouredConcrete } from 'tinker-share/textures/materials/pouredConcrete'
+import { slab } from 'tinker-share/textures/materials/slab'
+import { steel } from 'tinker-share/textures/materials/steel'
+import { brick } from 'tinker-share/textures/materials/brick'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import each from 'licia/each'
@@ -329,7 +329,7 @@ export class BattleScene {
 
   private buildGround() {
     // Saltline-style sea beyond the concrete quay; wet puddles only on the arena.
-    const concrete = createConcreteMaps(512)
+    const concrete = pouredConcrete.create({ size: 512 })
     this.arenaConcrete = concrete
     this.wetGround = createWetGroundSystem(FIELD_SIZE)
 
@@ -386,8 +386,8 @@ export class BattleScene {
     const center = HALF_FIELD + thick / 2
     const longLen = FIELD_SIZE + thick * 2
     const shortLen = FIELD_SIZE
-    const slab = createSlabMaps(512)
-    const mat = createSlabMaterial(slab)
+    const slabMaps = slab.create({ size: 512 })
+    const mat = createSlabMaterial(slabMaps)
 
     // Same as ironfrontier: wall mesh centred near y=0 so ~half is buried.
     const wallY = islandY - 0.05 * s
@@ -461,7 +461,7 @@ export class BattleScene {
     this.disposeTerrain()
     this.cacheBrickRects(field)
 
-    const brickMaterial = createBrickMaterial(createBrickMaps(128))
+    const brickMaterial = createBrickMaterial(brick.create({ size: 128 }))
     this.brickMesh = new THREE.InstancedMesh(
       createBrickGeometry(),
       brickMaterial,
@@ -493,7 +493,7 @@ export class BattleScene {
       this.brickMesh.instanceColor.needsUpdate = true
     this.scene.add(this.brickMesh)
 
-    const steelMaterial = createSteelMaterial(createSteelMaps(128))
+    const steelMaterial = createSteelMaterial(steel.create({ size: 128 }))
     this.steelMesh = new THREE.InstancedMesh(
       createSteelGeometry(),
       steelMaterial,
@@ -525,7 +525,7 @@ export class BattleScene {
 
     // River trough: concrete underlay (seals holes) + curb on the rim.
     // Do NOT apply wetConcrete — that shader discards river UVs and would erase the trough.
-    const bedMaps = this.arenaConcrete ?? createConcreteMaps(512)
+    const bedMaps = this.arenaConcrete ?? pouredConcrete.create({ size: 512 })
     const floorMaterial = createRiverFloorMaterial(bedMaps)
 
     // Keep the bed above the sand plateau so dunes never show through holes.
@@ -1284,7 +1284,7 @@ export class BattleScene {
    * `x`/`y` are cell centres. Fades out over several seconds.
    */
   spawnCrater(x: number, y: number, scale = 1) {
-    if (!this.craterMaps) this.craterMaps = createCraterMaps(256)
+    if (!this.craterMaps) this.craterMaps = crater.create({ size: 256 })
     if (!this.craterGeometry) {
       this.craterGeometry = new THREE.PlaneGeometry(CRATER_SIZE, CRATER_SIZE)
       this.craterGeometry.rotateX(-Math.PI / 2)

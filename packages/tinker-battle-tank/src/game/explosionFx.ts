@@ -1,5 +1,5 @@
 import { explosion } from 'tinker-share/shaders/effects/explosion'
-import { createSteelMaps } from 'tinker-share/textures/materials/steel'
+import { steel } from 'tinker-share/textures/materials/steel'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import random from 'licia/random'
@@ -269,7 +269,7 @@ export class ExplosionSystem {
   private readonly add: SoftParticles
   private readonly metalPieces: MetalPiece[] = []
   private readonly emberPieces: EmberPiece[] = []
-  private readonly metalMaps = createSteelMaps(64)
+  private readonly metalMaps = steel.create({ size: 64 })
   private readonly metalMesh: THREE.InstancedMesh
   private readonly emberMesh: THREE.InstancedMesh
   private readonly lights: LightSlot[] = []
@@ -666,10 +666,7 @@ export class ExplosionSystem {
     ;(this.metalMesh.material as THREE.Material).dispose()
     this.emberMesh.geometry.dispose()
     ;(this.emberMesh.material as THREE.Material).dispose()
-    this.metalMaps.map.dispose()
-    this.metalMaps.roughnessMap.dispose()
-    this.metalMaps.metalnessMap.dispose()
-    this.metalMaps.normalMap.dispose()
+    steel.dispose(this.metalMaps)
     for (const slot of this.lights) {
       this.scene.remove(slot.light)
     }

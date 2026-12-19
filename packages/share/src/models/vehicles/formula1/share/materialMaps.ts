@@ -111,7 +111,9 @@ export function metalMaps(
   repeat: readonly [number, number],
 ): MaterialMaps {
   return assets.get(`mat:metal:${key}`, () => {
-    const m = cloneMaps(brushedMetal({ ...opts, key: `mat:metalSrc:${key}` }))
+    const m = cloneMaps(
+      brushedMetal.create({ ...opts, key: `mat:metalSrc:${key}` }),
+    )
     setRepeat(m, repeat[0], repeat[1])
     return m
   })

@@ -14,7 +14,7 @@
  * Texture clone reusing the same GPU image); `setRepeat` is only safe on a
  * clone or on a generator result requested with a unique `key`.
  *
- * Sprite/decal generators return a single THREE.Texture. All noise tiles
+ * Cached sprite generators return a single THREE.Texture. All noise tiles
  * seamlessly: u,v are periodic in [0,1).
  */
 

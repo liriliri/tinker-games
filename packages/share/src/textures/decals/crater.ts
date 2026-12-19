@@ -1,3 +1,6 @@
+import { defineTexture } from '../defineTexture'
+import textures from './textures'
+import type { TextureOptions } from '../types'
 import * as THREE from 'three'
 import { clamp, fbm, smoothstep } from '../../lib/math'
 import {
@@ -12,7 +15,7 @@ import {
  * Procedural blast scar: soft-edged soot, ash rim, recessed bowl normals.
  * Alpha lives in the albedo so the decal blends into the concrete deck.
  */
-export function createCraterMaps(size = 256): SurfaceMaps {
+function create({ size = 256 }: TextureOptions = {}): SurfaceMaps {
   const albedo = new Uint8Array(size * size * 4)
   const rough = new Uint8Array(size * size * 4)
   const height = new Float32Array(size * size)
@@ -124,3 +127,7 @@ export function createCraterMaps(size = 256): SurfaceMaps {
 
   return { map, roughnessMap, normalMap }
 }
+
+export const crater = defineTexture({ ...textures.crater, create })
+
+export default textures.crater

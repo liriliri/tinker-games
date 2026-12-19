@@ -60,7 +60,7 @@ export const tracksidePart = {
     }
 
     const railMaps = assets.get('env/railMaps', () =>
-      setRepeat(cloneMaps(brushedMetal({ roughBase: 0.45 })), 1, 1),
+      setRepeat(cloneMaps(brushedMetal.create({ roughBase: 0.45 })), 1, 1),
     )
     const railMat = assets.material('env/armco', () => {
       const m = new THREE.MeshStandardMaterial({
