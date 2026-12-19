@@ -125,6 +125,9 @@ The English file is the source of truth, and the two files have to carry the
 same keys: a key that is in one and missing from the other looks up as an
 empty string at runtime.
 
+A key names the message, it is not the English text: keys are camelCase —
+`t('raceSetup')`, never `t('RACE SETUP')`.
+
 | Export                 | Does                                                |
 | ---------------------- | --------------------------------------------------- |
 | `registerI18n(tables)` | Hand the runtime a game's copy — once, at startup   |

@@ -13,7 +13,7 @@ Comments (why/what) are handled by the **lint** skill, not this one.
 ## Arguments
 
 - Game folder (e.g. `tinker-2048`) → all `.ts` / `.css` / `.html` under `packages/<name>/`
-- Or one or more file paths (still load that game’s `src/lib/i18n.ts` when present for key checks)
+- Or one or more file paths (load the game’s `src/i18n/*.json` for key checks)
 
 ## Checklist
 
@@ -43,10 +43,11 @@ Report each hit as `[Category] path:line — …`.
 - Repeated DOM event wiring in `src/ui/` → shared helper
 
 ### 6. Unused i18n keys
-- If `src/lib/i18n.ts` exists: collect keys from both `en` and `zh-CN` message maps (`Messages`, `copy`, or equivalent)
-- Grep all `.ts` / `.html` for `t('…')` / `t("…")` / `messages.…` / `copy[locale].…` / `strings.…` usage, and for HUD labels set from `t()`
-- A key is unused only if it is referenced nowhere in the game — then remove from **both** locales (and from the type / interface if present)
-- Do not treat package.json `tinker.locales` as in-game i18n keys
+- Collect the keys from `src/i18n/en-US.json` + `zh-CN.json`
+- Grep `.ts` / `.html` for `t('…')` / `tf('…')` / `messages.…` / `copy[locale].…` and HUD labels set from `t()`
+- A rule table holding a message key (`labelKey`) counts as a use
+- Unused = referenced nowhere → remove from **both** locales (and the type / interface)
+- `package.json` `tinker.locales` is not in-game i18n
 
 ## Output
 
@@ -58,7 +59,7 @@ No issues → **No redundancies found.** End with category totals.
 
 ## Steps
 
-1. Glob / read targets; for i18n, always load `src/lib/i18n.ts` when it exists.
+1. Glob / read targets; load `src/i18n/*.json` when present.
 2. Cross-check exports↔imports; apply **all 6** checklist items.
 3. Report findings; **fix every issue** — do not skip any.
 4. Re-check changed files / IDE diagnostics for TypeScript errors and fix until clean.

@@ -109,7 +109,7 @@ interface WeatherCar {
 }
 
 interface WeatherStateParams {
-  label: string
+  labelKey: string
   wetness: number
   rain: number
   windSpeed: number
@@ -133,7 +133,7 @@ type WeatherStateName =
   'dry' | 'lightCloud' | 'overcast' | 'lightRain' | 'heavyRain' | 'drying'
 
 interface WeatherConditions {
-  label: string
+  labelKey: string
   state: WeatherStateName
   wetness: number
   rain: number
@@ -236,7 +236,7 @@ interface WeatherOptions {
  */
 export const WEATHER_STATES: Record<WeatherStateName, WeatherStateParams> = {
   dry: {
-    label: 'DRY',
+    labelKey: 'weatherDry',
     wetness: 0.0,
     rain: 0.0,
     windSpeed: 3.5,
@@ -256,7 +256,7 @@ export const WEATHER_STATES: Record<WeatherStateName, WeatherStateParams> = {
     lineSwept: 0.0,
   },
   lightCloud: {
-    label: 'LIGHT CLOUD',
+    labelKey: 'weatherLightCloud',
     wetness: 0.0,
     rain: 0.0,
     windSpeed: 5.0,
@@ -276,7 +276,7 @@ export const WEATHER_STATES: Record<WeatherStateName, WeatherStateParams> = {
     lineSwept: 0.0,
   },
   overcast: {
-    label: 'OVERCAST',
+    labelKey: 'weatherOvercast',
     wetness: 0.0,
     rain: 0.0,
     windSpeed: 6.5,
@@ -296,7 +296,7 @@ export const WEATHER_STATES: Record<WeatherStateName, WeatherStateParams> = {
     lineSwept: 0.0,
   },
   lightRain: {
-    label: 'LIGHT RAIN',
+    labelKey: 'weatherLightRain',
     wetness: 0.52,
     rain: 0.34,
     windSpeed: 8.0,
@@ -316,7 +316,7 @@ export const WEATHER_STATES: Record<WeatherStateName, WeatherStateParams> = {
     lineSwept: 0.6,
   },
   heavyRain: {
-    label: 'HEAVY RAIN',
+    labelKey: 'weatherHeavyRain',
     wetness: 1.0,
     rain: 1.0,
     windSpeed: 10.0,
@@ -336,7 +336,7 @@ export const WEATHER_STATES: Record<WeatherStateName, WeatherStateParams> = {
     lineSwept: 0.34,
   },
   drying: {
-    label: 'DRYING',
+    labelKey: 'weatherDrying',
     wetness: 0.3,
     rain: 0.0,
     windSpeed: 7.0,
@@ -1676,14 +1676,14 @@ export class Weather {
     this.lineWater = lineTotal / n
   }
 
-  get label(): string {
-    return this.params.label ?? WEATHER_STATES[this.state].label
+  get labelKey(): string {
+    return this.params.labelKey ?? WEATHER_STATES[this.state].labelKey
   }
 
   /** Human-readable summary for the HUD. */
   get conditions(): WeatherConditions {
     return {
-      label: this.label,
+      labelKey: this.labelKey,
       state: this.state,
       wetness: this.wetness,
       rain: this.rain,

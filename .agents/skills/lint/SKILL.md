@@ -40,7 +40,7 @@ Report each hit as `[Category] path:line — …`.
 - Game-specific deps only in that package (prefer `devDependencies`)
 
 ### 4. Lib
-- Pure helpers in `src/lib/` (scale, storage, input, i18n, audio, …)
+- Pure helpers in `src/lib/` (scale, storage, input, audio, …); shared runtime lives in `tinker-share`
 - No `lib/index.ts` barrel; name files by purpose
 - Tiny one-offs → `lib/util.ts`; only split when the domain is large enough
 - Game rules / engine logic → `src/game/`, not mixed into scenes or UI
@@ -51,11 +51,14 @@ Report each hit as `[Category] path:line — …`.
 - Import types from the definition site — never re-export-only
 
 ### 6. i18n
-- In-game UI strings via `src/lib/i18n.ts` (`t()` or a `copy` / messages map) — not scattered string literals in `.ts` **or** `index.html` HUD labels
-- Both `en` and `zh-CN` required when the game has UI text
-- Locale detection lives in `src/lib/i18n.ts` (`initLanguage()` or `detectLocale()`), not duplicated in `main.ts`
-- Prefer `tinker.getLanguage()` when available, with `Intl.DateTimeFormat().resolvedOptions().locale` fallback (`zh-*` → `zh-CN`)
-- Package listing copy: root `description` + `tinker.locales.zh-CN.description` (not this check’s in-game strings)
+- Tables in `src/i18n/en-US.json` + `src/i18n/zh-CN.json` — same keys in both
+- Keys are camelCase names, not English text — `t('raceSetup')`, never `t('RACE SETUP')`
+- Runtime is shared: `t` / `tf` from `tinker-share/lib/i18n` — **no local `src/lib/i18n.ts`**
+- `registerI18n(...)` once in `src/main.ts`, then `await initLanguage()`
+- Rule tables carry message keys (`labelKey`), not display text
+- UI strings via `t()` — not scattered literals in `.ts` or `index.html`
+- Locale detection is shared — `tinker.getLanguage()`, `Intl` fallback `zh-*` → `zh-CN`; in-game switchers use `detectLocale()`
+- Package listing copy: root `description` + `tinker.locales.zh-CN.description`
 
 ### 7. Comments
 - English only

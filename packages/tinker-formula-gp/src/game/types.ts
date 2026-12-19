@@ -5,7 +5,7 @@ import { type TyreCompound } from 'tinker-share/models/vehicles/formula1'
 import type { VehicleResetOptions } from '../car/vehicle'
 
 export interface TyreSpec {
-  label: string
+  labelKey: string
   letter: string
   pace: number
   wear: number
@@ -14,7 +14,7 @@ export interface TyreSpec {
 }
 
 export interface DifficultyDef {
-  label: string
+  labelKey: string
   ai: number
   assists: { tc: number; abs: number; stability: number }
   fuel: number
@@ -23,7 +23,7 @@ export interface DifficultyDef {
 
 export interface SessionDef {
   key: string
-  label: string
+  labelKey: string
   short: string
   timed: boolean
   minutes: number
@@ -33,7 +33,7 @@ export interface SessionDef {
 }
 
 export interface WeekendFormat {
-  label: string
+  labelKey: string
   sessions: string[]
 }
 
@@ -225,8 +225,8 @@ export interface RaceEnvironment {
 
 export interface WeatherLike {
   wetness?: number
-  label?: string
-  conditions?: { label?: string } | null
+  labelKey?: string
+  conditions?: { labelKey?: string } | null
   setState?(
     name: string,
     opts?: { immediate?: boolean; transition?: number },

@@ -1,4 +1,3 @@
-import { initLocale, label } from './lib/i18n'
 /**
  * FORMULA GP — entry point.
  *
@@ -6,6 +5,9 @@ import { initLocale, label } from './lib/i18n'
  * Everything interesting lives in src/core/engine.ts.
  */
 
+import { initLanguage, locale, registerI18n, t } from 'tinker-share/lib/i18n'
+import enUS from './i18n/en-US.json'
+import zhCN from './i18n/zh-CN.json'
 import { installDiagnostics, installAudit } from './core/debug'
 import { Engine } from './core/engine'
 
@@ -15,9 +17,12 @@ declare global {
   }
 }
 
+registerI18n({ 'en-US': enUS, 'zh-CN': zhCN })
+
 async function boot() {
   installAudit()
-  await initLocale()
+  await initLanguage()
+  document.documentElement.lang = locale()
   const app = document.getElementById('app')
   if (!app)
     throw new Error('Formula GP: #app container is missing from index.html')
@@ -40,7 +45,7 @@ async function boot() {
   })
   overlay.innerHTML = `
   <div style="font:800 34px/1 Helvetica,Arial,sans-serif;letter-spacing:10px;margin-bottom:14px">FORMULA GP</div>
-  <div style="opacity:.55">${label('BUILDING CIRCUIT…')}</div>
+  <div style="opacity:.55">${t('buildingCircuit')}</div>
 `
   app.appendChild(overlay)
 

@@ -1,4 +1,4 @@
-import { label } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 import type { StandingSnapshot as Standing } from '../game/types'
 import { clamp, lerp } from 'tinker-share/lib/math'
 /** The heads-up display: instruments, timing tower, tyres and the minimap. */
@@ -467,7 +467,7 @@ export class HUD {
       c.shadowBlur = o.glowBlur ?? 14
     }
     c.fillStyle = o.colour ?? C.text
-    c.fillText(label(str), x, y)
+    c.fillText(t(str) || str, x, y)
     c.restore()
     c.letterSpacing = '0px'
   }
@@ -477,7 +477,7 @@ export class HUD {
     c.save()
     c.font = `${o.weight ?? 600} ${o.size ?? LABEL_SIZE}px ${o.font ?? F_UI}`
     c.letterSpacing = `${o.spacing ?? 0}px`
-    const w = c.measureText(label(str)).width
+    const w = c.measureText(t(str) || str).width
     c.restore()
     return w
   }
@@ -616,7 +616,7 @@ export class HUD {
     cursor -=
       this._measure(lapStr, { size: 19, weight: 700, font: F_NUM }) +
       LAYOUT.U * 0.5
-    this._label('LAP', cursor, y + headH / 2, {
+    this._label('lap', cursor, y + headH / 2, {
       align: 'right',
       colour: 'rgba(255,255,255,0.62)',
     })
@@ -633,20 +633,20 @@ export class HUD {
       this._dev(1),
       'rgba(255,255,255,0.10)',
     )
-    this._text('POS', x + 30, y + headH + colH / 2, {
+    this._text('pos', x + 30, y + headH + colH / 2, {
       size: 11,
       weight: 700,
       align: 'right',
       spacing: 0.6,
       colour: C.faint,
     })
-    this._text('DRIVER', x + 48, y + headH + colH / 2, {
+    this._text('driver', x + 48, y + headH + colH / 2, {
       size: 11,
       weight: 700,
       spacing: 0.6,
       colour: C.faint,
     })
-    this._text('INTERVAL', x + w - 10, y + headH + colH / 2, {
+    this._text('interval', x + w - 10, y + headH + colH / 2, {
       size: 11,
       weight: 700,
       align: 'right',
@@ -828,7 +828,7 @@ export class HUD {
 
     // Interval to the car ahead (falls back to the leader gap when unknown).
     let gapText: string
-    if ((e.position ?? i + 1) === 1) gapText = 'LEADER'
+    if ((e.position ?? i + 1) === 1) gapText = 'leader'
     else if (typeof e.interval === 'number')
       gapText = `+${e.interval.toFixed(3)}`
     else if (isFinite(gap) && isFinite(prev))
@@ -1038,7 +1038,7 @@ export class HUD {
       !harvesting &&
       ((tel.ersPower ?? 0) > 1000 || ((tel.throttle ?? 0) > 0.85 && ers > 0.02))
     const ersCol = deploying ? '#a9c6dc' : harvesting ? C.green : C.steel
-    const mode = deploying ? 'DEPLOY' : harvesting ? 'HARVEST' : 'HOLD'
+    const mode = deploying ? 'deploy' : harvesting ? 'harvest' : 'hold'
 
     const mX = rX + 64,
       mW = rW - 64
@@ -1132,7 +1132,7 @@ export class HUD {
       })
       fx -= this._measure('--', { size: 17, weight: 700, font: F_NUM }) + 6
     }
-    this._label('FUEL', fx, barY + barH - 16, {
+    this._label('fuel', fx, barY + barH - 16, {
       align: 'right',
       colour: C.faint,
     })
@@ -1311,10 +1311,8 @@ export class HUD {
     })
 
     // Header: the label, and the conditions (the only place they appear).
-    this._label('LAP TIME', x + 12, y + 15)
-    const cond = String(
-      frame.weather?.label ?? race.weatherLabel ?? 'DRY',
-    ).toUpperCase()
+    this._label('lapTime', x + 12, y + 15)
+    const cond = frame.weather?.labelKey ?? race.weatherLabel ?? 'weatherDry'
     this._label(cond, x + w - 12, y + 15, { align: 'right', colour: C.dim })
 
     // Current lap, the loudest numeral in the block.
@@ -1449,7 +1447,7 @@ export class HUD {
       hasBest &&
       isFiniteNumber(sessionBest) &&
       Math.abs(bestT - sessionBest) < 1e-3
-    this._label('LAST', x + 12, y + 102)
+    this._label('lastLap', x + 12, y + 102)
     this._text(race.lastLapText ?? '--:--.---', x + w - 12, y + 102, {
       size: 17,
       weight: 600,
@@ -1458,7 +1456,7 @@ export class HUD {
       baseline: 'middle',
       colour: isFinite(parseTime(race.lastLapText)) ? C.text : C.faint,
     })
-    this._label('BEST', x + 12, y + 124)
+    this._label('best', x + 12, y + 124)
     this._text(race.bestLapText ?? '--:--.---', x + w - 12, y + 124, {
       size: 17,
       weight: 700,
@@ -1475,7 +1473,7 @@ export class HUD {
     const d = this._deltaSmooth
     const live = isFinite(d) && (race.deltaText || Math.abs(d) > 1e-4)
     const col = d < 0 ? C.green : C.red
-    this._label('DELTA', x + 12, y + h - 17)
+    this._label('delta', x + 12, y + h - 17)
     if (live) {
       this._text(
         `${d >= 0 ? '+' : '-'}${Math.abs(d).toFixed(3)}`,
@@ -1536,7 +1534,7 @@ export class HUD {
 
     const compound = tel.compound ?? 'soft'
     const comp = COMPOUNDS[compound] ?? COMPOUNDS.soft
-    this._label('TYRES', x + 12, y + 15)
+    this._label('tyres', x + 12, y + 15)
     this._compound(x + w - 22, y + 15, 8.5, comp)
     const age = tel.tyreAge ?? Math.max(0, (race.lap ?? 1) - 1)
     this._text(`${age}L`, x + w - 36, y + 15, {
@@ -1974,7 +1972,7 @@ export class HUD {
         if (session || personal) {
           this._push({
             key: 'lap',
-            title: session ? 'FASTEST LAP' : 'PERSONAL BEST',
+            title: session ? 'fastestLap' : 'personalBest',
             value: formatLapTime(last),
             sub:
               (session ? race.fastestLap?.code : null) ?? race.playerCode ?? '',
@@ -1987,22 +1985,22 @@ export class HUD {
     for (let i = 0; i < 3; i++) {
       if (st[i] && st[i] !== this._prevSectors[i]) {
         this._prevSectors[i] = st[i]
-        const t = race.sectorTimes?.[i] ?? this.time - this._sectorMark
+        const split = race.sectorTimes?.[i] ?? this.time - this._sectorMark
         this._sectorMark = this.time
         if (st[i] === 'purple' || st[i] === 'green') {
           this._push({
             key: 'sector',
-            title: `${label('SECTOR')} ${i + 1}`,
-            value: t > 0 && t < 300 ? t.toFixed(3) : '--.---',
-            sub: st[i] === 'purple' ? 'SESSION BEST' : 'PERSONAL BEST',
+            title: `${t('sector')} ${i + 1}`,
+            value: split > 0 && split < 300 ? split.toFixed(3) : '--.---',
+            sub: st[i] === 'purple' ? 'sessionBest' : 'personalBest',
             colour: sectorColour(st[i]),
             life: 3,
           })
         }
       }
     }
-    for (const t of this._toasts) t.age += dt
-    this._toasts = this._toasts.filter((t) => t.age < t.life)
+    for (const toast of this._toasts) toast.age += dt
+    this._toasts = this._toasts.filter((toast) => toast.age < toast.life)
   }
 
   _push(toast: ToastInput): void {
@@ -2033,14 +2031,14 @@ export class HUD {
         title:
           banner ??
           (flag === 'sc'
-            ? 'SAFETY CAR'
+            ? 'safetyCar'
             : flag === 'vsc'
-              ? 'VIRTUAL SAFETY CAR'
+              ? 'virtualSafetyCar'
               : flag === 'red'
-                ? 'RED FLAG'
+                ? 'flagRed'
                 : flag === 'blue'
-                  ? 'BLUE FLAG'
-                  : 'YELLOW FLAG'),
+                  ? 'flagBlue'
+                  : 'flagYellow'),
         value: '',
         sub: race.message?.text ?? '',
         colour: flagCol,
@@ -2262,7 +2260,7 @@ function compoundFor(index: number): string {
 }
 
 function parseGap(text: string | undefined): number {
-  if (!text || text === 'LEADER') return 0
+  if (!text || text === 'leader') return 0
   const v = parseFloat(String(text).replace('+', ''))
   return isFinite(v) ? v : NaN
 }
@@ -2293,6 +2291,6 @@ export function formatLapTime(seconds: number): string {
 
 export function formatGap(seconds: number): string {
   if (!isFinite(seconds)) return '--'
-  if (seconds === 0) return 'LEADER'
+  if (seconds === 0) return 'leader'
   return `+${seconds.toFixed(3)}`
 }

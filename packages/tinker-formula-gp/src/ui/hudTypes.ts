@@ -69,7 +69,7 @@ export interface HUDFrame {
   playerIndex?: number
   banner?: string | null
   flag?: string
-  weather?: { label?: string }
+  weather?: { labelKey?: string }
 }
 
 export interface HUDAttach {

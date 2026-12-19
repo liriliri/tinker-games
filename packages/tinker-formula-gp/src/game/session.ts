@@ -1,4 +1,4 @@
-import { label, message } from '../lib/i18n'
+import { t, tf } from 'tinker-share/lib/i18n'
 /** Race control — the authoritative session state for one weekend. */
 import * as THREE from 'three'
 import { formatLapTime, formatGap } from '../ui/hud'
@@ -645,10 +645,9 @@ export class RaceSession {
     this.lights = 0
     this.raceStart = 0
     this.drsEnabled = false
-    if (this.formationLaps > 0)
-      this._say('FORMATION LAP', 'Formation lap under way')
+    if (this.formationLaps > 0) this._say('formationLap', 'msgFormationLap')
     else {
-      this._say('GRID', 'Field forming up on the grid')
+      this._say('grid', 'msgFieldForming')
       this._armLights()
     }
   }
@@ -689,8 +688,8 @@ export class RaceSession {
     this.lights = 0
     this.environment?.setStartLights?.(0)
     this._say(
-      this.def.label,
-      message('greenLight', { name: label(this.def.label) }),
+      this.def.labelKey,
+      tf('msgGreenLight', { name: t(this.def.labelKey) }),
     )
   }
 
@@ -739,7 +738,7 @@ export class RaceSession {
     this.environment?.setStartLights?.(0)
     // The mark every car is measured against for a jump start.
     for (const st of this.state) st.startProgress = st.progress
-    this._say('LIGHTS', 'Starting procedure — lights on the gantry')
+    this._say('lights', 'msgStartingProcedure')
   }
 
   _updateLights(dt: number): void {
@@ -761,7 +760,7 @@ export class RaceSession {
         this._lightsT! > 1.0
       ) {
         st.jumpStart = true
-        this.addPenalty(st.index, 5, 'JUMP START')
+        this.addPenalty(st.index, 5, 'penaltyJumpStart')
       }
     }
     if (this._lightsT! >= 5.0 + this._lightHold!) {
@@ -776,7 +775,7 @@ export class RaceSession {
         st.sectorStart = this.time
         st.sector = 0
       }
-      this._say('LIGHTS OUT', 'Lights out and away we go')
+      this._say('lightsOut', 'msgLightsOut')
     }
   }
 
@@ -833,13 +832,13 @@ export class RaceSession {
       st.progress = pole - c.length - toGrid - back
     })
 
-    this.banner = 'FORMATION LAP'
+    this.banner = 'formationLap'
     if (f.dist >= total) {
       this._placeOnGrid()
       this.phase = 'grid'
       this._gridTimer = 2.2
-      this.banner = 'GRID'
-      this._say('GRID', 'Field formed up on the grid')
+      this.banner = 'grid'
+      this._say('grid', 'msgFieldFormed')
     }
   }
 
@@ -992,7 +991,7 @@ export class RaceSession {
       this.phase = 'countdown'
       this.lights = 5
       this.countdown = 1.2
-      this.banner = 'GRID'
+      this.banner = 'grid'
       this.messages.length = 0
       this.environment?.setStartLights?.(5)
       // The harness stages the grid by CAR INDEX, which is the entry list — so
@@ -1026,7 +1025,7 @@ export class RaceSession {
     this.sectorFlags = ['green', 'green', 'green']
     this.banner = null
     // `banner` falls back to the newest race-control message, and the staging
-    // messages ('FORMATION LAP', 'LIGHTS') are still in the feed — they would
+    // messages ('formationLap', 'lights') are still in the feed — they would
     // caption a green-flag frame with the wrong thing.
     this.messages.length = 0
     this.incidents.length = 0
@@ -1053,7 +1052,7 @@ export class RaceSession {
       // fills the HUD's one contextual slot in the showcase frame.
       // No sub-line: 'ALL CARS' was filler, and the HUD's one contextual chip
       // reads better as a single call than as a call plus a padded qualifier.
-      this._say('DRS ENABLED', '')
+      this._say('drsEnabled', '')
     }
     // The harness drops the field mid-circuit with no history: rebuild one.
     // Order matters — `seedReferenceTimes` seeds each driver's pace from where
@@ -1308,7 +1307,7 @@ export class RaceSession {
         break
       case 'grid':
         this._gridTimer = this._gridTimer! - dt
-        this.banner = 'GRID'
+        this.banner = 'grid'
         if (this._gridTimer! <= 0) this._armLights()
         break
       case 'countdown':
@@ -1462,7 +1461,7 @@ export class RaceSession {
       st.deletedLaps++
       st.lastLap = lapTime
       st.lastLapDeleted = true
-      this._say('LAP DELETED', message('deleted', { code: st.code }), 'warn')
+      this._say('lapDeleted', tf('msgLapDeleted', { code: st.code }), 'warn')
       return
     }
     st.lastLapDeleted = false
@@ -1477,11 +1476,7 @@ export class RaceSession {
         colour: st.colour,
         lap: st.lapsDone,
       }
-      this._say(
-        'FASTEST LAP',
-        `${st.code}  ${formatLapTime(lapTime)}`,
-        'purple',
-      )
+      this._say('fastestLap', `${st.code}  ${formatLapTime(lapTime)}`, 'purple')
     }
     st.lineTime = tCross
   }
@@ -1527,16 +1522,16 @@ export class RaceSession {
         st.warnings++
         st.offSide = Math.sign(v.trackLateral)
         if (this.sessionType === 'race') {
-          if (st.warnings > 3) this.addPenalty(st.index, 5, 'TRACK LIMITS')
+          if (st.warnings > 3) this.addPenalty(st.index, 5, 'trackLimits')
           else if (st.index === this.playerIndex) {
             this._say(
-              'TRACK LIMITS',
-              message('warning', { n: st.warnings }),
+              'trackLimits',
+              tf('msgWarning', { n: st.warnings }),
               'warn',
             )
           }
         } else if (st.index === this.playerIndex) {
-          this._say('LAP INVALIDATED', 'Track limits — lap deleted', 'warn')
+          this._say('lapInvalidated', 'msgTrackLimitsDeleted', 'warn')
         }
       }
       // A long excursion is an incident: local yellows.
@@ -1574,8 +1569,8 @@ export class RaceSession {
     }
     this.incidents.push({ sector, kind, ttl: 6, by: st.index })
     this._say(
-      kind === 'double' ? 'DOUBLE YELLOW' : 'YELLOW FLAG',
-      message('incident', { n: sector + 1 }),
+      kind === 'double' ? 'flagDoubleYellow' : 'flagYellow',
+      tf('msgIncidentSector', { n: sector + 1 }),
       'warn',
     )
   }
@@ -1667,18 +1662,14 @@ export class RaceSession {
   }
 
   /** Red flag: stop the session, freeze the field, wait for the restart. */
-  throwRedFlag(reason = 'INCIDENT'): this {
+  throwRedFlag(reason = 'reasonIncident'): this {
     if (this.phase === 'red') return this
     this._prePhase = this.phase
     this.phase = 'red'
     this.flag = 'red'
     this._redTimer = 8
-    this.banner = 'RED FLAG'
-    this._say(
-      'RED FLAG',
-      message('stopped', { reason: label(reason) }),
-      'danger',
-    )
+    this.banner = 'flagRed'
+    this._say('flagRed', tf('msgStopped', { reason: t(reason) }), 'danger')
     return this
   }
 
@@ -1710,7 +1701,7 @@ export class RaceSession {
       this.phase = 'running'
       this.flag = 'green'
     }
-    this._say('GREEN', 'Session resumed', 'ok')
+    this._say('flagGreen', 'msgSessionResumed', 'ok')
     return this
   }
 
@@ -1719,7 +1710,7 @@ export class RaceSession {
   deployVSC(seconds = 25): this {
     if (this.safetyCar.active) return this
     this.vsc = { active: true, timer: seconds, ending: 0 }
-    this._say('VIRTUAL SAFETY CAR', 'VSC deployed — delta positive', 'warn')
+    this._say('virtualSafetyCar', 'msgVscDeployed', 'warn')
     return this
   }
 
@@ -1738,7 +1729,7 @@ export class RaceSession {
       timer: 0,
       lapsLeft: laps,
     }
-    this._say('SAFETY CAR', 'Safety car deployed', 'warn')
+    this._say('safetyCar', 'msgSafetyCarDeployed', 'warn')
     return this
   }
 
@@ -1746,7 +1737,7 @@ export class RaceSession {
     if (!this.safetyCar.active) return this
     this.safetyCar.phase = 'in'
     this.safetyCar.timer = 0
-    this._say('SAFETY CAR IN', 'Safety car in this lap', 'ok')
+    this._say('safetyCarIn', 'msgSafetyCarInLap', 'ok')
     return this
   }
 
@@ -1766,7 +1757,7 @@ export class RaceSession {
         if (vsc.ending! <= 0) {
           vsc.active = false
           this._restorePace()
-          this._say('GREEN FLAG', 'VSC ending — green flag', 'ok')
+          this._say('flagGreen', 'msgVscEnding', 'ok')
           // MUST return. Falling through to the capping loop below re-applied
           // `_scalePace(VSC_PACE)` on this very frame, which re-captured the
           // already-restored pace as the new baseline — so a single VSC left the
@@ -1815,7 +1806,7 @@ export class RaceSession {
       if (sc.timer > 8 && spread < SC_GAP * order.length * 1.35) {
         sc.phase = 'queued'
         sc.timer = 0
-        this._say('SAFETY CAR', 'Field bunched up behind the safety car')
+        this._say('safetyCar', 'msgFieldBunched')
       }
     } else if (sc.phase === 'queued') {
       if (sc.timer > 14) this.endSafetyCar()
@@ -1824,7 +1815,7 @@ export class RaceSession {
         sc.active = false
         this._restorePace()
         this.flag = 'green'
-        this._say('GREEN FLAG', 'Safety car in — racing resumes', 'ok')
+        this._say('flagGreen', 'msgSafetyCarResumes', 'ok')
       }
     }
   }
@@ -2148,13 +2139,9 @@ export class RaceSession {
     if (car.ai) car.ai.pitRequested = true
     if (index === this.playerIndex)
       this._say(
-        'BOX BOX',
-        message('pitCall', {
-          tyre: label(
-            st.pitCompound === 'medium'
-              ? 'mediumTyre'
-              : TYRES[st.pitCompound].label,
-          ),
+        'boxBox',
+        tf('msgPitCall', {
+          tyre: t(TYRES[st.pitCompound].labelKey),
         }),
         'ok',
       )
@@ -2209,7 +2196,7 @@ export class RaceSession {
       ) {
         if (v.speed > PIT_SPEED_LIMIT + 1.2 && !st.speedFlag) {
           st.speedFlag = true
-          this.addPenalty(st.index, 5, 'PIT LANE SPEEDING')
+          this.addPenalty(st.index, 5, 'penaltyPitLaneSpeeding')
         }
       } else if (v.trackLateral > -(hw + 2)) st.speedFlag = false
 
@@ -2235,7 +2222,7 @@ export class RaceSession {
           }
           st.pit = true
           st.pitRequested = false
-          this._say('PIT ENTRY', 'In the pit lane — limiter on')
+          this._say('pitEntry', 'msgPitLimiter')
         }
       }
 
@@ -2295,8 +2282,8 @@ export class RaceSession {
         if (p.penaltyHold > 0) {
           st.penaltyServed += p.penaltyHold
           this._say(
-            'PENALTY SERVED',
-            message('served', { n: p.penaltyHold.toFixed(0) }),
+            'penaltyServed',
+            tf('msgPenaltyServedText', { n: p.penaltyHold.toFixed(0) }),
             'ok',
           )
         }
@@ -2304,7 +2291,7 @@ export class RaceSession {
       if (w > total) {
         p.phase = 'out'
         st.pitTime = w
-        this._say('PIT EXIT', message('stop', { n: w.toFixed(2) }), 'ok')
+        this._say('pitExit', tf('msgPitStop', { n: w.toFixed(2) }), 'ok')
       }
     } else if (p.phase === 'out') {
       p.speed = Math.min(PIT_SPEED_LIMIT, p.speed + 8.5 * dt)
@@ -2348,12 +2335,12 @@ export class RaceSession {
 
   // ── penalties ───────────────────────────────────────────────────────────
 
-  addPenalty(index: number, seconds: number, reason = 'PENALTY'): this {
+  addPenalty(index: number, seconds: number, reason = 'penalty'): this {
     const st = this.state[index]
     if (!st) return this
     st.penalty += seconds
     st.penalties.push({ seconds, reason, lap: st.lapsDone + 1 })
-    this._say('PENALTY', `${st.code} — ${seconds}s, ${label(reason)}`, 'danger')
+    this._say('penalty', `${st.code} — ${seconds}s, ${t(reason)}`, 'danger')
     return this
   }
 
@@ -2369,8 +2356,8 @@ export class RaceSession {
         this.leaderFinishTime = tCross
         this.phase = 'finished'
         this.flag = 'chequered'
-        this.banner = 'CHEQUERED FLAG'
-        this._say('CHEQUERED FLAG', message('winner', { code: st.code }), 'ok')
+        this.banner = 'chequeredFlag'
+        this._say('chequeredFlag', tf('msgWinner', { code: st.code }), 'ok')
         // Everyone still running is on their last lap.
       }
       if (car.ai) this._scalePace(car.ai, 0.72)
@@ -2508,7 +2495,7 @@ export class RaceSession {
     this.qualifyingResult = rows
   }
 
-  retire(index: number, reason = 'RETIRED'): this {
+  retire(index: number, reason = 'reasonRetired'): this {
     const st = this.state[index]
     if (!st || st.retired) return this
     st.retired = true
@@ -2526,8 +2513,8 @@ export class RaceSession {
       st.parkLat = side * (this.circuit.halfWidth + 1.6)
     }
     this._say(
-      'RETIREMENT',
-      message('out', { code: st.code, reason: label(reason) }),
+      'retirement',
+      tf('msgRetirement', { code: st.code, reason: t(reason) }),
       'danger',
     )
     return this
@@ -2542,7 +2529,7 @@ export class RaceSession {
     if (this.sessionRemaining > 0) return
     // The flag falls, but a car already on a lap gets to finish it.
     this.flag = 'chequered'
-    this.banner = 'CHEQUERED FLAG'
+    this.banner = 'chequeredFlag'
     this._chequeredHold = (this._chequeredHold ?? 100) - dt
     const stillRunning = this.state.some(
       (s) =>
@@ -2687,7 +2674,7 @@ export class RaceSession {
         }
         if (st.lapped)
           st.gapText = `+${Math.floor(dd / this.circuit.length)} LAP`
-        else st.gapText = i === 0 ? 'LEADER' : formatGap(st.gap)
+        else st.gapText = i === 0 ? 'leader' : formatGap(st.gap)
       } else {
         st.gap =
           i === 0
@@ -2799,7 +2786,7 @@ export class RaceSession {
       row.gapText =
         s.position === 1
           ? this.sessionType === 'race'
-            ? 'LEADER'
+            ? 'leader'
             : s.gapText
           : s.gapText
       row.compound = s.compound
@@ -2814,7 +2801,7 @@ export class RaceSession {
     return {
       phase: this.phase,
       sessionType: this.sessionType,
-      sessionLabel: this.def.label,
+      sessionLabel: this.def.labelKey,
       sessionShort: this.def.short,
       sessionTimeText: this.def.timed ? formatClock(this.sessionRemaining) : '',
       sessionRemaining: this.sessionRemaining,
@@ -2852,7 +2839,7 @@ export class RaceSession {
         this.totalLaps - clamp(st.lapsDone + 1, 1, this.totalLaps) + 1,
       ),
       weatherLabel:
-        this.weather?.conditions?.label ?? this.weather?.label ?? null,
+        this.weather?.conditions?.labelKey ?? this.weather?.labelKey ?? null,
       delta,
       deltaText: deltaLive ? formatDelta(delta) : '',
       flag: this.flag,

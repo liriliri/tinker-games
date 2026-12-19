@@ -1,6 +1,6 @@
 import { DEFAULT_QUALITY } from '../view/quality'
 import { F_NUM, F_UI } from '../ui/hudTheme'
-import { label } from '../lib/i18n'
+import { t } from 'tinker-share/lib/i18n'
 /** The shell around the race: menus, setup and the attract-mode camera. */
 import { formatLapTime } from '../ui/hud'
 import { TEAMS, fullGrid } from '../car/teams'
@@ -427,32 +427,32 @@ export class RaceFrontEnd {
   _title() {
     const c = this.session.circuit
     const items = [
-      ['1', 'QUICK RACE', `${this.config.laps} ${label('LAPS')}`, 'quick'],
-      ['2', 'RACE WEEKEND', 'FP · Q1 Q2 Q3 · GP', 'grandPrix'],
-      ['3', 'TIME TRIAL', 'SOLO', 'timeTrial'],
-      ['4', 'SETTINGS', '', 'settings'],
+      ['1', 'quickRace', `${this.config.laps} ${t('laps')}`, 'quick'],
+      ['2', 'raceWeekend', 'weekendSchedule', 'grandPrix'],
+      ['3', 'timeTrial', 'solo', 'timeTrial'],
+      ['4', 'settings', '', 'settings'],
     ]
     return `
       <div class="wordmark"><b>FORMULA</b><i>GP</i></div>
-      <div class="tagline">${label('FORMULA RACING SIMULATOR')}</div>
+      <div class="tagline">${t('tagline')}</div>
       <div class="speedline"></div>
       <div class="menu">
         ${items
           .map(
-            ([k, t, d, act], i) => `
+            ([k, title, d, act], i) => `
           <div class="item${i === 0 ? ' sel' : ''}" data-act="${act}" data-i="${i}">
-            <span class="k num">${k}</span><span class="t">${label(t)}</span><span class="d">${label(d)}</span>
+            <span class="k num">${k}</span><span class="t">${t(title)}</span><span class="d">${t(d)}</span>
           </div>`,
           )
           .join('')}
       </div>
-      <div class="hint">${label('↑ ↓ SELECT · ENTER CONFIRM · ESC BACK')}</div>
+      <div class="hint">${t('menuHint')}</div>
       <div class="brandbar">
-        <span class="dot"></span><b>${label('FORMULA INTERNATIONAL')}</b>
+        <span class="dot"></span><b>${t('circuitName')}</b>
         <span>${(c.length / 1000).toFixed(3)} KM</span>
-        <span>${c.drsZones.length} ${label('DRS ZONES')}</span>
-        <span>${this.session.cars.length} ${label('CARS')} · ${TEAMS.length} ${label('TEAMS')}</span>
-        <span style="margin-left:auto">${label('THREE.JS · PROCEDURAL · 60 FPS')}</span>
+        <span>${c.drsZones.length} ${t('drsZones')}</span>
+        <span>${this.session.cars.length} ${t('cars')} · ${TEAMS.length} ${t('teams')}</span>
+        <span style="margin-left:auto">${t('techBadge')}</span>
       </div>`
   }
 
@@ -467,15 +467,15 @@ export class RaceFrontEnd {
       on: boolean,
       extra = '',
     ) =>
-      `<div class="opt${on ? ' on' : ''}" ${extra} data-set="${v}">${label(caption)}</div>`
+      `<div class="opt${on ? ' on' : ''}" ${extra} data-set="${v}">${t(caption)}</div>`
 
     return `
       <div class="panel sheet">
         <div class="rule"></div>
-        <div class="head"><h2>${label('RACE SETUP')}</h2>
-          <div class="sub">${label(WEEKEND_FORMATS[c.format]?.label ?? 'QUICK RACE')}</div></div>
+        <div class="head"><h2>${t('raceSetup')}</h2>
+          <div class="sub">${t(WEEKEND_FORMATS[c.format]?.labelKey ?? 'quickRace')}</div></div>
         <div class="body">
-          <div class="row top"><div class="lab">${label('DRIVER & CAR')}</div>
+          <div class="row top"><div class="lab">${t('driverAndCar')}</div>
             <div class="cars" data-group="driver">
               ${grid
                 .map(
@@ -489,52 +489,52 @@ export class RaceFrontEnd {
                 .join('')}
             </div></div>
 
-          <div class="row"><div class="lab">${label('LIVERY')}</div>
+          <div class="row"><div class="lab">${t('livery')}</div>
             <div class="opts" data-group="livery">
-              ${['WORKS', 'HERITAGE', 'SPECIAL'].map((l, i) => opt(i, l, i === c.livery)).join('')}
+              ${['liveryWorks', 'liveryHeritage', 'liverySpecial'].map((l, i) => opt(i, l, i === c.livery)).join('')}
             </div></div>
 
-          <div class="row"><div class="lab">${label('CIRCUIT')}</div>
+          <div class="row"><div class="lab">${t('circuit')}</div>
             <div class="opts" data-group="circuit">
-              ${opt(0, 'FORMULA INTERNATIONAL', true)}
-              <div class="opt" style="opacity:.35;cursor:default">${(this.session.circuit.length / 1000).toFixed(3)} KM · ${this.session.circuit.corners?.length ?? 16} ${label('CORNERS')} · ${this.session.circuit.drsZones.length} DRS</div>
+              ${opt(0, 'circuitName', true)}
+              <div class="opt" style="opacity:.35;cursor:default">${(this.session.circuit.length / 1000).toFixed(3)} KM · ${this.session.circuit.corners?.length ?? 16} ${t('corners')} · ${this.session.circuit.drsZones.length} DRS</div>
             </div></div>
 
-          <div class="row"><div class="lab">${label('WEATHER')}</div>
+          <div class="row"><div class="lab">${t('weather')}</div>
             <div class="opts" data-group="weather">
               ${Object.entries(WEATHER_STATES)
                 .map(([k, w]) =>
                   opt(
                     k,
-                    `<span class="sw" style="color:${weatherSwatch(w)};background:currentColor"></span>${label(w.label ?? k.toUpperCase())}`,
+                    `<span class="sw" style="color:${weatherSwatch(w)};background:currentColor"></span>${t(w.labelKey)}`,
                     k === c.weather,
                   ),
                 )
                 .join('')}
             </div></div>
 
-          <div class="row"><div class="lab">${label('DIFFICULTY')}</div>
+          <div class="row"><div class="lab">${t('difficulty')}</div>
             <div class="opts" data-group="difficulty">
               ${Object.entries(DIFFICULTIES)
-                .map(([k, d]) => opt(k, d.label, k === c.difficulty))
+                .map(([k, d]) => opt(k, d.labelKey, k === c.difficulty))
                 .join('')}
             </div></div>
 
-          <div class="row"><div class="lab">${label('RACE DISTANCE')}</div>
+          <div class="row"><div class="lab">${t('raceDistance')}</div>
             <div class="opts" data-group="laps">
-              ${[5, 10, 15, 24, 36, 50].map((n) => opt(n, `${n} ${label('LAPS')}`, n === c.laps)).join('')}
+              ${[5, 10, 15, 24, 36, 50].map((n) => opt(n, `${n} ${t('laps')}`, n === c.laps)).join('')}
             </div></div>
 
-          <div class="row"><div class="lab">${label('STARTING GRID')}</div>
+          <div class="row"><div class="lab">${t('startingGrid')}</div>
             <div class="opts" data-group="gridSlot">
               ${(
                 [
-                  [0, 'AS QUALIFIED'],
-                  [1, 'POLE'],
-                  [5, 'P5'],
-                  [10, 'P10'],
-                  [16, 'P16'],
-                  [20, label('lastGrid')],
+                  [0, 'asQualified'],
+                  [1, 'pole'],
+                  [5, 'gridP5'],
+                  [10, 'gridP10'],
+                  [16, 'gridP16'],
+                  [20, t('gridLast')],
                 ] as Array<[number, string]>
               )
                 .map(([v, l]) => opt(v, l, v === c.gridSlot))
@@ -542,10 +542,10 @@ export class RaceFrontEnd {
             </div></div>
         </div>
         <div class="foot">
-          <div class="btn" data-act="title">${label('BACK')}</div>
+          <div class="btn" data-act="title">${t('back')}</div>
           <div class="spacer"></div>
-          <div class="lab" style="margin-right:14px">${label('ENTER TO START')}</div>
-          <div class="btn go" data-act="start">${label('ENTER SESSION')}</div>
+          <div class="lab" style="margin-right:14px">${t('enterToStart')}</div>
+          <div class="btn go" data-act="start">${t('enterSession')}</div>
         </div>
       </div>`
   }
@@ -558,10 +558,10 @@ export class RaceFrontEnd {
     const st = s.state[s.playerIndex]
     const me = snap.standings.find((x) => x.index === s.playerIndex)
     const items = [
-      ['RESUME', 'resume'],
-      ['SETTINGS', 'settings'],
-      ['RESTART SESSION', 'restart'],
-      ['QUIT TO TITLE', 'title'],
+      ['resume', 'resume'],
+      ['settings', 'settings'],
+      ['restartSession', 'restart'],
+      ['quitToTitle', 'title'],
     ]
     const tyre = TYRES[st.compound] ?? TYRES.medium
     const laps = Math.max(1, s.totalLaps)
@@ -572,40 +572,40 @@ export class RaceFrontEnd {
     const margin = st.fuel / perLap - (laps - snap.lapsDone)
     const row = (caption: string, value: string, colour?: string) => `
       <div class="row" style="grid-template-columns:1fr auto">
-        <div class="lab">${label(caption)}</div>
+        <div class="lab">${t(caption)}</div>
         <div class="num" style="font-size:21px${colour ? `;color:${colour}` : ''}">${value}</div>
       </div>`
     const outstanding = Math.max(0, st.penalty - st.penaltyServed)
     return `
       <div class="panel pause">
         <div class="rule"></div>
-        <div class="head"><h2>${label('PAUSED')}</h2><div class="sub">${label(snap.sessionLabel)}</div></div>
+        <div class="head"><h2>${t('paused')}</h2><div class="sub">${t(snap.sessionLabel)}</div></div>
         <div class="body" style="gap:9px;padding:18px 20px 6px">
-          ${row('POSITION', `P${me?.position ?? 1}`)}
-          ${row('LAP', `${snap.lap} / ${snap.totalLaps}`)}
+          ${row('position', `P${me?.position ?? 1}`)}
+          ${row('lap', `${snap.lap} / ${snap.totalLaps}`)}
           ${row(
-            'INTERVAL',
+            'interval',
             me && me.position > 1 && isFinite(me.interval as number)
               ? `+${(me.interval as number).toFixed(3)}`
               : '—',
           )}
-          ${row('BEST LAP', snap.bestLapText)}
+          ${row('bestLap', snap.bestLapText)}
           ${row(
-            'TYRES',
-            `<span style="color:${tyre.colour}">${label(tyre.label === 'MEDIUM' ? 'mediumTyre' : tyre.label)}</span>` +
+            'tyres',
+            `<span style="color:${tyre.colour}">${t(tyre.labelKey)}</span>` +
               `<span style="color:rgba(223,233,243,.5);font-size:14px"> ${st.tyreAge}L` +
               ` · ${Math.round(st.tyreLife * 100)}%</span>`,
           )}
           ${row(
-            'FUEL',
+            'fuel',
             `${st.fuel.toFixed(1)}<span style="font-size:12px;color:rgba(223,233,243,.5)">kg</span>` +
               `<span style="font-size:14px;color:${margin >= 0 ? '#22e07c' : '#ff2d37'}">` +
               ` ${margin >= 0 ? '+' : ''}${margin.toFixed(2)}L</span>`,
           )}
-          ${outstanding > 0 ? row('PENALTY', `+${outstanding.toFixed(0)}s`, '#ff9a17') : ''}
-          ${st.warnings > 0 ? row('TRACK LIMITS', `${st.warnings} / 3`, '#ff9a17') : ''}
+          ${outstanding > 0 ? row('penalty', `+${outstanding.toFixed(0)}s`, '#ff9a17') : ''}
+          ${st.warnings > 0 ? row('trackLimits', `${st.warnings} / 3`, '#ff9a17') : ''}
           <div class="menu" style="width:auto;margin-top:10px">
-            ${items.map(([t, act], i) => `<div class="item${i === 0 ? ' sel' : ''}" data-act="${act}" data-i="${i}"><span class="t">${label(t)}</span></div>`).join('')}
+            ${items.map(([title, act], i) => `<div class="item${i === 0 ? ' sel' : ''}" data-act="${act}" data-i="${i}"><span class="t">${t(title)}</span></div>`).join('')}
           </div>
         </div>
       </div>`
@@ -616,37 +616,37 @@ export class RaceFrontEnd {
   _settings() {
     const c = this.config
     const opt = (v: string | number, caption: string, on: boolean) =>
-      `<div class="opt${on ? ' on' : ''}" data-set="${v}">${label(caption)}</div>`
+      `<div class="opt${on ? ' on' : ''}" data-set="${v}">${t(caption)}</div>`
     return `
       <div class="panel sheet" style="width:min(760px,90vw)">
         <div class="rule"></div>
-        <div class="head"><h2>${label('SETTINGS')}</h2><div class="sub">FORMULA GP</div></div>
+        <div class="head"><h2>${t('settings')}</h2><div class="sub">FORMULA GP</div></div>
         <div class="body">
-          <div class="row"><div class="lab">${label('CAMERA')}</div><div class="opts" data-group="camera">
+          <div class="row"><div class="lab">${t('camera')}</div><div class="opts" data-group="camera">
             ${['chase', 'cockpit', 'halo', 'bumper', 'tv', 'hero', 'wide'].map((m) => opt(m, m.toUpperCase(), m === c.camera)).join('')}
           </div></div>
-          <div class="row"><div class="lab">${label('QUALITY')}</div><div class="opts" data-group="quality">
+          <div class="row"><div class="lab">${t('quality')}</div><div class="opts" data-group="quality">
             ${['low', 'medium', 'high', 'ultra'].map((q) => opt(q, q.toUpperCase(), c.quality === q)).join('')}
           </div></div>
-          <div class="row"><div class="lab">${label('HUD')}</div><div class="opts" data-group="hud">
-            ${opt('1', 'BROADCAST', c.hud)}${opt('0', 'OFF', !c.hud)}
+          <div class="row"><div class="lab">${t('hud')}</div><div class="opts" data-group="hud">
+            ${opt('1', 'hudBroadcast', c.hud)}${opt('0', 'off', !c.hud)}
           </div></div>
-          <div class="row"><div class="lab">${label('FROSTED GLASS')}</div><div class="opts" data-group="glass">
-            ${opt('1', 'ON', c.glass)}${opt('0', 'OFF', !c.glass)}
+          <div class="row"><div class="lab">${t('frostedGlass')}</div><div class="opts" data-group="glass">
+            ${opt('1', 'on', c.glass)}${opt('0', 'off', !c.glass)}
           </div></div>
-          <div class="row"><div class="lab">${label('DRIVING AIDS')}</div><div class="opts" data-group="assists">
-            ${opt('1', 'ON', c.assists)}${opt('0', 'OFF', !c.assists)}
+          <div class="row"><div class="lab">${t('drivingAids')}</div><div class="opts" data-group="assists">
+            ${opt('1', 'on', c.assists)}${opt('0', 'off', !c.assists)}
           </div></div>
-          <div class="row"><div class="lab">${label('DIFFICULTY')}</div><div class="opts" data-group="difficulty">
+          <div class="row"><div class="lab">${t('difficulty')}</div><div class="opts" data-group="difficulty">
             ${Object.entries(DIFFICULTIES)
-              .map(([k, d]) => opt(k, d.label, k === c.difficulty))
+              .map(([k, d]) => opt(k, d.labelKey, k === c.difficulty))
               .join('')}
           </div></div>
-          <div class="row"><div class="lab">${label('VOLUME')}</div>
+          <div class="row"><div class="lab">${t('volume')}</div>
             <div class="slider"><input type="range" min="0" max="100" value="${Math.round(c.volume * 100)}" data-slider="volume">
               <div class="val num">${Math.round(c.volume * 100)}</div></div></div>
         </div>
-        <div class="foot"><div class="btn" data-act="back">${label('BACK')}</div></div>
+        <div class="foot"><div class="btn" data-act="back">${t('back')}</div></div>
       </div>`
   }
 
@@ -661,14 +661,14 @@ export class RaceFrontEnd {
     return `
       <div class="panel sheet" style="width:min(1020px,92vw)">
         <div class="rule"></div>
-        <div class="head"><h2>${label(s.def.label)} — ${label('CLASSIFICATION')}</h2>
-          <div class="sub">${label('FORMULA INTERNATIONAL')}${race ? ` · ${s.totalLaps} ${label('LAPS')}` : ''}</div></div>
+        <div class="head"><h2>${t(s.def.labelKey)} — ${t('classification')}</h2>
+          <div class="sub">${t('circuitName')}${race ? ` · ${s.totalLaps} ${t('laps')}` : ''}</div></div>
         <div class="scroll" style="padding-top:16px">
           <table>
-            <thead><tr><th></th><th class="r">${label('POS')}</th><th>${label('DRIVER')}</th><th>${label('TEAM')}</th>
-              <th class="r">${label(race ? 'TIME / GAP' : 'BEST LAP')}</th>
-              <th class="r">${label(race ? 'BEST LAP' : 'GAP')}</th>
-              <th class="r">${label(race ? 'STOPS' : 'LAPS')}</th><th class="r">${label('PTS')}</th></tr></thead>
+            <thead><tr><th></th><th class="r">${t('pos')}</th><th>${t('driver')}</th><th>${t('team')}</th>
+              <th class="r">${t(race ? 'timeGap' : 'bestLap')}</th>
+              <th class="r">${t(race ? 'bestLap' : 'gap')}</th>
+              <th class="r">${t(race ? 'stops' : 'laps')}</th><th class="r">${t('pts')}</th></tr></thead>
             <tbody>
               ${rows
                 .map(
@@ -689,13 +689,13 @@ export class RaceFrontEnd {
           </table>
         </div>
         <div class="foot">
-          <div class="btn" data-act="title">${label('MAIN MENU')}</div>
+          <div class="btn" data-act="title">${t('mainMenu')}</div>
           <div class="spacer"></div>
-          ${fl ? `<div class="lab" style="margin-right:16px">${label('FASTEST LAP')} <span class="num purple" style="font-size:15px">${formatLapTime(fl.time)}</span> ${fl.code}</div>` : ''}
+          ${fl ? `<div class="lab" style="margin-right:16px">${t('fastestLap')} <span class="num purple" style="font-size:15px">${formatLapTime(fl.time)}</span> ${fl.code}</div>` : ''}
           ${
             nextType
-              ? `<div class="btn go" data-act="next">${label('CONTINUE TO')} ${SESSION_DEFS[nextType].short}</div>`
-              : `<div class="btn go" data-act="setup">${label('NEW SESSION')}</div>`
+              ? `<div class="btn go" data-act="next">${t('continueTo')} ${SESSION_DEFS[nextType].short}</div>`
+              : `<div class="btn go" data-act="setup">${t('newSession')}</div>`
           }
         </div>
       </div>`
@@ -830,7 +830,7 @@ export class RaceFrontEnd {
       case 'next':
         s.advanceWeekend()
         this.hide()
-        this._flashIntro(s.def.label)
+        this._flashIntro(s.def.labelKey)
         break
       default:
         break
@@ -866,7 +866,7 @@ export class RaceFrontEnd {
     s.playerSlot = c.gridSlot > 0 ? c.gridSlot : null
     s.beginWeekend(c.format, { laps: c.laps, playerSlot: s.playerSlot })
     this.hide()
-    this._flashIntro(s.def.label)
+    this._flashIntro(s.def.labelKey)
   }
 
   /** A short broadcast-style session title card. */
@@ -875,8 +875,8 @@ export class RaceFrontEnd {
     this._root.querySelector('.intro')?.remove()
     const el = document.createElement('div')
     el.className = 'intro'
-    el.innerHTML = `<div class="lab" style="letter-spacing:6px;margin-bottom:8px">${label('FORMULA INTERNATIONAL')}</div>
-                    <div class="big">${label(text)}</div>`
+    el.innerHTML = `<div class="lab" style="letter-spacing:6px;margin-bottom:8px">${t('circuitName')}</div>
+                    <div class="big">${t(text)}</div>`
     el.style.transition = 'opacity .5s ease'
     this._root!.classList.remove('hidden')
     this._root!.appendChild(el)

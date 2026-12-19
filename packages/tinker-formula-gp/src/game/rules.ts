@@ -23,7 +23,7 @@ export const VSC_PACE = 0.62 // fraction of the AI's normal target speed
  */
 export const TYRES: Record<TyreCompound, TyreSpec> = {
   soft: {
-    label: 'SOFT',
+    labelKey: 'tyreSoft',
     letter: 'C5',
     pace: 1.014,
     wear: 1.85,
@@ -31,7 +31,7 @@ export const TYRES: Record<TyreCompound, TyreSpec> = {
     colour: '#ff2d37',
   },
   medium: {
-    label: 'MEDIUM',
+    labelKey: 'tyreMedium',
     letter: 'C3',
     pace: 1.0,
     wear: 1.2,
@@ -39,7 +39,7 @@ export const TYRES: Record<TyreCompound, TyreSpec> = {
     colour: '#ffd21e',
   },
   hard: {
-    label: 'HARD',
+    labelKey: 'tyreHard',
     letter: 'C1',
     pace: 0.985,
     wear: 0.85,
@@ -47,7 +47,7 @@ export const TYRES: Record<TyreCompound, TyreSpec> = {
     colour: '#eef2f6',
   },
   inter: {
-    label: 'INTER',
+    labelKey: 'tyreInter',
     letter: 'IN',
     pace: 0.93,
     wear: 1.55,
@@ -55,7 +55,7 @@ export const TYRES: Record<TyreCompound, TyreSpec> = {
     colour: '#22e07c',
   },
   wet: {
-    label: 'WET',
+    labelKey: 'tyreWet',
     letter: 'WE',
     pace: 0.86,
     wear: 1.35,
@@ -68,35 +68,35 @@ export const DRY_COMPOUNDS: TyreCompound[] = ['soft', 'medium', 'hard']
 /** AI skill / assist package per difficulty. */
 export const DIFFICULTIES: Record<string, DifficultyDef> = {
   rookie: {
-    label: 'ROOKIE',
+    labelKey: 'difficultyRookie',
     ai: 0.86,
     assists: { tc: 1.0, abs: 1.0, stability: 1.0 },
     fuel: 0.7,
     wear: 0.55,
   },
   amateur: {
-    label: 'AMATEUR',
+    labelKey: 'difficultyAmateur',
     ai: 0.905,
     assists: { tc: 0.7, abs: 0.8, stability: 0.6 },
     fuel: 0.85,
     wear: 0.75,
   },
   pro: {
-    label: 'PRO',
+    labelKey: 'difficultyPro',
     ai: 0.945,
     assists: { tc: 0.35, abs: 0.5, stability: 0.3 },
     fuel: 1.0,
     wear: 1.0,
   },
   expert: {
-    label: 'EXPERT',
+    labelKey: 'difficultyExpert',
     ai: 0.975,
     assists: { tc: 0.1, abs: 0.2, stability: 0.1 },
     fuel: 1.0,
     wear: 1.15,
   },
   legend: {
-    label: 'LEGEND',
+    labelKey: 'difficultyLegend',
     ai: 1.0,
     assists: { tc: 0, abs: 0, stability: 0 },
     fuel: 1.0,
@@ -111,7 +111,7 @@ export const DIFFICULTIES: Record<string, DifficultyDef> = {
 export const SESSION_DEFS: Record<string, SessionDef> = {
   practice: {
     key: 'practice',
-    label: 'FREE PRACTICE',
+    labelKey: 'sessionFreePractice',
     short: 'FP',
     timed: true,
     minutes: 6,
@@ -120,7 +120,7 @@ export const SESSION_DEFS: Record<string, SessionDef> = {
   },
   q1: {
     key: 'q1',
-    label: 'QUALIFYING 1',
+    labelKey: 'sessionQualifying1',
     short: 'Q1',
     timed: true,
     minutes: 5,
@@ -129,7 +129,7 @@ export const SESSION_DEFS: Record<string, SessionDef> = {
   },
   q2: {
     key: 'q2',
-    label: 'QUALIFYING 2',
+    labelKey: 'sessionQualifying2',
     short: 'Q2',
     timed: true,
     minutes: 4,
@@ -138,7 +138,7 @@ export const SESSION_DEFS: Record<string, SessionDef> = {
   },
   q3: {
     key: 'q3',
-    label: 'QUALIFYING 3',
+    labelKey: 'sessionQualifying3',
     short: 'Q3',
     timed: true,
     minutes: 3.5,
@@ -147,7 +147,7 @@ export const SESSION_DEFS: Record<string, SessionDef> = {
   },
   race: {
     key: 'race',
-    label: 'GRAND PRIX',
+    labelKey: 'sessionGrandPrix',
     short: 'RACE',
     timed: false,
     minutes: 0,
@@ -156,7 +156,7 @@ export const SESSION_DEFS: Record<string, SessionDef> = {
   },
   timeTrial: {
     key: 'timeTrial',
-    label: 'TIME TRIAL',
+    labelKey: 'timeTrial',
     short: 'TT',
     timed: true,
     minutes: 10,
@@ -167,16 +167,16 @@ export const SESSION_DEFS: Record<string, SessionDef> = {
 }
 
 export const WEEKEND_FORMATS: Record<string, WeekendFormat> = {
-  quick: { label: 'QUICK RACE', sessions: ['race'] },
+  quick: { labelKey: 'quickRace', sessions: ['race'] },
   grandPrix: {
-    label: 'RACE WEEKEND',
+    labelKey: 'raceWeekend',
     sessions: ['practice', 'q1', 'q2', 'q3', 'race'],
   },
   sprint: {
-    label: 'SPRINT WEEKEND',
+    labelKey: 'sprintWeekend',
     sessions: ['practice', 'q1', 'q2', 'q3', 'race'],
   },
-  timeTrial: { label: 'TIME TRIAL', sessions: ['timeTrial'] },
+  timeTrial: { labelKey: 'timeTrial', sessions: ['timeTrial'] },
 }
 
 /** Marshal-flag atlas cells, as painted by `environment.js#flagTexture`. */
