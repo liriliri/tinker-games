@@ -4,8 +4,6 @@
 import * as THREE from 'three'
 import { type KitAddOptions, type KitCylOptions, _col, _m2, _v } from './environmentCommon'
 
-// ---- Geometry kit ----
-
 export class Kit {
   pos: number[]
   nrm: number[]

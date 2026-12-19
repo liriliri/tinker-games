@@ -6,12 +6,9 @@ import { smoothLoop } from './circuitLayout'
 import type { Circuit } from './circuit'
 export const circuitRacingPart = {
   /**
-   * Minimum-curvature racing line under the track-width constraint.
-   *
-   * Writing the line as `centre(s) + right(s) * o(s)`, the world-space
-   * curvature of the line is (to second order) `k(s) + o''(s)`. Relaxing
-   * `o` toward `-k * step^2 / 2` while clamping to the usable width therefore
-   * straightens the path — which is exactly the out-in-out a driver takes.
+   * Minimum-curvature racing line under the track-width constraint: writing the
+   * line as `centre(s) + right(s) * o(s)`, its curvature is (to second order)
+   * `k(s) + o''(s)`, so relaxing `o` toward `-k * step^2 / 2` straightens the path.
    */
 
   _computeRacingLine(this: Circuit): void {
@@ -36,8 +33,7 @@ export const circuitRacingPart = {
       }
       off.set(next)
     }
-    // A driver sacrifices a little entry for exit: bias the line marginally
-    // late by shifting it against the direction of travel.
+    // Bias the line marginally late: a driver sacrifices entry for exit.
     const shift = Math.round(6 / this.step)
     const biased = new Float32Array(n)
     for (let i = 0; i < n; i++)
@@ -47,10 +43,7 @@ export const circuitRacingPart = {
     for (let i = 0; i < n; i++)
       this.samples[i].racing = clamp(off[i], -limit[i], limit[i])
   },
-  /**
-   * Quasi-static speed profile along the racing line, used to place rubber
-   * build-up in the braking zones and exported for the AI and the HUD.
-   */
+  /** Quasi-static speed profile along the racing line; drives the AI, HUD and rubber build-up. */
 
   _computeSpeedProfile(this: Circuit): void {
     const n = this.samples.length

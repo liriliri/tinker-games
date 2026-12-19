@@ -2,7 +2,6 @@
  * Shared types, constants and scratch objects for the environment builder.
  */
 import * as THREE from 'three'
-// ---- Public structural types ----
 
 export interface EnvironmentCircuitSample {
   s: number
@@ -49,8 +48,6 @@ export interface CorridorInfo {
   tail: number
   type: number
 }
-
-// ---- Internal types ----
 
 export interface KitAddOptions {
   x?: number
@@ -295,9 +292,8 @@ export const ARMCO = 0,
 export const CHUNKS = 14
 
 /**
- * Advertising geometry. The board texture is painted as 4:1 panels, so a panel
- * MUST occupy `HOARD_H * 4` metres of world or the typography stretches. Every u
- * scale applied to a board texture derives from these three numbers.
+ * Advertising geometry. Board textures are painted as 4:1 panels, so a panel MUST
+ * occupy `HOARD_H * 4` metres of world or the typography stretches.
  */
 export const HOARD_H = 1.2
 export const HOARD_PANELS = 15

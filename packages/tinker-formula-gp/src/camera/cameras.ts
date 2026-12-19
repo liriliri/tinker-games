@@ -205,41 +205,36 @@ const CAMERA_MODE_LOOKUP = CAMERA_MODES as readonly string[]
 
 /** Car-local mount points. Ground plane under the CoG is the origin, -Z fwd. */
 const MOUNTS = {
-  // REAL COCKPIT. The driver's own eye point, raised so the lens clears the
-  // tub rim, the halo hoop and the nose. The helmet shell (centre 0.690/-
-  // 0.196, semi-axes 0.142 x 0.149 x 0.159) stays entirely INSIDE the 0.25 m
-  // near plane — do not move this back past z = -0.15.
+  // REAL COCKPIT: the driver's eye point, raised so the lens clears the tub
+  // rim, halo hoop and nose. The helmet shell (centre 0.690/-0.196, semi-axes
+  // 0.142 x 0.149 x 0.159) stays inside the 0.25 m near plane — do not move
+  // this back past z = -0.15.
   //
-  // THE HEIGHT IS MEASURED, NOT CHOSEN. It decides how much ROAD the driver
-  // can see. Frame fractions on the `cockpit` shot at 181 km/h
-  // (shots/d2-eye0*.png), horizon fixed at 0.42: at eye y 0.80 the halo
-  // band, the chassis top and the nose stack across the whole middle of
-  // the frame and only a sliver of tarmac is in shot; 0.91 keeps the hoop
-  // as a foreground band in the lower third with a quarter of the frame of
-  // open road above it. `CockpitInterior` is authored against this point
-  // and RIDES it (see `setEye`).
+  // The height is measured, not chosen: it decides how much road is in shot.
+  // At 181 km/h (shots/d2-eye0*.png, horizon 0.42) eye y 0.80 stacks the halo
+  // band, chassis top and nose across the middle of frame; 0.91 keeps the hoop
+  // in the lower third with a quarter-frame of open road above it.
+  // `CockpitInterior` is authored against this point and RIDES it.
   cockpitEye: new THREE.Vector3(0.0, 0.91, -0.215), // see CockpitInterior
   // The BROADCAST onboard, the one F1 calls the "halo cam". Height is not
   // cosmetic: the halo apex is at y 0.786, z -0.748 and its rear mounts at
-  // y 0.512, z +0.216 — BEHIND the lens. At 0.895 the apex is only 0.11 m
+  // y 0.512, z +0.216 — BEHIND the lens. At 0.895 the apex sits only 0.11 m
   // above the sightline and the rear mounts sweep past 15 cm from the lens,
-  // so the hoop eats the top half of the road (shots/eyeA.png). At 0.975 the
-  // hoop drops into the lower third with the pillar centred — the broadcast
-  // onboard read.
+  // so the hoop eats the top half of the road (shots/eyeA.png); at 0.975 it
+  // drops into the lower third with the pillar centred.
   haloCam: new THREE.Vector3(0.0, 0.975, -0.215),
   // T-cam: on a pod on the airbox crown. The engine cover peaks at y 0.995 /
-  // z 0.06, so 1.10 clears it by 10 cm — the real mounting — and z 0.16 puts the
-  // crown lip just inside the bottom of frame the way a T-cam onboard reads.
+  // z 0.06, so 1.10 clears it by 10 cm and z 0.16 puts the crown lip just
+  // inside the bottom of frame the way a T-cam onboard reads.
   tcam: new THREE.Vector3(0.0, 1.1, 0.16),
-  // Nose cam. It has to be AHEAD of the front wing, not behind it: at z
-  // -1.98 the mainplane (top y ~0.30, z -2.7…-3.0) sits dead on the
-  // sightline and the whole middle of the frame is a slab of carbon
-  // (shots/cam-bumper.png). At the nose tip the wing falls away below the
-  // lens.
+  // Nose cam: it has to be AHEAD of the front wing, not behind it. At z -1.98
+  // the mainplane (top y ~0.30, z -2.7…-3.0) sits on the sightline and the
+  // middle of frame is a slab of carbon (shots/cam-bumper.png); at the nose
+  // tip the wing falls away below the lens.
   bumper: new THREE.Vector3(0.0, 0.41, -2.3),
-  // Chase subject anchor. y is the height above the road the lens is TRAINED on,
-  // not the height of the car: see `_solveChase`, where the vertical framing is
-  // solved as a constraint pair and this point only sets the horizontal aim.
+  // Chase subject anchor. y is the height above the road the lens is TRAINED
+  // on, not the height of the car: `_solveChase` solves the vertical framing
+  // as a constraint pair, so this point only sets the horizontal aim.
   chaseFocus: new THREE.Vector3(0.0, 0.86, 0.15),
 }
 
@@ -274,12 +269,11 @@ function fbm1(x: number): number {
   return vnoise(x) * 0.72 + vnoise(x * 2.17 + 19.3) * 0.28
 }
 
-// Analytic damped-spring integrator. Solved in closed form rather than
-// stepped with explicit Euler, so it is unconditionally stable and
-// frame-rate independent: a 30 fps frame and two 60 fps frames land in
-// exactly the same place, which is what keeps captures reproducible.
-//
-// Returns [x, v] through the module-level `_sp` pair to avoid allocating.
+// Analytic damped-spring integrator. Closed form rather than explicit Euler,
+// so it is unconditionally stable and frame-rate independent: a 30 fps frame
+// and two 60 fps frames land in the same place, which keeps captures
+// reproducible. Returns [x, v] through the module-level `_sp` pair to avoid
+// allocating.
 const _sp: [number, number] = [0, 0]
 function solveSpring(
   x0: number,
@@ -322,8 +316,8 @@ class Spring1 {
   }
   step(to: number, k: number, dt: number, ffv = 0, zeta = 1): number {
     // Solve in the target's own frame. `to` is the target at the END of the
-    // step, so the error at the START is (x - to) + ffv*dt; forgetting that
-    // term makes the feed-forward double-count and parks the spring a full
+    // step, so the error at the START is (x - to) + ffv*dt; forgetting that term
+    // double-counts the feed-forward and parks the spring a full
     // `ffv * dt / (1 - decay)` behind — metres, at racing speed.
     const r = solveSpring(this.x - to + ffv * dt, this.v - ffv, k, dt, zeta)
     this.x = r[0] + to
@@ -526,8 +520,8 @@ class SolverState {
   prevAim: number
   prevPitchAim: number
   prevLook: THREE.Vector3
-  // Second finite-difference slot: a solver that springs BOTH its position and
-  // its aim needs a previous-desired for each, or the aim spring runs without
+  // Second finite-difference slot: a solver that springs BOTH position and aim
+  // needs a previous-desired for each, or the aim spring runs without
   // feed-forward and lags 2v/omega — 31 m at racing speed on a k = 26 spring.
   prevAimPos: THREE.Vector3
   t: number
@@ -617,15 +611,14 @@ export class CameraRig {
   needsSnap: boolean
 
   // Per-rig copies of the car-local mount points, so a game can expose a seat
-  // position slider (and a test can A/B an eye height) without reaching into
-  // the module-level `MOUNTS`, which every rig shares.
+  // slider (and a test can A/B an eye height) without touching the shared
+  // module-level `MOUNTS`.
   mounts: CameraMounts
 
-  // Cockpit view. `pitch` is the lens depression in radians and is the ONLY
+  // Cockpit view. `pitch` is the lens depression in radians and the ONLY
   // framing number here in an absolute unit, because a cockpit has fixed
   // physical geometry — the wheel really is 40 cm below the eyeline.
-  // Everything else lives on `CockpitInterior` so a seat slider only has to
-  // move the eye.
+  // Everything else lives on `CockpitInterior`.
   cockpit: CockpitTunables
   interior: CockpitInterior | null // lazily built CockpitInterior
 

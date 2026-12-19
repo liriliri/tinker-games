@@ -14,12 +14,9 @@ export const CROWN = 0.1
  * The layout. Order = direction of travel; the loop closes from the last entry
  * back to the first, and that closing leg is the pit straight.
  *
- *   r        fillet radius, metres (the corner's geometric radius)
- *   y        elevation of the corner, metres
- *   width    FULL racing-surface width through the corner, metres (12 - 15.2)
- *   bank     banking in degrees, positive = banked into the corner
- *   kerb     'none' | 'standard' | 'apex' | 'negative'
- *   sausage  add sausage kerbs on the exit
+ *   r  fillet radius (m) · y  elevation (m) · width  FULL racing width (m)
+ *   bank  degrees, positive = banked into the corner
+ *   kerb  'none' | 'standard' | 'apex' | 'negative' · sausage  exit kerbs
  */
 export const LAYOUT: LayoutVertex[] = [
   {
@@ -202,15 +199,9 @@ export const SAMPLE_STEP = 2.0 // metres between stored samples
 export const VERGE = 1.1 // paved shoulder outside halfWidth
 export const KERB_TILE = 4.0 // metres per kerbStripe tile (worldSize)
 
-// ---------------------------------------------------------------------------
-// Layout solving
-// ---------------------------------------------------------------------------
-
 /**
- * Rounds every vertex of a closed polygon with a tangent circular fillet and
- * returns a dense polyline. `owner[i]` is the LAYOUT index whose arc produced
- * point i, or -1 on the straights between them. Radii are clamped so
- * neighbouring fillets can never overlap.
+ * Rounds every vertex of a closed polygon with a tangent circular fillet.
+ * `owner[i]` is the LAYOUT index whose arc produced point i, -1 on the straights.
  */
 export function filletPolygon(verts: readonly LayoutVertex[]): FilletResult {
   const n = verts.length

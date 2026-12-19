@@ -81,11 +81,10 @@ export class Input {
   _prevKeys: Set<string>
   /**
    * Codes that went DOWN since the last `update()`, latched by the DOM handler.
-   *
    * Edge detection cannot live purely in `update()`: it diffs `keys` against
-   * `_prevKeys`, both sampled inside a FIXED 1/60 simulation step, so on any
+   * `_prevKeys`, both sampled inside a FIXED 1/60 simulation step, so on a
    * display faster than 60 Hz a keydown/keyup pair that completes between two
-   * steps was never visible to the diff. Latching at the event makes a tap
+   * steps is never visible to the diff. Latching at the event makes a tap
    * impossible to miss regardless of frame rate.
    */
   _tapped: Set<string>
@@ -159,8 +158,6 @@ export class Input {
 
   _pressed(action: string): boolean {
     const codes = KEYMAP[action] ?? [action]
-    // `_tapped` catches presses that began AND ended between two fixed steps;
-    // the `_prevKeys` diff still catches a key that is being held down.
     return codes.some(
       (c) =>
         this._tapped.has(c) || (this.keys.has(c) && !this._prevKeys.has(c)),
@@ -226,7 +223,7 @@ export class Input {
 
     if (pad) {
       s.steer = this._curve(pad.axes[0] ?? 0)
-      // Triggers: prefer analog buttons 6/7, fall back to axes on some pads.
+      // Triggers: analog buttons 6/7; button 0 also means full throttle.
       const rt = pad.buttons[7]?.value ?? 0
       const lt = pad.buttons[6]?.value ?? 0
       s.throttle = rt

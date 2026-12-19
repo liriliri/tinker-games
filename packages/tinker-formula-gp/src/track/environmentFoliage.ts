@@ -26,7 +26,7 @@ export function bladeCardTexture(
       order.sort()
       for (let i = 0; i < blades; i++) {
         const depth = i / (blades - 1) // back to front
-        // Absolute pixel metrics: the atlas is windowed, so size lean and width against the WINDOW (~174 px), not the sheet.
+        // Absolute pixel metrics: the atlas is windowed, so size against the WINDOW (~174 px), not the sheet.
         const x0 = w * (0.02 + r() * 0.96)
         const lean = (r() - 0.5) * 96
         const len = h * (0.3 + Math.pow(r(), 0.7) * 0.66)
@@ -74,32 +74,13 @@ export function bladeCardTexture(
 /**
  * AERIAL PERSPECTIVE — the one function that owns distance haze on vegetation.
  *
- * `scene.fog` is tuned so an 8 km skyline reads correctly; at 1 km it delivers
- * 13 % haze, right for the *terrain* but badly wrong for a woodland CARD,
- * which carries baked-in crown-to-shadow contrast that a real canopy does not
- * deliver through a kilometre of air. In `wide` the 1 km treeline came back
- * MORE saturated and LESS blue than the 200 m trees in front of it: depth
- * ordering inverted.
+ * `scene.fog` is tuned for an 8 km skyline and hazes a 1 km woodland card too
+ * little, inverting depth ordering, so vegetation gets its own haze term: the
+ * same constant for near, mid and far, monotone in depth, `max()`-ed against the
+ * scene fog, and coloured from the sky's own zenith/horizon probe.
  *
- * So every vegetation material gets one extra haze term — the SAME term with the
- * SAME constant for near, mid and far bands. Monotone in view depth by
- * construction, and `max()` against the scene fog guarantees it can never haze
- * LESS than the ground the trees stand on.
- *
- * Ladder at K = 6.0e-4, ceiling 0.46 (haze fraction):
- *   200 m 0.01 | 500 m 0.07 | 800 m 0.16 | 1.25 km 0.34 | 2 km 0.61 | 3 km 0.77
- * against scene fog at 0.004 / 0.02 / 0.06 / 0.13 / 0.30 / 0.55 and the city
- * band at 8 km on 1.00. Desaturation runs on the same curve, because scattered
- * light is what removes chroma.
- *
- * IT RIDES ON TOP OF `sky.js`'s CHUNK, IT DOES NOT REPLACE IT: the composite is
- * 1-(1-skyHaze)(1-vegHaze), still monotone in depth. sky.js's `fog_pars_fragment`
- * declares `vFogWorldPos` and NOT `vFogDepth`, so distance is reconstructed the
- * way the chunk itself does it.
- *
- * The haze COLOUR is the sky's own zenith/horizon probe — the same pair
- * `apexScatter` is built from — so vegetation fades into exactly the sky behind
- * it. Guarded by USE_FOG so `?fog=0` compiles it out.
+ * It RIDES ON TOP OF `sky.js`'s chunk (composite 1-(1-skyHaze)(1-vegHaze)),
+ * never replaces it. `sky.js` declares `vFogWorldPos` and not `vFogDepth`.
  */
 export const AP_K = 6.0e-4
 export function aerialPerspective<T extends THREE.Material>(
@@ -134,13 +115,8 @@ export function aerialPerspective<T extends THREE.Material>(
 }
 
 /**
- * A treeline — one card of *woodland mass*, not a tree.
- *
- * At 400 m a copse has no branches and no trunks: it is a lumpy dark silhouette
- * with a lit crown, a shadowed underside and a ragged top edge, and that is
- * exactly what a distant landscape is made of. Drawing that directly (instead
- * of instancing ten thousand tree cards and letting them mip into mush) is what
- * lets the hills carry forest cover for 700 triangles.
+ * A treeline — one card of *woodland mass*, not a tree. At 400 m a copse has no
+ * branches and no trunks, just a lumpy dark silhouette with a lit crown.
  */
 export function treeMassTexture(
   key: string,
@@ -157,17 +133,9 @@ export function treeMassTexture(
   const gHot = 1 + 0.22 * form,
     gRim = 1 - 0.38 * form
   /**
-   * `crown` — CROWN SIZE IS THE WHOLE DEFECT, AND IT WAS OFF BY FIVE TIMES.
-   *
-   * The blob radius was a hard-coded 5-15 px whatever the card was. The mid
-   * card is 78 m wide and typically 600 m away, so it lands at ~1 texel per   * pixel and those blobs rendered as 10-30 px circles. A real crown is ~8 m
-   * across, 36 screen pixels at 600 m. The blobs were a third to a tenth of
-   * the angular size of the thing they depict — where the eye reads
-   * "aggregate", not "canopy". The problem is the SCALE, not the shading.
-   *
-   * `crown` multiplies the radius, and the blob count comes down as its square
-   * so the coverage is unchanged. Crowns are ELLIPSES at a random aspect and
-   * tilt, not circles, because a field of identical circles reads as tiling.
+   * `crown` scales the blob radius (the count falls as its square, so coverage is
+   * unchanged). Crowns are ELLIPSES at a random aspect and tilt — a field of
+   * identical circles reads as tiling.
    */
   const crown = o.crown ?? 1.0
   return canvasTexture(

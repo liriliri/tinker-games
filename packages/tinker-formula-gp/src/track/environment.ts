@@ -1,40 +1,17 @@
 /**
  * FORMULA GP — everything around the racing surface.
  *
- * The corridor model
- * ------------------
  * Every trackside object is placed off ONE per-sample corridor description
- * (`_computeCorridor`), low-pass filtered along `s` so the run-off breathes
- * open at fast corners. Per sample and side:
+ * (`_computeCorridor`), low-pass filtered along `s`: runoff, margin, barrier,
+ * tail, carve and the barrier type (ARMCO | TECPRO | TYRES | WALL). Every
+ * consumer reads the same numbers, which is what keeps them gap-free.
  *
- *     runoff   metres of paved/gravel run-off beyond the road verge
- *     margin   metres of grass between the run-off and the barrier
- *     barrier  lateral distance of the barrier face from the centreline
- *     tail     metres of sculpted grass kept beyond the barrier
- *     carve    lateral extent the open-country terrain is held down to
- *     type     ARMCO | TECPRO | TYRES | WALL
+ * Furniture that must FACE the track uses the basis `(-side*tangent, up,
+ * -side*right)` — right-handed for both sides; `(tangent, up, -right)` is
+ * mirrored and silently corrupts `setFromRotationMatrix`.
  *
- * Every consumer (run-off ribbon, grass verge, barrier, hoardings, catch fence,
- * terrain carve, grandstands, marshal posts) reads the same numbers. That is
- * what guarantees no gaps, steps or z-fights between them.
- *
- * Orientation rule for trackside furniture: a piece that must FACE the track
- * uses the basis `(-side*tangent, up, -side*right)`. That is right-handed for
- * both sides (a basis of `(tangent, up, -right)` is mirrored and silently
- * corrupts `setFromRotationMatrix`).
- *
- * Everything repeated is instanced or merged; the trackside furniture is cut
- * into arcs (`CHUNKS`) so the frustum can reject most of it.
- *
- * PUBLIC API
- *   new Environment(circuit, { detail })
- *   env.build()               -> THREE.Group
- *   env.update(dt)            crowd / flag / grass animation (call per frame)
- *   env.group
- *   env.terrainHeightAt(x, z) -> y
- *   env.corridorAt(s, side)   -> { runoff, margin, barrier, tail, type }
- *   env.setStartLights(n)     0..5 columns lit, 0 = all out (race start)
- *   env.grandstands / env.barriers / env.crowd / env.startLights
+ * PUBLIC API: build(), update(dt), terrainHeightAt(x, z), corridorAt(s, side),
+ * setStartLights(n).
  */
 import * as THREE from 'three'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/textures/share/noise'

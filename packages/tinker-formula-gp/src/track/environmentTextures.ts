@@ -1,6 +1,4 @@
-/**
- * Procedural canvas textures: sponsor boards, trackside signage, flags and fences.
- */
+/** Procedural canvas textures: sponsor boards, signage, flags and fences. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/textures/share/noise'
@@ -13,7 +11,6 @@ import type {
   CanvasTextureOptions,
   Sponsor,
 } from './environmentCommon'
-// ---- Canvas textures — sponsor boards, signage, flags, chain link, grass tufts ----
 
 export const SPONSORS: Sponsor[] = [
   {
@@ -409,9 +406,8 @@ export function drawSponsorPanel(
 }
 
 /**
- * `aspect` is the WORLD aspect (width / height) of one panel — the caller is
- * responsible for mapping exactly `panels` panels across
- * `panels * aspect * boardHeight` metres, which keeps the typography unsquashed.
+ * `aspect` is the WORLD aspect (width / height) of one panel; the caller maps
+ * exactly `panels` panels across `panels * aspect * boardHeight` metres.
  */
 export function drawUtilityPanel(
   ctx: CanvasRenderingContext2D,
@@ -517,25 +513,15 @@ export function drawUtilityPanel(
 }
 
 /**
- * PANEL WIDTHS ARE NOT UNIFORM. The strip still covers exactly
- * `panels * aspect * height` metres — the caller's u mapping is untouched — but
- * the width multipliers come from a seeded shuffle of {0.62, 1.0, 1.42}
- * renormalised to sum to `panels`, so the joint rhythm has three sizes in it.
- *
- * Panels are NOT mirrored: every wordmark is read from the racing surface, and
- * a mirrored panel is a backwards wordmark.
+ * PANEL WIDTHS ARE NOT UNIFORM: the width multipliers come from a seeded shuffle
+ * of {0.62, 1.0, 1.42} renormalised to sum to `panels`. Panels are NOT mirrored —
+ * every wordmark is read from the racing surface.
  */
 /**
- * ADVERT BOARDS AND THEIR DISTANCE LOD.
- *
- * Measured failure (`r3-world-wide.png`): the ribbon is ~8 screen pixels tall
- * for a 144-texel board, ~18 texels per pixel, so every board resolves at mip
- * 4–5. A sponsor panel is a mid ground with LARGE near-white type on it, and
- * the mean of that is *lighter than the ground* — several panels averaged past
- * 0.86 and read as blank white slabs. The same texture is perfect in `tv` at
- * 1.6 texels per pixel, so the fix is an explicit LOD target: a second, tiny
- * texture carries ONE flat colour per panel and the material cross-fades to it
- * as texel density rises.
+ * ADVERT BOARDS AND THEIR DISTANCE LOD. A sponsor panel is a mid ground with
+ * LARGE near-white type on it, so its mean is lighter than the ground and reads
+ * as a blank white slab once minified. A second, tiny texture carries ONE flat
+ * colour per panel and the material cross-fades to it as texel density rises.
  */
 export function boardTextures(
   key: string,
@@ -653,10 +639,8 @@ export function boardTextures(
     map.anisotropy = 16
 
     /**
-     * EXPLICIT MIP CHAIN. Box-filtering a sponsor panel is a one-way trip to its
-     * mean, and the mean is wrong (above). So the chain is authored: levels 0–2
-     * are the honest downsample, and from there each level cross-fades into the
-     * flat ground colour, reaching it by level 5.
+     * EXPLICIT MIP CHAIN. Levels 0–2 are the honest downsample; from there each
+     * level cross-fades into the flat ground colour, reaching it by level 5.
      */
     const levels = Math.floor(Math.log2(Math.max(W, height))) + 1
     const mips: HTMLCanvasElement[] = [cv]
@@ -670,8 +654,7 @@ export function boardTextures(
       const oc = outc.getContext('2d')!
       oc.imageSmoothingEnabled = true
       oc.imageSmoothingQuality = 'high'
-      // Halve the PREVIOUS LEVEL, not a parallel pure chain: one chain instead of
-      // three is 12 MB vs 35 MB of retained canvas per atlas.
+      // Halve the PREVIOUS LEVEL, not a parallel pure chain: 12 MB vs 35 MB.
       oc.drawImage(src, 0, 0, lw, lh)
       const a = clamp((l - 2) / 2.2, 0, 1)
       if (a > 0) {
@@ -691,7 +674,6 @@ export function boardTextures(
     map.generateMipmaps = false
     map.needsUpdate = true
 
-    // --- the far-field twin -------------------------------------------------
     const TW = 1024
     const tv = document.createElement('canvas')
     tv.width = TW
@@ -750,10 +732,8 @@ export function boardMaterial(
           #include <map_fragment>
           {
             /**
-             * THE LOD QUANTITY IS SCREEN PIXELS PER PANEL, not texels per pixel.
-             * A 768 texel panel at 9 texels/px is still 85 screen pixels wide, so
-             * the wordmark must not be touched there; a sponsor panel reads down
-             * to ~45 px and is gone by ~20 px.
+             * THE LOD QUANTITY IS SCREEN PIXELS PER PANEL, not texels per pixel:
+             * a panel is gone by ~20 px on screen.
             */
             float apexPx = 1.0 / max( 1e-6,
               length( vec2( dFdx( vMapUv.x ), dFdy( vMapUv.x ) ) ) * uBoardPanels );
@@ -824,9 +804,8 @@ export function canvasTexture(
 
 /**
  * Debris-fence mesh. One tile = 0.8 m of real fence, so a 512 tile puts the
- * 50 mm chain-link aperture at 32 px and the 3.2 mm wire at just over 2 px.
- * The wire is DARK: galvanised steel at 12 % screen coverage is a grey haze in
- * a photograph, never a white grid.
+ * 50 mm chain-link aperture at 32 px. The wire is DARK: galvanised steel at
+ * 12 % screen coverage is a grey haze, never a white grid.
  */
 export function fenceTexture(): THREE.DataTexture {
   return assets.texture('env/fenceTex', () => {

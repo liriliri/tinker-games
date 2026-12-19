@@ -1,38 +1,12 @@
 /**
  * FORMULA GP — engine core.
  *
- * Owns the renderer, the scene, the fixed-timestep simulation loop and the
- * `window.__FORMULA__` capture contract. Every other subsystem is constructed
- * here and wired through explicit references — no global service locator.
- *
- * SIMULATION MODEL
- *   Physics, AI and the race session run at a FIXED 1/60 s step. Rendering runs
- *   as fast as the display allows and interpolates the leftover accumulator, so
- *   the sim is frame-rate independent and captures are byte-reproducible.
- *
- * CAPTURE CONTRACT (implemented exactly as tools/shot.mjs expects)
- *   window.__FORMULA__ = {
- *     ready,                          true once sky, IBL and all assets exist
- *     pause(),                        stops rAF; frames become manual
- *     capture(shotName, frameIndex),  async; poses camera + sim deterministically
- *     renderFrame(i),                 advances the sim by exactly 1/60 and renders
- *     settle(),                       async; awaits PMREM + shader compilation
- *   }
- *
- * SHOT NAMES: chase, cockpit, tv, beauty, wide, grid, wheel, front, hud
- *
- * DEBUG QUERY FLAGS (read once, at boot — see `_applyDebugFlags`)
- *   ?fx=0            bypass the whole post stack
- *   ?ao=0 ?dof=0 ?bloom=0 ?smaa=0 ?look=0 ?preGrade=0
- *   ?env=<float>     IBL intensity
- *   ?exposure=<float>
- *   ?fog=0 ?fogk=<float> ?fogh=<float>
- *   ?lod=0 ?chunk=0  switch off the car LOD / the world chunking
- *   ?weather=<state> ?sunover=el,side,skew[,hour]
- *   `?obcaudit=1` is deliberately NOT handled here: the onBeforeCompile
- *   single-slot audit has to be installed on `THREE.Material.prototype`
- *   BEFORE anything builds a material, so it lives in the boot code
- *   (`main.ts`), which runs before `new Engine(...)`.
+ * Owns the renderer, scene, fixed-timestep sim loop and the `window.__FORMULA__`
+ * capture contract: `ready`, `pause()`, `resume()`, `renderFrame(i)` (one
+ * 1/60 step), `capture(shot, frame)` (async, deterministic pose), `settle()`
+ * (PMREM + shader compile). Shots: chase, cockpit, tv, beauty, wide, grid, wheel, front, hud.
+ * `?obcaudit=1` lives in `main.ts`: its onBeforeCompile patch must be installed
+ * on `THREE.Material.prototype` before any material is built.
  */
 
 import * as THREE from 'three'
@@ -73,46 +47,10 @@ const _tmp = new THREE.Vector3()
 /** Camera modes bolted to the car: onboard treatment (long shutter, vanishing-point smear). */
 const ONBOARD_MODES = new Set(['chase', 'cockpit', 'halo', 'bumper'])
 
-// ---------------------------------------------------------------------------
-// DETERMINISTIC CAPTURE
-// ---------------------------------------------------------------------------
-//
-// MEASURED, two `capture('chase')` calls back to back inside ONE page load,
-// 150 warm frames each:
-//
-//   run A   trackS 4544.94   lateral 6.696   speed 51.18
-//   run B   trackS 4546.38   lateral 6.417   speed 50.28
-//
-// 1.44 m apart, and since a chase camera is bolted to the car that is the WHOLE
-// WORLD shifted 1.44 m under a fixed frame: 99.0% of pixels differ, mean channel
-// delta 62.8/765. Two `tools/shot.mjs` runs of the same build came out +37 /
-// -37 luma apart in the near-tarmac cells of `tools/compare.mjs --grid 4` —
-// several times the size of the regressions the gate is meant to measure.
-//
-// Two causes, both "state that outlives a restage":
-//
-//  1. THE DRIVERS ARE STATEFUL. `AIDriver` holds a seeded PRNG *stream*, plus
-//     `time`, the tactical/attack/defend timers and a `mistake` object.
-//     `vehicle.reset()` cannot see any of it, so capture N+1 starts every driver
-//     mid-stream with capture N's noise, and 2.5 s of racing amplifies that into
-//     more than a car length. The engine's own autopilot (`_autoDriver`, which
-//     drives the PLAYER in every capture) is the worst offender — the player is
-//     the subject of the frame.
-//  2. THE SIM RUNS BEFORE THE HARNESS EVER PAUSES IT. `main.js` starts the rAF
-//     loop as soon as `init()` resolves; `tools/shot.mjs` only calls `pause()`
-//     after `ready` goes true and the browser hands it back a turn. However many
-//     wall-clock frames land in that window is a coin flip, and they burn fuel,
-//     wear tyres, heat brakes and advance every PRNG.
-//
-// So: snapshot the mutable sim state ONCE, at the end of `init()` — the last
-// moment the world is pristine — and restore it at the top of every `capture()`.
-//
-// The snapshot walks *leaves only* and restores them into the objects that are
-// already there: it never replaces a reference, so live scene graph, geometry,
-// materials and circuit samples cannot be touched even by accident. Anything
-// shared or structural is refused by `SNAP_SKIP`; anything not a
-// number/boolean/string/vector/typed array is not copied at all.
-//
+// --- DETERMINISTIC CAPTURE ---
+// Drivers hold PRNG streams and the sim runs before the harness pauses it, so
+// capture N+1 inherits capture N's state unless it is restored from a snapshot
+// banked at the end of `init()`.
 /** Keys never followed: shared world references, scene graph, big lookups. */
 const SNAP_SKIP = new Set([
   'circuit',
@@ -155,8 +93,7 @@ const SNAP_SKIP = new Set([
   'pose',
   'surfaceProbe',
   'trace',
-  // The front end is a DOM tree. Walking it would be pointless and slow, and
-  // `_snapshotSim()` runs during boot of the LIVE game too, not just captures.
+  // The front end is a DOM tree: slow to walk, and snapshotted during live boot too.
   'frontEnd',
   'ui',
   'container',
@@ -166,7 +103,6 @@ const SNAP_SKIP = new Set([
   'input',
 ])
 
-/** A copied value leaf: numbers, booleans, strings, arrays or plain trees. */
 type SnapValue =
   | null
   | undefined
@@ -176,10 +112,8 @@ type SnapValue =
   | SnapValue[]
   | { [key: string]: SnapValue }
 
-/** A snapshot tree — the copied value leaves of one object. */
 type SnapTree = { [key: string]: SnapValue }
 
-/** True for objects that are values (copied) rather than structure (skipped). */
 function isSnapVector(
   v: unknown,
 ): v is
@@ -201,7 +135,6 @@ function isSnapVector(
   )
 }
 
-/** True for objects that are structure: never copied, never restored. */
 function isSnapStructure(v: unknown): boolean {
   if (!v || typeof v !== 'object') return false
   const o = v as Record<string, unknown>
@@ -215,8 +148,8 @@ function isSnapStructure(v: unknown): boolean {
   )
 }
 
-/** Deep-copy the *value* leaves of `o`; `null` for anything structural. `depth`
- *  bounds the walk so a stray back-reference past SNAP_SKIP cannot run away. */
+/** Deep-copy the value leaves of `o`; `depth` bounds the walk so a stray
+ *  back-reference past SNAP_SKIP cannot run away. */
 function snapState(o: unknown, depth = 4): SnapTree | null {
   if (!o || typeof o !== 'object') return null
   const src = o as Record<string, unknown>
@@ -258,7 +191,8 @@ function snapState(o: unknown, depth = 4): SnapTree | null {
   return out
 }
 
-/** Write a `snapState` tree back into the live object, in place. */
+/** Write a snapshot tree back into the live object, in place — never replaces
+ *  a reference. */
 function restoreState(o: unknown, snap: SnapTree | null, depth = 4): void {
   if (!o || !snap || typeof o !== 'object') return
   const dst = o as Record<string, unknown>
@@ -280,9 +214,8 @@ function restoreState(o: unknown, snap: SnapTree | null, depth = 4): void {
       }
       continue
     }
-    // A vector snapshots AS an array, so it has to be recognised before the
-    // array branch or it is silently dropped (which is how a restore quietly
-    // leaves the car's world position at the previous capture's value).
+    // A vector snapshots as an array, so it must be recognised before the
+    // array branch or it is silently dropped.
     if (Array.isArray(s) && v && typeof v === 'object' && isSnapVector(v)) {
       ;(v as unknown as { fromArray(a: ArrayLike<number>): void }).fromArray(
         s as number[],
@@ -305,58 +238,18 @@ function restoreState(o: unknown, snap: SnapTree | null, depth = 4): void {
   }
 }
 
-// ---------------------------------------------------------------------------
-// CAR LEVEL OF DETAIL  (the renderer's single biggest cost, measured)
-// ---------------------------------------------------------------------------
-//
-// PROFILE, 1600x900, `grid`, before this existed:
-//   2792 draw calls / 11.18 M triangles per frame, split
-//     971 calls  G-buffer prepass  (postfx: depth + normal + velocity)
-//     986 calls  colour pass
-//     809 calls  four shadow cascades
-//      26 calls  post-process quads
-//   Of the ~980 meshes in a scene pass, **856 were cars** — 82 calls for one
-//   opponent and 154 for the player, because a car is 41 (low) / 81 (high)
-//   separate meshes and every one of them is submitted three times a frame
-//   (prepass, colour, ~2.5 cascades). The environment is only ~120 calls, so
-//   merging trackside chunks would have reclaimed almost nothing.
-//
-// Per corner a wheel is tyre + sidewall band + rim + brake disc + upright +
-// caliper + duct = 7 meshes, and at 100 m a caliper is six pixels across. This
-// is a level-of-detail problem, not a batching problem: stop submitting
-// geometry that lands on less than a pixel.
-//
-// The ladder is expressed in RENDERED PIXELS subtended by the car, never in
-// metres, so it is correct at any resolution and — critically — at any focal
-// length: a car 60 m away fills half the frame through the `tv` long lens and
-// must stay at full detail, while the same car at the same distance in a 62 deg
-// chase view is 110 px and does not.
-//
-// The boundaries are set from the size the DROPPED part reaches, not the size
-// of the car — at 280 px the car is 54 px per metre, so a brake caliper is
-// 12 px and a rear-wing sponsor is still legible; at 160 px they are 7 px and
-// mush. Verified by A/B capture (`?lod=0`): in `grid`, where the field spans
-// 71..226 px, the two frames are indistinguishable at 4x zoom.
-//
-//   tier 0  >= 280 px   everything
-//   tier 1  160..280    - marbles, sponsor decals, brake disc, upright,
-//                         caliper, brake duct
-//   tier 2   60..160    - sidewall band, glass, rain light, exhaust,
-//                         dark metal, suspension links
-//   tier 3  <  60 px    - cockpit trim, helmet
-//
-// The tyre and the rim face are never dropped: the tyre is a LatheGeometry that
-// runs bead to bead, so it is open at the hub, and hiding the rim would leave a
-// hole you can see the world through.
+// --- CAR LEVEL OF DETAIL ---
+// Tiers are expressed in RENDERED PIXELS subtended by the car, never in metres,
+// so the ladder holds at any resolution and focal length. The tyre and the rim
+// face are never dropped: the tyre is open at the hub, so hiding the rim would
+// leave a hole you can see the world through.
 const CAR_LOD_PX = [280, 160, 60]
 /** Deadband on the tier boundaries — a car sitting on one must not flicker. */
 const CAR_LOD_HYST = 1.15
 /** Half the car's diagonal; the sphere the pixel size is measured from. */
 const CAR_LOD_RADIUS = 2.6
-/** Slack on the off-frustum cull. A hidden car casts no shadow, so the margin
- *  must exceed the furthest a shadow travels from its caster: body height /
- *  tan(sun elevation) = 5.7 m at 10 deg. 14 m is safe at every time of day the
- *  game uses and still culls the ~16 cars behind a chase camera. */
+/** Slack on the off-frustum cull: a hidden car casts no shadow, so the margin
+ *  must exceed the furthest a shadow travels from its caster (5.7 m at 10 deg). */
 const CAR_LOD_MARGIN = 14
 
 /** Coarsest tier at which each `body:*` bucket still draws. */
@@ -372,9 +265,7 @@ const BODY_LOD: Record<string, number> = {
 }
 
 /** Coarsest tier at which each `body:*` bucket still CASTS. A shadow is a
- *  silhouette: past ~55 m (tier 2) a mirror housing, exhaust trumpet or rain
- *  light contributes only a draw call. The paint / carbon shells and the tyres
- *  carry the whole silhouette. */
+ *  silhouette, so only the shells and the tyres carry it. */
 const BODY_SHADOW_LOD: Record<string, number> = {
   paint: 3,
   carbonMatte: 3,
@@ -386,32 +277,15 @@ const BODY_SHADOW_LOD: Record<string, number> = {
   rainLight: 0,
 }
 
-/**
- * Metres from the camera past which nothing needs to cast at all. A cheap
- * conservative early-out in front of three's own per-cascade frustum cull; it
- * has to be derived from the cascades or it eats real shadows.
- *
- * `lighting.js` compiles `CASCADE_FAR = 260` into the shader and fits each
- * cascade to the BOUNDING SPHERE of its frustum slice, so the last cascade's
- * box is centred near 260 m with a ~164 m radius and reaches ~424 m down the
- * view axis, plus light-space headroom in front of it for casters standing
- * outside the box. 620 m clears all of that.
- *
- * At 320 m — what "past the cascade far plane" naively suggests — the `wide`
- * establishing shot lost the self-shadow under the marshal cabin roof at
- * ~400 m and the structure read flat. The shot is elevated and the camera sits
- * a long way from the subject: the cascade ladder is anchored to the CAMERA,
- * not to the car.
- */
+/** Metres past which nothing needs to cast. Must clear the CSM's last cascade
+ *  box (~424 m reach plus headroom); the ladder is anchored to the CAMERA. */
 const SHADOW_CAST_RANGE = 620
 
-/** One LOD decision: the object and the coarsest tier it still draws at. */
 interface LODEntry {
   obj: THREE.Object3D
   tier: number
 }
 
-/** The cached LOD tables for one car model. */
 interface LODTable {
   parts: LODEntry[]
   marbles: THREE.InstancedMesh[]
@@ -424,21 +298,12 @@ function isMesh(o: THREE.Object3D): o is THREE.Mesh {
   return (o as THREE.Mesh).isMesh === true
 }
 
-/** `THREE.Object3D` does not declare the `is*` flags, so they are narrowed here. */
 function isInstancedMesh(o: THREE.Object3D): o is THREE.InstancedMesh {
   return (o as THREE.InstancedMesh).isInstancedMesh === true
 }
 
-/** Screen-size level of detail and off-frustum culling for the twenty cars.
- *
- *  Owns nothing but `Object3D.visible`, and only on parts it has resolved by
- *  IDENTITY (`w.tyreMat`, `w.discMat`, `w.marbles`, `w.blurPlane`) or by the
- *  documented `body:<bucket>` names — never by guessing at child order. It does
- *  not touch `castShadow`: an invisible mesh is already skipped by the shadow
- *  pass, and leaving the flags alone means nothing can be left permanently off.
- *
- *  `wheels.js` owns the marble gate (`pickup > 0.02`) and the wheel blur plane,
- *  so this reproduces the former and never writes the latter. */
+/** Screen-size LOD and off-frustum culling for the cars. Parts are resolved by
+ *  IDENTITY or `body:<bucket>` names, never by child order; the marble gate is `wheels.js`'s. */
 class CarLOD {
   _tables: WeakMap<CarModel, LODTable>
   _frustum: THREE.Frustum
@@ -460,13 +325,11 @@ class CarLOD {
     this.offscreen = 0
   }
 
-  /** Flat `[mesh, maxTier, ...]` table for one car model. Built once, cached. */
   _table(model: CarModel): LODTable {
     const cached = this._tables.get(model)
     if (cached) return cached
     const parts: LODEntry[] = []
     const marbles: THREE.InstancedMesh[] = []
-    /** Every mesh that had `castShadow` set, with its shadow tier. */
     const casters: LODEntry[] = []
     const add = (
       o: THREE.Object3D | null | undefined,
@@ -478,7 +341,6 @@ class CarLOD {
       if (o.castShadow)
         casters.push({ obj: o, tier: Math.min(tier, shadowTier) })
     }
-    /** Always-drawn parts (tyre, rim face) still take part in shadow grading. */
     const addCaster = (
       o: THREE.Object3D | null | undefined,
       shadowTier: number,
@@ -521,8 +383,8 @@ class CarLOD {
             add(o, 1)
             continue
           } // sidewall band
-          // rim barrel / cover / nut — the wheel face. Never dropped, but past
-          // tier 1 it is entirely inside the tyre's own shadow.
+          // rim barrel / cover / nut — the wheel face, never dropped, but past
+          // tier 1 it sits inside the tyre's own shadow.
           addCaster(o, 1)
         }
         for (const o of w.steerPivot.children) {
@@ -539,9 +401,8 @@ class CarLOD {
     return t
   }
 
-  /** @param cars `field.cars`; @param camera matrices must already be current;
-   *  @param heightPx viewport height in CSS pixels;
-   *  @param enabled `?lod=0` turns the whole thing off for A/B work. */
+  /** @param camera matrices must already be current; @param heightPx viewport
+   *  height in CSS pixels; @param enabled `?lod=0` turns the whole thing off. */
   update(
     cars: readonly OpponentCar[],
     camera: THREE.PerspectiveCamera,
@@ -595,11 +456,8 @@ class CarLOD {
       const pickup = table.set ? table.set.pickup > 0.02 : false
       for (const m of table.marbles) m.visible = tier === 0 && pickup
 
-      // SHADOW LOD. Cars were 478 of the 633 shadow-pass draw calls: every one
-      // of the ~16 meshes a car still draws at tier 2 was submitted again into
-      // each cascade it touched. A shadow only needs the silhouette — grade the
-      // casters on their own, coarser ladder, and stop casting past the
-      // cascade ladder's reach.
+      // SHADOW LOD. A shadow only needs the silhouette, so the casters are
+      // graded on a coarser ladder than the parts that are drawn.
       const inRange =
         !enabled ||
         group.position.distanceTo(camera.position) < SHADOW_CAST_RANGE
@@ -608,10 +466,8 @@ class CarLOD {
     }
   }
 
-  /** Put every car back to full detail. `renderer.compile()` walks the scene
-   *  with `traverseVisible`, so a shader whose mesh happens to be LOD'd out at
-   *  settle time never gets compiled and hitches later, when the car closes on
-   *  the camera. `settle()` calls this first. */
+  /** Put every car back to full detail: `renderer.compile()` walks the scene
+   *  with `traverseVisible`, so an LOD'd-out shader never gets compiled. */
   forceFull(cars: readonly OpponentCar[]): void {
     for (const car of cars) {
       const table = this._table(car.model)
@@ -627,85 +483,25 @@ class CarLOD {
   }
 }
 
-// ---------------------------------------------------------------------------
-// WORLD CHUNKING  (the environment's half of the frame budget)
-// ---------------------------------------------------------------------------
-//
-// PROFILE, 1600x900, `grid`, before this existed — attributed by wrapping
-// `renderer.renderBufferDirect` and walking each object's ancestor chain:
-//
-//   pass          calls   triangles
-//   shadow          633     6.46 M      <- four cascades
-//   G-buffer        487     3.73 M      <- postfx depth+normal+velocity prepass
-//   colour          442     3.36 M
-//   TOTAL          1562    13.56 M
-//
-// Of the 13.56 M, 5.13 M was the ENVIRONMENT INSIDE THE SHADOW PASS: single
-// draws whose bounds span the whole 4.8 km circuit, so three's per-cascade
-// frustum cull can never reject them and each one is submitted into all four
-// cascades at full triangle count. `SpectatorEstate/ParkedCars` alone is 1675
-// instances / 274 k triangles, drawn 4x for a car park nobody is looking at.
-// `Trackside/BarrierPosts` is 5002 instances / 240 k, `Circuit/TrackSurface`
-// 203 k in one call that covers every corner of the lap at once.
-//
-// The diagnosis — "something trackside is not instanced or is split per chunk
-// far too finely" — is exactly inverted. Everything IS instanced, and that is
-// the problem: an InstancedMesh has ONE bounding sphere, so instancing a set
-// across the whole circuit converts twenty cullable objects into one
-// uncullable one. The fix is to split, not to merge. `environment.js` already
-// arcs its trackside furniture into 14 chunks for precisely this reason; the
-// track-wide sets never got the same treatment.
-//
-// This does it generically and from the outside, so no other specialist's file
-// has to change:
-//   * InstancedMesh  -> N InstancedMeshes over a spatial bucket of the instance
-//                       transforms, with instanceMatrix / instanceColor / any
-//                       custom InstancedBufferAttribute sliced to match.
-//   * indexed Mesh   -> N Meshes that SHARE the original vertex buffers and own
-//                       only a subset of the index. One GPU upload, N cullable
-//                       objects; an indexed draw only fetches the vertices its
-//                       own index references, so the vertex cost splits too.
-// Bounds are computed from the chunk's own contents (three's
-// `computeBoundingSphere` ignores the index, so it cannot be used here) and
-// padded, because several of these materials displace in the vertex shader.
-//
-// `?chunk=0` restores the original meshes for A/B measurement.
+// --- WORLD CHUNKING ---
+// An InstancedMesh has ONE bounding sphere, so instancing a set across the
+// whole circuit turns cullable objects into one uncullable one: split, don't merge.
 
 /** Below this a mesh is already cheap enough that another draw call costs more. */
 const CHUNK_MIN_TRIS = 12000
-/** Aim for roughly this many triangles per chunk. Measured at `grid`, 1080p,
- *  over 9000 / 14000 / 20000: the triangle saving is flat across that range
- *  (the cull is dominated by WHICH corner of the circuit you are looking at,
- *  not by the cell size) while the draw-call cost is linear in chunk count. */
+/** Aim for roughly this many triangles per chunk: the triangle saving is flat
+ *  across a wide range while the draw-call cost is linear in chunk count. */
 const CHUNK_TARGET_TRIS = 16000
 /** Hard ceiling on chunks per source mesh — chunking must not cost more calls. */
 const CHUNK_MAX = 14
-/**
- * Metres of bounding-sphere slack. Two jobs, and the second sets the number:
- *  1. crowd bob, grass wind and tree sway displace in the vertex shader, so a
- *     mathematically exact bound pops at the frustum edge;
- *  2. a little slack in the caster direction is free — chunks are 60-200 m
- *     across, so 6 m of pad changes nothing measurable in the colour pass.
- *
- * KNOWN, ACCEPTED COST. The CSM's last cascade is the SHADER's catch-all past
- * `CASCADE_FAR` (260 m), but its box is only fitted to that frustum slice — so
- * geometry well beyond it used to be shadowed anyway, purely because its
- * whole-circuit bounding sphere dragged it into the cascade and nothing was
- * ever culled. With tight bounds three culls it correctly and the self-shadow
- * under far structures goes: measured in `wide` (subject ~400 m from camera),
- * 0.19% of pixels change and the marshal-post canopy reads two levels lighter.
- * Padding does not recover it (tried at 12 m) — those chunks are genuinely
- * outside the box; the real fix is a fifth, coarse cascade, in
- * `render/lighting.js`.
- */
+/** Metres of bounding-sphere slack: vertex-shader displacement (crowd bob,
+ *  grass, tree sway) pops an exact bound at the frustum edge. */
+// KNOWN COST: the CSM's last cascade box only fits its frustum slice, so far
+// structures lose their self-shadow; the fix is a fifth cascade in lighting.js.
 const CHUNK_PAD = 6
 
-/** Names that must survive as single objects because something outside
- *  `environment.js` looks them up or holds a reference:
- *    `MarshalPosts` — `game/race.js` rewrites its `aCell` instance attribute.
- *    `Grandstands`  — `audio/engine.js` reads `environment.grandstands`.
- *    `Crowd`        — `environment.crowd`, and it is `frustumCulled = false`.
- *    `StartLights`  — `environment.setStartLights()` writes its instanceColor. */
+/** Names that must survive as single objects because another module looks them
+ *  up: `MarshalPosts` (`game/race.js`), `Grandstands` (`audio/engine.js`), `Crowd` and `StartLights` (`environment.js`). */
 const CHUNK_PROTECT = /MarshalPosts|Grandstand|Crowd|StartLight|Flag/i
 
 const _bsA = new THREE.Sphere()
@@ -713,19 +509,16 @@ const _boxA = new THREE.Box3()
 const _vA = new THREE.Vector3()
 const _mA = new THREE.Matrix4()
 
-/** A plain numeric buffer — the shape every typed array satisfies. */
 interface NumericArray {
   readonly length: number
   [index: number]: number
 }
 
-/** One static world mesh plus the world-space sphere the shadow gate uses. */
 interface WorldChunk {
   mesh: THREE.Mesh | THREE.InstancedMesh
   sphere: THREE.Sphere
 }
 
-/** The result of a chunking pass. */
 interface ChunkWorldResult {
   chunks: WorldChunk[]
   replaced: number
@@ -734,12 +527,8 @@ interface ChunkWorldResult {
   log: string[]
 }
 
-/** Spatially bucket `n` items whose XZ centroids are `cx`/`cz`, targeting
- *  `want` buckets. Returns an array of Uint32Array index lists (never empty).
- *
- *  A uniform XZ grid rather than a k-d tree: the world is a 4.8 km ribbon, so
- *  most cells are empty and get dropped for free, and the whole thing is O(n)
- *  instead of O(n log n) on a 200 k-triangle terrain. */
+/** Bucket `n` items by XZ centroid into `want` cells. A uniform grid, not a
+ *  k-d tree: most cells of a 4.8 km ribbon are empty, so it is O(n). */
 function bucketXZ(
   n: number,
   cx: Float32Array,
@@ -758,8 +547,7 @@ function bucketXZ(
   }
   const span = Math.max(maxX - minX, maxZ - minZ, 1)
   // Seed from the ribbon's own scale, then coarsen until the bucket count is
-  // inside budget. Occupied cells are a fraction of the grid, so this converges
-  // in two or three steps.
+  // inside budget.
   let cell = Math.max(24, span / Math.max(2, Math.sqrt(want) * 3))
   let out: number[][] | null = null
   for (let guard = 0; guard < 12; guard++) {
@@ -779,10 +567,8 @@ function bucketXZ(
   }
   if (!out || out.length < 2) return null
 
-  // A grid over a ribbon leaves a long tail of nearly empty cells, and a cell
-  // holding forty triangles still costs a full draw call in three passes. Fold
-  // anything under a quarter of the target into its nearest surviving
-  // neighbour: all of the culling, none of the tail.
+  // A grid over a ribbon leaves a long tail of nearly empty cells, and each
+  // still costs a full draw call: fold small cells into their nearest neighbour.
   const floor = Math.max(1, (n / want) * 0.25)
   const cen = out.map((l) => {
     let x = 0,
@@ -827,7 +613,6 @@ function bucketXZ(
   return out.map((l) => Uint32Array.from(l))
 }
 
-/** `THREE.Object3D` does not declare the `is*` flags, so they are narrowed here. */
 function isInstancedBufferAttribute(
   a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
 ): a is THREE.InstancedBufferAttribute {
@@ -836,7 +621,6 @@ function isInstancedBufferAttribute(
   )
 }
 
-/** A BufferGeometry that shares `src`'s vertex buffers but owns `index`. */
 function shareGeometry(
   src: THREE.BufferGeometry,
   index: THREE.BufferAttribute | null,
@@ -871,7 +655,6 @@ function shareGeometry(
   return g
 }
 
-/** Tight bounds over the vertices actually referenced by `index`. */
 function boundsFromIndex(
   position: THREE.BufferAttribute,
   index: Uint32Array,
@@ -886,8 +669,7 @@ function boundsFromIndex(
   return out
 }
 
-/** Split one oversized mesh. Returns the replacement meshes, or null if the
- *  mesh is not a safe or worthwhile candidate. */
+/** Split one oversized mesh; null if it is not a safe or worthwhile candidate. */
 function chunkMesh(
   mesh: THREE.Mesh | THREE.InstancedMesh,
 ): (THREE.Mesh | THREE.InstancedMesh)[] | null {
@@ -903,7 +685,6 @@ function chunkMesh(
 
   const baseTris = (geo.index ? geo.index.count : pos.count) / 3
 
-  // --- instanced ------------------------------------------------------------
   if (isInstancedMesh(mesh)) {
     const n = mesh.count
     if (n < 16 || baseTris * n < CHUNK_MIN_TRIS) return null
@@ -948,7 +729,6 @@ function chunkMesh(
     return out
   }
 
-  // --- indexed / non-indexed regular mesh ----------------------------------
   if (!isMesh(mesh) || baseTris < CHUNK_MIN_TRIS) return null
   const nTris = baseTris | 0
   const idx = geo.index
@@ -980,8 +760,8 @@ function chunkMesh(
       index[k * 3 + 2] = at(pick[k], 2)
     }
     const g = shareGeometry(geo, new THREE.BufferAttribute(index, 1), null)
-    // three's computeBoundingSphere ignores the index and would hand back the
-    // parent mesh's bounds — which is the very thing that made this uncullable.
+    // three's computeBoundingSphere ignores the index and returns the parent
+    // mesh's bounds — the very thing that made this uncullable.
     boundsFromIndex(pos, index, _boxA)
     g.boundingBox = _boxA.clone()
     g.boundingSphere = _boxA.getBoundingSphere(new THREE.Sphere())
@@ -991,9 +771,8 @@ function chunkMesh(
   return out
 }
 
-/** Re-chunk every oversized static mesh under `roots`, in place. @returns
- *  `chunks` is every static world mesh with a world-space bounding sphere,
- *  which is what the per-frame shadow-caster gate iterates. */
+/** Re-chunk every oversized static mesh under `roots`, in place. Returns the
+ *  static world meshes with world-space bounding spheres for the shadow gate. */
 function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
   const chunks: WorldChunk[] = []
   const log: string[] = []
@@ -1046,20 +825,15 @@ function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
       ).__apexChunked = parts
     }
   }
-  // Second walk: cache a WORLD-space bounding sphere on every static mesh, so
-  // the per-frame caster gate is a distance compare and never touches matrices.
+  // Second walk: cache a WORLD-space bounding sphere so the per-frame caster
+  // gate is a distance compare and never touches matrices.
   for (const root of roots) {
     root.updateMatrixWorld(true)
     root.traverse((o) => {
       if (!isMesh(o) && !isInstancedMesh(o)) return
       if (!o.castShadow) return
-      // AN INSTANCED MESH MUST BE MEASURED THROUGH `InstancedMesh`, NOT ITS
-      // GEOMETRY. `geometry.boundingSphere` is one 3 m fence post at the local
-      // origin; the object's own `boundingSphere` is the hull of all 5002
-      // instance transforms. Reading the geometry handed the gate a tiny sphere
-      // at the world origin, which for anything far from mid-circuit reads as
-      // "beyond 620 m" and switches its shadow off for good. three computes it
-      // lazily on the first frustum test, so here it is still null.
+      // Measure an InstancedMesh through its own `boundingSphere`, not the
+      // geometry's: the geometry's is one instance at the local origin.
       let local: THREE.Sphere | null = null
       if (isInstancedMesh(o)) {
         if (!o.boundingSphere) o.computeBoundingSphere()
@@ -1078,49 +852,35 @@ function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
   return { chunks, replaced, before, after, log }
 }
 
-// ---------------------------------------------------------------------------
-// THE ENGINE
-// ---------------------------------------------------------------------------
+// --- THE ENGINE ---
 
-/** Options accepted by the `Engine` constructor. */
 interface EngineOptions {
-  /** Upper bound on the device pixel ratio. Defaults to 2. */
   maxPixelRatio?: number
-  /** Clock hour the sky starts on. Defaults to 15.2 (mid-afternoon). */
   timeOfDay?: number
-  /** Geometry detail for the environment. Defaults to 'high'. */
   detail?: EnvironmentDetail
-  /** Weather state the boot starts in. Defaults to 'dry'. */
   weather?: string
-  /** Race length in laps. Defaults to 12. */
   laps?: number
 }
 
-/** The live performance counters published through `stats()`. */
 interface EngineStats {
   fps: number
   drawCalls: number
   triangles: number
   simMs: number
   renderMs: number
-  /** Cars in each LOD tier, and cars culled off-frustum. Additive. */
   carLod: [number, number, number, number]
   carsOffscreen: number
-  /** Static world meshes after chunking, and casters gated out this frame. */
   worldChunks: number
   castersGated: number
 }
 
-/** The `window.__FORMULA__` capture contract, exactly as `tools/shot.mjs` and
- *  the other harnesses in `tools/` expect it. */
+/** The `window.__FORMULA__` capture contract, as `tools/shot.mjs` expects. */
 interface FormulaCaptureAPI {
   ready: boolean
   version: string
   engine: Engine
-  /** The three namespace the engine itself was built against. Diagnostic tools
-   *  (tools/_e5depth.mjs) need a Raycaster/Vector to interrogate the live
-   *  scene, and a dynamic import pulls in a different module instance with
-   *  different class identities. */
+  /** The three namespace the engine was built against: a dynamic import pulls
+   *  in a different module instance, so diagnostic tools get different classes. */
   THREE: typeof THREE
   pause(): void
   resume(): void
@@ -1136,31 +896,24 @@ declare global {
   }
 }
 
-/** `fx/particles.ts` reads two extra sampler methods off the car's circuit
- *  (`sampleIndex`, `curvatureAt`) that `physics/vehicle.ts` does not model.
- *  The runtime object IS the full `Circuit`, so the view is widened here rather
- *  than loosening the vehicle's own minimal interface. */
+/** `fx/particles.ts` reads `sampleIndex`/`curvatureAt` off the circuit, which
+ *  `physics/vehicle.ts` does not model; the runtime object is the full Circuit. */
 function asParticleCar(c: OpponentCar): ParticleCar {
   return c as unknown as ParticleCar
 }
 
 /** The session publishes "no value" as `null` and the HUD's frame type spells
- *  the same thing `undefined`. The HUD's timing tower guards with
- *  `typeof e.interval === 'number'` and its fastest-lap / message slots are
- *  truthiness-tested, so the two forms render identically. The bridge lives
- *  here, once, rather than loosening either module's published type. */
+ *  it `undefined`; the HUD guards on both, so the bridge lives here. */
 function hudRaceFrame(snap: SessionRaceSnapshot): HudRaceSnapshot {
   return snap as unknown as HudRaceSnapshot
 }
 
-/** The camera pose a staged static shot owns outright. */
 interface ShotCamera {
   position: THREE.Vector3
   lookAt: THREE.Vector3
   fov: number
 }
 
-/** The banked simulation state restored at the top of every capture. */
 interface SimSnapshot {
   cars: {
     vehicle: SnapTree | null
@@ -1226,7 +979,6 @@ export class Engine {
 
   /** Static world meshes with a cached world-space shadow sphere. */
   _worldChunks: WorldChunk[]
-  /** The banked simulation state restored at the top of every capture. */
   _simBaseline: SimSnapshot | null
   /** The attract-mode driver that drives the player car. */
   _autoDriver: AIDriver | null
@@ -1234,7 +986,6 @@ export class Engine {
   _autopilot: boolean
   /** Latched by the first E/Q press; see the MANUAL GEARBOX note in `step()`. */
   _manualGearbox: boolean
-  /** The camera pose a staged static shot owns outright. */
   _staticCam: ShotCamera | null
   /** `?weather=` override, pinned for the live game and every capture. */
   _weatherFlag: string | null
@@ -1270,10 +1021,8 @@ export class Engine {
       triangles: 0,
       simMs: 0,
       renderMs: 0,
-      /** Cars in each LOD tier, and cars culled off-frustum. Additive. */
       carLod: [0, 0, 0, 0],
       carsOffscreen: 0,
-      /** Static world meshes after chunking, and casters gated out this frame. */
       worldChunks: 0,
       castersGated: 0,
     }
@@ -1319,23 +1068,22 @@ export class Engine {
     )
     this.renderer.setSize(width, height)
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
-    // TONE MAPPING IS OWNED BY PostFX, NOWHERE ELSE.
-    //
-    // Every pass in the post stack renders into a render target, and three only
-    // applies `renderer.toneMapping` / `outputColorSpace` when drawing to the
-    // canvas — so ACESFilmic here did nothing for the normal path but silently
-    // double tone-mapped anything that ever drew straight to screen.
-    // `postfx.js` runs the single ACES fit and the single sRGB encode, on
-    // scene-referred linear values, after applying the exposure below exactly
-    // once. `toneMappingExposure` survives purely as the shared scalar that
+    // TONE MAPPING IS OWNED BY PostFX, NOWHERE ELSE. Every pass in the post
+    // stack renders into a render target, and three only applies
+    // `renderer.toneMapping` / `outputColorSpace` when drawing to the canvas,
+    // so ACESFilmic here did nothing for the normal path but silently double
+    // tone-mapped anything that ever drew straight to screen. `postfx.js` runs
+    // the single ACES fit and the single sRGB encode, on scene-referred linear
+    // values, after applying the exposure below exactly once;
+    // `toneMappingExposure` survives purely as the shared scalar that
     // `lighting.js` meters into and `postfx.js` reads.
     this.renderer.toneMapping = THREE.NoToneMapping
     this.renderer.toneMappingExposure = 1.0
     this.renderer.shadowMap.enabled = true
-    // PCFSoftShadowMap is deprecated in three r185 — it warns once and silently
-    // falls back to PCFShadowMap anyway. `lighting.js` runs its own cascaded
-    // PCSS kernel, so the built-in filter choice is cosmetic; asking for the
-    // mode we actually get keeps the console clean.
+    // PCFSoftShadowMap is deprecated in three r185 (warns, then falls back to
+    // PCFShadowMap). `lighting.js` runs its own cascaded PCSS kernel, so the
+    // built-in filter choice is cosmetic; asking for the mode we actually get
+    // keeps the console clean.
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.renderer.shadowMap.autoUpdate = true
     this.renderer.info.autoReset = false
@@ -1373,8 +1121,8 @@ export class Engine {
     this.scene.add(envGroup)
 
     // Split the track-wide meshes so the frustum and the shadow cascades can
-    // reject them (see the WORLD CHUNKING block above). Runs before anything
-    // caches a scene-graph reference; `?chunk=0` skips it.
+    // reject them (see WORLD CHUNKING above). Runs before anything caches a
+    // scene-graph reference; `?chunk=0` skips it.
     this._worldChunks = []
     if (new URLSearchParams(location.search).get('chunk') !== '0') {
       const r = chunkWorld([this.circuit.group, envGroup])
@@ -1462,15 +1210,13 @@ export class Engine {
       totalLaps: this.opts.laps ?? 12,
       playerIndex: 0,
     })
-    // DEFAULT BOOT GOES STRAIGHT TO THE LIGHTS.
-    //
-    // `session.start()` arms a full grand prix including the choreographed
-    // formation lap — right when the front end asks for it, but wrong for a bare
-    // boot (a capture, `?ui=0`, or anyone who just loads the page): for the
-    // ~29 s of the formation lap race control poses every car with
-    // `_kinematic()` and the player's steering, throttle and brake are
-    // discarded. Measured: holding throttle + left during formation produced
-    // `controls.throttle 0.22, controls.steer 0` — the game looked broken.
+    // DEFAULT BOOT GOES STRAIGHT TO THE LIGHTS. `session.start()` arms a full
+    // grand prix including the choreographed formation lap — right when the
+    // front end asks for it, but wrong for a bare boot (a capture, `?ui=0`, or
+    // anyone who just loads the page): for the ~29 s of the formation lap race
+    // control poses every car with `_kinematic()` and the player's steering,
+    // throttle and brake are discarded (measured: holding throttle + left
+    // produced `controls.throttle 0.22, controls.steer 0`).
     // `RaceFrontEnd` re-arms whatever session the player actually picks.
     this.session.beginSession('race', { lights: true, formation: false })
 
@@ -1557,17 +1303,17 @@ export class Engine {
     restoreState(this.field, snap.field)
     restoreState(this.session, snap.session, 3)
     restoreState(this.weather, snap.weather, 2)
-    // Cheapest possible fix for the engine's own driver: throw it away. It is
-    // rebuilt next step from a fixed seed — by construction the same stream.
+    // Cheapest fix for the engine's own driver: throw it away. It is rebuilt
+    // next step from a fixed seed — by construction the same stream.
     this._autoDriver = null
     this._autopilot = true
     /** Latched by the first E/Q press; see the MANUAL GEARBOX note in `step()`. */
     this._manualGearbox = false
   }
 
-  /** Query-string overrides for isolating a subsystem while debugging. The full
-   *  flag list is in the module header: `?fx=0` bypasses the whole post stack,
-   *  `?ao=0&bloom=0&look=0&smaa=0&dof=1` switches one pass each. */
+  /** Query-string overrides for isolating a subsystem while debugging; every
+   *  flag is documented at its branch below. `?fx=0` bypasses the whole post
+   *  stack, `?ao=0&bloom=0&look=0&smaa=0&dof=0` switches one pass each. */
   _applyDebugFlags(): void {
     const q = new URLSearchParams(location.search)
     if (!q.toString()) return
@@ -1580,12 +1326,12 @@ export class Engine {
     for (const name of ['ao', 'dof', 'bloom', 'smaa', 'look', 'preGrade']) {
       if (q.has(name)) this.postfx.enable(name, q.get(name) !== '0')
     }
-    // `?env=<float>` — the contract documents this as "IBL intensity", but it
-    // was a no-op for any capture: `weather.update()` calls
-    // `lighting.setEnvironmentScale(envScale)`, which recomputes the live value
-    // from `baseEnvironmentIntensity` every frame and threw the override away
-    // before the first rendered frame. Set the BASE so the flag survives, and
-    // keep the live write so a frozen shot updates at once.
+    // `?env=<float>` — documented as "IBL intensity", but a no-op for any
+    // capture: `weather.update()` calls `lighting.setEnvironmentScale(envScale)`,
+    // which recomputes the live value from `baseEnvironmentIntensity` every
+    // frame and threw the override away before the first rendered frame. Set
+    // the BASE so the flag survives, and keep the live write so a frozen shot
+    // updates at once.
     if (q.has('env')) {
       this.lighting.baseEnvironmentIntensity = num('env', 1)
       this.lighting.setEnvironmentIntensity(num('env', 1))
@@ -1597,15 +1343,15 @@ export class Engine {
       this.scene.fog = null
     }
     // `?fogk=1.8` — scale the atmospheric extinction without an edit/rebuild
-    // cycle. The A/B switch the aerial-perspective curve was measured with; 1 is
-    // the shipping look.
+    // cycle. The A/B switch the aerial-perspective curve was measured with; 1
+    // is the shipping look.
     if (q.has('fogk')) this._fogK = num('fogk', 1)
     // `?fogh=420` — sweep the aerosol scale height
     // (`lighting.aerialHeightScale`). Diagnostic only: the shipping value is
     // lighting's.
     if (q.has('fogh')) this._fogH = num('fogh', 0)
-    // `?lod=0` — every car at full detail, no off-frustum culling. This is the
-    // A/B switch the draw-call numbers in the CarLOD header were measured with.
+    // `?lod=0` — every car at full detail, no off-frustum culling. The A/B
+    // switch the draw-call numbers in the CarLOD header were measured with.
     if (q.get('lod') === '0') this.lodEnabled = false
     // `?weather=heavyRain` — pins the weather state for the live game AND for
     // every capture shot (see `capture()`), so the wet look can be reviewed.
@@ -1676,14 +1422,11 @@ export class Engine {
       const humanActive =
         Math.abs(s.steer) > 0.02 || s.throttle > 0.02 || s.brake > 0.02
 
-      // MANUAL GEARBOX — E / Q.
-      //
-      // `vehicle.js` fully implements a sequential shift (the `else` branch of
-      // its `controls.autoGearbox` test, `_shift(+1)` / `_shift(-1)` behind
-      // `_shiftLock`), but this block hard-coded `autoGearbox: true` and never
-      // forwarded `input.actions.shiftUp/shiftDown`, so the two keys reached
-      // nothing: measured at 309 km/h in 8th, a Q press left the gear at 8 and
-      // an E press left it at 8.
+      // MANUAL GEARBOX — E / Q. `vehicle.js` fully implements a sequential
+      // shift (the `else` branch of its `controls.autoGearbox` test,
+      // `_shift(+1)` / `_shift(-1)` behind `_shiftLock`), but this block
+      // hard-coded `autoGearbox: true` and never forwarded
+      // `input.actions.shiftUp/shiftDown`, so the two keys reached nothing.
       //
       // Forwarding the flag alone is not enough: the auto box re-evaluates every
       // step, so a downshift granted for one frame is undone by the upshift rule
@@ -1701,9 +1444,8 @@ export class Engine {
           steer: s.steer,
           throttle: s.throttle,
           brake: s.brake,
-          // The clutch pedal was collected by `input.js` and then dropped here,
-          // so `vehicle.controls.clutch` was permanently undefined and a clutch
-          // start was impossible.
+          // The clutch pedal was collected by `input.js` and dropped here, so
+          // `vehicle.controls.clutch` was permanently undefined.
           clutch: s.clutch ?? 0,
           drs: s.drs,
           ers: s.ers,
@@ -1723,14 +1465,11 @@ export class Engine {
 
     this.input.endFrame()
 
-    // DIRTY AIR / SLIPSTREAM.
-    //
-    // `vehicle.js` exports `applyWakes`, the aero model reads `wake.dirty` and
-    // `wake.tow` (see `_aero`), and `telemetry.dirtyAir` / `.slipstream` publish
-    // them. `opponents.js` had its OWN copy, writing `veh.cfg.cdA` / `cfg.clA`
-    // from its rival scan, so the opponents were unaffected — but the PLAYER,
-    // who is not driven by an AIDriver, got no tow and no dirty air and the
-    // HUD's two telemetry channels were permanently dead.
+    // DIRTY AIR / SLIPSTREAM. `vehicle.js` exports `applyWakes`, the aero model
+    // reads `wake.dirty` and `wake.tow` (see `_aero`), and
+    // `telemetry.dirtyAir` / `.slipstream` publish them. `opponents.js` had its
+    // OWN copy, so the opponents were unaffected — but the PLAYER, who is not
+    // driven by an AIDriver, got no tow and no dirty air.
     //
     // Wire the shared model here, once, for the whole field — BEFORE the
     // vehicles integrate, so this frame's aero sees this frame's gaps — and let
@@ -1780,24 +1519,21 @@ export class Engine {
 
     // ORDER IS LOAD BEARING. `rig.update()` writes camera position, orientation
     // and FOV, and `lighting.update()` fits its shadow cascades to the camera
-    // FRUSTUM (`lighting.setCamera` in init). Metering the cascades before the
-    // camera has moved fits them to last frame's view, which at racing pace
-    // walks the near cascade ~1.5 m behind the car every frame. Camera first.
+    // FRUSTUM. Metering the cascades before the camera has moved fits them to
+    // last frame's view — ~1.5 m behind the car at racing pace. Camera first.
     this._target.speed = player.speed
     this.rig.update(dt)
     // A staged static shot owns the camera outright. It has to be applied HERE,
     // before anything reads the camera back: the shadow cascades, the sun-flare
     // projection, the DOF focus and the motion-blur vanishing point are all
-    // camera-derived, and fitting them to the rig pose `_applyShotCamera` is
-    // about to overwrite is why `grid`, `wheel` and `front` were lit with the
-    // previous shot's cascade.
+    // camera-derived, so fitting them to the pose `_applyShotCamera` is about
+    // to overwrite lit `grid`, `wheel` and `front` with the previous shot.
     if (this._staticCam) this._applyShotCamera()
 
     // LONG LENS => SHALLOW DEPTH OF FIELD, and for `tv` that is not a garnish.
     // A world-feed corner camera is a 60-100x box lens wide open, so the catch
-    // fence twenty metres in front and the skyline behind are both far outside
-    // the depth of field — the whole reason a broadcast frame reads *through*
-    // a debris fence instead of showing it as a black lattice.
+    // fence in front and the skyline behind are both outside the depth of
+    // field — the reason a broadcast frame reads *through* a debris fence.
     if (!this.captureShot) {
       const longLens = this.rig.mode === 'tv'
       const dof = this.postfx.settings.dof
@@ -1808,9 +1544,8 @@ export class Engine {
       }
     }
     // `rig.focusDistance` is the live subject distance (documented read-back).
-    // A rig-driven DOF shot must track it or the subject drifts out of focus as
-    // it closes; `postfx.render` re-derives the CoC from `settings.dof.focus`
-    // every frame, so this is enough.
+    // A rig-driven DOF shot must track it or the subject drifts out of focus;
+    // `postfx.render` re-derives the CoC from `settings.dof.focus` every frame.
     if (
       this.postfx.settings.dof.enabled &&
       !this._staticCam &&
@@ -1832,8 +1567,7 @@ export class Engine {
     // CAR LOD — the largest single item in the frame budget (see CarLOD above).
     // It has to run AFTER the camera is final (the tier is a pixel size, and
     // `_applyShotCamera` may have just replaced the rig pose) and BEFORE the
-    // shadow cascades are fitted, so an off-frustum car is gone from the four
-    // cascade passes it was costing ~33 draw calls in.
+    // shadow cascades are fitted.
     this.carLod.update(
       this.field.cars,
       this.camera,
@@ -1850,9 +1584,9 @@ export class Engine {
 
     // --- camera motion --------------------------------------------------------
     // A hard cut (tv tower change, restage, rig.snap) teleports the camera.
-    // Both the TAA history and the motion-blur velocity buffer describe the OLD
-    // view, so carrying them across ghosts one frame of the previous shot into
-    // the new one. Detect the teleport from the camera's own displacement.
+    // The TAA history and the motion-blur velocity buffer describe the OLD
+    // view, so carrying them across ghosts one frame into the new one. Detect
+    // the teleport from the camera's own displacement.
     const camMove = _camVel
       .subVectors(this.camera.position, this._prevCamPos)
       .length()
@@ -1869,7 +1603,6 @@ export class Engine {
     // Fog + sun-flare follow the sky.
     //
     // AERIAL PERSPECTIVE IS AN EXTINCTION COEFFICIENT, SO READ IT AS VISIBILITY.
-    //
     // `sky.js` replaced three's fog chunk with a single-scattering integral:
     // the haze fraction at range d is 1 - exp(-d * density *
     // lighting.aerialStrength), i.e. Koschmieder with a meteorological
@@ -1877,23 +1610,15 @@ export class Engine {
     //
     // The old 0.00030 + 0.00035*(1-sunUp) gave 0.00044 in the afternoon; with
     // `lighting.aerialStrength` 0.9 that is 11 km of visibility. MEASURED on
-    // `chase` with tools/_e5depth.mjs (raycasts the live scene):
-    //
-    //   hoardings      50-250 m    2 - 9% haze
-    //   near canopy       253 m      9.6%
-    //   far hillside      652 m       23%
-    //   city skyline     4226 m       82%
-    //
-    // Nothing between the barrier and half a kilometre picked up any air, so the
-    // depth ordering inverted — the 3 km treeline sat at full saturation while
-    // the 8 km skyline was correctly hazed. The shipping curve targets ~4.6 km
-    // of visibility (a normal summer afternoon over farmland, still clear enough
-    // to read the skyline), doubling the mid-field term: the 650 m hillside goes
-    // to 40%, the near hoardings stay under 20%.
-    //
-    // Weighted toward the constant, not the elevation term: `(1 - sunUp)` is
-    // right in kind (low sun means a longer path through the boundary layer)
-    // but doubling it as well would put dusk under 3 km.
+    // `chase` with tools/_e5depth.mjs (raycasts the live scene): hoardings
+    // 50-250 m 2-9% haze, near canopy 253 m 9.6%, far hillside 652 m 23%, city
+    // skyline 4226 m 82%. Nothing between the barrier and half a kilometre
+    // picked up any air, so the depth ordering inverted — the 3 km treeline sat
+    // at full saturation while the 8 km skyline was correctly hazed. The
+    // shipping curve targets ~4.6 km of visibility, doubling the mid-field
+    // term: the 650 m hillside goes to 40%, the near hoardings stay under 20%.
+    // Weighted toward the constant, not the elevation term — `(1 - sunUp)` is
+    // right in kind, but doubling it as well would put dusk under 3 km.
     //
     // Extinction is exponential in range, so a coefficient chosen to make the
     // 650 m hillside read costs the 1-4 km bands their whole dynamic range:
@@ -1903,16 +1628,14 @@ export class Engine {
     //   0.00115   3.8 km   49 %     99 %   <- flattened
     //   0.00072   6.0 km   34 %     94 %   <- shipped
     //
-    // At 0.00115 the far woodland bands and the city skyline compressed into
-    // the haze colour and stopped carrying edges at all. MEASURED with `?fogk=`
-    // on `wide` against shots/r4-final-wide.png, tools/compare.mjs --grid 6,
-    // counting cells with edge energy down more than 15 %:
-    //
-    //   fogk 1.00 (0.00115)   4 cells lost   r0c3 -26 %, r1c2 -22 %, r0c4 -21 %, r1c4 -20 %
-    //   fogk 0.63 (0.00072)   0 cells lost, and the far field gains edge (+0.39)
-    //
-    // 0.63 keeps HALF the mid-field gain (hillside 23 % -> 34 %) and gives the
-    // far bands their contrast back; above ~0.7 one defect trades for another.
+    // MEASURED with `?fogk=` on `wide` against shots/r4-final-wide.png
+    // (tools/compare.mjs --grid 6, counting cells with edge energy down more
+    // than 15 %): fogk 1.00 (0.00115) lost 4 cells — the far woodland bands
+    // and the city skyline compressed into the haze colour and stopped
+    // carrying edges at all; fogk 0.63 (0.00072) lost none, and the far field
+    // gained edge (+0.39). 0.63 keeps HALF the mid-field gain (hillside
+    // 23 % -> 34 %) and gives the far bands their contrast back; above ~0.7 one
+    // defect trades for another.
     const sunUp = clamp(this.sky.sunDirection.y, 0, 1)
     if (this.fog) {
       this.fog.color.copy(this.sky.skyColour()).multiplyScalar(1.15)
@@ -1938,40 +1661,37 @@ export class Engine {
         : 0,
     )
 
-    // MOTION BLUR FOLLOWS THE CAMERA, NOT THE CAR.
+    // MOTION BLUR FOLLOWS THE CAMERA, NOT THE CAR. The radial term in
+    // `postfx`'s motion pass smears the WHOLE frame away from a vanishing
+    // point; it sells the speed of a camera that is itself travelling. Driving
+    // it off `player.speed` gave a static trackside tower or an elevated
+    // establishing shot full-strength smear while the camera sat still — `tv`
+    // and `wide` came out looking like a photograph of a photograph. The cars'
+    // own streaks come from the velocity buffer.
     //
-    // The radial term in `postfx`'s motion pass smears the WHOLE frame away
-    // from a vanishing point; it sells the speed of a camera that is itself
-    // travelling. Driving it off `player.speed` gave a static trackside tower
-    // or an elevated establishing shot full-strength smear on the barriers,
-    // grandstands and skyline while the camera sat still — `tv` and `wide` came
-    // out looking like a photograph of a photograph. The cars' own streaks come
-    // from the velocity buffer and need no help.
-    //
-    // So: measure the camera's forward ground speed. Chase and cockpit still get
-    // the full effect (the camera really is doing 300 km/h), tv/hero/wide get
-    // essentially none, and the vanishing point goes where the camera is
-    // actually going instead of assuming the middle of the frame.
+    // So: measure the camera's forward ground speed — chase and cockpit get the
+    // full effect (the camera really is doing 300 km/h), tv/hero/wide get
+    // essentially none, and the vanishing point goes where the camera is going
+    // instead of assuming the middle of the frame.
     const along = Math.max(0, _camVel.dot(fwd))
-    // SHUTTER ANGLE BELONGS TO THE LENS, NOT TO THE CAR.
-    //
-    // The velocity buffer still blurs whatever moves across the frame, and a
-    // long lens panning with a car at 100 m/s moves the ENTIRE background
-    // across the frame — so at a 0.42 shutter and a 14 px ceiling the `tv` and
-    // `wide` frames came out uniformly smeared, barriers, fence, skyline and
-    // cars alike. A real world-feed camera runs about 1/500 s: the pan is crisp
-    // and only the wheels and the sparks streak. Onboard footage is the
-    // opposite — a long shutter is most of what sells the speed.
+    // SHUTTER ANGLE BELONGS TO THE LENS, NOT TO THE CAR. The velocity buffer
+    // still blurs whatever moves across the frame, and a long lens panning with
+    // a car at 100 m/s moves the ENTIRE background across the frame — so at a
+    // 0.42 shutter and a 14 px ceiling the `tv` and `wide` frames came out
+    // uniformly smeared, barriers, fence, skyline and cars alike. A real
+    // world-feed camera runs about 1/500 s: the pan is crisp and only the
+    // wheels and the sparks streak. Onboard footage is the opposite — a long
+    // shutter is most of what sells the speed.
     const onboard = ONBOARD_MODES.has(this.rig.mode)
     // SHUTTER CALIBRATION. 0.42 / 13 px put a ~49 px near-field ceiling on a
     // 900-line frame and the onboard shots came back as mush: barriers,
     // grandstands and skyline unreadable, and the plank sparks — which already
     // bake a 54 px camera-relative streak into the SPRITE — came out as 200 px
     // ribbons because the two smears compose. A real onboard camera runs about
-    // 1/100 s at 60 fps (a 0.6 shutter on paper), but a game frame is a single
-    // sample and reads softer than film at the same angle. 0.30 / 8 px (a ~30 px
-    // ceiling at 900, 36 at 1080) keeps the tarmac under the front wing
-    // dissolving and hands the far field back.
+    // 1/100 s at 60 fps, but a game frame is a single sample and reads softer
+    // than film at the same angle: 0.30 / 8 px (a ~30 px ceiling at 900, 36 at
+    // 1080) keeps the tarmac under the front wing dissolving and hands the far
+    // field back.
     this.postfx.setShutter(onboard ? 0.3 : 0.1, onboard ? 8 : 4)
     this.postfx.setMotionBlur(
       clamp(along / 105, 0, 1) * (this.rig.mode === 'cockpit' ? 1.0 : 0.8),
@@ -2047,10 +1767,9 @@ export class Engine {
       if (!this.running) return
       this._raf = requestAnimationFrame(loop)
       // rAF hands us a `now` on the frame clock, but `lastTime` was seeded from
-      // performance.now() at start(); on the first frame after a resume the two
-      // can disagree by a whole frame and produce a NEGATIVE dt — which then
-      // averaged out to a negative `stats.fps`, the number the debug HUD and
-      // every perf probe read. Clamp to a sane frame window.
+      // performance.now() at start(); after a resume the two can disagree by a
+      // whole frame and produce a NEGATIVE dt, which averages out to a
+      // negative `stats.fps`. Clamp to a sane frame window.
       let dt = (now - this.lastTime) / 1000
       this.lastTime = now
       if (!(dt > 0)) dt = FIXED_DT
@@ -2100,10 +1819,8 @@ export class Engine {
       ready: false,
       version: 'formula-gp-1',
       engine: this,
-      // The three namespace the engine itself was built against. Diagnostic
-      // tools (tools/_e5depth.mjs) need a Raycaster/Vector to interrogate the
-      // live scene, and a second copy pulled in through a dynamic import is a
-      // different module instance with different class identities.
+      // The three namespace the engine itself was built against — see
+      // `FormulaCaptureAPI.THREE`.
       THREE,
       pause: () => this.pause(),
       resume: () => this.start(),
@@ -2162,9 +1879,8 @@ export class Engine {
     this.postfx.resetHistory()
     this.particles.reset()
     // Rewind the whole simulation before staging anything (see DETERMINISTIC
-    // CAPTURE). Without this, capture N+1 inherits capture N's tyre temperatures,
-    // fuel load, wear, race-control timing traces and every driver's PRNG stream
-    // and tactical timers — the one that moved the car a metre and a half.
+    // CAPTURE): without this, capture N+1 inherits capture N's tyre
+    // temperatures, fuel load, wear and every driver's PRNG stream.
     this._restoreSim()
 
     const c = this.circuit
@@ -2217,29 +1933,26 @@ export class Engine {
     }
 
     /**
-     * PUT THE SUN WHERE THE SHOT NEEDS IT.
-     *
-     * A clock time alone does not decide whether a frame has shadows in it; the
-     * BEARING of the sun relative to the lens does. `grid` once photographed
-     * with literally no shadow on the tarmac, and it was not the cascade
-     * ladder: at 10:24 the sun sat 173 deg round from the camera — dead
-     * behind it — so every car's shadow fell along the track, away from the
-     * lens, and hid underneath its own caster. Measured with
-     * tools/_sunprobe.mjs.
+     * PUT THE SUN WHERE THE SHOT NEEDS IT. A clock time alone does not decide
+     * whether a frame has shadows in it; the BEARING of the sun relative to the
+     * lens does. `grid` once photographed with literally no shadow on the
+     * tarmac, and it was not the cascade ladder: at 10:24 the sun sat 173 deg
+     * round from the camera — dead behind it — so every car's shadow fell along
+     * the track and hid underneath its own caster (measured with
+     * tools/_sunprobe.mjs).
      *
      * So author the bearing off the TRACK, not off the clock. `side` is which of
      * the driver's hands the sun stands over at `s` (+1 = right), which makes
-     * shadows rake ACROSS the frame for any camera looking along the road, at
-     * any point of any circuit. Elevation still comes from the clock so the sky
-     * colour, turbidity and the metered exposure stay honest — only the compass
-     * bearing is a directorial choice.
+     * shadows rake ACROSS the frame for any camera looking along the road.
+     * Elevation still comes from the clock so the sky colour and the metered
+     * exposure stay honest — only the compass bearing is a directorial choice.
      *
      * `skewDeg` rotates that bearing off the perpendicular. Dead square to the
      * road is right for a head-on shot but WRONG for a broadside one: a car seen
      * from the side with the sun square across the track throws its shadow along
-     * its own 5.5 m length, entirely underneath itself, and `tv` photographed
-     * with no shadow for exactly that reason. Skewing puts the shadow diagonally
-     * out from under the car where the lens can see it.
+     * its own 5.5 m length, underneath itself, and `tv` photographed with no
+     * shadow for exactly that reason. Skewing puts the shadow diagonally out
+     * from under the car where the lens can see it.
      */
     const stageSun = (
       hour: number,
@@ -2296,13 +2009,12 @@ export class Engine {
         // The clock's own bearing put the sun 22 deg off the lens axis: a world
         // feed straight into the sun, with everything showing the camera its
         // shaded side. A tower camera is broadside to the car, so the sun goes
-        // three-quarter across the road (55 deg off square) at a late-afternoon
-        // elevation: the flank the lens sees is lit, and the 2.4x shadow rakes
-        // diagonally out from under the floor instead of along the car.
+        // three-quarter across the road (55 deg off square): the flank the lens
+        // sees is lit, and the shadow rakes diagonally out from under the floor.
         stageSun(16.5, CORNER_S, +1, null, 55)
         this.rig.setMode('tv')
-        // See the note in `updateVisuals`: a world feed is a long lens wide open,
-        // and the shallow depth of field is what turns the foreground catch fence
+        // See the note in `updateVisuals`: a world feed is a long lens wide
+        // open, and the shallow depth of field turns the foreground catch fence
         // from a hard black lattice into the grey veil a photograph shows.
         this.postfx.settings.dof.enabled = true
         this.postfx.settings.dof.aperture = 0.0009
@@ -2310,12 +2022,11 @@ export class Engine {
         break
 
       case 'beauty': {
-        // Golden hour, keyed from the car's right — the same side the hero rig
-        // orbits to — so the flank the lens sees is the lit one and the shadow
-        // rakes away to the left of frame. At the clock's own 11 deg the car sat
-        // in the main grandstand's shadow (a 15 m stand throws 75 m at that
-        // elevation) and the frame had no contact shadow at all; 17 deg still
-        // reads as low sun and still throws 3.3x the car's height.
+        // Golden hour, keyed from the car's right — the side the hero rig orbits
+        // to — so the flank the lens sees is the lit one and the shadow rakes
+        // left of frame. At the clock's own 11 deg the car sat in the main
+        // grandstand's shadow (a 15 m stand throws 75 m at that elevation) and
+        // the frame had no contact shadow at all; 17 deg still reads as low sun.
         stageSun(17.6, HERO_S, +1, 17)
         put(HERO_S, 0, 0)
         this.frozen = true
@@ -2333,11 +2044,10 @@ export class Engine {
       case 'wide':
         put(lead(CORNER_S), c.racingLineOffset(lead(CORNER_S)))
         // An elevated establishing shot looks DOWN on the cars, so the only
-        // shadow it can see is the one that reaches out from under the floor.
-        // At the clock's 36 deg a car throws 1.2 m — entirely inside its own
-        // 2 m width from above — and the field read as decals on the tarmac.
-        // 26 deg doubles that, and skewing 30 deg off square walks it out past
-        // the front wing instead of along the car.
+        // shadow it can see reaches out from under the floor. At the clock's
+        // 36 deg a car throws 1.2 m — entirely inside its own 2 m width from
+        // above — and the field read as decals on the tarmac. 26 deg doubles
+        // that, and skewing 30 deg off square walks it past the front wing.
         stageSun(15.2, CORNER_S, -1, 26, 30)
         this.rig.setMode('wide')
         break
@@ -2345,10 +2055,10 @@ export class Engine {
       case 'grid': {
         // Mid-morning, but raked ACROSS the grid rather than down it: at the
         // clock's own bearing every one of the twenty shadows fell along the
-        // road and vanished under its own car. 38 deg of elevation is the
-        // trade — high enough that the pit building and the main grandstand do
-        // not throw the whole grid into shade, low enough that a car's shadow
-        // is 1.2x its own height and reads as a contact shadow from 100 m.
+        // road and vanished under its own car. 38 deg is the trade — high
+        // enough that the pit building and the main grandstand do not throw the
+        // grid into shade, low enough that a car's shadow is 1.2x its own
+        // height and reads as a contact shadow from 100 m.
         stageSun(10.4, c.gridSlot(0).s, +1, 38)
         this.field.cars.forEach((car, i) => {
           const slot = c.gridSlot(i)

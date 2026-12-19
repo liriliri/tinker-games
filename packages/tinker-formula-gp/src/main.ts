@@ -15,16 +15,13 @@ declare global {
 }
 
 // ── `onBeforeCompile` SINGLE-SLOT AUDIT (`?obcaudit=1`) ─────────────────────
-//
-// `Material.onBeforeCompile` is ONE slot. Many modules in this tree inject GLSL
-// through it (livery, wheels, circuit, environment, weather, sky), and a plain
-// `mat.onBeforeCompile = fn` on a material somebody else already hooked silently
-// deletes the earlier injection — no error, no warning, just a shader that quietly
-// stops doing half its job. This flag proves which modules chain correctly.
+// `Material.onBeforeCompile` is ONE slot: assigning it over a hook another
+// module installed silently drops that injection, so this flag proves which
+// modules chain correctly.
 if (new URLSearchParams(location.search).get('obcaudit') === '1') {
   const KEY = Symbol('formulaOBC')
-  // three CALLS `material.onBeforeCompile(...)` unconditionally, so the getter must
-  // still hand back the no-op the prototype used to provide.
+  // three calls `onBeforeCompile` unconditionally, so the getter must still hand
+  // back the prototype's no-op.
   const NOOP = THREE.Material.prototype.onBeforeCompile
   type Hook = THREE.Material['onBeforeCompile']
   type Hooked = THREE.Material & { [KEY]?: { fn?: Hook } }

@@ -1,6 +1,4 @@
-/**
- * Procedural canvas textures for the pit garages and the garage signage.
- */
+/** Procedural canvas textures for the pit garages and their signage. */
 import * as THREE from 'three'
 import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
 import { clamp } from 'tinker-share/lib/math'
@@ -14,15 +12,10 @@ import {
 } from './environmentTextures'
 /**
  * GARAGE INTERIOR SHEET — a 2x2 atlas, one cell per surface of the working bay:
+ * back wall (0, 0.5), side wall (0.5, 0.5), floor (0, 0), ceiling (0.5, 0).
  *
- *   (0, 0.5) back wall: tool cabinets, three monitors, a tyre rack, a wordmark
- *   (0.5, 0.5) side wall: panel joints, cable tray, a fire point, a door
- *   (0, 0) floor: sealed epoxy with a team stripe and drain channel
- *   (0.5, 0) ceiling: strip lights and services
- *
- * Used as BOTH `map` and `emissiveMap`: a pit garage is lit from inside, and
- * the emissive pass (intensity 0.30, hottest texel ~0.28 scene-referred) turns
- * the opening from a void into a room without flaring.
+ * Used as BOTH `map` and `emissiveMap`: the emissive pass (intensity 0.30,
+ * hottest texel ~0.28 scene-referred) turns the opening from a void into a room.
  */
 export function garageInteriorTexture() {
   return canvasTexture(
@@ -41,7 +34,6 @@ export function garageInteriorTexture() {
         ctx.restore()
       }
       const rng = makeRng(hashSeed('garage-interior'))
-      // --- back wall (top-left) ------------------------------------------------
       cell(0, 0, () => {
         const g = ctx.createLinearGradient(0, 0, 0, S)
         g.addColorStop(0, '#c6ccd2')
@@ -130,7 +122,6 @@ export function garageInteriorTexture() {
           }
         }
       })
-      // --- side wall (top-right) ----------------------------------------------
       cell(S, 0, () => {
         const g = ctx.createLinearGradient(0, 0, 0, S)
         g.addColorStop(0, '#b6bcc2')
@@ -151,10 +142,8 @@ export function garageInteriorTexture() {
         ctx.fillStyle = '#a8291f'
         ctx.fillRect(S * 0.12, S * 0.55, S * 0.05, S * 0.11)
         /**
-         * THE PERSONNEL DOOR. This was `#2e343a` — a 1.4 x 2.7 m patch at 0.028
-         * linear on a surface whose only light is `albedo x fill`, so it rendered
-         * at sRGB 0,3,22 and became the black rectangle standing in the middle of
-         * every bay. A door in a lit room is a MID-VALUE panel with a dark reveal.
+         * THE PERSONNEL DOOR: a MID-VALUE panel with a dark reveal — a near-black
+         * patch here renders as sRGB 0,3,22 and becomes a black hole in every bay.
          */
         const dx = S * 0.7,
           dy = S * 0.55,
@@ -182,12 +171,7 @@ export function garageInteriorTexture() {
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
         ctx.fillText('EXIT', dx + dw * 0.5, dy - S * 0.034)
-        /**
-         * The side wall carries the load, not the back wall. A pit garage 40 m
-         * down a row is seen at a very oblique angle — the sightline through a
-         * 12.6 m opening into a 7.2 m bay lands on the near side wall first — so
-         * all the detail on the back wall is essentially never in shot.
-         */
+        /** The side wall carries the load: an oblique sightline lands on it first. */
         ctx.fillStyle = '#565d64'
         for (let r = 0; r < 3; r++)
           ctx.fillRect(S * 0.05, S * (0.3 + r * 0.13), S * 0.3, S * 0.016)
@@ -268,7 +252,6 @@ export function garageInteriorTexture() {
         ctx.font = `700 ${Math.round(S * 0.05)}px ${DISPLAY}`
         ctx.fillText('T E A M   O P E R A T I O N S', S * 0.035, S * 0.274)
       })
-      // --- floor (bottom-left) -------------------------------------------------
       cell(0, S, () => {
         ctx.fillStyle = '#b9bdc1'
         ctx.fillRect(0, 0, S, S)
@@ -283,7 +266,6 @@ export function garageInteriorTexture() {
         ctx.fillStyle = 'rgba(255,255,255,0.30)'
         ctx.fillRect(S * 0.78, 0, S * 0.02, S)
       })
-      // --- ceiling (bottom-right) ---------------------------------------------
       cell(S, S, () => {
         ctx.fillStyle = '#8d9399'
         ctx.fillRect(0, 0, S, S)

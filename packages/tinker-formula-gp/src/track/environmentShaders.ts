@@ -1,13 +1,10 @@
-/**
- * Shaders and figure helpers for the crowd, flags and grass tufts.
- */
+/** Shaders and figure helpers for the crowd, flags and grass tufts. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { CROWD_COLS, CROWD_ROWS } from 'tinker-share/textures/sprites/crowd'
 
 import type { FigurePose, TurfGradeOptions } from './environmentCommon'
 import { Kit } from './environmentKit'
-// ---- Shaders ----
 
 export const CROWD_VERT = `
 attribute vec2 aCell;
@@ -52,13 +49,10 @@ void main() {
 `
 
 /**
- * FLAGS ARE SHADED CLOTH, NOT A FLAT FILL. The old pair sampled the atlas and
- * multiplied by one constant, which put an unshaded, fully saturated rectangle
- * on the barrier in `wide`. The ripple already displaces the surface, so its
- * analytic derivative gives a real normal for nothing: `dz/dw` against the
- * flag's own width. That normal is keyed in VIEW space, deliberately —
- * `track/environment.js` has no handle on the sun, and a fixed world-space key
- * would be wrong at three of the nine shot times of day.
+ * FLAGS ARE SHADED CLOTH, NOT A FLAT FILL. The ripple already displaces the
+ * surface, so its analytic derivative gives a real normal for free: `dz/dw`
+ * against the flag's own width, keyed in VIEW space (the environment has no
+ * handle on the sun, and a world-space key is wrong at several times of day).
  */
 export const FLAG_VERT = `
 attribute float aPhase;
@@ -102,10 +96,9 @@ void main() {
 `
 
 /**
- * Instanced grass cards. The card SHRINKS with view distance instead of
- * fading: an alpha ramp on a discard-based material either pops or needs
- * sorting, whereas collapsing the quad toward its own root is free and
- * order-independent. `uFade = (start, end)` in metres.
+ * Instanced grass cards. The card SHRINKS with view distance instead of fading:
+ * an alpha ramp on a discard-based material either pops or needs sorting.
+ * `uFade = (start, end)` in metres.
  */
 export const TUFT_VERT = `
 attribute vec3 aTint;
@@ -181,26 +174,14 @@ export function breakTiling<T extends THREE.Material>(
 /**
  * Turf grade — the single most important thing in the whole trackside frame.
  *
- * The shared `grass()` generator bakes a saturated primary green. Real circuit
- * grass in sun is a *desaturated yellow-green*, and it is not one colour: it
- * runs from a cold shadowed olive in the sward to bleached straw on the crowns.
- * So this throws the baked albedo's *luminance* through a three-stop turf ramp
- * and keeps only its spatial detail.
+ * The shared `grass()` generator bakes a saturated primary green; this throws
+ * the baked albedo's *luminance* through a three-stop turf ramp and keeps only
+ * its spatial detail.
  *
- * THE BLUE CHANNEL IS THE WHOLE ARGUMENT. The ramp used to run at B/G ≈ 0.50 in
- * sRGB and survived only because the sky IBL put the blue back; round 5 traded
- * IBL for key and the same albedo came out at B/G 0.36 and 64 % saturation —
- * fluorescent chartreuse. Measured, sunlit verge in `chase`: r4 (84,89,58)
- * s 34.7 -> r5 (93,101,38) s 62.5.
- *
- * A real diffuse turf albedo is about R 0.05 : G 0.10 : B 0.045 in LINEAR light,
- * which is B/G ≈ 0.67 once encoded to sRGB. Every stop of every ramp below
- * therefore sits at B/G 0.66-0.72. Do not "fix" a washed-out look by pulling
- * the blue back out; if the field reads flat, move `mid` DOWN in value.
- *
- * On top of that: mown stripes (reflectance differs by ~12 %), two octaves of
- * colour macro so a 400 m field is not one flat card, and an optional
- * darkening toward the barrier where the machine cannot reach.
+ * THE BLUE CHANNEL IS THE WHOLE ARGUMENT. Every stop of every ramp sits at
+ * B/G 0.66-0.72, because a real diffuse turf albedo (R 0.05 : G 0.10 : B 0.045
+ * linear) is B/G ≈ 0.67 once encoded to sRGB. Do not "fix" a washed-out look by
+ * pulling the blue back out; if the field reads flat, move `mid` DOWN in value.
  *
  *   stripe.x  metres per stripe (0 disables)
  *   stripe.y  0 = stripes run along UV.y (lateral bands), 1 = along UV.x
@@ -280,7 +261,7 @@ float turfNoise( vec2 p ) {
   turf = mix( turf, uTurfDry, smoothstep( 0.54, 0.96, mm ) * 0.72 );
   turf = mix( turf, uTurfShadow, smoothstep( 0.46, 0.06, mm ) * 0.58 );
   turf *= 0.88 + 0.24 * m3;
-  // Tuft-scale value break (0.6 m and 2 m), which keeps the ground from going
+  // Tuft-scale value break (0.6 m and 2 m) keeps the ground from going flat.
   float turfFar = 1.0 - smoothstep( 130.0, 260.0, length( vTurfW - cameraPosition ) );
   vec2 fr = vec2( vTurfW.x * 0.802 - vTurfW.z * 0.597, vTurfW.x * 0.597 + vTurfW.z * 0.802 );
   float f1 = turfNoise( fr * 1.70 + 4.1 );
@@ -355,16 +336,12 @@ export function spriteMaterial(
 }
 
 /**
- * TRACKSIDE PEOPLE — real geometry, not paper.
- *
- * These used to be camera-facing quads carrying one flat saturated fill each,
- * which at the 40 m of the `grid` shot read exactly as cut-outs standing on
- * the tarmac. A pit crew is the closest human reference in the frame and it has
- * to have a head, arms, legs and internal shading.
+ * TRACKSIDE PEOPLE — real geometry, not paper: a pit crew is the closest human
+ * reference in the frame and has to have a head, arms, legs and internal shading.
  *
  * ~430 triangles, one InstancedMesh per pose. `mask = 1` marks the overall —
- * the parts the per-instance team colour tints; skin, gloves and boots stay
- * where they are painted. Sleeves and legs sit 12–22 % darker than the chest.
+ * the parts the per-instance team colour tints. Sleeves and legs sit 12–22 %
+ * darker than the chest.
  *
  * `pose`: 0 standing, 1 crouched over a wheel gun, 2 arms raised.
  */
@@ -373,7 +350,7 @@ export const FIGURE_POSES = 9
 export function figureGeometry(pose: number): THREE.BufferGeometry {
   return assets.geometry(`env/figure-${pose}`, () => {
     const k = new Kit(1.1)
-    // those parts is a shade multiplier only. `mask 1` is the overall.
+    // Skin, gloves and boots stay painted; `mask 1` is the overall.
     const MKIT = 1,
       MSKIN = 2
     const dark = 0x1a1c20
@@ -610,7 +587,7 @@ export function figureMaterial() {
           '#include <common>',
           '#include <common>\nvarying float vApexFill;',
         )
-        // its kit hue instead of turning into a white silhouette.
+        // The fill tints the kit hue instead of turning the figure white.
         .replace(
           '#include <emissivemap_fragment>',
           '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vApexFill * diffuseColor.rgb;',
