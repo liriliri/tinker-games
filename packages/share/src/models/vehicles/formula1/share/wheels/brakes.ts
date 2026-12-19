@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { loft, mergeGeometries } from '../../../../../lib/three/geometry'
+import { loftSolid } from '../chassis/geometry'
+import { mergeGeometries } from '../../../../../lib/three/geometry'
 import { clamp, lerp } from '../../../../../lib/math'
 import { circlePoly } from './geometry'
 
@@ -162,8 +163,9 @@ export function buildBrakeDuctGeometry(
     parts.push(rib)
   }
 
-  const fence = new THREE.BoxGeometry(0.011, 0.3, 0.33)
-  fence.translate(inner - out * 0.012, -0.01, fore * 0.015)
+  const fence = new THREE.CylinderGeometry(0.184, 0.184, 0.012, high ? 48 : 24)
+  fence.rotateZ(Math.PI / 2)
+  fence.translate(inner - out * 0.012, 0, 0)
   parts.push(fence)
 
   const mouthRing = (
@@ -185,24 +187,25 @@ export function buildBrakeDuctGeometry(
     }
     return pts
   }
+  // Keep the bend inboard of the sidewall until it reaches the hub.
+  const mouthX = -out * (halfWidth + 0.071)
+  const mouthY = -0.042
   const sections = [
-    mouthRing(fore * 0.392, inner - out * 0.034, -0.048, 0.04, 0.072, 3.4),
-    mouthRing(fore * 0.33, inner - out * 0.03, -0.05, 0.043, 0.074, 3.2),
-    mouthRing(fore * 0.235, inner - out * 0.02, -0.056, 0.048, 0.07, 2.8),
-    mouthRing(fore * 0.13, inner + out * 0.004, -0.062, 0.052, 0.062, 2.4),
-    mouthRing(fore * 0.04, inner + out * 0.03, -0.058, 0.052, 0.056, 2.2),
+    mouthRing(fore * 0.184, mouthX, mouthY, 0.023, 0.036, 3),
+    mouthRing(fore * 0.243, mouthX, mouthY, 0.027, 0.044, 3),
+    mouthRing(fore * 0.247, mouthX, mouthY, 0.03, 0.047, 3),
+    mouthRing(fore * 0.243, mouthX, mouthY, 0.034, 0.051, 3),
+    mouthRing(fore * 0.196, mouthX, mouthY, 0.035, 0.053, 3),
+    mouthRing(fore * 0.15, mouthX + out * 0.012, -0.048, 0.039, 0.055, 2.6),
+    mouthRing(fore * 0.108, mouthX + out * 0.04, -0.052, 0.046, 0.057, 2.4),
+    mouthRing(fore * 0.052, inner + out * 0.015, -0.046, 0.042, 0.055, 2.2),
   ]
   if (fore > 0) sections.reverse()
-  const inlet = loft(sections, { closed: true, caps: false })
-  inlet.computeVertexNormals()
+  const inlet = loftSolid(sections, { closed: true })
   parts.push(inlet)
 
-  const lip = new THREE.TorusGeometry(0.056, 0.0055, 6, 20)
-  lip.scale(0.76, 1.3, 1)
-  lip.translate(inner - out * 0.034, -0.048, fore * 0.392)
-  parts.push(lip)
-  const splitter = new THREE.BoxGeometry(0.062, 0.006, 0.07)
-  splitter.translate(inner - out * 0.032, -0.048, fore * 0.36)
+  const splitter = new THREE.BoxGeometry(0.056, 0.004, 0.05)
+  splitter.translate(mouthX, mouthY, fore * 0.211)
   parts.push(splitter)
 
   if (high) {

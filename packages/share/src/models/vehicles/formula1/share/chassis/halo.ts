@@ -75,7 +75,6 @@ export function sweepUpLocked(
     )
   }
   const g = loft(sections, { closed: true, caps: true })
-  g.computeVertexNormals()
   return { geometry: g, sections }
 }
 
@@ -97,7 +96,7 @@ export function buildHalo(D: DetailSpec): THREE.BufferGeometry {
 
   const PYL_Y0 = 0.56,
     PYL_Y1 = 0.762
-  const PYL_Z0 = -0.7,
+  const PYL_Z0 = -0.755,
     PYL_Z1 = -0.764
   const rows: VerticalRow[] = []
   const steps = D.extras ? 8 : 3
@@ -108,7 +107,7 @@ export function buildHalo(D: DetailSpec): THREE.BufferGeometry {
       ring: strutRing(
         D.extras ? 14 : 8,
         PYL_Z0 + t * (PYL_Z1 - PYL_Z0),
-        0.21 - t * 0.096,
+        0.15 - t * 0.036,
         0.056 - t * 0.026,
       ),
     })
@@ -117,7 +116,7 @@ export function buildHalo(D: DetailSpec): THREE.BufferGeometry {
 
   if (D.extras) {
     const fillet: VerticalRow[] = []
-    const fsteps = D.extras ? 6 : 2
+    const fsteps = 6
     for (let k = 0; k <= fsteps; k++) {
       const t = k / fsteps
       const flare = Math.pow(1 - t, 1.8)
@@ -125,8 +124,8 @@ export function buildHalo(D: DetailSpec): THREE.BufferGeometry {
         y: PYL_Y0 + t * 0.076,
         ring: strutRing(
           D.extras ? 14 : 8,
-          PYL_Z0 - t * 0.024,
-          0.21 + flare * 0.146,
+          PYL_Z0 - flare * 0.025,
+          0.15 + flare * 0.05,
           0.056 + flare * 0.086,
         ),
       })

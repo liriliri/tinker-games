@@ -226,6 +226,7 @@ export class WheelMaterialFactory {
           `#include <emissivemap_fragment>
          {
            float g = smoothstep(0.44, 0.86, vDuctR) * (1.0 - smoothstep(1.20, 1.58, vDuctR));
+           g *= smoothstep(-0.13, -0.095, vDuctA);
            totalEmissiveRadiance += mix(uGlowCool, uGlowHot, 0.46) * g * 0.78;
 
            vec3 wN = inverseTransformDirection(normal, viewMatrix);

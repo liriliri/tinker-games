@@ -39,8 +39,10 @@ const TUB: Station[] = [
 ]
 
 const coverFront: Station[] = [
-  { z: -0.09, hw: 0.072, yBot: 0.6, yTop: 0.975, nTop: 2.6, nBot: 3.0 },
-  { z: 0.06, hw: 0.116, yBot: 0.545, yTop: 0.995, nTop: 3.0, nBot: 3.4 },
+  { z: -0.046, hw: 0.008, yBot: 0.649, yTop: 0.846, nTop: 2.6, nBot: 3.0 },
+  { z: -0.032, hw: 0.056, yBot: 0.596, yTop: 0.897, nTop: 2.6, nBot: 3.0 },
+  { z: 0.06, hw: 0.116, yBot: 0.545, yTop: 0.925, nTop: 3.0, nBot: 3.4 },
+  { z: 0.142, hw: 0.143, yBot: 0.495, yTop: 0.98, nTop: 3.0, nBot: 3.4 },
 ]
 const coverTail: Station[] = [
   { z: 2.26, hw: 0.06, yBot: 0.306, yTop: 0.474, nTop: 2.6, nBot: 2.5 },
@@ -320,7 +322,7 @@ export function buildSidepodInlet(
     return {
       ...mouth,
       z: depth,
-      x: side * THREE.MathUtils.lerp(skin.x!, st.x!, t),
+      x: THREE.MathUtils.lerp(skin.x!, side * st.x!, t),
       hw: mouth.hw * scale,
       yBot: y - (height * scale) / 2,
       yTop: y + (height * scale) / 2,
@@ -387,7 +389,7 @@ export function buildScoop(kit: FormulaKit, ring: number) {
     [
       inside,
       { ...inside, z: 0.048, hw: inside.hw * 0.86 },
-      { ...inside, z: 0.142, hw: 0.004, yBot: 1.03, yTop: 1.035 },
+      { ...inside, z: 0.142, hw: 0, yBot: 1.03, yTop: 1.03 },
     ],
     ring,
   )
@@ -400,36 +402,4 @@ export function buildScoop(kit: FormulaKit, ring: number) {
     shell,
     trim: mergeGeometries([matteUV(duct), matteUV(stem), matteUV(camera)]),
   }
-}
-
-export function buildHoopInlets(D: DetailSpec): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = []
-  for (const side of [-1, 1]) {
-    parts.push(
-      buildInletThroat(
-        [
-          {
-            z: -0.04,
-            x: side * 0.104,
-            hw: 0.034,
-            yBot: 0.7,
-            yTop: 0.82,
-            nTop: 3.0,
-            nBot: 3.0,
-          },
-          {
-            z: 0.12,
-            x: side * 0.108,
-            hw: 0.024,
-            yBot: 0.716,
-            yTop: 0.796,
-            nTop: 2.6,
-            nBot: 2.6,
-          },
-        ],
-        Math.max(8, D.ring >> 2),
-      ),
-    )
-  }
-  return mergeGeometries(parts)
 }

@@ -22,7 +22,6 @@ export interface CarMaterials extends TeamDecalMaterials {
   haloTip: THREE.MeshPhysicalMaterial
   decal: THREE.MeshStandardMaterial
   extra: THREE.Material[]
-  helmet?: THREE.Material
   [key: string]:
     | THREE.Material
     | THREE.Material[]

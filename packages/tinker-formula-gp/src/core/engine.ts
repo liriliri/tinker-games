@@ -365,7 +365,6 @@ const BODY_LOD: Record<string, number> = {
   carbonMatte: 3,
   carbon: 3,
   cockpitTrim: 2,
-  helmet: 2,
   glass: 1,
   darkMetal: 1,
   exhaust: 1,
@@ -381,7 +380,6 @@ const BODY_SHADOW_LOD: Record<string, number> = {
   carbonMatte: 3,
   carbon: 3,
   cockpitTrim: 1,
-  helmet: 1,
   glass: 0,
   darkMetal: 1,
   exhaust: 0,
@@ -494,7 +492,10 @@ class CarLOD {
         const bucket = n.slice(5)
         add(child, BODY_LOD[bucket] ?? 3, BODY_SHADOW_LOD[bucket] ?? 3)
       } else if (n === 'teamDecals') add(child, 0)
-      else if (child === model.driver.root && model.detail === 'low') add(child, 0)
+      else if (child === model.driver.root && model.detail === 'low') {
+        add(model.driver.body, 0)
+        add(model.driver.helmet, 2)
+      }
     }
 
     const set = model.wheels

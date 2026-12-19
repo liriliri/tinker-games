@@ -1,7 +1,15 @@
 import * as THREE from 'three'
 import { loft, mergeGeometries } from '../../../../../lib/three/geometry'
+import { HUB_Z, WHEEL_CENTER, WHEEL_TILT } from '../steering/geometry'
 import type { BodySpec } from './body'
-import { bodySection, bodyUV, loftSolid, matteUV, stationAt } from './geometry'
+import {
+  bodySection,
+  bodyUV,
+  loftSolid,
+  matteUV,
+  plateGeometry,
+  stationAt,
+} from './geometry'
 
 // The painted shell, carbon lip and liner all use the same cut edge.
 export function buildCockpit(D: BodySpec) {
@@ -46,16 +54,16 @@ export function buildCockpit(D: BodySpec) {
     ],
     { closed: true },
   )
-  const idx = shell.getIndex()!
+  // Each loft cell has two triangles. Keep the end caps after the last row.
+  const indices = shell.getIndex()!.array
   const faces: number[] = []
-  for (let i = 0; i < idx.count; i += 3) {
-    const a = idx.getX(i)
-    const row = Math.floor(a / (count + 1)) - front.length
-    const column = a % (count + 1)
-    if (row >= 0 && row < rows.length - 1 && column >= right && column < left)
-      continue
-    faces.push(a, idx.getX(i + 1), idx.getX(i + 2))
+  let start = 0
+  for (let row = front.length; row < front.length + rows.length - 1; row++) {
+    const offset = row * count
+    for (let i = start; i < (offset + right) * 6; i++) faces.push(indices[i])
+    start = (offset + left) * 6
   }
+  for (let i = start; i < indices.length; i++) faces.push(indices[i])
   shell.setIndex(faces)
   shell.computeVertexNormals()
 
@@ -73,7 +81,6 @@ export function buildCockpit(D: BodySpec) {
     [edge, inset(0.985, 0.535), inset(0.88, 0.35), inset(0.69, 0.235)],
     { closed: true },
   )
-  liner.computeVertexNormals()
   const rim = new THREE.TubeGeometry(
     new THREE.CatmullRomCurve3(edge, true),
     D.extras ? 96 : 44,
@@ -86,28 +93,55 @@ export function buildCockpit(D: BodySpec) {
     0.22,
     -0.32,
   )
+  const backrest = plateGeometry(
+    [
+      [-0.232, 0.232],
+      [-0.211, 0.297],
+      [-0.186, 0.345],
+      [-0.154, 0.384],
+      [-0.099, 0.452],
+      [-0.052, 0.504],
+      [-0.04, 0.54],
+      [-0.004, 0.54],
+      [-0.064, 0.437],
+      [-0.176, 0.232],
+    ],
+    0.28,
+    { bevel: 0.014 },
+  )
   const headrest = new THREE.CapsuleGeometry(0.084, 0.28, 3, 12)
   headrest
     .rotateZ(Math.PI / 2)
     .scale(1, 1.3, 0.88)
     .translate(0, 0.565, 0.022)
   const pads = [-1, 1].map((side) =>
-    new THREE.CapsuleGeometry(0.043, 0.172, 3, 10)
+    new THREE.CapsuleGeometry(0.037, 0.094, 3, 10)
       .rotateX(Math.PI / 2)
       .scale(1, 1.5, 1)
-      .translate(side * 0.214, 0.583, -0.088),
+      .translate(side * 0.214, 0.63, -0.017),
   )
   const dash = new THREE.BoxGeometry(0.32, 0.133, 0.058).translate(
     0,
     0.514,
     -0.69,
   )
-  const column = new THREE.CylinderGeometry(0.026, 0.035, 0.15, 12)
-    .rotateX(1.24)
-    .translate(0, 0.558, -0.63)
+  const columnLength = 0.05
+  const column = new THREE.CylinderGeometry(0.012, 0.02, columnLength, 16)
+    .rotateX(Math.PI / 2)
+    .translate(0, 0, HUB_Z - columnLength / 2)
+    .rotateX(WHEEL_TILT)
+    .translate(WHEEL_CENTER.x, WHEEL_CENTER.y, WHEEL_CENTER.z)
   return {
     shell: bodyUV(shell),
     carbon: matteUV(rim),
-    trim: mergeGeometries([liner, base, headrest, ...pads, dash, column]),
+    trim: mergeGeometries([
+      liner,
+      base,
+      backrest,
+      headrest,
+      ...pads,
+      dash,
+      column,
+    ]),
   }
 }

@@ -16,7 +16,6 @@ import {
   buildEngineCover,
   buildFin,
   buildScoop,
-  buildHoopInlets,
   bodySpec,
   buildNose,
   buildNoseChamfer,
@@ -25,7 +24,6 @@ import {
   buildSidepod,
   buildSidepodInlet,
 } from './chassis/body'
-import { buildHelmetShell, buildVisor, buildVisorBezel } from './chassis/helmet'
 import { buildCockpit } from './chassis/cockpit'
 import { createDriver } from './driver'
 import {
@@ -43,7 +41,6 @@ import {
   TRACK_REAR,
   detailOf,
 } from './chassis/spec'
-import { createHelmetMaterial } from './livery/helmet'
 import { createCarMaterials } from './materials/createMaterials'
 import type { CarMaterials } from './materials/types'
 import type { CarEntry, FormulaKit, DetailLevel } from './types'
@@ -56,7 +53,6 @@ type ChassisBucketName =
   | 'carbon'
   | 'carbonMatte'
   | 'cockpitTrim'
-  | 'helmet'
   | 'darkMetal'
   | 'glass'
   | 'exhaust'
@@ -124,17 +120,13 @@ function buildChassisGeometry(
     add('paint', scoop.shell)
     add('carbonMatte', scoop.trim)
     if (D.extras) {
-      add('carbonMatte', buildHoopInlets(D))
       add('carbonMatte', buildLouvres(D))
       add('carbonMatte', buildShutlines(D))
     }
 
     add('cockpitTrim', cockpit.trim)
     add('carbonMatte', cockpit.carbon)
-    add('helmet', buildHelmetShell(D))
     if (D.extras) {
-      add('cockpitTrim', buildVisorBezel(D))
-      add('glass', buildVisor(D))
       add('glass', buildMirrorGlass())
     }
 
@@ -228,7 +220,6 @@ export class CarModel {
 
     const liveryTex = opts.liveryTexture ?? null
     this.materials = createCarMaterials(entry.team, liveryTex)
-    this.materials.helmet = createHelmetMaterial(entry.team, entry.driver)
 
     const { buckets, drsFlap } = buildChassisGeometry(this.detail, this.chassis)
     this.bodyMeshes = []
@@ -247,7 +238,7 @@ export class CarModel {
 
     if (this.materials.decorate) this.group.add(this.materials.decorate(entry))
 
-    this.driver = createDriver(entry.team, this.detail)
+    this.driver = createDriver(entry, this.detail)
     this.group.add(this.driver.root)
     this.drsPivot = new THREE.Group()
     this.drsPivot.position.copy(DRS_HINGE)
