@@ -8,7 +8,10 @@
  */
 
 import * as THREE from 'three'
-import { setTextureAnisotropy, disposeAll as disposeTextures } from '../../../../textures/share/surface'
+import {
+  setTextureAnisotropy,
+  disposeAll as disposeTextures,
+} from '../../../../textures/share/surface'
 
 /** Shape of a value that the registry may dispose of. */
 interface DisposableAsset {

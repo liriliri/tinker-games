@@ -1,6 +1,11 @@
 import { clamp } from '../../lib/math'
 import { seamlessFbm } from '../share/noise'
-import { bakeSurface, cached, type MaterialMaps, type RGB } from '../share/surface'
+import {
+  bakeSurface,
+  cached,
+  type MaterialMaps,
+  type RGB,
+} from '../share/surface'
 
 export interface FabricOptions {
   size?: number
