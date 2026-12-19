@@ -117,14 +117,8 @@ export const standsPart = {
     const mat = assets.material('env/stand', grandstandMaterial)
 
     this._stands = this._standPlacements()
-    /**
-     * ONE DRAW CALL FOR THE WHOLE RING. The main straight needs a dozen modules
-     * on its own and the row was one `Mesh` each. `environment.grandstands` is a
-     * documented contract (`audio/engine.js` builds its occlusion boxes off it),
-     * so the list survives as invisible proxies carrying the same geometry and
-     * world matrix — `Box3.setFromObject` does not test visibility, and an
-     * invisible child costs nothing to render.
-     */
+    // Audio keeps one invisible proxy per stand while the renderer partitions
+    // the visible instances into cells.
     const stands = new THREE.InstancedMesh(geo, mat, this._stands.length)
     stands.name = 'StandModules'
     stands.castShadow = true

@@ -27,7 +27,10 @@ export interface FigurePose {
  */
 export const SKIN_TONES = [0xc59a74, 0x9a6a45, 0xe0b491, 0x74492c, 0xb07f55]
 export const FIGURE_POSES = 9
-export function figureGeometry(pose: number): THREE.BufferGeometry {
+export function figureGeometry(
+  pose: number,
+  compact = false,
+): THREE.BufferGeometry {
   const k = new Kit(1.1)
   // Skin, gloves and boots stay painted; `mask 1` is the overall.
   const MKIT = 1,
@@ -147,6 +150,13 @@ export function figureGeometry(pose: number): THREE.BufferGeometry {
       split: [0.16, -0.14],
     },
   ][pose]
+  if (compact) {
+    for (const x of [-0.105, 0.105])
+      limb(x, J.ankle, J.hip, 0.06, 0.085, 0xdcdcdc, MKIT)
+    limb(0, J.hip, J.sh, 0.18, 0.24, 0xffffff, MKIT)
+    k.box(0.22, 0.26, 0.23, { y: J.sh[0] + 0.17, z: J.sh[1], mask: MSKIN })
+    return k.build()
+  }
   const split = J.split ?? [0, 0]
   const armSplit = J.armSplit ?? [0, 0]
   const armY = J.armY ?? [0, 0]

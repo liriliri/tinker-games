@@ -157,6 +157,7 @@ export const sceneryPart = {
       mats.forEach((m, i) => inst.setMatrixAt(i, m))
       inst.instanceMatrix.needsUpdate = true
       inst.computeBoundingSphere()
+      inst.userData.fadeDepth = FADE.y
       group.add(inst)
     }
     return group
@@ -180,8 +181,8 @@ export const sceneryPart = {
         }),
     )
 
-    const canopyGeo = (cell: number): THREE.BufferGeometry =>
-      assets.geometry(`env/canopy-${cell}`, () => canopyGeometry(cell))
+    // A crown already contains all four atlas cells. Tree transforms supply rotation and scale.
+    const canopyGeo = assets.geometry('env/canopy-0', () => canopyGeometry(0))
     const canopyMat = assets.material('env/canopyMat', () => {
       const m = new THREE.MeshStandardMaterial({
         map: assets.texture('env/crowns', treeCrown.create),
@@ -289,35 +290,22 @@ export const sceneryPart = {
     }
 
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, placed)
+    trunks.name = 'TreeTrunks'
     trunks.castShadow = true
     trunks.receiveShadow = true
     for (let i = 0; i < placed; i++) trunks.setMatrixAt(i, trunkM[i])
     trunks.instanceMatrix.needsUpdate = true
     group.add(trunks)
 
-    for (let cell = 0; cell < 4; cell++) {
-      const sel = []
-      for (let i = cell; i < placed; i += 4) sel.push(i)
-      if (!sel.length) continue
-      const canopies = new THREE.InstancedMesh(
-        canopyGeo(cell),
-        canopyMat,
-        sel.length,
-      )
-      const tc = new Float32Array(sel.length * 3)
-      sel.forEach((src, k) => {
-        canopies.setMatrixAt(k, trunkM[src])
-        tc[k * 3] = tints[src * 3]
-        tc[k * 3 + 1] = tints[src * 3 + 1]
-        tc[k * 3 + 2] = tints[src * 3 + 2]
-      })
-      canopies.instanceColor = new THREE.InstancedBufferAttribute(tc, 3)
-      canopies.instanceMatrix.needsUpdate = true
-      canopies.instanceColor.needsUpdate = true
-      canopies.castShadow = true
-      canopies.name = `Canopy-${cell}`
-      group.add(canopies)
-    }
+    const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, placed)
+    canopies.instanceMatrix.copy(trunks.instanceMatrix)
+    canopies.instanceColor = new THREE.InstancedBufferAttribute(
+      new Float32Array(tints),
+      3,
+    )
+    canopies.castShadow = true
+    canopies.name = 'Canopy'
+    group.add(canopies)
 
     const bushGeo = assets.geometry('env/bush', bushGeometry)
     const bushMat = assets.material(
@@ -371,6 +359,7 @@ export const sceneryPart = {
     }
     if (bushes.length) {
       const bush = new THREE.InstancedMesh(bushGeo, bushMat, bushes.length)
+      bush.name = 'Bushes'
       bush.castShadow = true
       bushes.forEach((m, i) => bush.setMatrixAt(i, m))
       bush.instanceMatrix.needsUpdate = true

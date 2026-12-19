@@ -1,3 +1,4 @@
+import type { QualityTier } from '../view/quality'
 /** Race session data types: cars, timing, strategy and control state. */
 import * as THREE from 'three'
 import { type TyreCompound } from 'tinker-share/models/vehicles/formula1'
@@ -157,6 +158,7 @@ export interface RaceCarAi {
   persona?: AiPersona
   compound?: TyreCompound | null
   tyreLife?: number
+  lateralBias?: number
   launched?: boolean
   launchTimer?: number
   mode?: string
@@ -265,7 +267,7 @@ export interface InstancedMarshalMesh extends THREE.Object3D {
 
 export interface RaceEngine {
   configureGrid(driver: number, livery: number): void
-  postfx: { setQuality(name: string): unknown; resetHistory(): void }
+  setQuality(name: QualityTier): void
   input: { reset(): void }
   field: OpponentField
   environment: RaceEnvironment | null
@@ -597,7 +599,7 @@ export interface FrontEndConfig {
   glass: boolean
   volume: number
   assists: boolean
-  quality: string
+  quality: QualityTier
 }
 
 export interface WeatherSwatchInput {

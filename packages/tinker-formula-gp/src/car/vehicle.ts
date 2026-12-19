@@ -214,6 +214,18 @@ interface VehicleControls {
   clutch?: number
 }
 
+const NEUTRAL_CONTROLS: VehicleControls = {
+  clutch: 0,
+  steer: 0,
+  throttle: 0,
+  brake: 0,
+  drs: false,
+  ers: false,
+  shiftUp: false,
+  shiftDown: false,
+  autoGearbox: true,
+}
+
 interface VehicleWake {
   dirty: number
   tow: number
@@ -271,6 +283,7 @@ interface VehicleOptions {
 }
 
 export interface VehicleResetOptions {
+  preserveHeat?: boolean
   s?: number
   lateral?: number
   speed?: number
@@ -690,16 +703,7 @@ export class Vehicle {
   drsBlend = 0
   wake: VehicleWake = { dirty: 0, tow: 0, gap: Infinity }
 
-  controls: VehicleControls = {
-    steer: 0,
-    throttle: 0,
-    brake: 0,
-    drs: false,
-    ers: false,
-    shiftUp: false,
-    shiftDown: false,
-    autoGearbox: true,
-  }
+  controls: VehicleControls = { ...NEUTRAL_CONTROLS }
 
   wheelSpin = [0, 0, 0, 0]
   wheelOmega = [0, 0, 0, 0]
@@ -838,7 +842,12 @@ export class Vehicle {
 
   // -- lifecycle -------------------------------------------------------------
 
-  reset({ s = 0, lateral = 0, speed = 0 }: VehicleResetOptions = {}): this {
+  reset({
+    s = 0,
+    lateral = 0,
+    speed = 0,
+    preserveHeat = false,
+  }: VehicleResetOptions = {}): this {
     const cfg = this.cfg
     const sm = this.circuit!.sampleAt(s, _sample)
     this.circuit!.pointAt(s, lateral, 0, this.position)
@@ -849,6 +858,7 @@ export class Vehicle {
     this.trackS = this.circuit!.wrapS(s)
     this._lastS = this.trackS
     this.trackLateral = lateral
+    this.setControls(NEUTRAL_CONTROLS)
 
     this.heave = 0
     this.heaveVel = 0
@@ -866,10 +876,12 @@ export class Vehicle {
       this.tanAlpha[i] = 0
       this.suspension[i] = 0
       this.lockup[i] = 0
-      this.tyreTemp[i] = 88
-      this.tyreCore[i] = 84
-      this.tyreCarcass[i] = 72
-      this.brakeTemp[i] = 340
+      if (!preserveHeat) {
+        this.tyreTemp[i] = 88
+        this.tyreCore[i] = 84
+        this.tyreCarcass[i] = 72
+        this.brakeTemp[i] = 340
+      }
       this._absRelease[i] = 0
     }
     this.gear = this._gearForSpeed(speed)
@@ -1765,6 +1777,14 @@ export class Vehicle {
   }
 
   // -- pose and telemetry ----------------------------------------------------
+
+  /** Collision corrections must move the integration origin with the body. */
+  displace(dx: number, dz: number): void {
+    this.position.x += dx
+    this.position.z += dz
+    this._cg.x += dx
+    this._cg.z += dz
+  }
 
   _updateCg(): void {
     _F.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw))

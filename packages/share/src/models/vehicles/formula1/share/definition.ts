@@ -30,11 +30,17 @@ export function formula1Definition(info: ModelInfo, kit: FormulaKit) {
     ],
   }
 
-  function createCar(entry: CarEntry, detail: DetailLevel, seat?: number) {
+  function createCar(
+    entry: CarEntry,
+    detail: DetailLevel,
+    seat?: number,
+    distant = false,
+  ) {
     return createCarModel(entry, {
       chassis: kit,
       liveryTexture: buildLiveryTexture(entry.team, entry.driver, seat),
       detail,
+      distant,
     })
   }
 

@@ -1,3 +1,4 @@
+import { createDistantCar } from './distant'
 import { buildHalo } from './chassis/halo'
 import { assets } from './assets'
 import { mergeGeometries } from '../../../../lib/three/geometry'
@@ -190,6 +191,7 @@ interface CarAnchors {
 interface CarModelOptions {
   liveryTexture?: THREE.Texture | null
   chassis: FormulaKit
+  distant?: boolean
   detail?: string
 }
 
@@ -197,6 +199,8 @@ export class CarModel {
   readonly chassis: FormulaKit
   entry: CarEntry
   detail: DetailLevel
+  readonly near: THREE.Group
+  readonly far?: THREE.Mesh
   group: THREE.Group
   materials: CarMaterials
   bodyMeshes: THREE.Mesh[]
@@ -259,6 +263,16 @@ export class CarModel {
       chassis: this.group,
       detail: this.detail,
     })
+
+    this.near = this.group
+    if (opts.distant) {
+      this.group = new THREE.Group()
+      this.group.name = this.near.name
+      this.near.name = 'nearCar'
+      this.far = createDistantCar(entry.team)
+      this.far.visible = false
+      this.group.add(this.near, this.far)
+    }
 
     this.anchors = {
       cockpitEye: new THREE.Vector3(0, 0.685, -0.245),

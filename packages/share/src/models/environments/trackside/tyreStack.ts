@@ -4,8 +4,11 @@ import { Kit } from '../../../lib/three/kit'
 import models from './models'
 import { propDefinition } from '../../share/definition'
 
-export function tyreStackGeometry(): THREE.BufferGeometry {
+export function tyreStackGeometry(compact = false): THREE.BufferGeometry {
   const k = new Kit(1.2)
+  if (compact) {
+    return k.cyl(0.365, 1, 8, { y: 0.5, colour: 0x242428 }).build()
+  }
   for (let i = 0; i < 4; i++) {
     k.cyl(0.365, 0.155, 12, {
       y: 0.09 + i * 0.25,

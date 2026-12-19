@@ -1,3 +1,4 @@
+import { DEFAULT_QUALITY } from '../view/quality'
 import { F_NUM, F_UI } from '../ui/hudTheme'
 import { label } from '../lib/i18n'
 /** The shell around the race: menus, setup and the attract-mode camera. */
@@ -259,7 +260,7 @@ export class RaceFrontEnd {
       glass: true,
       volume: 0.7,
       assists: true,
-      quality: 'ultra',
+      quality: DEFAULT_QUALITY,
     }
 
     this._root = null
@@ -779,8 +780,7 @@ export class RaceFrontEnd {
         this.session.setDifficulty(c.difficulty, c.assists)
         break
       case 'quality':
-        e.postfx.setQuality(c.quality)
-        e.postfx.resetHistory()
+        e.setQuality(c.quality)
         break
       case 'laps':
         this.session.totalLaps = c.laps

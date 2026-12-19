@@ -271,12 +271,11 @@ export const circuitQueryPart = {
     }
     return null
   },
-  /** Starting grid slot `i` (0 = pole). Staggered, 8 m apart, alternating sides. */
+  /** Starting grid slot `i` (0 = pole). Staggered, 8.4 m apart, alternating sides. */
 
   gridSlot(this: Circuit, i: number): GridSlot {
-    const row = Math.floor(i / 2)
     const side = i % 2 === 0 ? -1 : 1
-    const s = this.wrapS(-18 - row * 8.4)
+    const s = this.wrapS(-18 - i * 8.4)
     const lateral = side * 3.0
     const sm = this.sampleAt(s)
     return {

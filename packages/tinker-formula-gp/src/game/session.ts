@@ -562,15 +562,18 @@ export class RaceSession {
     return this
   }
 
-  /** Put the field on the grid in classification order and arm the start. */
-  _stageGrid(opts: BeginSessionOptions = {}): void {
-    // No qualifying result to work from (a quick race, or a restart before the
-    // weekend has run its Saturday) — invent a believable one.
-    if (opts.seedGrid !== false && !this.qualifyingResult) {
-      this.seedGrid({ playerSlot: opts.playerSlot ?? this.playerSlot ?? null })
-    }
-    const order = this.gridOrder
-    order.forEach((carIndex, slotIndex) => {
+  get staging(): boolean {
+    return (
+      this.phase === 'formation' ||
+      this.phase === 'grid' ||
+      this.phase === 'countdown'
+    )
+  }
+
+  private _placeOnGrid(): void {
+    // Recreate the player's automatic driver from the stationary grid pose.
+    if (this.engine) this.engine._autoDriver = null
+    this.gridOrder.forEach((carIndex, slotIndex) => {
       const slot = this.circuit.gridSlot(slotIndex)
       const car = this.cars[carIndex]
       car.vehicle.reset({ s: slot.s, lateral: slot.lateral, speed: 0 })
@@ -579,9 +582,11 @@ export class RaceSession {
       st.position = slotIndex + 1
       st.lastS = slot.s
       // `progress` is monotonic metres, so the grid sits just BEHIND the line:
-      // pole on -18 m, the back row a hundred metres further back.
+      // pole on -18 m, each following car another 8.4 m behind.
       st.progress = slot.s - this.circuit.length
+      st.startProgress = st.progress
       if (car.ai) {
+        car.ai.lateralBias = slot.lateral
         car.ai.launched = false
         car.ai.launchTimer = 0
         car.ai.mode = 'race'
@@ -593,6 +598,17 @@ export class RaceSession {
         car.inPit = false
       }
     })
+  }
+
+  /** Put the field on the grid in classification order and arm the start. */
+  _stageGrid(opts: BeginSessionOptions = {}): void {
+    // No qualifying result to work from (a quick race, or a restart before the
+    // weekend has run its Saturday) — invent a believable one.
+    if (opts.seedGrid !== false && !this.qualifyingResult) {
+      this.seedGrid({ playerSlot: opts.playerSlot ?? this.playerSlot ?? null })
+    }
+    const order = this.gridOrder
+    this._placeOnGrid()
 
     // The formation lap is staged over the last ~1.1 km rather than a full lap:
     // that is the part television actually shows — the field streaming down to
@@ -622,7 +638,7 @@ export class RaceSession {
           1 / 60,
         )
         this.state[carIndex].lastS = s
-        this.state[carIndex].progress = -(runIn + back)
+        this.state[carIndex].progress = s - this.circuit.length
       })
     }
     this.countdown = 0
@@ -658,7 +674,7 @@ export class RaceSession {
       if (car.ai) {
         car.ai.launched = true
         car.ai.mode = 'race'
-        car.ai.launchTimer = 9
+        car.ai.launchTimer = 0
       }
       if (this.field) {
         car.distance = 0
@@ -736,14 +752,8 @@ export class RaceSession {
     }
     this.countdown = Math.max(0, 5.0 + this._lightHold! - this._lightsT!)
 
-    // Hold everyone until the lights go out.
-    for (const c of this.cars) {
-      const st = this.state[c.index]
+    for (const st of this.state) {
       if (st.out || st.retired) continue
-      if (c.ai) {
-        c.ai.launched = false
-        c.ai.launchTimer = 0
-      }
       // Jump start: 30 cm of creep before the lights go out.
       if (
         !st.jumpStart &&
@@ -751,15 +761,9 @@ export class RaceSession {
         this._lightsT! > 1.0
       ) {
         st.jumpStart = true
-        this.addPenalty(c.index, 5, 'JUMP START')
+        this.addPenalty(st.index, 5, 'JUMP START')
       }
     }
-    const auto = this.engine?._autoDriver
-    if (auto) {
-      auto.launched = false
-      auto.launchTimer = 0
-    }
-
     if (this._lightsT! >= 5.0 + this._lightHold!) {
       this.lights = 0
       this.environment?.setStartLights?.(0)
@@ -797,23 +801,27 @@ export class RaceSession {
     const ramp = Math.min(1, 0.55 + f.t / 3.0)
     const slow = clamp(remaining / 170, 0.1, 1)
     const leadSpeed = LEAD_PACE * ramp * slow
-    f.dist += leadSpeed * dt
+    f.dist = Math.min(total, f.dist + leadSpeed * dt)
+    const toGrid = total - f.dist
+    const pole = c.gridSlot(0).s
+    const spread = clamp(toGrid / 260, 0, 1)
 
     this.gridOrder.forEach((carIndex, slotIndex) => {
       const car = this.cars[carIndex]
       const st = this.state[carIndex]
       if (st.out || st.retired) return
       // The queue compresses as the leader slows for the grid.
-      const back = slotIndex * lerp(8.4, 11.5, clamp(remaining / 260, 0, 1))
-      const s = c.wrapS(f.s0 + Math.max(0, f.dist - back))
+      const slot = c.gridSlot(slotIndex)
+      const back = lerp(pole - slot.s, slotIndex * 11.5, spread)
+      const s = c.wrapS(pole - toGrid - back)
       // Weave: warming the tyres is the whole point of the lap.
       const weave =
         Math.sin(f.t * 1.7 + slotIndex * 0.9) *
         1.5 *
-        clamp(remaining / total, 0, 1)
-      const home = c.gridSlot(slotIndex).lateral
+        clamp(remaining / total, 0, 1) *
+        Math.min(1, f.t)
       const blend = clamp((remaining - 40) / 170, 0, 1)
-      const lat = lerp(home, c.racingLineOffset(s) + weave, blend)
+      const lat = lerp(slot.lateral, c.racingLineOffset(s) + weave, blend)
       this._kinematic(
         car,
         s,
@@ -822,21 +830,12 @@ export class RaceSession {
         dt,
       )
       st.lastS = car.vehicle.trackS
-      st.progress = -(remaining + back)
+      st.progress = pole - c.length - toGrid - back
     })
 
     this.banner = 'FORMATION LAP'
-    if (f.dist >= total - 2) {
-      // Settle everyone exactly on their box and arm the lights.
-      this.gridOrder.forEach((carIndex, slotIndex) => {
-        const slot = c.gridSlot(slotIndex)
-        const car = this.cars[carIndex]
-        car.vehicle.reset({ s: slot.s, lateral: slot.lateral, speed: 0 })
-        const st = this.state[carIndex]
-        st.lastS = slot.s
-        st.progress = slot.s - c.length
-        st.startProgress = st.progress
-      })
+    if (f.dist >= total) {
+      this._placeOnGrid()
       this.phase = 'grid'
       this._gridTimer = 2.2
       this.banner = 'GRID'
@@ -1310,11 +1309,6 @@ export class RaceSession {
       case 'grid':
         this._gridTimer = this._gridTimer! - dt
         this.banner = 'GRID'
-        for (const c of this.cars)
-          if (c.ai) {
-            c.ai.launched = false
-            c.ai.launchTimer = 0
-          }
         if (this._gridTimer! <= 0) this._armLights()
         break
       case 'countdown':

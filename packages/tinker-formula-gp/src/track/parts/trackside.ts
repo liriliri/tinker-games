@@ -623,7 +623,9 @@ export const tracksidePart = {
     const group = new THREE.Group()
     group.name = 'TyreWalls'
 
-    const geo = assets.geometry('env/tyrestack', tyreStackGeometry)
+    const geo = assets.geometry('env/tyrestack/compact', () =>
+      tyreStackGeometry(true),
+    )
     const mat = assets.material('env/tyrewall', tyreWallMaterial)
     const beltGeo = assets.geometry('env/tyrebelt', tyreBeltGeometry)
     const beltMat = assets.material('env/tyrebeltMat', tyreBeltMaterial)

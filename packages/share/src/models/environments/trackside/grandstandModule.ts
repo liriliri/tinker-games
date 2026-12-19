@@ -7,7 +7,9 @@ import models from './models'
 import { propDefinition } from '../../share/definition'
 import { concreteMaps } from '../../share/surfaces'
 
-export function grandstandModuleGeometry(): THREE.BufferGeometry {
+export function grandstandModuleGeometry(
+  compact = false,
+): THREE.BufferGeometry {
   const k = new Kit(0.45)
   const W = 30,
     ROWS = 20,
@@ -15,6 +17,33 @@ export function grandstandModuleGeometry(): THREE.BufferGeometry {
     TREAD = 0.92
   const H = ROWS * RISE,
     D = ROWS * TREAD
+  const roofY = 2.2 + H * 1.5 + 1.4
+  if (compact) {
+    // Keep the roof, seating slope and fascia aligned with the separate crowd and banners.
+    k.box(W, 2.2, 0.7, { y: 1.1, colour: 0xc9cdd2 })
+    k.box(W, 1, Math.hypot(H, D), {
+      y: 2.2 + H / 2 - 0.5,
+      z: -0.65 - D / 2,
+      rx: Math.atan2(H, D),
+      colour: 0x43567a,
+    })
+    k.box(W, H * 0.5, 0.8, {
+      y: 2.2 + H * 1.25,
+      z: -0.65 - D - 0.4,
+      colour: 0xb6bbc0,
+    })
+    k.box(W, 0.45, D + 3.6, {
+      y: roofY,
+      z: -0.65 - D / 2 - 1.1,
+      colour: 0x9aa0a6,
+    })
+    k.box(W, 1.6, 0.5, { y: roofY + 0.95, z: 1.1, colour: 0x8f959b })
+    for (const x of [-W / 2 + 1.5, 0, W / 2 - 1.5]) {
+      for (const z of [1, -0.65 - D - 0.7])
+        k.box(0.55, roofY, 0.55, { x, y: roofY / 2, z, colour: 0xaeb4ba })
+    }
+    return k.build()
+  }
   k.box(W, 2.2, 0.7, { y: 1.1, colour: 0xc9cdd2 })
   k.box(W, 1.05, 0.26, { y: 2.72, z: 0.28, colour: 0xd4d8dc })
   k.box(W, 0.09, 0.36, { y: 3.28, z: 0.28, colour: 0x9ba1a7 })
@@ -79,7 +108,6 @@ export function grandstandModuleGeometry(): THREE.BufferGeometry {
     z: -0.65 - D - 0.4,
     colour: 0xb6bbc0,
   })
-  const roofY = 2.2 + H + H * 0.5 + 1.4
   k.box(W, 0.45, D + 3.6, {
     y: roofY,
     z: -0.65 - D * 0.5 - 1.1,

@@ -1,3 +1,5 @@
+import { sceneryRule, compactGeometry } from '../track/sceneryLod'
+import { DEFAULT_QUALITY, QUALITY, type QualityTier } from '../view/quality'
 import { snapState, restoreState, type SimSnapshot } from './snapshot'
 import { applyDebugFlags } from './debug'
 /**
@@ -170,7 +172,7 @@ class CarLOD {
       if (o && o.castShadow) casters.push({ obj: o, tier: shadowTier })
     }
 
-    for (const child of model.group.children) {
+    for (const child of model.near.children) {
       const n = child.name || ''
       if (n.startsWith('body:')) {
         const bucket = n.slice(5)
@@ -272,6 +274,11 @@ class CarLOD {
       }
       ;(model as CarModel & { __lodTier?: number }).__lodTier = tier
       this.tiers[tier]++
+      if (model.far) {
+        model.far.visible = tier >= 2
+        model.near.visible = !model.far.visible
+        if (model.far.visible) continue
+      }
 
       const parts = table.parts
       for (const p of parts) p.obj.visible = tier <= p.tier
@@ -294,6 +301,8 @@ class CarLOD {
     for (const car of cars) {
       const table = this._table(car.model)
       car.model.group.visible = true
+      car.model.near.visible = true
+      if (car.model.far) car.model.far.visible = false
       ;(car.model as CarModel & { __lodTier?: number }).__lodTier = 0
       const parts = table.parts
       for (const p of parts) p.obj.visible = true
@@ -314,7 +323,7 @@ const CHUNK_MIN_TRIS = 12000
 /** Aim for roughly this many triangles per chunk: the triangle saving is flat
  *  across a wide range while the draw-call cost is linear in chunk count. */
 const CHUNK_TARGET_TRIS = 16000
-/** Hard ceiling on chunks per source mesh — chunking must not cost more calls. */
+/** Chunk limit for meshes without a fixed cell width. */
 const CHUNK_MAX = 14
 /** Metres of bounding-sphere slack: vertex-shader displacement (crowd bob,
  *  grass, tree sway) pops an exact bound at the frustum edge. */
@@ -322,9 +331,8 @@ const CHUNK_MAX = 14
 // structures lose their self-shadow; the fix is a fifth cascade in lighting.js.
 const CHUNK_PAD = 6
 
-/** Names that must survive as single objects because another module looks them
- *  up: `MarshalPosts` (`game/race.js`), `Grandstands` (`audio/engine.js`), `Crowd` and `StartLights` (`environment.js`). */
-const CHUNK_PROTECT = /MarshalPosts|Grandstand|Crowd|StartLight|Flag/i
+// Preserve gameplay objects, animated flags and invisible audio proxies.
+const CHUNK_PROTECT = /MarshalPosts|StartLight|Flag/i
 
 const _bsA = new THREE.Sphere()
 const _boxA = new THREE.Box3()
@@ -339,6 +347,12 @@ interface NumericArray {
 interface WorldChunk {
   mesh: THREE.Mesh | THREE.InstancedMesh
   sphere: THREE.Sphere
+  near: THREE.BufferGeometry
+  far?: THREE.BufferGeometry
+  detail: number
+  range: number
+  fadeDepth?: number
+  shadow: number
 }
 
 interface ChunkWorldResult {
@@ -356,7 +370,22 @@ function bucketXZ(
   cx: Float32Array,
   cz: Float32Array,
   want: number,
+  cellWidth?: number,
 ): Uint32Array[] | null {
+  if (cellWidth) {
+    // Do not merge isolated cells across the circuit just to meet a triangle budget.
+    const cells = new Map<string, number[]>()
+    for (let i = 0; i < n; i++) {
+      const key =
+        Math.floor(cx[i] / cellWidth) + ',' + Math.floor(cz[i] / cellWidth)
+      let cell = cells.get(key)
+      if (!cell) cells.set(key, (cell = []))
+      cell.push(i)
+    }
+    return cells.size > 1
+      ? Array.from(cells.values(), (cell) => Uint32Array.from(cell))
+      : null
+  }
   let minX = Infinity,
     maxX = -Infinity,
     minZ = Infinity,
@@ -509,7 +538,8 @@ function chunkMesh(
 
   if (isInstancedMesh(mesh)) {
     const n = mesh.count
-    if (n < 16 || baseTris * n < CHUNK_MIN_TRIS) return null
+    const rule = sceneryRule(mesh)
+    if (!rule && (n < 16 || baseTris * n < CHUNK_MIN_TRIS)) return null
     const cx = new Float32Array(n),
       cz = new Float32Array(n)
     for (let i = 0; i < n; i++) {
@@ -521,7 +551,7 @@ function chunkMesh(
       CHUNK_MAX,
       Math.max(2, Math.round((baseTris * n) / CHUNK_TARGET_TRIS)),
     )
-    const buckets = bucketXZ(n, cx, cz, want)
+    const buckets = bucketXZ(n, cx, cz, want, rule?.cell)
     if (!buckets) return null
 
     const out: THREE.InstancedMesh[] = []
@@ -606,6 +636,7 @@ function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
     const jobs: THREE.Object3D[] = []
     root.traverse((o) => {
       if (!isMesh(o) && !isInstancedMesh(o)) return
+      if (!o.visible || !o.parent?.visible) return
       let cur: THREE.Object3D | null = o
       while (cur && cur !== root.parent) {
         if (CHUNK_PROTECT.test(cur.name || '')) return
@@ -653,7 +684,9 @@ function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
     root.updateMatrixWorld(true)
     root.traverse((o) => {
       if (!isMesh(o) && !isInstancedMesh(o)) return
-      if (!o.castShadow) return
+      const rule = isInstancedMesh(o) ? sceneryRule(o) : undefined
+      const fadeDepth = o.userData.fadeDepth as number | undefined
+      if (!o.castShadow && !rule && !fadeDepth) return
       // Measure an InstancedMesh through its own `boundingSphere`, not the
       // geometry's: the geometry's is one instance at the local origin.
       let local: THREE.Sphere | null = null
@@ -667,6 +700,12 @@ function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
       if (!local) return
       chunks.push({
         mesh: o,
+        near: o.geometry,
+        far: compactGeometry(o, rule),
+        range: rule?.range ?? Infinity,
+        fadeDepth,
+        detail: rule?.detail ?? 0,
+        shadow: o.castShadow ? (rule?.shadow ?? SHADOW_CAST_RANGE) : 0,
         sphere: _bsA.copy(local).clone().applyMatrix4(o.matrixWorld),
       })
     })
@@ -874,9 +913,7 @@ export class Engine {
       depth: true,
       alpha: false,
     })
-    this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio || 1, this.opts.maxPixelRatio ?? 2),
-    )
+    this.renderer.setPixelRatio(this.renderRatio(width, height))
     this.renderer.setSize(width, height)
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     // TONE MAPPING IS OWNED BY PostFX, NOWHERE ELSE. Every pass in the post
@@ -913,6 +950,7 @@ export class Engine {
     this.scene.add(this.sky.mesh)
     this.lighting = new Lighting(this.renderer, this.scene, this.sky, {
       shadowRadius: 52,
+      mapSizes: QUALITY[this.quality].shadows,
     })
     this.lighting.setCamera(this.camera) // cascaded shadows are fitted to the view frustum
     this.lighting.refreshEnvironment()
@@ -965,8 +1003,8 @@ export class Engine {
         new URLSearchParams(location.search).get('replay') === '1' ? 24 : 0,
     })
     this._target = {
-      position: this.player.vehicle.position,
-      quaternion: this.player.vehicle.quaternion,
+      position: this.player.model.group.position,
+      quaternion: this.player.model.group.quaternion,
       speed: 0,
       telemetry: this.player.vehicle.telemetry,
       driver: this.player.model.driver.root,
@@ -1033,6 +1071,7 @@ export class Engine {
     // --- post ----------------------------------------------------------------
     this.postfx = new PostFX(this.renderer, this.scene, this.camera, {
       msaa: 0,
+      quality: this.quality,
     })
     // FX hook: soft-particle depth fade reads the GTAO G-buffer; heat haze needs
     // the renderer to blit the framebuffer.
@@ -1132,6 +1171,7 @@ export class Engine {
         paint,
         i === 0 ? 'high' : 'low',
         entry.seat,
+        i !== 0,
       )
       this.postfx.releaseObject(car.model.group)
       car.model.group.removeFromParent()
@@ -1155,6 +1195,8 @@ export class Engine {
     }
     this.entries = grid
     this.selectedLivery = livery
+    this._target.position = this.player.model.group.position
+    this._target.quaternion = this.player.model.group.quaternion
     this._target.driver = this.player.model.driver.root
     this.weather.setCarMaterials(this.field.cars.map((c) => c.model.materials))
     this._autoDriver = null
@@ -1196,11 +1238,38 @@ export class Engine {
     })
   }
 
+  private quality: QualityTier = DEFAULT_QUALITY
+
+  private renderRatio(width: number, height: number) {
+    const { ratio, pixels } = QUALITY[this.quality]
+    return Math.min(
+      window.devicePixelRatio || 1,
+      this.opts.maxPixelRatio ?? 2,
+      ratio,
+      Math.sqrt(pixels / (width * height)),
+    )
+  }
+
+  setQuality(name: QualityTier): void {
+    this.quality = name
+    const sizes = QUALITY[name].shadows
+    this.lighting.mapSizes = sizes
+    this.lighting.cascadeLights.forEach((light, i) => {
+      const size = sizes[i]
+      light.shadow.mapSize.set(size, size)
+      light.shadow.map?.setSize(size, size)
+    })
+    this.postfx.setQuality(name)
+    this.resize()
+    this.postfx.resetHistory()
+  }
+
   resize(): void {
     const w = this.container.clientWidth || window.innerWidth
     const h = this.container.clientHeight || window.innerHeight
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
+    this.renderer.setPixelRatio(this.renderRatio(w, h))
     this.renderer.setSize(w, h)
     this.postfx.setSize(w, h)
     this.particles.setViewport(h, this.camera.fov)
@@ -1213,10 +1282,14 @@ export class Engine {
   step(dt: number): void {
     const t0 = performance.now()
 
+    this.field.savePoses()
     this.input.update(dt)
     const player = this.player.vehicle
 
-    if (!this.captureShot || this.captureAutoDrive) {
+    // The session positions the field throughout formation and owns the grid
+    // until lights out. Keep polling input so held pedals work on release.
+    const staged = !this.captureShot && this.session.staging
+    if (!staged && (!this.captureShot || this.captureAutoDrive)) {
       // The player car is driven by the AI unless a human is providing input.
       const s = this.input.state
       const humanActive =
@@ -1254,10 +1327,10 @@ export class Engine {
 
     this.input.endFrame()
 
-    // Update the whole field before integrating any vehicle.
-    applyWakes(this.field.activeCars, this.circuit)
-
-    this.field.update(dt)
+    if (!staged) {
+      applyWakes(this.field.activeCars, this.circuit)
+      this.field.update(dt)
+    }
     this.session.update(dt)
     this.weather.update(dt, this.field.activeCars, player.position)
 
@@ -1287,10 +1360,10 @@ export class Engine {
   }
 
   /** Per-render-frame visual updates (interpolation-friendly, no physics). */
-  updateVisuals(dt: number): void {
+  updateVisuals(dt: number, alpha = 1): void {
     const player = this.player.vehicle
 
-    this.field.syncModels()
+    this.field.syncModels(alpha)
     this.sky.update(dt)
     this.environment.update(dt)
     this.session.frontEnd?.update(dt)
@@ -1302,7 +1375,11 @@ export class Engine {
     const rear = !this.frozen && !this.captureShot && this.input.state.lookBack
     if (this.rig.lookBack !== rear) this._camCut = true
     this.rig.lookBack = rear
-    this._target.speed = player.speed
+    this._target.speed = THREE.MathUtils.lerp(
+      this.player.previousSpeed,
+      player.speed,
+      alpha,
+    )
     this.rig.update(dt)
     // A staged static shot owns the camera outright. It has to be applied HERE,
     // before anything reads the camera back: the shadow cascades, the sun-flare
@@ -1356,10 +1433,8 @@ export class Engine {
       this.lodEnabled,
     )
 
-    // Same idea as the car shadow gate, for the static world: a chunk further
-    // from the camera than the cascade ladder reaches cannot land in any
-    // cascade, so it should not be walked by the shadow pass at all.
-    this._gateWorldShadows()
+    // Select scenery geometry before fitting the shadow cascades.
+    this._updateWorldLod()
 
     this.lighting.update(dt, player.position)
 
@@ -1506,18 +1581,43 @@ export class Engine {
     this.audio.update(dt)
   }
 
-  /** Turn `castShadow` off for static world chunks outside the cascade ladder's
-   *  reach. Pure distance compare against a world-space sphere cached at boot —
-   *  ~300 iterations, no allocation, no matrix work. */
-  _gateWorldShadows(): void {
+  /** Use the nearest edge of each static cell to keep close objects detailed. */
+  _updateWorldLod(): void {
     const chunks = this._worldChunks
     if (!chunks || !chunks.length) return
     const p = this.camera.position
+    const shadowScale = QUALITY[this.quality].sceneryScale
+    const scale = Math.max(1, 55 / this.camera.fov) * shadowScale
     let gated = 0
     for (let i = 0; i < chunks.length; i++) {
       const c = chunks[i]
+      const distance = Math.max(
+        0,
+        c.sphere.center.distanceTo(p) - c.sphere.radius,
+      )
+      if (c.fadeDepth) {
+        const center = _vA
+          .copy(c.sphere.center)
+          .applyMatrix4(this.camera.matrixWorldInverse)
+        c.mesh.visible = -center.z - c.sphere.radius < c.fadeDepth + CHUNK_PAD
+        continue
+      }
+      if (c.range !== Infinity) {
+        c.mesh.visible =
+          distance < c.range * scale * (c.mesh.visible ? 1.05 : 0.95)
+      }
+      if (c.far) {
+        const threshold =
+          c.detail * scale * (c.mesh.geometry === c.far ? 0.9 : 1.1)
+        c.mesh.geometry = distance > threshold ? c.far : c.near
+      }
+      if (!c.shadow) continue
       const on =
-        c.sphere.center.distanceTo(p) - c.sphere.radius < SHADOW_CAST_RANGE
+        distance <
+        Math.min(
+          SHADOW_CAST_RANGE,
+          c.shadow * shadowScale * (c.mesh.castShadow ? 1.05 : 0.95),
+        )
       if (c.mesh.castShadow !== on) c.mesh.castShadow = on
       if (!on) gated++
     }
@@ -1572,7 +1672,12 @@ export class Engine {
         this.accumulator -= FIXED_DT
         steps++
       }
-      this.updateVisuals(dt)
+      const interpolate =
+        !this.frozen &&
+        !this.captureShot &&
+        this.session.phase !== 'grid' &&
+        this.session.phase !== 'countdown'
+      this.updateVisuals(dt, interpolate ? this.accumulator / FIXED_DT : 1)
       this.render(dt)
       this.frame++
     }

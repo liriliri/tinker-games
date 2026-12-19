@@ -128,11 +128,11 @@ interface RaceContext {
   behindLat: number
   behindSpeed: number
   gapAheadTime: number
-  aheadClose: boolean
   aheadSpeedLimit: number
   /** Lateral offset we must apply to avoid contact, metres. */
   avoidLateral: number
-  sideBlocked: number
+  minLateral: number
+  maxLateral: number
   tow: number
   dirty: number
   pressure: number
@@ -142,6 +142,9 @@ export interface OpponentCar {
   entry: GridEntry
   vehicle: Vehicle
   model: CarModel
+  previousPosition: THREE.Vector3
+  previousRotation: THREE.Quaternion
+  previousSpeed: number
   ai: AIDriver | null
   index: number
   distance: number
@@ -539,6 +542,7 @@ export class AIDriver {
   launched: boolean
   launchTimer: number
   launchJump: number
+  stalledTime = 0
   raceTime: number
 
   _pit: AIPitState | null
@@ -684,19 +688,20 @@ export class AIDriver {
     const hw = circuit.halfWidth
 
     this._updateTyres(dt)
+    const ctx = this._scanRivals(rivals, s, speed)
 
     // --- standing start ------------------------------------------------------
     if (!this.launched) {
-      if (speed > 7) this.launched = true
-      else {
-        this._launch(dt)
+      if (speed > 7) {
+        this.launched = true
+        this.raceTime = 0
+        this._steer = veh.controls.steer
+      } else {
+        this._launch(dt, ctx)
         return
       }
     }
     this.raceTime += dt
-
-    // --- read the field ------------------------------------------------------
-    const ctx = this._scanRivals(rivals, s, speed)
 
     // --- aerodynamic interaction --------------------------------------------
     this.towStrength = lerp(this.towStrength, ctx.tow, 1 - Math.exp(-dt * 4))
@@ -716,7 +721,10 @@ export class AIDriver {
       this.mode = 'race'
 
     // --- lateral objective ---------------------------------------------------
-    const lookahead = clamp(6.5 + speed * 0.4, 8.5, 36)
+    // Keep the launch sightline while progressively joining the racing line.
+    const join =
+      this.launchTimer > 0 ? THREE.MathUtils.smoothstep(this.raceTime, 0, 2) : 1
+    const lookahead = lerp(16, clamp(6.5 + speed * 0.4, 8.5, 36), join)
     let tactical = 0
     let limit = this.lineLimit
 
@@ -736,8 +744,12 @@ export class AIDriver {
     }
 
     this.tactical = lerp(this.tactical, tactical, 1 - Math.exp(-dt * 5.5))
-    const base = this.lineAt(s + lookahead)
-    this.targetLateral = clamp(base + this.tactical, -limit, limit)
+    const base = lerp(
+      veh.trackLateral,
+      this.lineAt(s + lookahead),
+      0.35 + 0.65 * join,
+    )
+    this.targetLateral = this._clearLane(base + this.tactical, ctx, limit)
     this.lateralBias = lerp(
       this.lateralBias,
       this.targetLateral,
@@ -820,7 +832,7 @@ export class AIDriver {
     if (!isFinite(vLimit)) vLimit = this.targetSpeedAt(s + 10)
 
     // Traffic: never plan to arrive faster than the car in front is going.
-    if (ctx.aheadClose) vLimit = Math.min(vLimit, ctx.aheadSpeedLimit)
+    vLimit = Math.min(vLimit, ctx.aheadSpeedLimit)
     if (this.mode === 'recover')
       vLimit = Math.min(vLimit, 26 + this.tyreLife * 6)
     if (this.blueFlag) vLimit *= 0.94
@@ -884,10 +896,10 @@ export class AIDriver {
       behindLat: 0,
       behindSpeed: 0,
       gapAheadTime: 0,
-      aheadClose: false,
       aheadSpeedLimit: Infinity,
       avoidLateral: 0,
-      sideBlocked: 0,
+      minLateral: -Infinity,
+      maxLateral: Infinity,
       tow: 0,
       dirty: 0,
       pressure: 0,
@@ -941,19 +953,34 @@ export class AIDriver {
         }
       }
 
-      // the push, so two cars settle side by side instead of merging.
-      const overlap = 1 - clamp((Math.abs(ds) - 2.0) / 4.2, 0, 1)
-      if (overlap > 0 && Math.abs(dLat) < 3.6) {
-        const room = clamp(1 - Math.abs(dLat) / 3.6, 0, 1)
-        sidePush -= Math.sign(dLat || this.rng() - 0.5) * room * overlap * 3.2
-        ctx.sideBlocked = Math.max(ctx.sideBlocked, room * overlap)
+      // Check every car in our lane, even if a closer rival is alongside.
+      const lateral = Math.abs(dLat)
+      if (ds > 0 && ds < 30 && lateral < 2 * CAR_HALF_WIDTH) {
+        const room = ds - 6.4
+        const limit =
+          room > 0
+            ? Math.sqrt(r.speed * r.speed + 2 * 10 * room)
+            : Math.max(0, r.speed + room * 2)
+        // Ease off the brake as the noses come alongside one another.
+        const overlap = clamp((2 * CAR_HALF_WIDTH - lateral) / 0.45, 0, 1)
+        const safeSpeed = lerp(Math.max(speed, limit), limit, overlap)
+        ctx.aheadSpeedLimit = Math.min(ctx.aheadSpeedLimit, safeSpeed)
+      }
+
+      // Reserve the occupied side through the whole pass. A distant racing
+      // line or a defensive move must not pull us through another car.
+      if (Math.abs(ds) < 7 && lateral > 0.6) {
+        const clearance = Math.min(2.55, lateral + 0.65)
+        if (dLat > 0)
+          ctx.maxLateral = Math.min(ctx.maxLateral, r.trackLateral - clearance)
+        else
+          ctx.minLateral = Math.max(ctx.minLateral, r.trackLateral + clearance)
       }
     }
 
     if (ctx.ahead && ctx.aheadGap < 24) {
       const dLat = ctx.aheadLat - myLat
-      const closing = speed - ctx.aheadSpeed
-      if (Math.abs(dLat) < 2.6) {
+      if (Math.abs(dLat) < 2.6 && ctx.aheadGap > 5.6) {
         const urgency = clamp((24 - ctx.aheadGap) / 24, 0, 1)
         const kAhead = circuit.curvatureAt(s + 55)
         const preferred =
@@ -963,11 +990,6 @@ export class AIDriver {
               ? -1
               : 1
         sidePush += preferred * urgency * 2.4
-        if (closing > 1.0 && ctx.aheadGap < 12) {
-          ctx.aheadClose = true
-          ctx.aheadSpeedLimit =
-            ctx.aheadSpeed + clamp((ctx.aheadGap - 5.5) * 1.5, -6, 14)
-        }
       }
       ctx.gapAheadTime = ctx.aheadGap / Math.max(20, speed)
     } else if (ctx.ahead) {
@@ -977,6 +999,14 @@ export class AIDriver {
     ctx.avoidLateral = clamp(sidePush, -4.5, 4.5)
     ctx.pressure = ctx.behind ? clamp(1 - ctx.behindGap / 30, 0, 1) : 0
     return ctx
+  }
+
+  _clearLane(target: number, ctx: RaceContext, limit: number): number {
+    const lo = Math.max(-limit, ctx.minLateral)
+    const hi = Math.min(limit, ctx.maxLateral)
+    if (lo <= hi) return clamp(target, lo, hi)
+    // Boxed in: hold a predictable line until a gap opens.
+    return clamp(this.vehicle.trackLateral, -limit, limit)
   }
 
   _overtakeOffset(dt: number, ctx: RaceContext, s: number): number {
@@ -1126,13 +1156,17 @@ export class AIDriver {
 
   // -- standing start -------------------------------------------------------
 
-  _launch(dt: number): void {
+  _launch(dt: number, ctx: RaceContext): void {
     const veh = this.vehicle
     this.launchTimer += dt
     const go = this.persona.reaction + this.launchJump + this.gridIndex * 0.012
 
     const s = veh.trackS
-    const target = this.lineAt(s + 14) * 0.35 + veh.trackLateral * 0.65
+    const target = this._clearLane(
+      this.lineAt(s + 14) * 0.35 + veh.trackLateral * 0.65,
+      ctx,
+      this.lineLimit,
+    )
     this.lateralBias = lerp(this.lateralBias, target, 1 - Math.exp(-dt * 4))
     this.circuit.pointAt(s + 16, this.lateralBias, 0, _v)
     _t.subVectors(_v, veh.position)
@@ -1146,6 +1180,10 @@ export class AIDriver {
     )
     const steer = clamp(delta / veh.cfg.maxSteerAngle, -1, 1)
 
+    if (veh.speed >= ctx.aheadSpeedLimit) {
+      veh.setControls({ steer, throttle: 0, brake: 0.85, autoGearbox: true })
+      return
+    }
     if (this.launchTimer < go) {
       veh.setControls({
         steer,
@@ -1167,9 +1205,6 @@ const HULL = [
   { z: -0.15, r: 1.0 },
   { z: 1.8, r: 1.0 },
 ]
-
-const _pa = new THREE.Vector3()
-const _pb = new THREE.Vector3()
 
 interface OpponentFieldOptions {
   circuit: AICircuit
@@ -1221,6 +1256,7 @@ export class OpponentField {
         entry,
         i === playerIndex ? 'high' : detail,
         entry.seat,
+        i !== playerIndex,
       )
       scene.add(model.group)
 
@@ -1249,6 +1285,9 @@ export class OpponentField {
         entry,
         vehicle,
         model,
+        previousPosition: vehicle.position.clone(),
+        previousRotation: vehicle.quaternion.clone(),
+        previousSpeed: vehicle.speed,
         ai,
         index: i,
         distance: 0,
@@ -1287,6 +1326,9 @@ export class OpponentField {
           this._stepPit(c, dt)
           continue
         }
+        ai.stalledTime =
+          ai.launched && c.vehicle.speed < 1 ? ai.stalledTime + dt : 0
+        if (ai.stalledTime > 3) this._recoverStalled(ai)
         ai.update(dt, cars)
       }
       c.vehicle.step(dt)
@@ -1294,6 +1336,40 @@ export class OpponentField {
 
     this._separate()
     this._trackProgress(dt)
+  }
+
+  // A spun car can pin an entire queue against the barrier. Rejoin at the
+  // same lap distance only when there is a clear lane and no fast approach.
+  private _recoverStalled(ai: AIDriver): void {
+    const v = ai.vehicle
+    const edge = this.circuit.halfWidth - 1.5
+    const side = Math.sign(v.trackLateral) || 1
+    const length = this.circuit.length
+    for (const lateral of [
+      side * edge,
+      side * edge * 0.5,
+      0,
+      -side * edge * 0.5,
+      -side * edge,
+    ]) {
+      const clear = this.activeCars.every((car) => {
+        const other = car.vehicle
+        if (other === v || car.inPit) return true
+        let ds = other.trackS - v.trackS
+        if (ds > length / 2) ds -= length
+        if (ds < -length / 2) ds += length
+        if (ds > 11 || ds < -10 - other.speed * 1.5) return true
+        return Math.abs(other.trackLateral - lateral) > 4.5
+      })
+      if (!clear) continue
+      v.reset({ s: v.trackS, lateral, preserveHeat: true })
+      ai.lateralBias = lateral
+      ai.mode = 'race'
+      ai.launched = false
+      ai.launchTimer = ai.stalledTime = ai.tactical = 0
+      ai.attackTimer = ai.defendTimer = ai._steer = ai._brake = ai._throttle = 0
+      return
+    }
   }
 
   _trackProgress(_dt?: number): void {
@@ -1442,24 +1518,21 @@ export class OpponentField {
 
         for (let m = 0; m < HULL.length; m++) {
           const hm = HULL[m]
-          _pa.set(A.position.x + sa * hm.z, 0, A.position.z + ca * hm.z)
           for (let k = 0; k < HULL.length; k++) {
             const hk = HULL[k]
-            _pb.set(B.position.x + sb * hk.z, 0, B.position.z + cb * hk.z)
-            const dx = _pb.x - _pa.x,
-              dz = _pb.z - _pa.z
+            const dx = B.position.x + sb * hk.z - (A.position.x + sa * hm.z)
+            const dz = B.position.z + cb * hk.z - (A.position.z + ca * hm.z)
             const d2 = dx * dx + dz * dz
             const minD = hm.r + hk.r
-            if (d2 > minD * minD || d2 < 1e-8) continue
+            if (d2 >= minD * minD) continue
 
             const d = Math.sqrt(d2)
-            const nx = dx / d,
-              nz = dz / d
-            const push = (minD - d) * 0.5
-            A.position.x -= nx * push
-            A.position.z -= nz * push
-            B.position.x += nx * push
-            B.position.z += nz * push
+            // Coincident centres need a stable separation normal as well.
+            const nx = d > 1e-4 ? dx / d : ca
+            const nz = d > 1e-4 ? dz / d : -sa
+            const push = (minD - d + 0.01) * 0.5
+            A.displace(-nx * push, -nz * push)
+            B.displace(nx * push, nz * push)
 
             const avx = -sa * A.u + ca * A.v,
               avz = -ca * A.u - sa * A.v
@@ -1481,8 +1554,6 @@ export class OpponentField {
               A.yawRate -= hm.z * jimp * (nx * ca - nz * sa) * UPSET
               B.yawRate += hk.z * jimp * (nx * cb - nz * sb) * UPSET
             }
-            A.u *= 0.994
-            B.u *= 0.994
           }
         }
       }
@@ -1491,12 +1562,29 @@ export class OpponentField {
 
   // -- presentation ---------------------------------------------------------
 
-  syncModels(): void {
+  savePoses(): void {
+    for (const c of this.activeCars) {
+      c.previousPosition.copy(c.vehicle.position)
+      c.previousRotation.copy(c.vehicle.quaternion)
+      c.previousSpeed = c.vehicle.speed
+    }
+  }
+
+  syncModels(alpha = 1): void {
     for (const c of this.activeCars) {
       const v = c.vehicle
       const m = c.model
-      m.group.position.copy(v.position)
-      m.group.quaternion.copy(v.quaternion)
+      // Never interpolate across a teleport or a grid reset.
+      const blend =
+        alpha < 1 && c.previousPosition.distanceToSquared(v.position) < 16
+          ? alpha
+          : 1
+      m.group.position.lerpVectors(c.previousPosition, v.position, blend)
+      m.group.quaternion.slerpQuaternions(
+        c.previousRotation,
+        v.quaternion,
+        blend,
+      )
       m.setSteer(v.steerAngle(), v.controls.steer)
       m.driver.setGear(v.gear)
       m.setWheelSpin(v.wheelSpin)

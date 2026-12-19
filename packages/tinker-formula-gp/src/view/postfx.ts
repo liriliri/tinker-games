@@ -1,3 +1,4 @@
+import type { QualityTier } from './quality'
 import { makeLookLUT } from 'tinker-share/textures/share/lookLut'
 import { lensDirt } from 'tinker-share/textures/masks/lensDirt'
 /** Post stack: HDR target, bloom, DOF, motion blur, TAA and the grade. */
@@ -40,8 +41,6 @@ const JITTER: [number, number][] = []
 for (let i = 1; i <= 8; i++)
   JITTER.push([halton(i, 2) - 0.5, halton(i, 3) - 0.5])
 
-type QualityTier = 'ultra' | 'high' | 'medium' | 'low'
-
 interface QualityTierConfig {
   aoSamples: number
   bloomLevels: number
@@ -70,12 +69,12 @@ const QUALITY_TIERS: Record<QualityTier, QualityTierConfig> = {
     farDof: true,
   },
   medium: {
-    aoSamples: 8,
+    aoSamples: 4,
     bloomLevels: 5,
     taa: true,
     smaa: false,
-    motionBlur: true,
-    farDof: true,
+    motionBlur: false,
+    farDof: false,
   },
   low: {
     aoSamples: 0,
