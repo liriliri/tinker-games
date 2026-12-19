@@ -21,7 +21,7 @@ Play directly in [browser](https://tinker.liriliri.io/games/formula-gp/), or ins
 
 1. Open the **Formula GP** plugin in TINKER
 2. Pick **Quick Race** for a single race, **Race Weekend** for the full championship, or **Time Trial** to run alone
-3. Choose your driver, then set the livery, circuit, weather, difficulty and race distance
+3. Choose your driver and livery, then set the weather, difficulty and race distance
 4. Steer with `A` / `D` or the arrow keys; throttle and brake with `W` / `S`
 5. Shift up with `E` and down with `Q`; open DRS with `F` and deploy ERS with `R`
 6. Change camera with `C`, look back with `V`, and recover the car with `X`
@@ -40,9 +40,11 @@ Play directly in [browser](https://tinker.liriliri.io/games/formula-gp/), or ins
 | Recover car        | `X`                               | —                                      |
 | Request pit stop   | `B`                               | —                                      |
 | Skip formation lap | `Space`                           | —                                      |
-| Pause              | `P`                               | —                                      |
+| Pause              | `P` or `Esc`                      | —                                      |
 
-Menus navigate with the arrow keys and `Enter`.
+Use the arrow keys and `Enter` in the main and pause menus. Click options in Setup or Settings. Settings offers four graphics quality levels. English and Simplified Chinese follow the system language.
+
+For development, open the game with `?replay=1` to record a rolling 24-second camera replay buffer.
 
 ## Credits
 

@@ -1,3 +1,4 @@
+import { lerp } from 'tinker-share/lib/math'
 /** HUD typography, palette and the small maths the widgets share. */
 
 export const F_NUM =
@@ -82,9 +83,6 @@ export const COMPOUND_CYCLE = [
 ]
 export const CORNERS = ['FL', 'FR', 'RL', 'RR']
 
-export const clamp = (v: number, a: number, b: number): number =>
-  v < a ? a : v > b ? b : v
-export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
 /** Frame-rate independent approach: fraction of the remaining distance per second. */
 export const approach = (
   cur: number,

@@ -394,7 +394,15 @@ export class CameraRig {
   tvHoldMin: number
   tvHoldMax: number
 
-  replay: ReplayBuffer
+  private _replay?: ReplayBuffer
+  get replay() {
+    return (this._replay ??= new ReplayBuffer())
+  }
+  clearReplay() {
+    this._replay?.clear()
+    this.replaying = false
+  }
+  lookBack = false
   recording: boolean
   replaying: boolean
   _replayTime: number
@@ -547,8 +555,9 @@ export class CameraRig {
     this.tvHoldMin = 2.1
     this.tvHoldMax = 9.0
 
-    this.replay = new ReplayBuffer({ seconds: replaySeconds })
-    this.recording = true
+    if (replaySeconds > 0)
+      this._replay = new ReplayBuffer({ seconds: replaySeconds })
+    this.recording = replaySeconds > 0
     this.replaying = false
     this._replayTime = 0
     this._replayRate = 1
@@ -885,6 +894,13 @@ export class CameraRig {
     }
 
     this.needsSnap = false
+    if (this.lookBack) {
+      this._pose.pos.copy(t.position).addScaledVector(_fwd, -2.6)
+      this._pose.pos.y += 1.35
+      this._pose.look.copy(this._pose.pos).addScaledVector(_fwd, -30)
+      this._pose.fov = 65
+      this._pose.roll = 0
+    }
     this._apply(this._pose, dt)
     this._updateInterior(t, dt)
   }
@@ -900,7 +916,7 @@ export class CameraRig {
       this.mode === 'cockpit' ? (this._blend < 1 ? this._blend : 1) : 0
     const wOut =
       this.prevMode === 'cockpit' && this._blend < 1 ? 1 - this._blend : 0
-    const w = Math.max(wIn, wOut)
+    const w = this.lookBack ? 0 : Math.max(wIn, wOut)
 
     const driver = this.target?.driver
     if (driver) driver.visible = !K.interior || w <= 0.001

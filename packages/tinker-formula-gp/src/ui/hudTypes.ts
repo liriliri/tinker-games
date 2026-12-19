@@ -50,47 +50,11 @@ export interface Telemetry {
   slipAngle?: number[]
 }
 
-export interface Standing {
-  index: number
-  position?: number
-  code?: string
-  colour?: string
-  compound?: string
-  pit?: boolean
-  drs?: boolean
-  gap?: number
-  gapText?: string
-  interval?: number
-  name?: string
-  number?: number
-}
-
-export interface RaceSnapshot {
-  standings?: Standing[]
-  lap?: number
-  totalLaps?: number
-  sectorTimes?: number[]
-  prevSectorTimes?: number[]
-  sectorStatus?: string[]
-  sectorIndex?: number
-  sectorLive?: number
-  currentLapText?: string
-  lastLapText?: string
-  bestLapText?: string
-  bestOverall?: number
-  delta?: number
-  deltaText?: string
-  fastestLap?: { code?: string; time?: number }
-  playerCode?: string
-  weatherLabel?: string
-  phase?: string
-  countdown?: number
-  flag?: string
-  banner?: string | null
-  message?: { text?: string }
-}
+export type RaceSnapshot = Partial<import('../game/types').RaceSnapshot>
+type Standing = import('../game/types').StandingSnapshot
 
 export interface CarDot {
+  position: number
   index: number
   s: number
   lateral: number

@@ -32,8 +32,6 @@ interface InputActions {
   shiftDown: boolean
   camera: boolean
   reset: boolean
-  pause: boolean
-  drsToggle: boolean
 }
 
 /** Keyboard/gamepad tuning knobs accepted by the `Input` constructor. */
@@ -59,7 +57,6 @@ const KEYMAP: Readonly<Record<string, readonly string[] | undefined>> = {
   ers: ['KeyR'],
   camera: ['KeyC'],
   reset: ['KeyX'],
-  pause: ['KeyP'],
   look: ['KeyV'],
 }
 
@@ -78,15 +75,8 @@ export class Input {
 
   actions: InputActions
   _listeners: Map<string, InputListener[]>
-  _prevKeys: Set<string>
-  /**
-   * Codes that went DOWN since the last `update()`, latched by the DOM handler.
-   * Edge detection cannot live purely in `update()`: it diffs `keys` against
-   * `_prevKeys`, both sampled inside a FIXED 1/60 simulation step, so on a
-   * display faster than 60 Hz a keydown/keyup pair that completes between two
-   * steps is never visible to the diff. Latching at the event makes a tap
-   * impossible to miss regardless of frame rate.
-   */
+  readonly _actions: (keyof InputActions)[]
+  // Preserve taps shorter than one physics step.
   _tapped: Set<string>
 
   /** Previous-frame gamepad shoulder (button 5) / downshift (button 4) state. */
@@ -124,11 +114,9 @@ export class Input {
       shiftDown: false,
       camera: false,
       reset: false,
-      pause: false,
-      drsToggle: false,
     }
     this._listeners = new Map<string, InputListener[]>()
-    this._prevKeys = new Set<string>()
+    this._actions = Object.keys(this.actions) as Array<keyof InputActions>
     this._tapped = new Set<string>()
 
     this._onKeyDown = (e: Event): void => {
@@ -158,13 +146,9 @@ export class Input {
 
   _pressed(action: string): boolean {
     const codes = KEYMAP[action] ?? [action]
-    return codes.some(
-      (c) =>
-        this._tapped.has(c) || (this.keys.has(c) && !this._prevKeys.has(c)),
-    )
+    return codes.some((c) => this._tapped.has(c))
   }
 
-  /** Register a callback for an edge-triggered action name. */
   on(name: string, cb: InputListener): this {
     let list = this._listeners.get(name)
     if (!list) {
@@ -209,7 +193,7 @@ export class Input {
 
     if (this.virtual) {
       Object.assign(s, this.virtual)
-      for (const k of Object.keys(this.actions) as Array<keyof InputActions>) {
+      for (const k of this._actions) {
         this.actions[k] = false
       }
       // Drop latched taps too, or a key pressed during a capture fires the
@@ -270,21 +254,25 @@ export class Input {
       this.actions.shiftDown || this._pressed('shiftDown')
     this.actions.camera = this._pressed('camera')
     this.actions.reset = this._pressed('reset')
-    this.actions.pause = this._pressed('pause')
 
-    for (const [name, on] of Object.entries(this.actions))
-      if (on) this._emit(name)
+    for (const name of this._actions) if (this.actions[name]) this._emit(name)
 
-    this._prevKeys = new Set(this.keys)
     this._tapped.clear()
     return s
   }
 
   /** Call after the sim step consumed `actions`. */
   endFrame(): void {
-    for (const k of Object.keys(this.actions) as Array<keyof InputActions>) {
+    for (const k of this._actions) {
       this.actions[k] = false
     }
+  }
+
+  reset() {
+    this._onBlur()
+    this.endFrame()
+    this.state.steer = this.state.throttle = this.state.brake = 0
+    this.state.lookBack = this.state.drs = this.state.ers = false
   }
 
   dispose(): void {

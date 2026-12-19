@@ -447,12 +447,7 @@ export class Weather {
   rubber!: Float32Array
   lineDist!: Float32Array
   laneOffset!: Float32Array
-  dryness!: Float32Array
-  lineUsage!: Float32Array
-  _texData!: Uint8Array
-  trackWetnessTexture!: THREE.DataTexture
   laneStep!: number
-  nodeHeight!: Float32Array
   brakeWeight!: Float32Array
 
   wetMapTexture: THREE.DataTexture | null = null
@@ -504,7 +499,6 @@ export class Weather {
   visorMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> | null = null
   _visorAmount: number | undefined
   _rainLightOn: boolean | undefined
-  _sampleViewAge: number | undefined
 
   constructor({
     sky = null,
@@ -607,19 +601,6 @@ export class Weather {
     this.lineDist = new Float32Array(n * LANES)
     this.laneOffset = new Float32Array(LANES)
 
-    // Legacy per-sample view (1 = bone dry) kept for the public API.
-    this.dryness = new Float32Array(n).fill(1)
-    this.lineUsage = new Float32Array(n)
-    this._texData = new Uint8Array(n * 4).fill(255)
-    this.trackWetnessTexture = new THREE.DataTexture(
-      this._texData,
-      n,
-      1,
-      THREE.RGBAFormat,
-    )
-    this.trackWetnessTexture.wrapS = THREE.RepeatWrapping
-    this.trackWetnessTexture.needsUpdate = true
-
     if (!c) return
 
     const hw = c.halfWidth
@@ -639,7 +620,6 @@ export class Weather {
         h[i * LANES + j] = p.y
       }
     }
-    this.nodeHeight = h
 
     // -- basin score --
     const ds = c.step
@@ -811,8 +791,9 @@ export class Weather {
       }
     }
 
-    this._cellSample = cellSample
-    this._cellLane = cellLane
+    // Retain the gather indices only for pixels covered by the track.
+    this._cellSample = Int32Array.from(live, (idx) => cellSample[idx])
+    this._cellLane = Float32Array.from(live, (idx) => cellLane[idx])
     this._liveCells = Int32Array.from(live)
 
     // Static channels: basin (G), braking/rubber (B), mask (A). A cell that was
@@ -841,6 +822,7 @@ export class Weather {
   _publishWorldMap(): void {
     if (!this.wetMapTexture) return
     const data = this._mapData
+    let changed = false
     const cells = this._liveCells
     const cs = this._cellSample,
       cl = this._cellLane
@@ -849,20 +831,26 @@ export class Weather {
       bw = this.brakeWeight
     for (let q = 0; q < cells.length; q++) {
       const idx = cells[q]
-      const i = cs[idx]
-      const lf = cl[idx]
+      const i = cs[q]
+      const lf = cl[q]
       const j0 = lf | 0,
         j1 = j0 + 1 < LANES ? j0 + 1 : j0,
         f = lf - j0
       const v = w[i * LANES + j0] * (1 - f) + w[i * LANES + j1] * f
-      data[idx * 4] = v > 1 ? 255 : (v * 255) | 0
+      const waterByte = v > 1 ? 255 : (v * 255) | 0
       // B is the DARKENING channel: braking zones and the rubbered-in line are the
       // same phenomenon as far as the shader is concerned.
       const r = rb[i * LANES + j0] * (1 - f) + rb[i * LANES + j1] * f
       const d = bw[i] * 0.8 + r * 0.6
-      data[idx * 4 + 2] = d > 1 ? 255 : (d * 255) | 0
+      const rubberByte = d > 1 ? 255 : (d * 255) | 0
+      const offset = idx * 4
+      if (data[offset] !== waterByte || data[offset + 2] !== rubberByte) {
+        changed = true
+        data[offset] = waterByte
+        data[offset + 2] = rubberByte
+      }
     }
-    this.wetMapTexture.needsUpdate = true
+    if (changed) this.wetMapTexture.needsUpdate = true
   }
 
   // -- Materials --
@@ -1650,6 +1638,8 @@ export class Weather {
     const sun = this.sky ? this.sky.sunIntensity() : 0.5
     const evapK = 0.0045 + 0.03 * sun + 0.0025 * ((t.windSpeed ?? 5) / 10)
 
+    let total = 0,
+      lineTotal = 0
     for (let i = 0; i < n; i++) {
       let lineSum = 0
       for (let j = 0; j < LANES; j++) {
@@ -1677,12 +1667,13 @@ export class Weather {
           wat = cap * (1 - 0.94 * smoothstep(0.0, 0.95, u))
         }
         this.water[k] = clamp(Math.min(wat, cap), 0, 1)
+        total += this.water[k]
         if (d < 0.5) lineSum = this.water[k]
       }
-      this.dryness[i] = clamp(1 - lineSum * 1.35, 0, 1)
-      this.lineUsage[i] = 0
+      lineTotal += lineSum
     }
-    this._refreshSampleView()
+    this.surfaceWater = total / (n * LANES)
+    this.lineWater = lineTotal / n
   }
 
   get label(): string {
@@ -1882,6 +1873,22 @@ export class Weather {
       }
     }
 
+    // Once dry, only traffic and rubber evolve. Preserve their exact integration
+    // so a later rain shower starts with the same grip and drainage.
+    if (this.rain === 0 && this.surfaceWater === 0) {
+      const decay = Math.exp(-dt * 1.4)
+      const lay = dt / 95,
+        wash = dt / 260
+      const rubber = this.rubber
+      for (let k = 0; k < usage.length; k++) {
+        const u = usage[k],
+          r = rubber[k]
+        if (!u && !r) continue
+        usage[k] = u * decay
+        rubber[k] = clamp(r + u * lay - r * wash * 0.3, 0, 1)
+      }
+      return
+    }
     const rain = this.rain
     const sun = this.sky ? this.sky.sunIntensity() : 0.5
     const rubber = this.rubber
@@ -1950,29 +1957,9 @@ export class Weather {
         sum += water[kk]
       }
       lineSum += water[i * LANES + li]
-      // Legacy per-sample view: dryness on the racing line.
-      this.dryness[i] = clamp(1 - water[i * LANES + li] * 1.35, 0, 1)
-      this.lineUsage[i] = usage[i * LANES + li]
     }
     this.surfaceWater = sum / (n * LANES)
     this.lineWater = lineSum / n
-
-    this._sampleViewAge = (this._sampleViewAge ?? 0) + dt
-    if (this._sampleViewAge > 0.2) {
-      this._sampleViewAge = 0
-      this._refreshSampleView()
-    }
-  }
-
-  _refreshSampleView(): void {
-    const d = this._texData
-    for (let i = 0; i < this.n; i++) {
-      const b = Math.round(clamp(this.dryness[i], 0, 1) * 255)
-      d[i * 4] = b
-      d[i * 4 + 1] = b
-      d[i * 4 + 2] = b
-    }
-    this.trackWetnessTexture.needsUpdate = true
   }
 
   // -- sky / lighting / exposure -------------------------------------------
@@ -2027,6 +2014,11 @@ export class Weather {
       // in-scattering into the first few metres of air.
       lighting.aerialHeightScale = lerp(this._aerialHeight0, 420, p.mist)
     }
+  }
+
+  setCarMaterials(materials: readonly WeatherCarMaterial[]) {
+    this.carMaterials = materials
+    this._rainLightOn = undefined
   }
 
   _applyMaterials(): void {
@@ -2276,7 +2268,7 @@ export class Weather {
     this.mistMaterial?.dispose()
     this.visorMesh?.geometry.dispose()
     this.visorMaterial?.dispose()
-    this.trackWetnessTexture?.dispose()
+
     this.wetMapTexture?.dispose()
   }
 }

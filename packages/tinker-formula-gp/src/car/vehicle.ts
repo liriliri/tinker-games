@@ -1892,16 +1892,13 @@ export class Vehicle {
 }
 
 export function applyWakes(
-  cars: ReadonlyArray<Vehicle | { vehicle: Vehicle }>,
+  cars: ReadonlyArray<{ vehicle: Vehicle }>,
   circuit: Pick<VehicleCircuit, 'wrapS'>,
 ): void {
-  const list: Vehicle[] = []
-  for (const c of cars) list.push(c instanceof Vehicle ? c : c.vehicle)
-
-  for (const v of list) {
+  for (const { vehicle: v } of cars) {
     let gap = Infinity
     let align = 0
-    for (const o of list) {
+    for (const { vehicle: o } of cars) {
       if (o === v) continue
       const ds = circuit.wrapS(o.trackS - v.trackS)
       if (ds <= 0.5 || ds > 70) continue

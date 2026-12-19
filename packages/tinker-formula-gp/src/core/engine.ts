@@ -1,3 +1,5 @@
+import { snapState, restoreState, type SimSnapshot } from './snapshot'
+import { applyDebugFlags } from './debug'
 /**
  * FORMULA GP — engine core.
  *
@@ -5,7 +7,7 @@
  * capture contract: `ready`, `pause()`, `resume()`, `renderFrame(i)` (one
  * 1/60 step), `capture(shot, frame)` (async, deterministic pose), `settle()`
  * (PMREM + shader compile). Shots: chase, cockpit, tv, beauty, wide, grid, wheel, front, hud.
- * `?obcaudit=1` lives in `main.ts`: its onBeforeCompile patch must be installed
+ * `?obcaudit=1` lives in `debug.ts`: its onBeforeCompile patch must be installed
  * on `THREE.Material.prototype` before any material is built.
  */
 
@@ -21,31 +23,34 @@ import { Input } from './input'
 import { Sky } from '../view/sky'
 import { Lighting } from '../view/lighting'
 import { PostFX } from '../view/postfx'
-import { Circuit, laneOffset } from '../track/circuit'
+import { Circuit } from '../track/circuit'
 import { Environment, type EnvironmentDetail } from '../track/environment'
 
 import { OpponentField, AIDriver, type OpponentCar } from '../car/opponents'
 
-import { fullGrid } from '../car/teams'
+import { fullGrid, withLivery } from '../car/teams'
 
-import { CameraRig, type FollowTarget } from '../view/cameras'
+import { CameraRig } from '../view/cameras'
+import type { FollowTarget } from '../view/cameras/types'
 
-import { HUD, type RaceSnapshot as HudRaceSnapshot } from '../ui/hud'
+import { HUD } from '../ui/hud'
+import type { CarDot } from '../ui/hudTypes'
 
-import { Particles, type ParticleCar } from '../view/particles'
+import { Particles } from '../view/particles'
+import type { ParticleCar } from '../view/particleTypes'
 
 import { EngineAudio } from '../audio/engine'
 import { Weather } from '../view/weather'
-import {
-  RaceSession,
-  type RaceSnapshot as SessionRaceSnapshot,
-  type RaceCar,
-} from '../game'
+import { RaceSession } from '../game/session'
+import type {
+  RaceSnapshot as SessionRaceSnapshot,
+  RaceCar,
+} from '../game/types'
 
 import { applyWakes } from '../car/vehicle'
 import { clamp } from 'tinker-share/lib/math'
 
-const FIXED_DT = 1 / 60
+export const FIXED_DT = 1 / 60
 
 /** Module-level scratch — nothing on the per-frame path may allocate. */
 const _camVel = new THREE.Vector3()
@@ -54,197 +59,6 @@ const _tmp = new THREE.Vector3()
 
 /** Camera modes bolted to the car: onboard treatment (long shutter, vanishing-point smear). */
 const ONBOARD_MODES = new Set(['chase', 'cockpit', 'halo', 'bumper'])
-
-// --- DETERMINISTIC CAPTURE ---
-// Drivers hold PRNG streams and the sim runs before the harness pauses it, so
-// capture N+1 inherits capture N's state unless it is restored from a snapshot
-// banked at the end of `init()`.
-/** Keys never followed: shared world references, scene graph, big lookups. */
-const SNAP_SKIP = new Set([
-  'circuit',
-  'scene',
-  'camera',
-  'renderer',
-  'engine',
-  'field',
-  'session',
-  'weather',
-  'sky',
-  'lighting',
-  'rig',
-  'particles',
-  'audio',
-  'hud',
-  'postfx',
-  'environment',
-  'profile',
-  'line',
-  'samples',
-  'model',
-  'group',
-  'materials',
-  'wheels',
-  'entry',
-  'team',
-  'driver',
-  'geometry',
-  'material',
-  'texture',
-  'map',
-  'parent',
-  'children',
-  'vehicle',
-  'ai',
-  'cars',
-  'rivals',
-  'target',
-  'pose',
-  'surfaceProbe',
-  'trace',
-  // The front end is a DOM tree: slow to walk, and snapshotted during live boot too.
-  'frontEnd',
-  'ui',
-  'container',
-  'dom',
-  'element',
-  'canvas',
-  'input',
-])
-
-type SnapValue =
-  | null
-  | undefined
-  | number
-  | boolean
-  | string
-  | SnapValue[]
-  | { [key: string]: SnapValue }
-
-type SnapTree = { [key: string]: SnapValue }
-
-function isSnapVector(
-  v: unknown,
-): v is
-  | THREE.Vector2
-  | THREE.Vector3
-  | THREE.Vector4
-  | THREE.Quaternion
-  | THREE.Euler
-  | THREE.Color {
-  if (!v || typeof v !== 'object') return false
-  const o = v as Record<string, unknown>
-  return (
-    o.isVector2 === true ||
-    o.isVector3 === true ||
-    o.isVector4 === true ||
-    o.isQuaternion === true ||
-    o.isEuler === true ||
-    o.isColor === true
-  )
-}
-
-function isSnapStructure(v: unknown): boolean {
-  if (!v || typeof v !== 'object') return false
-  const o = v as Record<string, unknown>
-  return (
-    o.isObject3D === true ||
-    o.isMaterial === true ||
-    o.isTexture === true ||
-    o.isBufferGeometry === true ||
-    v instanceof Map ||
-    v instanceof Set
-  )
-}
-
-/** Deep-copy the value leaves of `o`; `depth` bounds the walk so a stray
- *  back-reference past SNAP_SKIP cannot run away. */
-function snapState(o: unknown, depth = 4): SnapTree | null {
-  if (!o || typeof o !== 'object') return null
-  const src = o as Record<string, unknown>
-  const out: SnapTree = {}
-  for (const k of Object.keys(src)) {
-    if (SNAP_SKIP.has(k)) continue
-    const v = src[k]
-    const t = typeof v
-    if (
-      v === null ||
-      v === undefined ||
-      t === 'number' ||
-      t === 'boolean' ||
-      t === 'string'
-    ) {
-      out[k] = v as SnapValue
-      continue
-    }
-    if (t === 'function' || t === 'symbol') continue
-    if (ArrayBuffer.isView(v)) {
-      out[k] = (v as unknown as { slice(): SnapValue }).slice()
-      continue
-    }
-    if (Array.isArray(v)) {
-      const list = v as unknown[]
-      if (list.every((x) => x === null || typeof x !== 'object'))
-        out[k] = list.slice() as SnapValue[]
-      else if (depth > 0)
-        out[k] = list.map((x) => snapState(x, depth - 1)) as SnapValue[]
-      continue
-    }
-    if (isSnapVector(v)) {
-      out[k] = v.toArray()
-      continue
-    }
-    if (isSnapStructure(v)) continue
-    if (depth > 0) out[k] = snapState(v, depth - 1)
-  }
-  return out
-}
-
-/** Write a snapshot tree back into the live object, in place — never replaces
- *  a reference. */
-function restoreState(o: unknown, snap: SnapTree | null, depth = 4): void {
-  if (!o || !snap || typeof o !== 'object') return
-  const dst = o as Record<string, unknown>
-  for (const k of Object.keys(snap)) {
-    const s = snap[k]
-    const v = dst[k]
-    if (s === null || s === undefined || typeof s !== 'object') {
-      dst[k] = s
-      continue
-    }
-    if (ArrayBuffer.isView(s)) {
-      if (
-        ArrayBuffer.isView(v) &&
-        (v as unknown as { length: number }).length === s.length
-      ) {
-        ;(v as unknown as { set(a: ArrayLike<number>): void }).set(
-          s as unknown as ArrayLike<number>,
-        )
-      }
-      continue
-    }
-    // A vector snapshots as an array, so it must be recognised before the
-    // array branch or it is silently dropped.
-    if (Array.isArray(s) && v && typeof v === 'object' && isSnapVector(v)) {
-      ;(v as unknown as { fromArray(a: ArrayLike<number>): void }).fromArray(
-        s as number[],
-      )
-      continue
-    }
-    if (Array.isArray(s)) {
-      if (!Array.isArray(v)) continue
-      const list = v as unknown[]
-      for (let i = 0; i < s.length && i < list.length; i++) {
-        const si = s[i]
-        if (si === null || typeof si !== 'object') list[i] = si
-        else if (depth > 0)
-          restoreState(list[i], si as unknown as SnapTree, depth - 1)
-      }
-      continue
-    }
-    if (!v || typeof v !== 'object') continue
-    if (depth > 0) restoreState(v, s as unknown as SnapTree, depth - 1)
-  }
-}
 
 // --- CAR LEVEL OF DETAIL ---
 // Tiers are expressed in RENDERED PIXELS subtended by the car, never in metres,
@@ -910,27 +724,10 @@ function asParticleCar(c: OpponentCar): ParticleCar {
   return c as unknown as ParticleCar
 }
 
-/** The session publishes "no value" as `null` and the HUD's frame type spells
- *  it `undefined`; the HUD guards on both, so the bridge lives here. */
-function hudRaceFrame(snap: SessionRaceSnapshot): HudRaceSnapshot {
-  return snap as unknown as HudRaceSnapshot
-}
-
 interface ShotCamera {
   position: THREE.Vector3
   lookAt: THREE.Vector3
   fov: number
-}
-
-interface SimSnapshot {
-  cars: {
-    vehicle: SnapTree | null
-    ai: SnapTree | null
-    record: SnapTree | null
-  }[]
-  field: SnapTree | null
-  session: SnapTree | null
-  weather: SnapTree | null
 }
 
 export class Engine {
@@ -980,7 +777,13 @@ export class Engine {
   /** Screen-size car LOD. `?lod=0` disables it for A/B measurement. */
   carLod: CarLOD
   lodEnabled: boolean
-  _fpsSamples: number[]
+  private readonly frameTimes = new Float64Array(60)
+  private frameTimeSum = 0
+  private frameCount = 0
+  private selectedLivery = 0
+  private readonly hudRows: SessionRaceSnapshot['standings'] = []
+  private readonly hudDots: CarDot[] = []
+  readonly lifetime = new AbortController()
   /** Previous frame's camera position — the motion-blur / TAA cut detector. */
   _prevCamPos: THREE.Vector3
   _camCut: boolean
@@ -992,7 +795,7 @@ export class Engine {
   _autoDriver: AIDriver | null
   /** True while the autopilot owns the player car. */
   _autopilot: boolean
-  /** Latched by the first E/Q press; see the MANUAL GEARBOX note in `step()`. */
+  /** Latched by the first manual shift. */
   _manualGearbox: boolean
   _staticCam: ShotCamera | null
   /** `?weather=` override, pinned for the live game and every capture. */
@@ -1037,7 +840,7 @@ export class Engine {
     /** Screen-size car LOD. `?lod=0` disables it for A/B measurement. */
     this.carLod = new CarLOD()
     this.lodEnabled = true
-    this._fpsSamples = []
+
     /** Previous frame's camera position — the motion-blur / TAA cut detector. */
     this._prevCamPos = new THREE.Vector3()
     this._camCut = true
@@ -1156,7 +959,11 @@ export class Engine {
 
     // --- systems ------------------------------------------------------------
     this.input = new Input(window)
-    this.rig = new CameraRig(this.camera, { circuit: this.circuit })
+    this.rig = new CameraRig(this.camera, {
+      circuit: this.circuit,
+      replaySeconds:
+        new URLSearchParams(location.search).get('replay') === '1' ? 24 : 0,
+    })
     this._target = {
       position: this.player.vehicle.position,
       quaternion: this.player.vehicle.quaternion,
@@ -1194,7 +1001,7 @@ export class Engine {
     this.audio.attachWorld({
       camera: this.camera,
       rig: this.rig,
-      field: this.field,
+      field: { cars: this.field.activeCars },
       circuit: this.circuit,
       environment: this.environment,
       weather: this.weather,
@@ -1203,9 +1010,11 @@ export class Engine {
     // Grip from the weather system feeds straight into the tyre model.
     for (const c of this.field.cars) {
       const v = c.vehicle
-      v.surfaceProbe = () => ({
-        grip: this.weather.gripAt(v.trackS, v.trackLateral),
-      })
+      const surface = { grip: 1 }
+      v.surfaceProbe = () => {
+        surface.grip = this.weather.gripAt(v.trackS, v.trackLateral)
+        return surface
+      }
     }
 
     this.session = new RaceSession({
@@ -1218,21 +1027,8 @@ export class Engine {
       totalLaps: this.opts.laps ?? 12,
       playerIndex: 0,
     })
-    // DEFAULT BOOT GOES STRAIGHT TO THE LIGHTS. `session.start()` arms a full
-    // grand prix including the choreographed formation lap — right when the
-    // front end asks for it, but wrong for a bare boot (a capture, `?ui=0`, or
-    // anyone who just loads the page): for the ~29 s of the formation lap race
-    // control poses every car with `_kinematic()` and the player's steering,
-    // throttle and brake are discarded (measured: holding throttle + left
-    // produced `controls.throttle 0.22, controls.steer 0`).
-    // `RaceFrontEnd` re-arms whatever session the player actually picks.
+    // The menu starts a formation lap explicitly. Headless runs start on the grid.
     this.session.beginSession('race', { lights: true, formation: false })
-
-    // Start the field rolling so the first frames are not a standing start.
-    for (const c of this.field.cars) {
-      const slot = this.circuit.gridSlot(c.index)
-      c.vehicle.reset({ s: slot.s, lateral: slot.lateral, speed: 0 })
-    }
 
     // --- post ----------------------------------------------------------------
     this.postfx = new PostFX(this.renderer, this.scene, this.camera, {
@@ -1241,10 +1037,11 @@ export class Engine {
     // FX hook: soft-particle depth fade reads the GTAO G-buffer; heat haze needs
     // the renderer to blit the framebuffer.
     this.particles.attachRenderer(this.renderer, this.camera, this.postfx)
-    this._applyDebugFlags()
+    applyDebugFlags(this)
 
     this._bindEvents()
     this._installCaptureAPI()
+    this.session._bindEngine()
 
     // First render primes shader compilation before we say ready.
     this.field.syncModels()
@@ -1296,6 +1093,7 @@ export class Engine {
   _restoreSim(): void {
     const snap = this._simBaseline
     if (!snap) return
+    this.field.setActive(this.field.cars.map((c) => c.index))
     this.field.cars.forEach((c, i) => {
       const s = snap.cars[i]
       if (!s) return
@@ -1315,70 +1113,58 @@ export class Engine {
     // next step from a fixed seed — by construction the same stream.
     this._autoDriver = null
     this._autopilot = true
-    /** Latched by the first E/Q press; see the MANUAL GEARBOX note in `step()`. */
     this._manualGearbox = false
   }
 
-  /** Query-string overrides for isolating a subsystem while debugging; every
-   *  flag is documented at its branch below. `?fx=0` bypasses the whole post
-   *  stack, `?ao=0&bloom=0&look=0&smaa=0&dof=0` switches one pass each. */
-  _applyDebugFlags(): void {
-    const q = new URLSearchParams(location.search)
-    if (!q.toString()) return
-    const num = (k: string, d: number): number =>
-      q.has(k) ? parseFloat(q.get(k) as string) : d
-    if (q.get('fx') === '0') {
-      for (const name of ['ao', 'dof', 'bloom', 'smaa', 'look', 'preGrade'])
-        this.postfx.enable(name, false)
-    }
-    for (const name of ['ao', 'dof', 'bloom', 'smaa', 'look', 'preGrade']) {
-      if (q.has(name)) this.postfx.enable(name, q.get(name) !== '0')
-    }
-    // `?env=<float>` — documented as "IBL intensity", but a no-op for any
-    // capture: `weather.update()` calls `lighting.setEnvironmentScale(envScale)`,
-    // which recomputes the live value from `baseEnvironmentIntensity` every
-    // frame and threw the override away before the first rendered frame. Set
-    // the BASE so the flag survives, and keep the live write so a frozen shot
-    // updates at once.
-    if (q.has('env')) {
-      this.lighting.baseEnvironmentIntensity = num('env', 1)
-      this.lighting.setEnvironmentIntensity(num('env', 1))
-    }
-    if (q.has('exposure'))
-      this.renderer.toneMappingExposure = num('exposure', 0.95)
-    if (q.has('fog') && q.get('fog') === '0') {
-      this.fog = null
-      this.scene.fog = null
-    }
-    // `?fogk=1.8` — scale the atmospheric extinction without an edit/rebuild
-    // cycle. The A/B switch the aerial-perspective curve was measured with; 1
-    // is the shipping look.
-    if (q.has('fogk')) this._fogK = num('fogk', 1)
-    // `?fogh=420` — sweep the aerosol scale height
-    // (`lighting.aerialHeightScale`). Diagnostic only: the shipping value is
-    // lighting's.
-    if (q.has('fogh')) this._fogH = num('fogh', 0)
-    // `?lod=0` — every car at full detail, no off-frustum culling. The A/B
-    // switch the draw-call numbers in the CarLOD header were measured with.
-    if (q.get('lod') === '0') this.lodEnabled = false
-    // `?weather=heavyRain` — pins the weather state for the live game AND for
-    // every capture shot (see `capture()`), so the wet look can be reviewed.
-    if (q.has('weather')) {
-      this._weatherFlag = q.get('weather')
-      this.weather.setState(this._weatherFlag ?? 'dry', { immediate: true })
-    }
-    // `?sunover=el,side,skew[,hour]` — override the key-light bearing a capture
-    // shot authors through `stageSun`. `-` keeps the authored field.
-    if (q.has('sunover')) {
-      const f = (q.get('sunover') as string).split(',')
-      this._sunOverride = [0, 1, 2, 3].map((i) =>
-        f[i] === undefined || f[i] === '-' ? null : parseFloat(f[i]),
+  configureGrid(driver: number, livery: number) {
+    // Keep the player's physics, camera and audio bindings in slot zero.
+    const grid = fullGrid()
+    ;[grid[0], grid[driver]] = [grid[driver], grid[0]]
+    for (const [i, entry] of grid.entries()) {
+      const car = this.field.cars[i]
+      if (
+        car.entry.index === entry.index &&
+        (i !== 0 || this.selectedLivery === livery)
       )
+        continue
+      const paint = i === 0 ? withLivery(entry, livery) : entry
+      const model = entry.team.model.createCar(
+        paint,
+        i === 0 ? 'high' : 'low',
+        entry.seat,
+      )
+      this.postfx.releaseObject(car.model.group)
+      car.model.group.removeFromParent()
+      car.model.dispose()
+      car.entry = entry
+      car.model = model
+      this.scene.add(model.group)
+      if (car.ai) {
+        car.ai = new AIDriver({
+          vehicle: car.vehicle,
+          circuit: this.circuit,
+          profile: this.field.profile,
+          line: this.field.line,
+          seed: entry.index,
+          name: entry.driver.code,
+          entry,
+          gridIndex: i,
+          fieldSize: grid.length,
+        })
+      }
     }
+    this.entries = grid
+    this.selectedLivery = livery
+    this._target.driver = this.player.model.driver.root
+    this.weather.setCarMaterials(this.field.cars.map((c) => c.model.materials))
+    this._autoDriver = null
+    this._manualGearbox = false
+    this._autopilot = false
+    this._camCut = true
+    this.rig.clearReplay()
   }
 
   _bindEvents(): void {
-    this._onResize = () => this.resize()
     window.addEventListener('resize', this._onResize)
 
     this.input.on('camera', () => {
@@ -1400,8 +1186,14 @@ export class Engine {
       this._manualGearbox = false
     })
     const kick = () => this.audio.resume()
-    window.addEventListener('pointerdown', kick, { once: true })
-    window.addEventListener('keydown', kick, { once: true })
+    window.addEventListener('pointerdown', kick, {
+      once: true,
+      signal: this.lifetime.signal,
+    })
+    window.addEventListener('keydown', kick, {
+      once: true,
+      signal: this.lifetime.signal,
+    })
   }
 
   resize(): void {
@@ -1428,21 +1220,13 @@ export class Engine {
       // The player car is driven by the AI unless a human is providing input.
       const s = this.input.state
       const humanActive =
-        Math.abs(s.steer) > 0.02 || s.throttle > 0.02 || s.brake > 0.02
+        Math.abs(s.steer) > 0.02 ||
+        s.throttle > 0.02 ||
+        s.brake > 0.02 ||
+        s.drs ||
+        s.ers
 
-      // MANUAL GEARBOX — E / Q. `vehicle.js` fully implements a sequential
-      // shift (the `else` branch of its `controls.autoGearbox` test,
-      // `_shift(+1)` / `_shift(-1)` behind `_shiftLock`), but this block
-      // hard-coded `autoGearbox: true` and never forwarded
-      // `input.actions.shiftUp/shiftDown`, so the two keys reached nothing.
-      //
-      // Forwarding the flag alone is not enough: the auto box re-evaluates every
-      // step, so a downshift granted for one frame is undone by the upshift rule
-      // on the next — the driver has to be able to HOLD a gear. So the first
-      // deliberate shift latches the box into manual for the rest of the stint;
-      // `X` (reset) and handing the car back to the autopilot both restore auto.
-      // Captures drive through the autopilot with no key input, so
-      // `_manualGearbox` never latches and `autoGearbox` stays true.
+      // Latch manual mode until a reset or autopilot takeover.
       const shiftUp = this.input.actions.shiftUp
       const shiftDown = this.input.actions.shiftDown
       if (shiftUp || shiftDown) this._manualGearbox = true
@@ -1452,8 +1236,6 @@ export class Engine {
           steer: s.steer,
           throttle: s.throttle,
           brake: s.brake,
-          // The clutch pedal was collected by `input.js` and dropped here, so
-          // `vehicle.controls.clutch` was permanently undefined.
           clutch: s.clutch ?? 0,
           drs: s.drs,
           ers: s.ers,
@@ -1461,8 +1243,7 @@ export class Engine {
           shiftUp,
           shiftDown,
         })
-        player.drsActive = s.drs && !!this.circuit.drsZoneAt(player.trackS)
-        player.drsAvailable = !!this.circuit.drsZoneAt(player.trackS)
+        player.drsActive = s.drs && player.drsAvailable
         this._autopilot = false
       } else if (!this._autopilot) {
         this._autopilot = true
@@ -1473,23 +1254,14 @@ export class Engine {
 
     this.input.endFrame()
 
-    // DIRTY AIR / SLIPSTREAM. `vehicle.js` exports `applyWakes`, the aero model
-    // reads `wake.dirty` and `wake.tow` (see `_aero`), and
-    // `telemetry.dirtyAir` / `.slipstream` publish them. `opponents.js` had its
-    // OWN copy, so the opponents were unaffected — but the PLAYER, who is not
-    // driven by an AIDriver, got no tow and no dirty air.
-    //
-    // Wire the shared model here, once, for the whole field — BEFORE the
-    // vehicles integrate, so this frame's aero sees this frame's gaps — and let
-    // `opponents.js` keep its scan for TACTICS only (see the note there). One
-    // owner for the physics, one for the decisions.
-    applyWakes(this.field.cars, this.circuit)
+    // Update the whole field before integrating any vehicle.
+    applyWakes(this.field.activeCars, this.circuit)
 
     this.field.update(dt)
     this.session.update(dt)
-    this.weather.update(dt, this.field.cars, player.position)
+    this.weather.update(dt, this.field.activeCars, player.position)
 
-    for (const c of this.field.cars)
+    for (const c of this.field.activeCars)
       this.particles.driveFromCar(asParticleCar(c), dt, this.weather.wetness)
     this.particles.update(dt)
 
@@ -1511,10 +1283,7 @@ export class Engine {
         name: 'PLAYER',
       })
     }
-    this._autoDriver.update(
-      dt,
-      this.field.cars.map((c) => c.vehicle),
-    )
+    this._autoDriver.update(dt, this.field.activeCars)
   }
 
   /** Per-render-frame visual updates (interpolation-friendly, no physics). */
@@ -1524,11 +1293,15 @@ export class Engine {
     this.field.syncModels()
     this.sky.update(dt)
     this.environment.update(dt)
+    this.session.frontEnd?.update(dt)
 
     // ORDER IS LOAD BEARING. `rig.update()` writes camera position, orientation
     // and FOV, and `lighting.update()` fits its shadow cascades to the camera
     // FRUSTUM. Metering the cascades before the camera has moved fits them to
     // last frame's view — ~1.5 m behind the car at racing pace. Camera first.
+    const rear = !this.frozen && !this.captureShot && this.input.state.lookBack
+    if (this.rig.lookBack !== rear) this._camCut = true
+    this.rig.lookBack = rear
     this._target.speed = player.speed
     this.rig.update(dt)
     // A staged static shot owns the camera outright. It has to be applied HERE,
@@ -1577,7 +1350,7 @@ export class Engine {
     // `_applyShotCamera` may have just replaced the rig pose) and BEFORE the
     // shadow cascades are fitted.
     this.carLod.update(
-      this.field.cars,
+      this.field.activeCars,
       this.camera,
       this.renderer.domElement.height / this.renderer.getPixelRatio(),
       this.lodEnabled,
@@ -1720,9 +1493,10 @@ export class Engine {
     // HUD.
     if (this.hud.visible) {
       this.hud.render({
+        dt,
         telemetry: player.telemetry,
-        race: hudRaceFrame(this.session.snapshot(0)),
-        cars: this.session.carDots(),
+        race: this.session.snapshot(0, this.hudRows),
+        cars: this.session.carDots(this.hudDots),
         playerIndex: 0,
         banner: null,
         flag: this.session.flag,
@@ -1768,7 +1542,7 @@ export class Engine {
   // -- main loop -----------------------------------------------------------
 
   start(): void {
-    if (this.running) return
+    if (this.running || this.lifetime.signal.aborted) return
     this.running = true
     this.lastTime = performance.now()
     const loop = (now: number): void => {
@@ -1783,13 +1557,15 @@ export class Engine {
       if (!(dt > 0)) dt = FIXED_DT
       if (dt > 0.25) dt = 0.25
 
-      this._fpsSamples.push(dt)
-      if (this._fpsSamples.length > 60) this._fpsSamples.shift()
+      const times = this.frameTimes
+      const slot = this.frameCount++ % times.length
+      this.frameTimeSum += dt - times[slot]
+      times[slot] = dt
       this.stats.fps =
-        1 /
-        (this._fpsSamples.reduce((a, b) => a + b, 0) / this._fpsSamples.length)
+        Math.min(this.frameCount, times.length) / this.frameTimeSum
 
-      this.accumulator += dt
+      // Discard excess backlog after a stall instead of continually catching up.
+      this.accumulator = Math.min(this.accumulator + dt, 5 * FIXED_DT)
       let steps = 0
       while (this.accumulator >= FIXED_DT && steps < 5) {
         if (!this.frozen) this.step(FIXED_DT)
@@ -1856,7 +1632,7 @@ export class Engine {
   async settle(): Promise<void> {
     this.lighting.refreshEnvironment()
     // Full detail while compiling: `compile()` uses `traverseVisible`.
-    this.carLod.forceFull(this.field.cars)
+    this.carLod.forceFull(this.field.activeCars)
     try {
       await this.renderer.compileAsync(this.scene, this.camera)
     } catch {
@@ -1868,294 +1644,9 @@ export class Engine {
     await new Promise((r) => setTimeout(r, 0))
   }
 
-  /** Deterministically pose the world for a named shot. Every shot resets the
-   *  RNG-independent state it needs, so repeated captures of the same name
-   *  produce identical frames. */
-  async capture(shot: string, frameIndex = 0): Promise<boolean> {
-    this.pause()
-    // A capture must never include the boot overlay (its fade needs wall time).
-    document.getElementById('formula-loading')?.remove()
-    this.captureShot = shot
-    this.captureAutoDrive = true
-    this.frozen = false
-    this.frame = 0
-    this.simTime = 0
-    this._staticCam = null
-    // A capture restages the field and teleports the camera: drop the temporal
-    // history and live particles, or the first frames carry the last shot's tail.
-    this._camCut = true
-    this.postfx.resetHistory()
-    this.particles.reset()
-    // Rewind the whole simulation before staging anything (see DETERMINISTIC
-    // CAPTURE): without this, capture N+1 inherits capture N's tyre
-    // temperatures, fuel load, wear and every driver's PRNG stream.
-    this._restoreSim()
-
-    const c = this.circuit
-    const P = this.player.vehicle
-
-    /** Speed the AI would actually be doing here — keeps the field stable. */
-    const paceAt = (s: number): number =>
-      this.field.profile[c.sampleIndex(s)] * 0.97
-
-    /** Stage the whole field around the player: a few cars ahead (so the frame
-     *  has depth) and the rest strung out behind, all at racing pace. */
-    const put = (s: number, lateral: number, speed?: number): void => {
-      const AHEAD = [17, 33, 54]
-      // KEEP THE FIELD ON THE ROAD — see `laneOffset` in track/circuit.ts.
-      this.field.cars.forEach((car, i) => {
-        let off
-        if (i === 0) off = 0
-        else if (i <= AHEAD.length) off = AHEAD[i - 1]
-        // ~19 m at racing pace is ~0.22 s — a close but readable timing tower.
-        else off = -(14 + (i - AHEAD.length) * 19)
-        const at = c.wrapS(s + off)
-        const lat = i === 0 ? lateral : laneOffset(c, at, i % 2 ? 1 : -1)
-        car.vehicle.reset({
-          s: at,
-          lateral: lat,
-          speed: i === 0 ? (speed ?? paceAt(at)) : paceAt(at),
-        })
-      })
-      void P
-    }
-
-    /** Stage a moving shot upstream of `s` so that after the harness's ~90
-     *  warm frames (1.5 s) the car is actually AT the point we chose. */
-    const lead = (s: number): number => c.wrapS(s - paceAt(s) * 1.45)
-
-    /** A photogenic medium-fast corner: big enough radius to be taken at speed. */
-    const findCorner = (): number => {
-      let best = 0,
-        bestSpeed = 0
-      for (let i = 0; i < c.samples.length; i += 2) {
-        const k = Math.abs(c.samples[i].curvature)
-        if (k < 1 / 240 || k > 1 / 95) continue
-        const v = this.field.profile[i]
-        if (v > bestSpeed) {
-          bestSpeed = v
-          best = i
-        }
-      }
-      return best * c.step
-    }
-
-    /**
-     * PUT THE SUN WHERE THE SHOT NEEDS IT. A clock time alone does not decide
-     * whether a frame has shadows in it; the BEARING of the sun relative to the
-     * lens does. `grid` once photographed with literally no shadow on the
-     * tarmac, and it was not the cascade ladder: at 10:24 the sun sat 173 deg
-     * round from the camera — dead behind it — so every car's shadow fell along
-     * the track and hid underneath its own caster (measured with
-     * tools/_sunprobe.mjs).
-     *
-     * So author the bearing off the TRACK, not off the clock. `side` is which of
-     * the driver's hands the sun stands over at `s` (+1 = right), which makes
-     * shadows rake ACROSS the frame for any camera looking along the road.
-     * Elevation still comes from the clock so the sky colour and the metered
-     * exposure stay honest — only the compass bearing is a directorial choice.
-     *
-     * `skewDeg` rotates that bearing off the perpendicular. Dead square to the
-     * road is right for a head-on shot but WRONG for a broadside one: a car seen
-     * from the side with the sun square across the track throws its shadow along
-     * its own 5.5 m length, underneath itself, and `tv` photographed with no
-     * shadow for exactly that reason. Skewing puts the shadow diagonally out
-     * from under the car where the lens can see it.
-     */
-    const stageSun = (
-      hour: number,
-      atS: number,
-      side = 1,
-      elevationDeg: number | null = null,
-      skewDeg = 0,
-    ): void => {
-      // `?sunover=el,side,skew[,hour]` — sweep a shot's key light without an
-      // edit/rebuild cycle. Any field may be `-` to keep the authored value.
-      const ov = this._sunOverride
-      if (ov) {
-        if (ov[0] !== null) elevationDeg = ov[0]
-        if (ov[1] !== null) side = ov[1]
-        if (ov[2] !== null) skewDeg = ov[2]
-        if (ov[3] !== null) hour = ov[3]
-      }
-      this.sky.setTimeOfDay(hour)
-      const sm = c.sampleAt(atS)
-      const k = THREE.MathUtils.degToRad(skewDeg) * side
-      // Rotate `right` about +Y by the skew, staying in the ground plane.
-      const x = sm.right.x * Math.cos(k) + sm.right.z * Math.sin(k)
-      const z = -sm.right.x * Math.sin(k) + sm.right.z * Math.cos(k)
-      const az = (Math.atan2(x * side, z * side) * 180) / Math.PI
-      this.sky.setSun(elevationDeg ?? this.sky.elevation, az)
-    }
-
-    // Default look: mid-afternoon, dry, HUD off.
-    this.sky.setTimeOfDay(15.2)
-    this.weather.setState(this._weatherFlag ?? 'dry', { immediate: true })
-    this.hud.setVisible(false)
-    this.postfx.settings.dof.enabled = false
-    this.postfx.settings.bloom.strength = 0.42
-    this.postfx.settings.vignette = 0.32
-    this.postfx.settings.flare = 0.32
-    this.rig.orbitSpeed = 0
-
-    // A corner with elevation and a good background, plus a long straight.
-    const CORNER_S = c.wrapS(findCorner())
-    const STRAIGHT_S = c.wrapS((c.drsZones[0]?.startS ?? 0) + 180)
-    const HERO_S = c.wrapS(findCorner() + 260)
-
-    switch (shot) {
-      case 'cockpit':
-        put(lead(CORNER_S), c.racingLineOffset(lead(CORNER_S)))
-        this.rig.setMode('cockpit')
-        break
-
-      case 'tv':
-        put(
-          lead(c.wrapS(CORNER_S - 20)),
-          c.racingLineOffset(lead(c.wrapS(CORNER_S - 20))),
-        )
-        // The clock's own bearing put the sun 22 deg off the lens axis: a world
-        // feed straight into the sun, with everything showing the camera its
-        // shaded side. A tower camera is broadside to the car, so the sun goes
-        // three-quarter across the road (55 deg off square): the flank the lens
-        // sees is lit, and the shadow rakes diagonally out from under the floor.
-        stageSun(16.5, CORNER_S, +1, null, 55)
-        this.rig.setMode('tv')
-        // See the note in `updateVisuals`: a world feed is a long lens wide
-        // open, and the shallow depth of field turns the foreground catch fence
-        // from a hard black lattice into the grey veil a photograph shows.
-        this.postfx.settings.dof.enabled = true
-        this.postfx.settings.dof.aperture = 0.0009
-        this.postfx.settings.dof.maxblur = 0.007
-        break
-
-      case 'beauty': {
-        // Golden hour, keyed from the car's right — the side the hero rig orbits
-        // to — so the flank the lens sees is the lit one and the shadow rakes
-        // left of frame. At the clock's own 11 deg the car sat in the main
-        // grandstand's shadow (a 15 m stand throws 75 m at that elevation) and
-        // the frame had no contact shadow at all; 17 deg still reads as low sun.
-        stageSun(17.6, HERO_S, +1, 17)
-        put(HERO_S, 0, 0)
-        this.frozen = true
-        this.rig.setMode('hero')
-        this.rig.orbitAngle = 0.72 // three-quarter front, from the car's right
-        this.postfx.settings.dof.enabled = true
-        this.postfx.settings.dof.focus = 8.8
-        this.postfx.settings.dof.aperture = 0.0011
-        this.postfx.settings.dof.maxblur = 0.008
-        this.postfx.settings.bloom.strength = 0.55
-        this.postfx.settings.flare = 0.5
-        break
-      }
-
-      case 'wide':
-        put(lead(CORNER_S), c.racingLineOffset(lead(CORNER_S)))
-        // An elevated establishing shot looks DOWN on the cars, so the only
-        // shadow it can see reaches out from under the floor. At the clock's
-        // 36 deg a car throws 1.2 m — entirely inside its own 2 m width from
-        // above — and the field read as decals on the tarmac. 26 deg doubles
-        // that, and skewing 30 deg off square walks it past the front wing.
-        stageSun(15.2, CORNER_S, -1, 26, 30)
-        this.rig.setMode('wide')
-        break
-
-      case 'grid': {
-        // Mid-morning, but raked ACROSS the grid rather than down it: at the
-        // clock's own bearing every one of the twenty shadows fell along the
-        // road and vanished under its own car. 38 deg is the trade — high
-        // enough that the pit building and the main grandstand do not throw the
-        // grid into shade, low enough that a car's shadow is 1.2x its own
-        // height and reads as a contact shadow from 100 m.
-        stageSun(10.4, c.gridSlot(0).s, +1, 38)
-        this.field.cars.forEach((car, i) => {
-          const slot = c.gridSlot(i)
-          car.vehicle.reset({ s: slot.s, lateral: slot.lateral, speed: 0 })
-        })
-        this.frozen = true
-        const g0 = c.gridSlot(0)
-        // Behind the last row, elevated: the classic pre-start establishing shot.
-        const eye = c.pointAt(c.wrapS(g0.s - 108), 0, 0)
-        eye.y += 9.5
-        const look = c.pointAt(c.wrapS(g0.s + 6), 0, 0)
-        look.y += 1.0
-        this._staticCam = { position: eye, lookAt: look, fov: 34 }
-        break
-      }
-
-      case 'wheel': {
-        put(HERO_S, 0, 0)
-        this.frozen = true
-        const car = this.player.model
-        const hub = new THREE.Vector3(0.81, 0.36, -1.62)
-          .applyQuaternion(P.quaternion)
-          .add(P.position)
-        const eye = hub
-          .clone()
-          .add(
-            new THREE.Vector3(1.55, 0.42, -1.15).applyQuaternion(P.quaternion),
-          )
-        this._staticCam = { position: eye, lookAt: hub, fov: 34 }
-        this.postfx.settings.dof.enabled = true
-        this.postfx.settings.dof.focus = eye.distanceTo(hub)
-        this.postfx.settings.dof.aperture = 0.0038
-        this.postfx.settings.dof.maxblur = 0.01
-        void car
-        break
-      }
-
-      case 'front': {
-        this.sky.setTimeOfDay(16.8)
-        put(HERO_S, 0, 0)
-        this.frozen = true
-        const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(P.quaternion)
-        // Ahead of the nose, looking back down the centreline.
-        const eye = P.position.clone().addScaledVector(fwd, 9.2)
-        eye.y += 0.58
-        const look = P.position.clone().addScaledVector(fwd, -0.4)
-        look.y += 0.4
-        this._staticCam = { position: eye, lookAt: look, fov: 30 }
-        this.postfx.settings.dof.enabled = true
-        this.postfx.settings.dof.focus = 9.2
-        this.postfx.settings.dof.aperture = 0.0022
-        break
-      }
-
-      case 'hud':
-        put(lead(STRAIGHT_S), c.racingLineOffset(lead(STRAIGHT_S)))
-        this.rig.setMode('chase')
-        this.hud.setVisible(true)
-        break
-
-      case 'chase':
-      default:
-        put(lead(CORNER_S), c.racingLineOffset(lead(CORNER_S)))
-        this.rig.setMode('chase')
-        break
-    }
-
-    this.postfx.applySettings()
-    this.lighting.syncToSky()
-    this.lighting.refreshEnvironment()
-
-    this.field.syncModels()
-    this._target.speed = P.speed
-    this._applyShotCamera(frameIndex)
-    this.rig.snap()
-    this.rig.update(FIXED_DT)
-    // The rig knows its own subject distance; a rig-driven DOF shot should focus
-    // there rather than on a hard-coded number that drifts when the camera moves.
-    if (
-      !this._staticCam &&
-      this.postfx.settings.dof.enabled &&
-      this.rig.focusDistance > 0.1
-    ) {
-      this.postfx.settings.dof.focus = this.rig.focusDistance
-      this.postfx.applySettings()
-    }
-    this.field.syncModels()
-    await this.settle()
-    return true
+  async capture(shot: string, frameIndex = 0) {
+    const { capture } = await import('./capture')
+    return capture.call(this, shot, frameIndex)
   }
 
   _applyShotCamera(_frameIndex = 0): void {
@@ -2173,7 +1664,16 @@ export class Engine {
   }
 
   dispose(): void {
+    if (this.lifetime.signal.aborted) return
     this.pause()
+    this._simBaseline = null
+    this.ready = false
+    if (this._api) this._api.ready = false
+    this.lifetime.abort()
+    if (window.__FORMULA__ === this._api) delete window.__FORMULA__
+    if (window.FORMULA_ENGINE === this) delete window.FORMULA_ENGINE
+    this.session.dispose()
+    this.rig.dispose()
     window.removeEventListener('resize', this._onResize)
     this.input.dispose()
     this.hud.dispose()
@@ -2183,6 +1683,8 @@ export class Engine {
     this.field.dispose()
     this.postfx.dispose()
     this.lighting.dispose()
+    this.sky.dispose()
+    this.renderer.domElement.remove()
     assets.dispose()
     this.renderer.dispose()
   }

@@ -98,7 +98,7 @@ interface VehicleTelemetryLike {
 }
 
 interface VehicleAssistOverrides {
-  tractionControl: number
+  traction: number
   abs: number
   stability: number
 }
@@ -137,6 +137,7 @@ export interface RaceVehicle {
   lockup: number[]
   tyreWear: number[]
   telemetry?: VehicleTelemetryLike | null
+  drsActive?: boolean
   drsAvailable?: boolean
   reset(opts?: VehicleResetOptions): unknown
   setAssists?(assists: VehicleAssistOverrides): void
@@ -183,6 +184,7 @@ interface CarEntryView {
 }
 
 export interface RaceCar {
+  position?: number
   index: number
   entry: CarEntryView
   vehicle: RaceVehicle
@@ -197,6 +199,7 @@ export interface RaceCar {
 }
 
 export interface OpponentField {
+  setActive(indices: number[]): void
   cars: RaceCar[]
   profile?: ArrayLike<number> | null
   drsEnabled?: boolean
@@ -261,6 +264,9 @@ export interface InstancedMarshalMesh extends THREE.Object3D {
 }
 
 export interface RaceEngine {
+  configureGrid(driver: number, livery: number): void
+  postfx: { setQuality(name: string): unknown; resetHistory(): void }
+  input: { reset(): void }
   field: OpponentField
   environment: RaceEnvironment | null
   weather: WeatherLike | null
@@ -514,7 +520,7 @@ export interface ClassificationRow {
   fastest?: boolean
 }
 
-interface StandingSnapshot {
+export interface StandingSnapshot {
   index: number
   code: string
   name: string
@@ -591,7 +597,7 @@ export interface FrontEndConfig {
   glass: boolean
   volume: number
   assists: boolean
-  racingLine: boolean
+  quality: string
 }
 
 export interface WeatherSwatchInput {

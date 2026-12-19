@@ -201,3 +201,33 @@ export function fullGrid(): GridEntry[] {
   })
   return out
 }
+
+/** Alternate paint is scoped to the player model. Timing and team identity stay unchanged. */
+export function withLivery(entry: GridEntry, choice: number): GridEntry {
+  if (!choice) return entry
+  const team = entry.team
+  const palette =
+    choice === 1
+      ? {
+          primary: '#f5ecd4',
+          secondary: team.primary,
+          accent: '#bf913b',
+          style: 'split' as const,
+        }
+      : {
+          primary: '#19192d',
+          secondary: team.primary,
+          accent: '#69ffdf',
+          style: 'wave' as const,
+        }
+  return {
+    ...entry,
+    team: {
+      ...team,
+      ...palette,
+      id: team.id + '-kit-' + choice,
+      basecoat: palette.primary,
+      tone: { nose: team.primary, tail: team.primary },
+    },
+  }
+}

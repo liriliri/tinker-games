@@ -1,7 +1,8 @@
+import { F_NUM, F_UI } from '../ui/hudTheme'
+import { label } from '../lib/i18n'
 /** The shell around the race: menus, setup and the attract-mode camera. */
 import { formatLapTime } from '../ui/hud'
-import { TEAMS } from '../car/teams'
-import { type Driver, type Team } from 'tinker-share/models/vehicles/formula1'
+import { TEAMS, fullGrid } from '../car/teams'
 import { WEATHER_STATES } from '../view/weather'
 import { getFormulaEngine } from './types'
 import type {
@@ -18,11 +19,6 @@ const ATTRACT_ANGLE = 1.3
 /** Bounded sway around it: alive, but never wanders out of composition. */
 const ATTRACT_SWAY = 0.085
 const ATTRACT_RATE = 0.085
-
-const F_NUM =
-  '"DIN Condensed","Oswald","Avenir Next Condensed","Arial Narrow","Helvetica Neue",sans-serif'
-const F_UI =
-  '"DIN Alternate","Roboto Condensed","Helvetica Neue",Helvetica,Arial,sans-serif'
 
 const CSS = `
 /* The root never eats input; only a live screen does. The session-intro card
@@ -219,7 +215,8 @@ export class RaceFrontEnd {
   declare headless: boolean
   declare config: FrontEndConfig
   declare _root: HTMLDivElement | null
-  declare _raf: number | null
+  private resultsTimer?: number
+  private introTimers: number[] = []
   declare _onKey: (e: KeyboardEvent) => void
   declare _scrim: HTMLDivElement | null
   declare _screenEl?: HTMLElement | null
@@ -262,14 +259,13 @@ export class RaceFrontEnd {
       glass: true,
       volume: 0.7,
       assists: true,
-      racingLine: false,
+      quality: 'ultra',
     }
 
     this._root = null
-    this._raf = null
+
     this._onKey = (e) => this._key(e)
     if (auto && !this.hidden) this.mount()
-    if (!this.hidden) this._loop()
   }
 
   // ── mounting ────────────────────────────────────────────────────────────
@@ -293,46 +289,27 @@ export class RaceFrontEnd {
   }
 
   dispose() {
-    if (this._raf) cancelAnimationFrame(this._raf)
+    clearTimeout(this.resultsTimer)
+    for (const timer of this.introTimers) clearTimeout(timer)
     window.removeEventListener('keydown', this._onKey)
     this._root?.remove()
     this._root = null
+    this._screenEl = null
+    this._scrim = null
+    this.visible = false
+    this.hidden = true
   }
 
-  /** The shell owns its own rAF: the engine's loop stops while we are up. */
-  _loop() {
-    let last = 0
-    const tick = (now: number) => {
-      this._raf = requestAnimationFrame(tick)
-      // Bail out of the shell entirely the moment a capture starts.
-      const capturing = getFormulaEngine()?.captureShot
-      if (capturing && this._root) {
-        this._root.remove()
-        this._root = null
-        this.visible = false
-        return
-      }
-      if (!this.engine) {
-        this.onEngineReady()
-        last = now
-        return
-      }
-      const dt = Math.min(0.1, last ? (now - last) / 1000 : 0)
-      last = now
-      // The sim is frozen behind the menu but the engine keeps rendering, so the
-      // orbit is the only motion in the shot. Sway it around the framed angle
-      // rather than letting the rig integrate away from the composition.
-      if (
-        this.visible &&
-        this._attractT != null &&
-        this.engine.rig?.mode === 'hero'
-      ) {
-        this._attractT += dt
-        this.engine.rig.orbitAngle =
-          ATTRACT_ANGLE + Math.sin(this._attractT * ATTRACT_RATE) * ATTRACT_SWAY
-      }
+  update(dt: number) {
+    if (
+      this.visible &&
+      this._attractT != null &&
+      this.engine?.rig.mode === 'hero'
+    ) {
+      this._attractT += dt
+      this.engine.rig.orbitAngle =
+        ATTRACT_ANGLE + Math.sin(this._attractT * ATTRACT_RATE) * ATTRACT_SWAY
     }
-    this._raf = requestAnimationFrame(tick)
   }
 
   onEngineReady() {
@@ -353,48 +330,46 @@ export class RaceFrontEnd {
   _enterAttract() {
     const e = this.engine
     if (!e) return
+    e.field.setActive(this.session.cars.map((car) => car.index))
     e.frozen = true
     this.session.paused = true
     e.hud?.setVisible?.(false)
-    try {
-      this.session.gridOrder.forEach((carIndex, slot) => {
-        const s = e.circuit.gridSlot(slot)
-        e.field.cars[carIndex].vehicle.reset({
-          s: s.s,
-          lateral: s.lateral,
-          speed: 0,
-        })
+    this.session.gridOrder.forEach((carIndex, slot) => {
+      const s = e.circuit.gridSlot(slot)
+      e.field.cars[carIndex].vehicle.reset({
+        s: s.s,
+        lateral: s.lateral,
+        speed: 0,
       })
-      e.field.syncModels!()
-      e.rig.setMode('hero')
-      // Nearly head-on to the pole car (a ≈ π/2 is dead ahead of the nose), at
-      // wing height, on a long lens. Framed by eye: this puts the hero car in the
-      // right two thirds with the second column of the grid receding diagonally
-      // away behind the menu, and leaves the left column clean for the menu.
-      e.rig.orbitAngleTrim = 0.3
-      e.rig.orbitAngle = ATTRACT_ANGLE
-      e.rig.orbitRadius = 11.5
-      e.rig.orbitHeight = 1.55
-      e.rig.orbitDolly = 0.25
-      // `orbitLead` shifts the subject the OPPOSITE way to what its name
-      // suggests from this angle: negative pushes the car right, off the menu.
-      e.rig.orbitLead = -0.28
-      e.rig.orbitFov = 29
-      // The rig's own drift accumulates without bound, which would rotate this
-      // composition right round inside a minute. The sway below owns the angle.
-      e.rig.orbitSpeed = 0
-      this._attractT = 0
-      e.rig.snap()
-      e.rig.update(1 / 60)
-      e.environment?.setStartLights?.(0)
-    } catch {
-      /* engine still booting */
-    }
+    })
+    e.field.syncModels!()
+    e.rig.setMode('hero')
+    // Nearly head-on to the pole car (a ≈ π/2 is dead ahead of the nose), at
+    // wing height, on a long lens. Framed by eye: this puts the hero car in the
+    // right two thirds with the second column of the grid receding diagonally
+    // away behind the menu, and leaves the left column clean for the menu.
+    e.rig.orbitAngleTrim = 0.3
+    e.rig.orbitAngle = ATTRACT_ANGLE
+    e.rig.orbitRadius = 11.5
+    e.rig.orbitHeight = 1.55
+    e.rig.orbitDolly = 0.25
+    // `orbitLead` shifts the subject the OPPOSITE way to what its name
+    // suggests from this angle: negative pushes the car right, off the menu.
+    e.rig.orbitLead = -0.28
+    e.rig.orbitFov = 29
+    // The rig's own drift accumulates without bound, which would rotate this
+    // composition right round inside a minute. The sway below owns the angle.
+    e.rig.orbitSpeed = 0
+    this._attractT = 0
+    e.rig.snap()
+    e.rig.update(1 / 60)
+    e.environment?.setStartLights?.(0)
   }
 
   _leaveAttract() {
     const e = this.engine
     if (!e) return
+    e.input.reset()
     e.frozen = false
     this.session.paused = false
     e.hud?.setVisible?.(this.config.hud)
@@ -411,6 +386,7 @@ export class RaceFrontEnd {
     this.screen = name
     this.visible = name !== null
     this.sel = 0
+    this._screenEl = null
     for (const el of root.querySelectorAll('.screen')) el.remove()
     if (!name) {
       root.classList.add('hidden')
@@ -450,32 +426,32 @@ export class RaceFrontEnd {
   _title() {
     const c = this.session.circuit
     const items = [
-      ['1', 'QUICK RACE', `${this.config.laps} LAPS`, 'quick'],
+      ['1', 'QUICK RACE', `${this.config.laps} ${label('LAPS')}`, 'quick'],
       ['2', 'RACE WEEKEND', 'FP · Q1 Q2 Q3 · GP', 'grandPrix'],
       ['3', 'TIME TRIAL', 'SOLO', 'timeTrial'],
       ['4', 'SETTINGS', '', 'settings'],
     ]
     return `
       <div class="wordmark"><b>FORMULA</b><i>GP</i></div>
-      <div class="tagline">FORMULA RACING SIMULATOR</div>
+      <div class="tagline">${label('FORMULA RACING SIMULATOR')}</div>
       <div class="speedline"></div>
       <div class="menu">
         ${items
           .map(
             ([k, t, d, act], i) => `
           <div class="item${i === 0 ? ' sel' : ''}" data-act="${act}" data-i="${i}">
-            <span class="k num">${k}</span><span class="t">${t}</span><span class="d">${d}</span>
+            <span class="k num">${k}</span><span class="t">${label(t)}</span><span class="d">${label(d)}</span>
           </div>`,
           )
           .join('')}
       </div>
-      <div class="hint">↑ ↓ SELECT · ENTER CONFIRM · ESC BACK</div>
+      <div class="hint">${label('↑ ↓ SELECT · ENTER CONFIRM · ESC BACK')}</div>
       <div class="brandbar">
-        <span class="dot"></span><b>FORMULA INTERNATIONAL</b>
+        <span class="dot"></span><b>${label('FORMULA INTERNATIONAL')}</b>
         <span>${(c.length / 1000).toFixed(3)} KM</span>
-        <span>${c.drsZones.length} DRS ZONES</span>
-        <span>${this.session.cars.length} CARS · ${TEAMS.length} TEAMS</span>
-        <span style="margin-left:auto">THREE.JS · PROCEDURAL · 60 FPS</span>
+        <span>${c.drsZones.length} ${label('DRS ZONES')}</span>
+        <span>${this.session.cars.length} ${label('CARS')} · ${TEAMS.length} ${label('TEAMS')}</span>
+        <span style="margin-left:auto">${label('THREE.JS · PROCEDURAL · 60 FPS')}</span>
       </div>`
   }
 
@@ -483,22 +459,22 @@ export class RaceFrontEnd {
 
   _setup() {
     const c = this.config
-    const grid: Array<{ team: Team; driver: Driver; index: number }> = []
-    TEAMS.forEach((team, ti) =>
-      team.drivers.forEach((d, di) => {
-        grid.push({ team, driver: d, index: ti * 2 + di })
-      }),
-    )
-    const opt = (v: string | number, label: string, on: boolean, extra = '') =>
-      `<div class="opt${on ? ' on' : ''}" ${extra} data-set="${v}">${label}</div>`
+    const grid = fullGrid()
+    const opt = (
+      v: string | number,
+      caption: string,
+      on: boolean,
+      extra = '',
+    ) =>
+      `<div class="opt${on ? ' on' : ''}" ${extra} data-set="${v}">${label(caption)}</div>`
 
     return `
       <div class="panel sheet">
         <div class="rule"></div>
-        <div class="head"><h2>RACE SETUP</h2>
-          <div class="sub">${WEEKEND_FORMATS[c.format]?.label ?? 'QUICK RACE'}</div></div>
+        <div class="head"><h2>${label('RACE SETUP')}</h2>
+          <div class="sub">${label(WEEKEND_FORMATS[c.format]?.label ?? 'QUICK RACE')}</div></div>
         <div class="body">
-          <div class="row top"><div class="lab">DRIVER &amp; CAR</div>
+          <div class="row top"><div class="lab">${label('DRIVER & CAR')}</div>
             <div class="cars" data-group="driver">
               ${grid
                 .map(
@@ -512,43 +488,43 @@ export class RaceFrontEnd {
                 .join('')}
             </div></div>
 
-          <div class="row"><div class="lab">LIVERY</div>
+          <div class="row"><div class="lab">${label('LIVERY')}</div>
             <div class="opts" data-group="livery">
               ${['WORKS', 'HERITAGE', 'SPECIAL'].map((l, i) => opt(i, l, i === c.livery)).join('')}
             </div></div>
 
-          <div class="row"><div class="lab">CIRCUIT</div>
+          <div class="row"><div class="lab">${label('CIRCUIT')}</div>
             <div class="opts" data-group="circuit">
               ${opt(0, 'FORMULA INTERNATIONAL', true)}
-              <div class="opt" style="opacity:.35;cursor:default">${(this.session.circuit.length / 1000).toFixed(3)} KM · ${this.session.circuit.corners?.length ?? 16} CORNERS · ${this.session.circuit.drsZones.length} DRS</div>
+              <div class="opt" style="opacity:.35;cursor:default">${(this.session.circuit.length / 1000).toFixed(3)} KM · ${this.session.circuit.corners?.length ?? 16} ${label('CORNERS')} · ${this.session.circuit.drsZones.length} DRS</div>
             </div></div>
 
-          <div class="row"><div class="lab">WEATHER</div>
+          <div class="row"><div class="lab">${label('WEATHER')}</div>
             <div class="opts" data-group="weather">
               ${Object.entries(WEATHER_STATES)
                 .map(([k, w]) =>
                   opt(
                     k,
-                    `<span class="sw" style="color:${weatherSwatch(w)};background:currentColor"></span>${w.label ?? k.toUpperCase()}`,
+                    `<span class="sw" style="color:${weatherSwatch(w)};background:currentColor"></span>${label(w.label ?? k.toUpperCase())}`,
                     k === c.weather,
                   ),
                 )
                 .join('')}
             </div></div>
 
-          <div class="row"><div class="lab">DIFFICULTY</div>
+          <div class="row"><div class="lab">${label('DIFFICULTY')}</div>
             <div class="opts" data-group="difficulty">
               ${Object.entries(DIFFICULTIES)
                 .map(([k, d]) => opt(k, d.label, k === c.difficulty))
                 .join('')}
             </div></div>
 
-          <div class="row"><div class="lab">RACE DISTANCE</div>
+          <div class="row"><div class="lab">${label('RACE DISTANCE')}</div>
             <div class="opts" data-group="laps">
-              ${[5, 10, 15, 24, 36, 50].map((n) => opt(n, `${n} LAPS`, n === c.laps)).join('')}
+              ${[5, 10, 15, 24, 36, 50].map((n) => opt(n, `${n} ${label('LAPS')}`, n === c.laps)).join('')}
             </div></div>
 
-          <div class="row"><div class="lab">STARTING GRID</div>
+          <div class="row"><div class="lab">${label('STARTING GRID')}</div>
             <div class="opts" data-group="gridSlot">
               ${(
                 [
@@ -557,7 +533,7 @@ export class RaceFrontEnd {
                   [5, 'P5'],
                   [10, 'P10'],
                   [16, 'P16'],
-                  [20, 'LAST'],
+                  [20, label('lastGrid')],
                 ] as Array<[number, string]>
               )
                 .map(([v, l]) => opt(v, l, v === c.gridSlot))
@@ -565,10 +541,10 @@ export class RaceFrontEnd {
             </div></div>
         </div>
         <div class="foot">
-          <div class="btn" data-act="title">BACK</div>
+          <div class="btn" data-act="title">${label('BACK')}</div>
           <div class="spacer"></div>
-          <div class="lab" style="margin-right:14px">ENTER TO START</div>
-          <div class="btn go" data-act="start">ENTER SESSION</div>
+          <div class="lab" style="margin-right:14px">${label('ENTER TO START')}</div>
+          <div class="btn go" data-act="start">${label('ENTER SESSION')}</div>
         </div>
       </div>`
   }
@@ -593,16 +569,16 @@ export class RaceFrontEnd {
     // flat `103 / laps` the HUD assumes, so the number is the truth.
     const perLap = s._fuelPerLap || 103 / laps
     const margin = st.fuel / perLap - (laps - snap.lapsDone)
-    const row = (label: string, value: string, colour?: string) => `
+    const row = (caption: string, value: string, colour?: string) => `
       <div class="row" style="grid-template-columns:1fr auto">
-        <div class="lab">${label}</div>
+        <div class="lab">${label(caption)}</div>
         <div class="num" style="font-size:21px${colour ? `;color:${colour}` : ''}">${value}</div>
       </div>`
     const outstanding = Math.max(0, st.penalty - st.penaltyServed)
     return `
       <div class="panel pause">
         <div class="rule"></div>
-        <div class="head"><h2>PAUSED</h2><div class="sub">${snap.sessionLabel}</div></div>
+        <div class="head"><h2>${label('PAUSED')}</h2><div class="sub">${label(snap.sessionLabel)}</div></div>
         <div class="body" style="gap:9px;padding:18px 20px 6px">
           ${row('POSITION', `P${me?.position ?? 1}`)}
           ${row('LAP', `${snap.lap} / ${snap.totalLaps}`)}
@@ -615,7 +591,7 @@ export class RaceFrontEnd {
           ${row('BEST LAP', snap.bestLapText)}
           ${row(
             'TYRES',
-            `<span style="color:${tyre.colour}">${tyre.label}</span>` +
+            `<span style="color:${tyre.colour}">${label(tyre.label === 'MEDIUM' ? 'mediumTyre' : tyre.label)}</span>` +
               `<span style="color:rgba(223,233,243,.5);font-size:14px"> ${st.tyreAge}L` +
               ` · ${Math.round(st.tyreLife * 100)}%</span>`,
           )}
@@ -628,7 +604,7 @@ export class RaceFrontEnd {
           ${outstanding > 0 ? row('PENALTY', `+${outstanding.toFixed(0)}s`, '#ff9a17') : ''}
           ${st.warnings > 0 ? row('TRACK LIMITS', `${st.warnings} / 3`, '#ff9a17') : ''}
           <div class="menu" style="width:auto;margin-top:10px">
-            ${items.map(([t, act], i) => `<div class="item${i === 0 ? ' sel' : ''}" data-act="${act}" data-i="${i}"><span class="t">${t}</span></div>`).join('')}
+            ${items.map(([t, act], i) => `<div class="item${i === 0 ? ' sel' : ''}" data-act="${act}" data-i="${i}"><span class="t">${label(t)}</span></div>`).join('')}
           </div>
         </div>
       </div>`
@@ -638,35 +614,38 @@ export class RaceFrontEnd {
 
   _settings() {
     const c = this.config
-    const opt = (v: string | number, label: string, on: boolean) =>
-      `<div class="opt${on ? ' on' : ''}" data-set="${v}">${label}</div>`
+    const opt = (v: string | number, caption: string, on: boolean) =>
+      `<div class="opt${on ? ' on' : ''}" data-set="${v}">${label(caption)}</div>`
     return `
       <div class="panel sheet" style="width:min(760px,90vw)">
         <div class="rule"></div>
-        <div class="head"><h2>SETTINGS</h2><div class="sub">FORMULA GP</div></div>
+        <div class="head"><h2>${label('SETTINGS')}</h2><div class="sub">FORMULA GP</div></div>
         <div class="body">
-          <div class="row"><div class="lab">CAMERA</div><div class="opts" data-group="camera">
-            ${['chase', 'cockpit', 'halo', 'tv', 'hero', 'wide'].map((m) => opt(m, m.toUpperCase(), m === c.camera)).join('')}
+          <div class="row"><div class="lab">${label('CAMERA')}</div><div class="opts" data-group="camera">
+            ${['chase', 'cockpit', 'halo', 'bumper', 'tv', 'hero', 'wide'].map((m) => opt(m, m.toUpperCase(), m === c.camera)).join('')}
           </div></div>
-          <div class="row"><div class="lab">HUD</div><div class="opts" data-group="hud">
+          <div class="row"><div class="lab">${label('QUALITY')}</div><div class="opts" data-group="quality">
+            ${['low', 'medium', 'high', 'ultra'].map((q) => opt(q, q.toUpperCase(), c.quality === q)).join('')}
+          </div></div>
+          <div class="row"><div class="lab">${label('HUD')}</div><div class="opts" data-group="hud">
             ${opt('1', 'BROADCAST', c.hud)}${opt('0', 'OFF', !c.hud)}
           </div></div>
-          <div class="row"><div class="lab">FROSTED GLASS</div><div class="opts" data-group="glass">
+          <div class="row"><div class="lab">${label('FROSTED GLASS')}</div><div class="opts" data-group="glass">
             ${opt('1', 'ON', c.glass)}${opt('0', 'OFF', !c.glass)}
           </div></div>
-          <div class="row"><div class="lab">DRIVING AIDS</div><div class="opts" data-group="assists">
+          <div class="row"><div class="lab">${label('DRIVING AIDS')}</div><div class="opts" data-group="assists">
             ${opt('1', 'ON', c.assists)}${opt('0', 'OFF', !c.assists)}
           </div></div>
-          <div class="row"><div class="lab">DIFFICULTY</div><div class="opts" data-group="difficulty">
+          <div class="row"><div class="lab">${label('DIFFICULTY')}</div><div class="opts" data-group="difficulty">
             ${Object.entries(DIFFICULTIES)
               .map(([k, d]) => opt(k, d.label, k === c.difficulty))
               .join('')}
           </div></div>
-          <div class="row"><div class="lab">VOLUME</div>
+          <div class="row"><div class="lab">${label('VOLUME')}</div>
             <div class="slider"><input type="range" min="0" max="100" value="${Math.round(c.volume * 100)}" data-slider="volume">
               <div class="val num">${Math.round(c.volume * 100)}</div></div></div>
         </div>
-        <div class="foot"><div class="btn" data-act="back">BACK</div></div>
+        <div class="foot"><div class="btn" data-act="back">${label('BACK')}</div></div>
       </div>`
   }
 
@@ -681,14 +660,14 @@ export class RaceFrontEnd {
     return `
       <div class="panel sheet" style="width:min(1020px,92vw)">
         <div class="rule"></div>
-        <div class="head"><h2>${s.def.label} — CLASSIFICATION</h2>
-          <div class="sub">FORMULA INTERNATIONAL${race ? ` · ${s.totalLaps} LAPS` : ''}</div></div>
+        <div class="head"><h2>${label(s.def.label)} — ${label('CLASSIFICATION')}</h2>
+          <div class="sub">${label('FORMULA INTERNATIONAL')}${race ? ` · ${s.totalLaps} ${label('LAPS')}` : ''}</div></div>
         <div class="scroll" style="padding-top:16px">
           <table>
-            <thead><tr><th></th><th class="r">POS</th><th>DRIVER</th><th>TEAM</th>
-              <th class="r">${race ? 'TIME / GAP' : 'BEST LAP'}</th>
-              <th class="r">${race ? 'BEST LAP' : 'GAP'}</th>
-              <th class="r">${race ? 'STOPS' : 'LAPS'}</th><th class="r">PTS</th></tr></thead>
+            <thead><tr><th></th><th class="r">${label('POS')}</th><th>${label('DRIVER')}</th><th>${label('TEAM')}</th>
+              <th class="r">${label(race ? 'TIME / GAP' : 'BEST LAP')}</th>
+              <th class="r">${label(race ? 'BEST LAP' : 'GAP')}</th>
+              <th class="r">${label(race ? 'STOPS' : 'LAPS')}</th><th class="r">${label('PTS')}</th></tr></thead>
             <tbody>
               ${rows
                 .map(
@@ -709,13 +688,13 @@ export class RaceFrontEnd {
           </table>
         </div>
         <div class="foot">
-          <div class="btn" data-act="title">MAIN MENU</div>
+          <div class="btn" data-act="title">${label('MAIN MENU')}</div>
           <div class="spacer"></div>
-          ${fl ? `<div class="lab" style="margin-right:16px">FASTEST LAP <span class="num purple" style="font-size:15px">${formatLapTime(fl.time)}</span> ${fl.code}</div>` : ''}
+          ${fl ? `<div class="lab" style="margin-right:16px">${label('FASTEST LAP')} <span class="num purple" style="font-size:15px">${formatLapTime(fl.time)}</span> ${fl.code}</div>` : ''}
           ${
             nextType
-              ? `<div class="btn go" data-act="next">CONTINUE TO ${SESSION_DEFS[nextType].short}</div>`
-              : `<div class="btn go" data-act="setup">NEW SESSION</div>`
+              ? `<div class="btn go" data-act="next">${label('CONTINUE TO')} ${SESSION_DEFS[nextType].short}</div>`
+              : `<div class="btn go" data-act="setup">${label('NEW SESSION')}</div>`
           }
         </div>
       </div>`
@@ -796,19 +775,13 @@ export class RaceFrontEnd {
       case 'glass':
         e.hud?.setGlass?.(c.glass)
         break
-      case 'assists': {
-        const d = DIFFICULTIES[c.difficulty] ?? DIFFICULTIES.pro
-        e.player?.vehicle?.setAssists?.(
-          c.assists
-            ? {
-                tractionControl: d.assists.tc,
-                abs: d.assists.abs,
-                stability: d.assists.stability,
-              }
-            : { tractionControl: 0, abs: 0, stability: 0 },
-        )
+      case 'assists':
+        this.session.setDifficulty(c.difficulty, c.assists)
         break
-      }
+      case 'quality':
+        e.postfx.setQuality(c.quality)
+        e.postfx.resetHistory()
+        break
       case 'laps':
         this.session.totalLaps = c.laps
         break
@@ -855,9 +828,8 @@ export class RaceFrontEnd {
         this._startSession()
         break
       case 'next':
-        this.hide()
         s.advanceWeekend()
-        this._leaveAttract()
+        this.hide()
         this._flashIntro(s.def.label)
         break
       default:
@@ -870,7 +842,8 @@ export class RaceFrontEnd {
     const c = this.config
     const e = this.engine
     s.totalLaps = c.laps
-    s.setDifficulty(c.difficulty)
+    e?.configureGrid(c.driver, c.livery)
+    s.setDifficulty(c.difficulty, c.assists)
     if (e) {
       e.weather?.setState?.(c.weather, { immediate: true })
       e.hud?.setVisible?.(c.hud)
@@ -899,30 +872,39 @@ export class RaceFrontEnd {
   /** A short broadcast-style session title card. */
   _flashIntro(text: string): void {
     if (!this._root) return
+    this._root.querySelector('.intro')?.remove()
     const el = document.createElement('div')
     el.className = 'intro'
-    el.innerHTML = `<div class="lab" style="letter-spacing:6px;margin-bottom:8px">FORMULA INTERNATIONAL</div>
-                    <div class="big">${text}</div>`
+    el.innerHTML = `<div class="lab" style="letter-spacing:6px;margin-bottom:8px">${label('FORMULA INTERNATIONAL')}</div>
+                    <div class="big">${label(text)}</div>`
     el.style.transition = 'opacity .5s ease'
     this._root!.classList.remove('hidden')
     this._root!.appendChild(el)
     this._scrim!.style.opacity = '0'
-    setTimeout(() => {
-      el.style.opacity = '0'
-    }, 1900)
-    setTimeout(() => {
-      el.remove()
-      this._scrim!.style.opacity = ''
-      if (!this.visible) this._root!.classList.add('hidden')
-    }, 2500)
+    for (const timer of this.introTimers) clearTimeout(timer)
+    this.introTimers = [
+      window.setTimeout(() => {
+        el.style.opacity = '0'
+      }, 1900),
+      window.setTimeout(() => {
+        el.remove()
+        this._scrim!.style.opacity = ''
+        if (!this.visible) this._root!.classList.add('hidden')
+      }, 2500),
+    ]
   }
 
   _key(e: KeyboardEvent): void {
-    if (this.hidden) return
-    const items: HTMLElement[] = this._screenEl
-      ? Array.from(this._screenEl.querySelectorAll<HTMLElement>('.item'))
-      : []
-    if (e.code === 'Escape') {
+    if (this.hidden || !this.engine) return
+    const items: HTMLElement[] =
+      this.visible && this._screenEl
+        ? Array.from(this._screenEl.querySelectorAll<HTMLElement>('.item'))
+        : []
+    if (
+      e.code === 'Escape' ||
+      (e.code === 'KeyP' && (!this.visible || this.screen === 'pause'))
+    ) {
+      if (e.repeat) return
       e.preventDefault()
       if (!this.visible) this.show('pause')
       else if (this.screen === 'pause') this.hide()
@@ -939,6 +921,14 @@ export class RaceFrontEnd {
         this.session.skipFormation()
       return
     }
+    if (
+      (e.code === 'Enter' || e.code === 'NumpadEnter') &&
+      this.screen === 'setup'
+    ) {
+      e.preventDefault()
+      this._act('start')
+      return
+    }
     if (!items.length) return
     if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
       e.preventDefault()
@@ -948,8 +938,7 @@ export class RaceFrontEnd {
       items.forEach((it, i) => it.classList.toggle('sel', i === this.sel))
     } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
       e.preventDefault()
-      if (this.screen === 'setup') this._act('start')
-      else items[this.sel]?.click()
+      items[this.sel]?.click()
     } else if (/^Digit[1-9]$/.test(e.code)) {
       const i = parseInt(e.code.slice(5), 10) - 1
       items[i]?.click()
@@ -958,17 +947,14 @@ export class RaceFrontEnd {
 
   // ── session hooks ───────────────────────────────────────────────────────
 
-  onSessionUpdate(): void {
-    /* reserved: live menu telemetry */
-  }
-
   onSessionEnd(_classification?: ClassificationRow[] | null): void {
     if (this.hidden) return
-    setTimeout(() => {
-      if (this.session.phase !== 'classified') return
+    clearTimeout(this.resultsTimer)
+    this.resultsTimer = window.setTimeout(() => {
+      if (this.session.phase !== 'classified' || this.visible) return
       this.show('results')
       if (this.engine) {
-        this.engine.frozen = false
+        this.engine.frozen = true
       }
       this.engine?.hud?.setVisible?.(false)
     }, 2600)

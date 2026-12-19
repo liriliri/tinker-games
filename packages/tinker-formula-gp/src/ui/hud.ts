@@ -1,3 +1,6 @@
+import { label } from '../lib/i18n'
+import type { StandingSnapshot as Standing } from '../game/types'
+import { clamp, lerp } from 'tinker-share/lib/math'
 /** The heads-up display: instruments, timing tower, tyres and the minimap. */
 export type { CarDot, Circuit, RaceSnapshot } from './hudTypes'
 import {
@@ -14,9 +17,7 @@ import {
   PANEL_DIM,
   PANEL_R,
   approach,
-  clamp,
   isFiniteNumber,
-  lerp,
 } from './hudTheme'
 import type { CompoundStyle } from './hudTheme'
 import type {
@@ -35,7 +36,6 @@ import type {
   RaceSnapshot,
   RowAnim,
   SlotItem,
-  Standing,
   Telemetry,
   TextOptions,
   Toast,
@@ -467,7 +467,7 @@ export class HUD {
       c.shadowBlur = o.glowBlur ?? 14
     }
     c.fillStyle = o.colour ?? C.text
-    c.fillText(str, x, y)
+    c.fillText(label(str), x, y)
     c.restore()
     c.letterSpacing = '0px'
   }
@@ -477,7 +477,7 @@ export class HUD {
     c.save()
     c.font = `${o.weight ?? 600} ${o.size ?? LABEL_SIZE}px ${o.font ?? F_UI}`
     c.letterSpacing = `${o.spacing ?? 0}px`
-    const w = c.measureText(str).width
+    const w = c.measureText(label(str)).width
     c.restore()
     return w
   }
@@ -1776,9 +1776,6 @@ export class HUD {
 
     // Dots. Base positions first, then fan out any train.
     const R = 3.0
-    const posOf = race?.standings?.length
-      ? new Map(race.standings.map((s) => [s.index, s.position ?? 99]))
-      : null
     const dots: MiniDot[] = []
     for (const car of cars ?? []) {
       const p = circuit.sampleAt(car.s)
@@ -1795,7 +1792,7 @@ export class HUD {
         ny: nz / nl,
         me: car.index === playerIndex,
         colour: car.colour,
-        pos: posOf?.get(car.index) ?? 99,
+        pos: car.position,
         x: bx,
         y: by,
       })
@@ -1995,7 +1992,7 @@ export class HUD {
         if (st[i] === 'purple' || st[i] === 'green') {
           this._push({
             key: 'sector',
-            title: `SECTOR ${i + 1}`,
+            title: `${label('SECTOR')} ${i + 1}`,
             value: t > 0 && t < 300 ? t.toFixed(3) : '--.---',
             sub: st[i] === 'purple' ? 'SESSION BEST' : 'PERSONAL BEST',
             colour: sectorColour(st[i]),

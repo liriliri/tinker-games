@@ -1,6 +1,7 @@
 {
   "name": "tinker-formula-gp",
   "version": "0.1.0",
+  "type": "module",
   "description": "F1-style procedural 3D open-wheel racing — 20 cars, DRS/ERS, tyre wear, weather, all generated in code.",
   "files": [
     "dist/",
@@ -30,11 +31,5 @@
     "dev": "vite",
     "build": "vite build",
     "format": "prettier \"src/**/*.ts\" \"*.{html,json,ts}\" --write"
-  },
-  "dependencies": {
-    "three": "^0.185.1"
-  },
-  "devDependencies": {
-    "@types/three": "^0.185.4"
   }
 }

@@ -62,7 +62,7 @@ const QUALITY_TIERS: Record<QualityTier, QualityTierConfig> = {
     farDof: true,
   },
   high: {
-    aoSamples: 12,
+    aoSamples: 10,
     bloomLevels: 5,
     taa: true,
     smaa: true,
@@ -1184,14 +1184,20 @@ export class PostFX {
     return m
   }
 
+  releaseObject(root: THREE.Object3D) {
+    root.traverse((node) => {
+      this._gbMaterials.get(node.uuid)?.dispose()
+      this._gbMaterials.delete(node.uuid)
+    })
+  }
+
   _renderGBuffer(): void {
     const swapped = this._swapped,
       hidden = this._hidden
     swapped.length = 0
     hidden.length = 0
 
-    this.scene.traverse((o) => {
-      if (!o.visible) return
+    this.scene.traverseVisible((o) => {
       const ro = o as RenderableObject
       if (!ro.isMesh && !ro.isInstancedMesh) {
         if (ro.isPoints || ro.isLine || ro.isSprite) {
@@ -1465,6 +1471,19 @@ export class PostFX {
 
   dispose(): void {
     this.quad.dispose()
+    this.resolveMat.dispose()
+    this.cocMat.dispose()
+    this.bokehMat.dispose()
+    this.dofCompMat.dispose()
+    this.tileMat.dispose()
+    this.neighbourMat.dispose()
+    this.motionMat.dispose()
+    this.bloomPreMat.dispose()
+    this.bloomDownMat.dispose()
+    this.bloomUpMat.dispose()
+    this.compositeMat.dispose()
+    this.finishMat.dispose()
+
     for (const m of this._gbMaterials.values()) m.dispose()
     this._gbMaterials.clear()
     const targets: THREE.WebGLRenderTarget[] = [

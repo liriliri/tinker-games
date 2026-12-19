@@ -781,8 +781,6 @@ export class AIDriver {
     const { throttle, brake } = this._pedals(dt, s, speed, ctx)
 
     // --- DRS ------------------------------------------------------------------
-    const zone = circuit.drsZoneAt(s)
-    veh.drsAvailable = !!zone && ctx.gapAheadTime > 0 && ctx.gapAheadTime < 1.0
     veh.drsActive = veh.drsAvailable && speed > 42 && this._brake < 0.05
 
     veh.setControls({
@@ -1261,31 +1259,24 @@ export class OpponentField {
         compound,
       })
     })
+    this.activeCars.push(...this.cars)
+  }
+
+  readonly activeCars: OpponentCar[] = []
+  setActive(indices: number[]) {
+    this.activeCars.length = 0
+    for (const index of indices) this.activeCars.push(this.cars[index])
+    for (const car of this.cars)
+      car.model.group.visible = this.activeCars.includes(car)
   }
 
   get player(): OpponentCar {
     return this.cars[this.playerIndex]
   }
 
-  armGridStart(): void {
-    for (const c of this.cars) {
-      const slot = this.circuit.gridSlot(c.index)
-      c.vehicle.reset({ s: slot.s, lateral: slot.lateral, speed: 0 })
-      c.distance = 0
-      c.lastS = c.vehicle.trackS
-      c.lap = 1
-      c.inPit = false
-      if (c.ai) {
-        c.ai.launched = false
-        c.ai.launchTimer = 0
-        c.ai.mode = 'race'
-      }
-    }
-  }
-
   update(dt: number): void {
     this.time += dt
-    const cars = this.cars
+    const cars = this.activeCars
 
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i]
@@ -1307,7 +1298,7 @@ export class OpponentField {
 
   _trackProgress(_dt?: number): void {
     const L = this.circuit.length
-    for (const c of this.cars) {
+    for (const c of this.activeCars) {
       const s = c.vehicle.trackS
       let ds = s - c.lastS
       if (ds < -L * 0.5) ds += L
@@ -1321,10 +1312,6 @@ export class OpponentField {
         if (c.ai?.pitRequested && !c.inPit) this._enterPit(c)
       }
     }
-    const order = [...this.cars].sort((a, b) => b.distance - a.distance)
-    order.forEach((c, i) => {
-      c.position = i + 1
-    })
   }
 
   // -- pit lane -------------------------------------------------------------
@@ -1438,7 +1425,7 @@ export class OpponentField {
   // -- contact --------------------------------------------------------------
 
   _separate(): void {
-    const cars = this.cars
+    const cars = this.activeCars
     for (let i = 0; i < cars.length; i++) {
       const A = cars[i].vehicle
       if (cars[i].inPit) continue
@@ -1505,7 +1492,7 @@ export class OpponentField {
   // -- presentation ---------------------------------------------------------
 
   syncModels(): void {
-    for (const c of this.cars) {
+    for (const c of this.activeCars) {
       const v = c.vehicle
       const m = c.model
       m.group.position.copy(v.position)
