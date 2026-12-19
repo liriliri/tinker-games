@@ -4,7 +4,7 @@
  * u runs nose (0) to rear crash structure (1); v runs circumferentially: 0.00 right flank, 0.25 top, 0.50 left flank, 0.75 floor.
  */
 
-import { clamp, lerp } from '../../../../lib/rng'
+import { clamp, lerp } from '../../../../lib/math'
 
 /** Local Z of the nose tip and the tail — the ends of the u axis. */
 const BODY_Z0 = -3.0

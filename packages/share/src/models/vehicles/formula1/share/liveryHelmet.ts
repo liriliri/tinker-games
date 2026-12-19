@@ -2,8 +2,9 @@
  * Helmet paint, number panels and the halo curve.
  */
 
-import { assets, loft } from '../../../../lib/assets'
-import { makeCanvas, type Canvas2D } from '../../../../lib/procedural'
+import { assets } from './assets'
+import { loft } from '../../../../lib/three/geometry'
+import { makeCanvas, type Canvas2D } from './procedural'
 import { ctx2d } from './liveryPainter'
 import type { Driver, Team } from './types'
 import * as THREE from 'three'

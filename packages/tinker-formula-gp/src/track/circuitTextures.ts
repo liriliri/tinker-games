@@ -3,8 +3,8 @@
  * grid-box atlas.
  */
 import * as THREE from 'three'
-import { makeRng, hashSeed } from 'tinker-share/lib/rng'
-import { makeCanvas, type Canvas2D } from 'tinker-share/lib/procedural'
+import { makeRng, hashSeed, makeCanvas, type Canvas2D } from 'tinker-share/models/vehicles/formula1'
+
 // ---------------------------------------------------------------------------
 // Procedural textures owned by this module
 // ---------------------------------------------------------------------------

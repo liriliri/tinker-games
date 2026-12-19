@@ -2,7 +2,7 @@
  * Mirrors, louvres, shutlines and the suspension fairings.
  */
 
-import { mergeGeometries } from '../../../../lib/assets'
+import { mergeGeometries } from '../../../../lib/three/geometry'
 import { COVER, NOSE, POD, skinPoint } from './chassisBody'
 import {
   WEAVE,

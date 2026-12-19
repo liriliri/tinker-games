@@ -40,7 +40,8 @@
  */
 
 import * as THREE from 'three'
-import { clamp, lerp, makeRng, hashSeed } from 'tinker-share/lib/rng'
+import { clamp, lerp } from 'tinker-share/lib/math'
+import { makeRng, hashSeed } from 'tinker-share/models/vehicles/formula1'
 
 interface PacejkaConfig {
   B: number

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
-import { fbm, smoothstep } from '../../../../lib/noise'
-import { dataToTexture } from '../../../../lib/texture'
+import { fbm, smoothstep } from '../../../../lib/math'
+import { dataToTexture } from '../../../../lib/three/texture'
 import type { TankPalette } from './types'
 
 /** Dull armour / prop paint — metalness stays low so camo reads. */
@@ -55,7 +55,7 @@ function getCamoMask(size = 128) {
     }
   }
 
-  maskTexture = dataToTexture(data, size, false)
+  maskTexture = dataToTexture(data, size, THREE.NoColorSpace)
   // Fewer repeats so each blotch covers more of the hull / turret.
   maskTexture.repeat.set(1.15, 1.15)
   return maskTexture

@@ -14,6 +14,26 @@ Do put here:
 
 Do **not** add shared components, styles, or design tokens — those belong to the game that uses them.
 
+### The three tiers
+
+Shared code lives at one of three levels. Pick the lowest one that fits.
+
+| Tier                | Where                                | What belongs there                                                     |
+| ------------------- | ------------------------------------ | ---------------------------------------------------------------------- |
+| Game utilities      | `src/lib/*.ts`                       | Anything a game may want on its own: `device`, `gamepad`, `math`   |
+| 3D toolbox          | `src/lib/three/*.ts`                 | Helpers for building baked Three.js models: `geometry`, `shadow`, `texture` |
+| Model family        | `src/models/<category>/<family>/`    | One family of models, plus the helpers only that family needs           |
+
+`src/lib` is for code with no game and no family knowledge. A helper that only
+one model family needs belongs in that family's `share/` folder instead — the
+Formula 1 family owns the asset registry, the seeded random numbers and the
+procedural material library that its car is built from.
+
+`math.ts` holds the scalar maths (`clamp`, `lerp`, `smoothstep`) and the
+plain value-noise pair (`hash2`, `fbm`). The Formula 1 family keeps a
+second, lattice-based noise set for surfaces that must tile across u,v; the two
+are not interchangeable.
+
 ## Device
 
 ```ts

@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js'
 import { inspector } from './inspector'
 import { models, type Model } from './models'
-import { reefLights } from '../lib/lights'
+import { reefLights } from '../models/environments/reef/lights'
 import { library } from './library'
 import './style.css'
 

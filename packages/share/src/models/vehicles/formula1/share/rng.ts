@@ -3,6 +3,10 @@
  *
  * Every random value in the game must come from here so captures are
  * byte-reproducible. `Math.random` is banned outside this module.
+ *
+ * The noise here is the seamless kind: it tiles across u,v in [0,1), which
+ * is what the track surfaces need. The cheaper value-noise pair in
+ * `lib/math` is not interchangeable with it.
  */
 
 /** Global master seed. Change it and the whole world regenerates identically. */
@@ -108,8 +112,11 @@ export function valueNoise(
 /**
  * Tiling fractal noise in [0,1]. `freq` is cycles across the unit square, so the
  * result tiles seamlessly when sampled over u,v in [0,1).
+ *
+ * Named apart from the plain `fbm` in `lib/math`: the two produce
+ * different noise for the same arguments.
  */
-export function fbm(
+export function seamlessFbm(
   x: number,
   y: number,
   {
@@ -136,7 +143,7 @@ export function fbm(
 
 /** Ridged variant — good for cracks, rock, cloud edges. */
 export function ridged(x: number, y: number, opts: FbmOptions = {}): number {
-  const n = fbm(x, y, opts)
+  const n = seamlessFbm(x, y, opts)
   return 1 - Math.abs(n * 2 - 1)
 }
 
@@ -174,12 +181,4 @@ export function worley(
     }
   }
   return Math.min(1, Math.sqrt(best) * cells)
-}
-
-export const clamp = (v: number, lo: number, hi: number): number =>
-  v < lo ? lo : v > hi ? hi : v
-export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
-export const smoothstep = (e0: number, e1: number, x: number): number => {
-  const t = clamp((x - e0) / (e1 - e0), 0, 1)
-  return t * t * (3 - 2 * t)
 }

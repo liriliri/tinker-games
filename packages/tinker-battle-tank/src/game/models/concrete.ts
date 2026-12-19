@@ -1,13 +1,13 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
-import { fbm, smoothstep } from 'tinker-share/lib/noise'
+import { fbm, smoothstep } from 'tinker-share/lib/math'
 import {
   dataToTexture,
   heightToNormalData,
   writeGray,
   writeRgba,
   type SurfaceMaps,
-} from 'tinker-share/lib/texture'
+} from 'tinker-share/lib/three/texture'
 
 /**
  * Generates a seamless concrete map set (albedo / roughness / normal).
@@ -110,13 +110,13 @@ export function createConcreteMaps(size = 512): SurfaceMaps {
   }
 
   return {
-    map: dataToTexture(albedo, size, true),
-    roughnessMap: dataToTexture(rough, size, false),
+    map: dataToTexture(albedo, size, THREE.SRGBColorSpace),
+    roughnessMap: dataToTexture(rough, size, THREE.NoColorSpace),
     // Tiling normals (saltline Lw style) — wrap so UV repeats stay seamless.
     normalMap: dataToTexture(
       heightToNormalData(height, size, 1.8, true),
       size,
-      false,
+      THREE.NoColorSpace,
     ),
   }
 }

@@ -2,44 +2,11 @@
  * Terrain, run-off, verge and service road: the ground the circuit sits on.
  */
 import * as THREE from 'three'
-import { assets } from 'tinker-share/lib/assets'
-import {
-  grass,
-  gravel,
-  asphalt,
-  mapsToMaterial,
-  setRepeat,
-  cloneMaps,
-} from 'tinker-share/lib/procedural'
-import {
-  makeRng,
-  hashSeed,
-  clamp,
-  lerp,
-  smoothstep,
-  fbm,
-  ridged,
-} from 'tinker-share/lib/rng'
-import type {
-  CorridorInfo,
-  EnvironmentCircuitNearest,
-  EnvironmentCircuitSample,
-  PaintBucket,
-} from '../environmentCommon'
-import {
-  ARMCO,
-  CARVE_DEPTH,
-  TECPRO,
-  TYRES,
-  UP,
-  VERGE_DROP,
-  VERGE_TAIL,
-  WALL,
-  _fa,
-  _fb,
-  _m2,
-  _v,
-} from '../environmentCommon'
+import { assets, grass, gravel, asphalt, mapsToMaterial, setRepeat, cloneMaps, makeRng, hashSeed, seamlessFbm, ridged } from 'tinker-share/models/vehicles/formula1'
+
+import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
+import { type CorridorInfo, type EnvironmentCircuitNearest, type EnvironmentCircuitSample, type PaintBucket, ARMCO, CARVE_DEPTH, TECPRO, TYRES, UP, VERGE_DROP, VERGE_TAIL, WALL, _fa, _fb, _m2, _v } from '../environmentCommon'
+
 import { turfGrade } from '../environmentShaders'
 import { SPONSORS, trackPaintTexture } from '../environmentTextures'
 import type { Environment } from '../environment'
@@ -140,8 +107,8 @@ export const terrainPart = {
       const u = i / n
       breathe[i] =
         1 +
-        0.3 * (fbm(u, 0.31, { freq: 7, octaves: 3, seed: 613 }) * 2 - 1) +
-        0.14 * (fbm(u, 0.77, { freq: 19, octaves: 2, seed: 941 }) * 2 - 1)
+        0.3 * (seamlessFbm(u, 0.31, { freq: 7, octaves: 3, seed: 613 }) * 2 - 1) +
+        0.14 * (seamlessFbm(u, 0.77, { freq: 19, octaves: 2, seed: 941 }) * 2 - 1)
     }
 
     this.pitFrom = c.wrapS(-430)
@@ -351,7 +318,7 @@ export const terrainPart = {
       v1 = (((z * 0.00055 + 3) % 1) + 1) % 1
     const u2 = (((x * 0.0019 + 2) % 1) + 1) % 1,
       v2 = (((z * 0.0019 + 5) % 1) + 1) % 1
-    const broad = fbm(u1, v1, { freq: 4, octaves: 4, seed: 555 }) - 0.5
+    const broad = seamlessFbm(u1, v1, { freq: 4, octaves: 4, seed: 555 }) - 0.5
     const ridge = ridged(u2, v2, { freq: 5, octaves: 4, seed: 217 })
     return (
       broad * (24 + 240 * far * far) + ridge * (7 + 60 * far * far) - far * 5
@@ -438,17 +405,17 @@ export const terrainPart = {
 
         const wild = clamp((f.d - 90) / 340, 0, 1)
         const far = clamp((f.d - 750) / 2400, 0, 1)
-        const patch = fbm(
+        const patch = seamlessFbm(
           (((x * 0.0042) % 1) + 1) % 1,
           (((z * 0.0042) % 1) + 1) % 1,
           { freq: 7, octaves: 3, seed: 91 },
         )
-        const patch2 = fbm(
+        const patch2 = seamlessFbm(
           (((x * 0.00042) % 1) + 1) % 1,
           (((z * 0.00042) % 1) + 1) % 1,
           { freq: 3, octaves: 3, seed: 33 },
         )
-        const patch3 = fbm(
+        const patch3 = seamlessFbm(
           (((x * 0.0135) % 1) + 1) % 1,
           (((z * 0.0135) % 1) + 1) % 1,
           { freq: 9, octaves: 2, seed: 77 },
@@ -545,7 +512,7 @@ export const terrainPart = {
         const cAstro = outside
           ? smoothstep(0.002, 0.006, ak)
           : 0.28 * smoothstep(0.0026, 0.0075, ak)
-        const macro = fbm(
+        const macro = seamlessFbm(
           (((sm.position.x * 0.006) % 1) + 1) % 1,
           (((sm.position.z * 0.006) % 1) + 1) % 1,
           { freq: 6, octaves: 3, seed: 401 },
@@ -749,7 +716,7 @@ varying float vEdge;`,
         const outer = this.corr.barrier[ix] + this.corr.tail[ix]
         // 40 m, and the reflectance flip is what a broadcast camera picks up.
         const stripe = 0.965 + 0.07 * (Math.floor(sm.s / 41) % 2)
-        const macro = fbm(
+        const macro = seamlessFbm(
           (((sm.position.x * 0.011) % 1) + 1) % 1,
           (((sm.position.z * 0.011) % 1) + 1) % 1,
           { freq: 6, octaves: 3, seed: 211 },
@@ -759,7 +726,7 @@ varying float vEdge;`,
         const fray =
           0.55 +
           2.5 *
-            fbm(
+            seamlessFbm(
               (((sm.position.x * 0.028) % 1) + 1) % 1,
               (((sm.position.z * 0.028) % 1) + 1) % 1,
               { freq: 11, octaves: 2, seed: 823 },
@@ -876,7 +843,7 @@ varying float vEdge;`,
         for (const i of run) {
           const sm = c.samples[i]
           const ix = this._ci(i, side)
-          const macro = fbm(
+          const macro = seamlessFbm(
             (((sm.position.x * 0.008) % 1) + 1) % 1,
             (((sm.position.z * 0.008) % 1) + 1) % 1,
             { freq: 5, octaves: 3, seed: 617 },

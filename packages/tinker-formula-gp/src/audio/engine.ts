@@ -22,7 +22,8 @@
  *   MIX_MODES, SPACES, makeImpulseResponse(ctx, opts)
  */
 
-import { clamp, lerp, smoothstep, rngFor, type Rng } from 'tinker-share/lib/rng'
+import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
+import { rngFor, type Rng } from 'tinker-share/models/vehicles/formula1'
 
 const SPEED_OF_SOUND = 343
 

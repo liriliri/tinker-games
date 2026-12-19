@@ -4,9 +4,11 @@
  * These maps are baked once and shared by every car.
  */
 
-import { assets } from '../../../../lib/assets'
-import { makeCanvas, sobelNormalBytes } from '../../../../lib/procedural'
-import { clamp, fbm, makeRng, smoothstep } from '../../../../lib/rng'
+import { assets } from './assets'
+import { makeCanvas } from './procedural'
+import { sobelNormalBytes } from '../../../../lib/three/texture'
+import { clamp, smoothstep } from '../../../../lib/math'
+import { seamlessFbm, makeRng } from './rng'
 import { V_CARBON_HI, V_CARBON_LO } from './liveryConstants'
 import { PANEL_LINES } from './liveryMarkings'
 import { ctx2d, dataTex, gauss, gridSample } from './liveryPainter'
@@ -164,7 +166,7 @@ function paintRelief(W: number, H: number): Float32Array {
 
   // PANEL WAVINESS — THE ONE NUMBER THAT DECIDES WHETHER THIS IS PAINT.
   //
-  // This used to be fbm(freq 7, octaves 3) at amplitude 0.09: the third octave
+  // This used to be seamlessFbm(freq 7, octaves 3) at amplitude 0.09: the third octave
   // landed at ~0.20 m and read as hammered metal. A real autoclaved carbon
   // panel is flat to ~0.2 mm over 300 mm (slope 0.0007), so waviness here is
   // ONE long octave: freq 2.5 (a 2.2 m fundamental, the scale a bonded panel
@@ -177,7 +179,7 @@ function paintRelief(W: number, H: number): Float32Array {
   for (let y = 0; y < GH; y++) {
     for (let x = 0; x < GW; x++) {
       wob[y * GW + x] =
-        fbm(x / GW, y / GH, { freq: 2.5, octaves: 1, seed: 613 }) - 0.5
+        seamlessFbm(x / GW, y / GH, { freq: 2.5, octaves: 1, seed: 613 }) - 0.5
     }
   }
   for (let y = 0; y < H; y++) {
@@ -264,10 +266,11 @@ export function bodySurfaceMaps(): BodySurfaceMaps {
         let rough = under ? 0.48 : 0.36
         rough += dust * 0.34 + g * 0.2
         // Roughness breakup, at PAINT scale not PANEL scale. This was
-        // fbm(u*3, v*3, {freq: 9, octaves: 3}) — a 0.20 m blotch that beat in
+        // seamlessFbm(u*3, v*3, {freq: 9, octaves: 3}) — a 0.20 m blotch that beat in
         // step with the old normal-map waviness and doubled the golf-ball read.
         // freq 90 puts it at ~60 mm: dirt and polish-cloth scale.
-        rough += 0.04 * (fbm(u, v, { freq: 90, octaves: 2, seed: 91 }) - 0.5)
+        rough +=
+          0.04 * (seamlessFbm(u, v, { freq: 90, octaves: 2, seed: 91 }) - 0.5)
 
         // Clearcoat: full strength on paint, thinner on exposed weave, worn away
         // entirely where grit has blasted it.

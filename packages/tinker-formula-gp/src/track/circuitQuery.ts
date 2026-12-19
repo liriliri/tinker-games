@@ -2,7 +2,7 @@
  * The sampling API: positions, widths, gradients, surfaces and nearest-point queries.
  */
 import * as THREE from 'three'
-import { lerp } from 'tinker-share/lib/rng'
+import { lerp } from 'tinker-share/lib/math'
 import { VERGE } from './circuitLayout'
 import type {
   CornerInfo,

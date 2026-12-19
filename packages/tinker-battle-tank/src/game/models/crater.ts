@@ -1,13 +1,13 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
-import { fbm, smoothstep } from 'tinker-share/lib/noise'
+import { fbm, smoothstep } from 'tinker-share/lib/math'
 import {
   dataToTexture,
   heightToNormalData,
   writeGray,
   writeRgba,
   type SurfaceMaps,
-} from 'tinker-share/lib/texture'
+} from 'tinker-share/lib/three/texture'
 
 /**
  * Procedural blast scar: soft-edged soot, ash rim, recessed bowl normals.
@@ -110,12 +110,12 @@ export function createCraterMaps(size = 256): SurfaceMaps {
     }
   }
 
-  const map = dataToTexture(albedo, size, true)
-  const roughnessMap = dataToTexture(rough, size, false)
+  const map = dataToTexture(albedo, size, THREE.SRGBColorSpace)
+  const roughnessMap = dataToTexture(rough, size, THREE.NoColorSpace)
   const normalMap = dataToTexture(
     heightToNormalData(height, size, 3.2, false),
     size,
-    false,
+    THREE.NoColorSpace,
   )
   // Decal — clamp so soft edges don't wrap soot around the plane.
   for (const tex of [map, roughnessMap, normalMap]) {

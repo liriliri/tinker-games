@@ -1,132 +1,143 @@
+import * as THREE from 'three'
+import { mergeGeometries as mergeThreeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+
 /**
- * FORMULA GP — procedural asset registry.
+ * Geometry baking helpers shared by the model builders.
  *
- * There are no files to load: every geometry, material and texture is baked in
- * JS. This registry exists so those bakes happen exactly once and can be
- * disposed as a unit. ALWAYS go through it for anything shared between
- * modules. Keys are namespaced with '/'.
+ * Two kinds live here:
+ *
+ * - `mergeGroupByMaterial` flattens a whole scene graph into one mesh per
+ *   material, which is what keeps a tank kit from costing a thousand draw
+ *   calls.
+ * - `loft`, `superellipse` and `mergeGeometries` build and combine
+ *   geometry directly.
  */
 
-import * as THREE from 'three'
-import {
-  setTextureAnisotropy,
-  disposeAll as disposeTextures,
-} from './procedural'
+/**
+ * Bakes every mesh under `group` into one mesh per material.
+ *
+ * The tank kits are built from ~100 small boxes and cylinders each, and every
+ * one of them is a separate draw call — in the beauty pass and again in the
+ * shadow pass. Six tanks on the field therefore cost well over a thousand
+ * draw calls per frame, which is what saturates the GPU. The parts never move
+ * relative to each other, so they can be flattened into one buffer per
+ * material without changing how the model looks.
+ *
+ * Meshes flagged with `userData.noMerge` are left alone (the bullet exhaust
+ * flame scales on its own, so it must stay a separate node).
+ */
+export function mergeGroupByMaterial(
+  group: THREE.Object3D,
+  /** `shared` marks the result as outliving every instance of the group. */
+  options: { shared?: boolean } = {},
+) {
+  group.updateMatrixWorld(true)
+  const rootInverse = new THREE.Matrix4().copy(group.matrixWorld).invert()
 
-/** Shape of a value that the registry may dispose of. */
-interface DisposableAsset {
-  isBufferGeometry?: boolean
-  isMaterial?: boolean
-  isTexture?: boolean
-  dispose?: () => void
-}
-
-/** One entry in the bake-time budget report returned by `slowest()`. */
-interface BakeTiming {
-  key: string
-  ms: number
-}
-
-/** Counts of memoised assets by key prefix. */
-interface AssetStats {
-  total: number
-  geo: number
-  mat: number
-  tex: number
-  other: number
-}
-
-class AssetRegistry {
-  items: Map<string, unknown>
-  timings: Map<string, number>
-  renderer: THREE.WebGLRenderer | null
-
-  constructor() {
-    this.items = new Map()
-    this.timings = new Map()
-    this.renderer = null
+  interface Bucket {
+    sources: THREE.Mesh[]
+    geometries: THREE.BufferGeometry[]
+    castShadow: boolean
+    receiveShadow: boolean
   }
+  const buckets = new Map<THREE.Material, Bucket>()
+  const originals = new Set<THREE.BufferGeometry>()
 
-  /** Wire the renderer so texture anisotropy matches hardware limits. */
-  attachRenderer(renderer: THREE.WebGLRenderer): void {
-    this.renderer = renderer
-    setTextureAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()))
-  }
+  group.traverse((child) => {
+    const mesh = child as THREE.Mesh
+    if (!mesh.isMesh) return
+    if (mesh.userData.noMerge) return
+    // Multi-material meshes use geometry groups — leave them alone.
+    if (Array.isArray(mesh.material)) return
 
-  /** Memoised factory. `factory` runs at most once per key. */
-  get<T>(key: string, factory: () => T): T {
-    let v = this.items.get(key) as T | undefined
-    if (v === undefined) {
-      const t0 = typeof performance !== 'undefined' ? performance.now() : 0
-      v = factory()
-      this.timings.set(
-        key,
-        (typeof performance !== 'undefined' ? performance.now() : 0) - t0,
-      )
-      this.items.set(key, v)
+    const geometry = bakeGeometry(mesh.geometry)
+    geometry.applyMatrix4(
+      new THREE.Matrix4().multiplyMatrices(rootInverse, mesh.matrixWorld),
+    )
+
+    const bucket = buckets.get(mesh.material)
+    if (bucket) {
+      bucket.sources.push(mesh)
+      bucket.geometries.push(geometry)
+      bucket.castShadow ||= mesh.castShadow
+      bucket.receiveShadow ||= mesh.receiveShadow
+    } else {
+      buckets.set(mesh.material, {
+        sources: [mesh],
+        geometries: [geometry],
+        castShadow: mesh.castShadow,
+        receiveShadow: mesh.receiveShadow,
+      })
     }
-    return v
-  }
+  })
 
-  geometry<T>(key: string, factory: () => T): T {
-    return this.get(`geo:${key}`, factory)
-  }
+  if (!buckets.size) return
 
-  material<T>(key: string, factory: () => T): T {
-    return this.get(`mat:${key}`, factory)
-  }
+  for (const [material, bucket] of buckets) {
+    const merged =
+      bucket.geometries.length === 1
+        ? bucket.geometries[0]
+        : mergeThreeGeometries(bucket.geometries, false)
 
-  texture<T>(key: string, factory: () => T): T {
-    return this.get(`tex:${key}`, factory)
-  }
-
-  has(key: string): boolean {
-    return this.items.has(key)
-  }
-
-  /** Bakes that took longer than `ms`, slowest first — for load-time budgeting. */
-  slowest(n = 10): BakeTiming[] {
-    return [...this.timings.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, n)
-      .map(([k, ms]) => ({ key: k, ms: +ms.toFixed(1) }))
-  }
-
-  stats(): AssetStats {
-    let geo = 0,
-      mat = 0,
-      tex = 0,
-      other = 0
-    for (const k of this.items.keys()) {
-      if (k.startsWith('geo:')) geo++
-      else if (k.startsWith('mat:')) mat++
-      else if (k.startsWith('tex:')) tex++
-      else other++
+    if (!merged) {
+      // Merge failed — drop the baked copies and keep the original meshes.
+      for (const geometry of bucket.geometries) geometry.dispose()
+      continue
     }
-    return { total: this.items.size, geo, mat, tex, other }
+
+    for (const mesh of bucket.sources) {
+      mesh.parent?.remove(mesh)
+      originals.add(mesh.geometry)
+    }
+
+    if (options.shared) merged.userData.shared = true
+
+    const mesh = new THREE.Mesh(merged, material)
+    mesh.castShadow = bucket.castShadow
+    mesh.receiveShadow = bucket.receiveShadow
+    group.add(mesh)
+
+    if (bucket.geometries.length > 1) {
+      for (const geometry of bucket.geometries) geometry.dispose()
+    }
   }
 
-  dispose(): void {
-    for (const v of this.items.values()) {
-      if (!v) continue
-      const d = v as DisposableAsset
-      if (d.isBufferGeometry || d.isMaterial || d.isTexture) d.dispose?.()
-      else if (Array.isArray(v)) {
-        const list = v as unknown[]
-        list.forEach((x) => {
-          const item = x as DisposableAsset | null | undefined
-          item?.dispose?.()
-        })
-      }
-    }
-    this.items.clear()
-    this.timings.clear()
-    disposeTextures()
-  }
+  for (const geometry of originals) geometry.dispose()
+  pruneEmptyGroups(group)
 }
 
-/** The one registry the game uses. */
-export const assets = new AssetRegistry()
+/**
+ * Normalises a geometry so any two of them can be merged: non-indexed, and
+ * carrying exactly position / normal / uv.
+ */
+function bakeGeometry(source: THREE.BufferGeometry) {
+  const geometry = source.index ? source.toNonIndexed() : source.clone()
+
+  for (const name of Object.keys(geometry.attributes)) {
+    if (name === 'position' || name === 'normal' || name === 'uv') continue
+    geometry.deleteAttribute(name)
+  }
+  if (!geometry.getAttribute('normal')) geometry.computeVertexNormals()
+  if (!geometry.getAttribute('uv')) {
+    const count = geometry.getAttribute('position').count
+    geometry.setAttribute(
+      'uv',
+      new THREE.BufferAttribute(new Float32Array(count * 2), 2),
+    )
+  }
+  geometry.morphAttributes = {}
+  geometry.clearGroups()
+  return geometry
+}
+
+/** Drops the sub-groups that only existed to hold merged-away parts. */
+function pruneEmptyGroups(group: THREE.Object3D) {
+  for (const child of [...group.children]) {
+    if (!(child instanceof THREE.Group)) continue
+    pruneEmptyGroups(child)
+    if (!child.children.length) group.remove(child)
+  }
+}
 
 /** Options accepted by `loft`. */
 interface LoftOptions {
@@ -254,7 +265,13 @@ export function superellipse(
   return pts
 }
 
-/** Merge a list of BufferGeometries that share an attribute layout. */
+/**
+ * Merge a list of BufferGeometries that share an attribute layout.
+ *
+ * Unlike three's own helper this tolerates sources that differ: an indexed
+ * one next to a non-indexed one, or one without normals. The result is always
+ * indexed and carries position / normal / uv.
+ */
 export function mergeGeometries(
   list: THREE.BufferGeometry[],
 ): THREE.BufferGeometry {
@@ -291,23 +308,4 @@ export function mergeGeometries(
   out.setIndex(indices)
   if (!normals.length) out.computeVertexNormals()
   return out
-}
-
-/** Recursively enable shadow casting/receiving on a subtree. */
-export function setShadows<T extends THREE.Object3D>(
-  root: T,
-  cast = true,
-  receive = true,
-): T {
-  root.traverse((o) => {
-    const m = o as THREE.Object3D & {
-      isMesh?: boolean
-      isInstancedMesh?: boolean
-    }
-    if (m.isMesh || m.isInstancedMesh) {
-      m.castShadow = cast
-      m.receiveShadow = receive
-    }
-  })
-  return root
 }

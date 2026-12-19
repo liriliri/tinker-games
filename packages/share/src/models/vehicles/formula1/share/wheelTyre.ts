@@ -4,9 +4,10 @@
  * The tyre is lathed from a shared cross-section profile; v runs 0 at the inner bead, 0.5 at the crown, 1 at the OUTER bead (the mesh is mirrored per side, so v = 1 always faces outboard and the moulded lettering reads the right way round on both sides of the car).
  */
 
-import { assets } from '../../../../lib/assets'
-import { COMPOUND_COLOURS } from '../../../../lib/procedural'
-import { clamp, hashSeed, lerp, makeRng } from '../../../../lib/rng'
+import { assets } from './assets'
+import { COMPOUND_COLOURS } from './procedural'
+import { clamp, lerp } from '../../../../lib/math'
+import { hashSeed, makeRng } from './rng'
 import type { TyreMaps } from './wheelTypes'
 import * as THREE from 'three'
 

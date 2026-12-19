@@ -1,4 +1,27 @@
-import clamp from 'licia/clamp'
+/**
+ * Scalar maths shared by the model builders and the games.
+ *
+ * `hash2` / `fbm` are the plain value-noise pair: cheap, seeded by
+ * position, and periodic when `period` is set. The Formula 1 family keeps a
+ * second, lattice-based noise set for surfaces that must tile over u,v in
+ * [0,1) — that one is NOT interchangeable with `fbm` here.
+ */
+
+/** Clamps `v` into [lo, hi]. */
+export function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v
+}
+
+/** Linear interpolation from `a` to `b`. */
+export function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t
+}
+
+/** The smoothstep ramp: 0 below edge0, 1 above edge1. */
+export function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1)
+  return t * t * (3 - 2 * t)
+}
 
 /** Deterministic 2D hash in [0, 1). */
 export function hash2(x: number, y: number, seed: number) {
@@ -31,6 +54,10 @@ function valueNoise(x: number, y: number, seed: number, period = 0) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
 }
 
+/**
+ * Fractal value noise in [0, 1]. Set `period` to tile seamlessly; the
+ * period doubles with every octave, so it must be a power of two.
+ */
 export function fbm(
   x: number,
   y: number,
@@ -53,9 +80,4 @@ export function fbm(
     amp *= 0.5
   }
   return sum / norm
-}
-
-export function smoothstep(edge0: number, edge1: number, x: number) {
-  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1)
-  return t * t * (3 - 2 * t)
 }

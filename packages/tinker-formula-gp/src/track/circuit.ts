@@ -28,7 +28,7 @@
  * `elevationAt` and `gradientAt` are additions.
  */
 import * as THREE from 'three'
-import { clamp } from 'tinker-share/lib/rng'
+import { clamp } from 'tinker-share/lib/math'
 import { TRACK_WIDTH } from './circuitLayout'
 import type {
   CircuitOptions,

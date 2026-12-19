@@ -2,43 +2,11 @@
  * Barriers, hoardings, catch fence and tyre walls along the edge of the run-off.
  */
 import * as THREE from 'three'
-import { assets } from 'tinker-share/lib/assets'
-import {
-  brushedMetal,
-  mapsToMaterial,
-  setRepeat,
-  cloneMaps,
-} from 'tinker-share/lib/procedural'
-import { makeRng, hashSeed, clamp, lerp } from 'tinker-share/lib/rng'
-import type {
-  EmitColumn,
-  MeshBucket,
-  RailPostPlacement,
-  TecproPlacement,
-  TrackRibbonRow,
-  TracksidePost,
-} from '../environmentCommon'
-import {
-  CHUNKS,
-  FENCE_POST_SPACING,
-  FENCE_TILE,
-  HOARD_H,
-  HOARD_PANELS,
-  HOARD_REPEAT,
-  TECPRO,
-  TECPRO_PITCH,
-  TYRES,
-  UP,
-  WALL,
-  _col,
-  _m,
-  _one,
-  _q,
-  _q2,
-  _qb,
-  _v,
-  _v2,
-} from '../environmentCommon'
+import { assets, brushedMetal, mapsToMaterial, setRepeat, cloneMaps, makeRng, hashSeed } from 'tinker-share/models/vehicles/formula1'
+
+import { clamp, lerp } from 'tinker-share/lib/math'
+import { type EmitColumn, type MeshBucket, type RailPostPlacement, type TecproPlacement, type TrackRibbonRow, type TracksidePost, CHUNKS, FENCE_POST_SPACING, FENCE_TILE, HOARD_H, HOARD_PANELS, HOARD_REPEAT, TECPRO, TECPRO_PITCH, TYRES, UP, WALL, _col, _m, _one, _q, _q2, _qb, _v, _v2 } from '../environmentCommon'
+
 import { Kit } from '../environmentKit'
 import {
   boardMaterial,

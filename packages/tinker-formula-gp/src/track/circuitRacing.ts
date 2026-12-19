@@ -1,7 +1,7 @@
 /**
  * The racing line, the speed profile and the DRS zones derived from the path.
  */
-import { clamp } from 'tinker-share/lib/rng'
+import { clamp } from 'tinker-share/lib/math'
 import { smoothLoop } from './circuitLayout'
 import type { Circuit } from './circuit'
 export const circuitRacingPart = {

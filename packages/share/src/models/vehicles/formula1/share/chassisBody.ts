@@ -4,7 +4,7 @@
  * BODY-UV (shared with the livery and materials): u = nose to tail, v = around the ring - 0 right, 0.25 top, 0.50 left, 0.75 floor.
  */
 
-import { loft, mergeGeometries } from '../../../../lib/assets'
+import { loft, mergeGeometries } from '../../../../lib/three/geometry'
 import {
   WEAVE,
   bladeGeometry,

@@ -2,11 +2,13 @@
  * Vegetation, the spectator estate, the far landscape and the distant buildings.
  */
 import * as THREE from 'three'
-import { assets, mergeGeometries, setShadows } from 'tinker-share/lib/assets'
-import { concrete, setRepeat, cloneMaps } from 'tinker-share/lib/procedural'
-import { makeRng, hashSeed, clamp, lerp } from 'tinker-share/lib/rng'
-import type { CityBand, MassBand, TreeMassOptions } from '../environmentCommon'
-import { UP, _col, _m, _one, _q, _qb, _v, _v2, _v3 } from '../environmentCommon'
+import { assets, concrete, setRepeat, cloneMaps, makeRng, hashSeed } from 'tinker-share/models/vehicles/formula1'
+import { mergeGeometries } from 'tinker-share/lib/three/geometry'
+import { setShadows } from 'tinker-share/lib/three/shadow'
+
+import { clamp, lerp } from 'tinker-share/lib/math'
+import { type CityBand, type MassBand, type TreeMassOptions, UP, _col, _m, _one, _q, _qb, _v, _v2, _v3 } from '../environmentCommon'
+
 import {
   aerialPerspective,
   bladeCardTexture,

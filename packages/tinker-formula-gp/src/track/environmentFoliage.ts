@@ -2,7 +2,8 @@
  * Procedural canvas textures for grass blades, tree canopies and the crown atlas.
  */
 import * as THREE from 'three'
-import { makeRng, hashSeed, clamp, lerp } from 'tinker-share/lib/rng'
+import { makeRng, hashSeed } from 'tinker-share/models/vehicles/formula1'
+import { clamp, lerp } from 'tinker-share/lib/math'
 import type {
   AerialPerspectiveOptions,
   TreeMassOptions,

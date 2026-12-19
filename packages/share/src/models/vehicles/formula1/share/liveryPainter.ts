@@ -4,8 +4,8 @@
  * v is a fraction of the SECTION PERIMETER, which runs from ~0.2 m at the nose to ~1.9 m at the sidepods, so a band of constant dv is nine times wider mid-car than at the tail.
  */
 
-import type { Canvas2D, Ctx2D } from '../../../../lib/procedural'
-import { lerp } from '../../../../lib/rng'
+import type { Canvas2D, Ctx2D } from './procedural'
+import { lerp } from '../../../../lib/math'
 import { BODY_LENGTH, circumferenceAt } from './liveryConstants'
 import * as THREE from 'three'
 

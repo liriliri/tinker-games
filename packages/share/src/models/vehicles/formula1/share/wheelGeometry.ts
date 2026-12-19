@@ -4,8 +4,10 @@
  * Each corner is a small kinematic chain, all expressed in CAR-LOCAL space: travelPivot (vertical travel), steerPivot (rotation.y), spinGroup (rotation.x). The upright, caliper and brake sit on the steer pivot and do not spin.
  */
 
-import { assets, loft, mergeGeometries } from '../../../../lib/assets'
-import { clamp, hashSeed, lerp, makeRng, smoothstep } from '../../../../lib/rng'
+import { assets } from './assets'
+import { loft, mergeGeometries } from '../../../../lib/three/geometry'
+import { clamp, lerp, smoothstep } from '../../../../lib/math'
+import { hashSeed, makeRng } from './rng'
 import {
   HALF_PROFILE,
   PROFILE,

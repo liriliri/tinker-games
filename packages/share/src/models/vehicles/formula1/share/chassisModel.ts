@@ -2,7 +2,8 @@
  * The car model: the geometry buckets, the assembly and the public class.
  */
 
-import { assets, mergeGeometries } from '../../../../lib/assets'
+import { assets } from './assets'
+import { mergeGeometries } from '../../../../lib/three/geometry'
 import {
   buildBargeboards,
   buildDiffuser,

@@ -2,8 +2,8 @@
  * Baking the livery canvas into a texture.
  */
 
-import { assets } from '../../../../lib/assets'
-import { makeCanvas, type Canvas2D } from '../../../../lib/procedural'
+import { assets } from './assets'
+import { makeCanvas, type Canvas2D } from './procedural'
 import { LIVERY_H, LIVERY_SS, LIVERY_W } from './liveryConstants'
 import { basecoatTeam, paintDefault } from './liveryMarkings'
 import { ctx2d } from './liveryPainter'

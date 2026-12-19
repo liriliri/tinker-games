@@ -16,7 +16,8 @@ import * as THREE from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js'
-import { makeRng, clamp } from 'tinker-share/lib/rng'
+import { makeRng } from 'tinker-share/models/vehicles/formula1'
+import { clamp } from 'tinker-share/lib/math'
 
 const QUAD_VERT = /* glsl */ `
   varying vec2 vUv;

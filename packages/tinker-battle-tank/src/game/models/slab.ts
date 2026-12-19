@@ -1,13 +1,13 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
-import { fbm, hash2, smoothstep } from 'tinker-share/lib/noise'
+import { fbm, hash2, smoothstep } from 'tinker-share/lib/math'
 import {
   dataToTexture,
   heightToNormalData,
   writeGray,
   writeRgba,
   type SurfaceMaps,
-} from 'tinker-share/lib/texture'
+} from 'tinker-share/lib/three/texture'
 
 /**
  * Concrete panel slab (ironfrontier-inspired): soft seams, mottling, formwork
@@ -138,12 +138,12 @@ export function createSlabMaps(size = 512): SurfaceMaps {
   }
 
   return {
-    map: dataToTexture(albedo, size, true),
-    roughnessMap: dataToTexture(rough, size, false),
+    map: dataToTexture(albedo, size, THREE.SRGBColorSpace),
+    roughnessMap: dataToTexture(rough, size, THREE.NoColorSpace),
     normalMap: dataToTexture(
       heightToNormalData(height, size, 3.6, true),
       size,
-      false,
+      THREE.NoColorSpace,
     ),
   }
 }

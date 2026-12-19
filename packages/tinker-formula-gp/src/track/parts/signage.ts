@@ -2,17 +2,10 @@
  * Track signage, marshal posts, the timing towers and trackside furniture.
  */
 import * as THREE from 'three'
-import { assets } from 'tinker-share/lib/assets'
-import {
-  concrete,
-  brushedMetal,
-  mapsToMaterial,
-  setRepeat,
-  cloneMaps,
-} from 'tinker-share/lib/procedural'
-import { makeRng, hashSeed } from 'tinker-share/lib/rng'
-import type { FlagPlacement, SignFace } from '../environmentCommon'
-import { UP, _m, _one, _q, _qb, _v, _v2, _v3 } from '../environmentCommon'
+import { assets, concrete, brushedMetal, mapsToMaterial, setRepeat, cloneMaps, makeRng, hashSeed } from 'tinker-share/models/vehicles/formula1'
+
+import { type FlagPlacement, type SignFace, UP, _m, _one, _q, _qb, _v, _v2, _v3 } from '../environmentCommon'
+
 import { Kit } from '../environmentKit'
 import { signTexture } from '../environmentTextures'
 import type { Environment } from '../environment'

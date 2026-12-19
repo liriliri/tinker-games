@@ -4,9 +4,11 @@
  * genuine 2x2 twill: 5 mm tows, a bulged cross-section, filament striations, and an ANISOTROPY MAP whose direction rotates 90 deg per tow so the specular streaks follow the weave the way real pre-preg does.
  */
 
-import { assets } from '../../../../lib/assets'
-import { dataTexture, sobelNormalBytes } from '../../../../lib/procedural'
-import { clamp, fbm } from '../../../../lib/rng'
+import { assets } from './assets'
+import { dataTexture } from './procedural'
+import { sobelNormalBytes } from '../../../../lib/three/texture'
+import { clamp } from '../../../../lib/math'
+import { seamlessFbm } from './rng'
 import type { CarbonWeaveMaps, MipLevel } from './materialTypes'
 import * as THREE from 'three'
 
@@ -207,12 +209,12 @@ export function carbonWeaveMaps(): CarbonWeaveMaps {
         const dip = 1 - 0.16 * Math.abs((floatPhase + along) / 2 - 0.5) * 2
 
         // Filaments: fine striations running ALONG the tow.
-        const fil = fbm(
+        const fil = seamlessFbm(
           warpOver ? u * 1.0 : v * 1.0,
           warpOver ? v * 0.04 : u * 0.04,
           { freq: 380, octaves: 2, seed: 17 },
         )
-        const grain = fbm(u, v, { freq: 9, octaves: 3, seed: 53 })
+        const grain = seamlessFbm(u, v, { freq: 9, octaves: 3, seed: 53 })
 
         // ALBEDO: near-uniform graphite, ~1.6:1. A wider 2.8:1 range survives
         // sRGB encoding as a checkerboard that stays legible in shadow and
@@ -260,7 +262,7 @@ export function carbonWeaveMaps(): CarbonWeaveMaps {
         // across a panel instead of flicking.
         const edge = 1 - bulge
         const sheenBreak =
-          (fbm(u, v, { freq: 1.7, octaves: 2, seed: 401 }) - 0.5) * 0.13
+          (seamlessFbm(u, v, { freq: 1.7, octaves: 2, seed: 401 }) - 0.5) * 0.13
         // Back to the 0.22-ish crown now that `weaveMipChains` widens the lobe
         // as the tow stops being resolved: 0.23 + edge*0.40 is 0.23..0.63, the
         // full shade-to-blaze swing, and minification opens it instead of

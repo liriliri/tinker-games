@@ -2,9 +2,10 @@
  * Procedural canvas textures: sponsor boards, trackside signage, flags and fences.
  */
 import * as THREE from 'three'
-import { assets } from 'tinker-share/lib/assets'
-import { makeRng, hashSeed, clamp, lerp } from 'tinker-share/lib/rng'
-import type { Rng } from 'tinker-share/lib/rng'
+import { assets, makeRng, hashSeed, type Rng } from 'tinker-share/models/vehicles/formula1'
+
+import { clamp, lerp } from 'tinker-share/lib/math'
+
 import type {
   BoardTexturesOptions,
   BoardTexturesResult,

@@ -5,7 +5,7 @@
  * A game owns its roster (teams, drivers, numbers) and hands the model a
  * palette; the model owns everything that turns a palette into paint.
  */
-import type { Ctx2D } from '../../../../lib/procedural'
+import type { Ctx2D } from './procedural'
 
 /** Base-painter selector: one of the style painters below. */
 export type TeamStyle =

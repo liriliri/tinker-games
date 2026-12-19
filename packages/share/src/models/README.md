@@ -24,6 +24,16 @@ vehicles/tank/
     types.ts
 ```
 
+A family may also own helpers that are not model builders. The Formula 1
+family holds the asset registry, the seeded random numbers and the procedural
+material library that its car is built from. Those live in the family's
+`share/` folder next to the builders, and the family `index.ts` re-exports
+whichever parts a game needs:
+
+```ts
+import { assets, makeRng, concrete } from 'tinker-share/models/vehicles/formula1'
+```
+
 Every model file is self-contained, so a consumer that needs a single model
 imports it on its own instead of pulling in the whole family:
 

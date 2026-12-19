@@ -4,8 +4,8 @@
  * The names, colours and numbers are this game's; the car model itself lives
  * in the tinker-share formula1 family and takes a palette from here.
  */
-import { setTeamRoster } from 'tinker-share/models/vehicles/formula1'
-import type { GridEntry, Team } from 'tinker-share/models/vehicles/formula1'
+import { setTeamRoster, type GridEntry, type Team } from 'tinker-share/models/vehicles/formula1'
+
 
 export const TEAMS: Team[] = [
   {

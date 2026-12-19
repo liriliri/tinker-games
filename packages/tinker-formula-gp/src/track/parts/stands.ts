@@ -2,23 +2,11 @@
  * Grandstands, the crowd and the people on the infield.
  */
 import * as THREE from 'three'
-import { assets } from 'tinker-share/lib/assets'
-import {
-  concrete,
-  crowdSprite,
-  CROWD_COLS,
-  CROWD_ROWS,
-  mapsToMaterial,
-  setRepeat,
-  cloneMaps,
-} from 'tinker-share/lib/procedural'
-import { makeRng, hashSeed, lerp } from 'tinker-share/lib/rng'
-import type {
-  CrowdSeat,
-  FlagPlacement,
-  StandPlacement,
-} from '../environmentCommon'
-import { UP, _col, _m, _one, _q, _qb, _v, _v2 } from '../environmentCommon'
+import { assets, concrete, crowdSprite, CROWD_COLS, CROWD_ROWS, mapsToMaterial, setRepeat, cloneMaps, makeRng, hashSeed } from 'tinker-share/models/vehicles/formula1'
+
+import { lerp } from 'tinker-share/lib/math'
+import { type CrowdSeat, type FlagPlacement, type StandPlacement, UP, _col, _m, _one, _q, _qb, _v, _v2 } from '../environmentCommon'
+
 import { Kit } from '../environmentKit'
 import {
   FIGURE_POSES,

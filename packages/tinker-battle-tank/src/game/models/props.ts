@@ -4,8 +4,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { PowerUpName } from '../types'
 import { standardMaterial } from 'tinker-share/models/vehicles/tank'
 import { spawnTank } from './tanks'
-import { mergeGroupByMaterial } from 'tinker-share/lib/merge'
-import { enableShadows } from 'tinker-share/lib/shadow'
+import { mergeGroupByMaterial } from 'tinker-share/lib/three/geometry'
+import { setShadows } from 'tinker-share/lib/three/shadow'
 
 /** Meshopt-compressed HQ emblem (public/models/eagle.glb). */
 const EAGLE_MODEL_URL = 'models/eagle.glb'
@@ -221,7 +221,7 @@ export function createBulletModel() {
   group.add(flame)
   group.userData.flame = flame
 
-  enableShadows(group)
+  setShadows(group, true, false)
   // Flame shouldn't cast heavy shadows.
   outer.castShadow = false
   core.castShadow = false
@@ -313,7 +313,7 @@ function createProceduralEagleFallback() {
   body.scale.set(0.9, 0.85, 1.2)
   body.position.y = 0.28
   group.add(body)
-  enableShadows(group, true)
+  setShadows(group, true, true)
   return group
 }
 
@@ -595,7 +595,7 @@ export function createPowerUpModel(name: PowerUpName) {
   )
   group.add(frame)
 
-  enableShadows(group)
+  setShadows(group, true, false)
 
   return group
 }

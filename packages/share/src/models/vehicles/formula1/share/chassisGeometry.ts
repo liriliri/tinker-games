@@ -4,7 +4,7 @@
  * loft() needs (ring tangent) x (row direction) to point OUT of the surface, so every ring must read CLOCKWISE looking along the row direction.
  */
 
-import { loft } from '../../../../lib/assets'
+import { loft } from '../../../../lib/three/geometry'
 import { bodyU } from './liveryConstants'
 import * as THREE from 'three'
 
@@ -105,7 +105,7 @@ const STATION_KEYS = [
   'crownPow',
 ] as const
 
-// SEAL A LOFT'S END CAPS — `core/assets.ts#loft({caps:true})` fan-caps the first
+// SEAL A LOFT'S END CAPS — `./assets.ts#loft({caps:true})` fan-caps the first
 // and last rings, but both fans are wound the wrong way round: the cap triangle
 // `(centre, p_c, p_c+1)` has normal `(p_c - centre) x (p_c+1 - p_c)`, which at
 // the top of a counter-clockwise (x, y) ring is **+Z** — the front cap faces

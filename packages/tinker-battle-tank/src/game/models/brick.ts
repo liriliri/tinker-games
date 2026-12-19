@@ -1,12 +1,12 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
-import { fbm, smoothstep } from 'tinker-share/lib/noise'
+import { fbm, smoothstep } from 'tinker-share/lib/math'
 import {
   dataToTexture,
   heightToNormalData,
   writeGray,
   writeRgba,
-} from 'tinker-share/lib/texture'
+} from 'tinker-share/lib/three/texture'
 import { BRICK_SIZE } from '../constants'
 
 export function createBrickGeometry() {
@@ -124,13 +124,13 @@ export function createBrickMaps(size = 128): BrickMaps {
   }
 
   return {
-    map: dataToTexture(albedo, size, true),
-    roughnessMap: dataToTexture(rough, size, false),
-    aoMap: dataToTexture(ao, size, false),
+    map: dataToTexture(albedo, size, THREE.SRGBColorSpace),
+    roughnessMap: dataToTexture(rough, size, THREE.NoColorSpace),
+    aoMap: dataToTexture(ao, size, THREE.NoColorSpace),
     normalMap: dataToTexture(
       heightToNormalData(height, size, 3.6),
       size,
-      false,
+      THREE.NoColorSpace,
     ),
   }
 }

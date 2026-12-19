@@ -3,8 +3,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import clamp from 'licia/clamp'
 import each from 'licia/each'
 import seedRandom from 'licia/seedRandom'
-import { fbm, smoothstep } from 'tinker-share/lib/noise'
-import { dataToTexture } from 'tinker-share/lib/texture'
+import { fbm, smoothstep } from 'tinker-share/lib/math'
+import { dataToTexture } from 'tinker-share/lib/three/texture'
 
 /** Local Y of the canopy volume centre (used by the volumetric leaf shader). */
 const TREE_CANOPY_CENTER_Y = 0.24
@@ -91,7 +91,7 @@ function createLeafAlphaMap(size = 128) {
       data[i + 3] = 255
     }
   }
-  return dataToTexture(data, size, false)
+  return dataToTexture(data, size, THREE.NoColorSpace)
 }
 
 /**

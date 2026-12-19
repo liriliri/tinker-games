@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import extend from 'licia/extend'
 import random from 'licia/random'
-import { fbm, hash2 } from 'tinker-share/lib/noise'
+import { fbm, hash2 } from 'tinker-share/lib/math'
 import { TRACK_HALF_WIDTH_REF } from './models/tanks'
 import {
   MAX_SNOW_RUTS,

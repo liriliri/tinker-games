@@ -8,8 +8,8 @@
  */
 
 import * as THREE from 'three'
-import { CSMShader } from 'three/addons/csm/CSMShader.js'
-import type { CSMShader as CSMShaderChunks } from 'three/addons/csm/CSMShader.js'
+import { CSMShader, type CSMShader as CSMShaderChunks } from 'three/addons/csm/CSMShader.js'
+
 import { Sky, aerialUniforms } from './sky'
 
 // @types/three declares CSMShader as an interface only; the addon exports the runtime chunk object under the same name.

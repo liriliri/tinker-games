@@ -2,7 +2,8 @@
  * The team decals that sit on top of the paint.
  */
 
-import { assets, loft } from '../../../../lib/assets'
+import { assets } from './assets'
+import { loft } from '../../../../lib/three/geometry'
 import { haloCurve, haloProfile, numberPanelTexture } from './liveryHelmet'
 import type { CarEntry } from './types'
 import * as THREE from 'three'

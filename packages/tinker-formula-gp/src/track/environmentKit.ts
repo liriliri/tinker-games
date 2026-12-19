@@ -2,8 +2,8 @@
  * The geometry kit: a small box-and-cylinder builder the environment assembles parts from.
  */
 import * as THREE from 'three'
-import type { KitAddOptions, KitCylOptions } from './environmentCommon'
-import { _col, _m2, _v } from './environmentCommon'
+import { type KitAddOptions, type KitCylOptions, _col, _m2, _v } from './environmentCommon'
+
 // ---- Geometry kit ----
 
 export class Kit {

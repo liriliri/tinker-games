@@ -2,15 +2,9 @@
  * Track surfaces: asphalt, painted lines and the start/finish line.
  */
 import * as THREE from 'three'
-import { assets } from 'tinker-share/lib/assets'
-import { clamp, lerp, smoothstep } from 'tinker-share/lib/rng'
-import {
-  asphalt,
-  cloneMaps,
-  mapsToMaterial,
-  paintedLine,
-  setRepeat,
-} from 'tinker-share/lib/procedural'
+import { assets, asphalt, cloneMaps, mapsToMaterial, paintedLine, setRepeat } from 'tinker-share/models/vehicles/formula1'
+import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
+
 import { UP, VERGE } from './circuitLayout'
 import {
   ASPHALT_FRAG_AO,

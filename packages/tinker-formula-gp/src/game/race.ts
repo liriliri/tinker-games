@@ -22,12 +22,13 @@
 import * as THREE from 'three'
 import { formatLapTime, formatGap, type CarDot } from '../hud/hud'
 import { TEAMS } from '../car/teams'
-import type { Driver, Team } from 'tinker-share/models/vehicles/formula1'
+import { type Driver, type Team, type TyreCompound, makeRng, hashSeed, type Rng } from 'tinker-share/models/vehicles/formula1'
 import { WEATHER_STATES } from '../weather/weather'
 import { laneOffset } from '../track/circuit'
 import type { VehicleResetOptions } from '../physics/vehicle'
-import type { TyreCompound } from 'tinker-share/models/vehicles/formula1'
-import { clamp, lerp, makeRng, hashSeed, type Rng } from 'tinker-share/lib/rng'
+
+import { clamp, lerp } from 'tinker-share/lib/math'
+
 
 interface TyreSpec {
   label: string

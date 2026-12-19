@@ -2,7 +2,7 @@
  * Circuit path geometry: the resampled centreline, corners, elevation, banking and the spatial index.
  */
 import * as THREE from 'three'
-import { clamp, lerp } from 'tinker-share/lib/rng'
+import { clamp, lerp } from 'tinker-share/lib/math'
 import {
   CROWN,
   LAYOUT,

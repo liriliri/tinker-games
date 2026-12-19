@@ -4,8 +4,11 @@ import each from 'licia/each'
 import random from 'licia/random'
 import seedRandom from 'licia/seedRandom'
 import some from 'licia/some'
-import { fbm, smoothstep } from 'tinker-share/lib/noise'
-import { dataToTexture, heightToNormalData } from 'tinker-share/lib/texture'
+import { fbm, smoothstep } from 'tinker-share/lib/math'
+import {
+  dataToTexture,
+  heightToNormalData,
+} from 'tinker-share/lib/three/texture'
 
 /**
  * Beach rubble inspired by tinker-aquarium `createRubble`, with procedural
@@ -82,12 +85,12 @@ export function createRockMaps(size = 256): RockMaps {
   }
 
   return {
-    map: dataToTexture(albedo, size, true),
-    roughnessMap: dataToTexture(rough, size, false),
+    map: dataToTexture(albedo, size, THREE.SRGBColorSpace),
+    roughnessMap: dataToTexture(rough, size, THREE.NoColorSpace),
     normalMap: dataToTexture(
       heightToNormalData(height, size, 1.4, true),
       size,
-      false,
+      THREE.NoColorSpace,
     ),
   }
 }

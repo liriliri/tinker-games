@@ -13,16 +13,11 @@
  */
 
 import * as THREE from 'three'
-import { clamp, lerp, makeRng, hashSeed, type Rng } from 'tinker-share/lib/rng'
-import {
-  carbonFibre,
-  fabric,
-  mapsToMaterial,
-  cloneMaps,
-  setRepeat,
-  type MaterialMaps,
-} from 'tinker-share/lib/procedural'
-import { assets, mergeGeometries, superellipse } from 'tinker-share/lib/assets'
+import { clamp, lerp } from 'tinker-share/lib/math'
+import { makeRng, hashSeed, type Rng, carbonFibre, fabric, mapsToMaterial, cloneMaps, setRepeat, type MaterialMaps, assets } from 'tinker-share/models/vehicles/formula1'
+
+
+import { mergeGeometries, superellipse } from 'tinker-share/lib/three/geometry'
 
 // --------------------------------------------------------------------------
 

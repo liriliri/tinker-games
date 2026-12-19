@@ -4,14 +4,9 @@
  * One bundle per car. The expensive maps are baked once and shared through the asset registry; only colour and a couple of scalars differ between teams, so twenty cars cost twenty small material objects.
  */
 
-import { assets } from '../../../../lib/assets'
-import {
-  cloneMaps,
-  mapsToMaterial,
-  rubber,
-  setRepeat,
-} from '../../../../lib/procedural'
-import { clamp, lerp } from '../../../../lib/rng'
+import { assets } from './assets'
+import { cloneMaps, mapsToMaterial, rubber, setRepeat } from './procedural'
+import { clamp, lerp } from '../../../../lib/math'
 import { buildTeamDecals } from './liveryDecals'
 import { bodySurfaceMaps } from './liverySurface'
 import {

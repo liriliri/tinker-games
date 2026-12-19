@@ -2,17 +2,17 @@
  * Surface maps: flake, metal, brush direction and the noise behind them.
  */
 
-import { assets } from '../../../../lib/assets'
+import { assets } from './assets'
 import {
   brushedMetal,
   cloneMaps,
   dataTexture,
   setRepeat,
-  sobelNormalBytes,
   type BrushedMetalOptions,
   type MaterialMaps,
-} from '../../../../lib/procedural'
-import { fbm, makeRng } from '../../../../lib/rng'
+} from './procedural'
+import { sobelNormalBytes } from '../../../../lib/three/texture'
+import { seamlessFbm, makeRng } from './rng'
 import * as THREE from 'three'
 
 function normalTex(bytes: Uint8Array, size: number): THREE.DataTexture {
@@ -52,8 +52,8 @@ export function flakeNormalMap(): THREE.DataTexture {
         const u = x / SIZE,
           v = y / SIZE
         h[y * SIZE + x] =
-          fbm(u, v, { freq: 6, octaves: 2, seed: 211 }) * 0.62 +
-          fbm(u, v, { freq: 34, octaves: 2, seed: 907 }) * 0.3
+          seamlessFbm(u, v, { freq: 6, octaves: 2, seed: 211 }) * 0.62 +
+          seamlessFbm(u, v, { freq: 34, octaves: 2, seed: 907 }) * 0.3
       }
     }
 

@@ -5,7 +5,8 @@
  */
 
 import * as THREE from 'three'
-import { makeRng, hashSeed, fbm, clamp, type Rng } from 'tinker-share/lib/rng'
+import { makeRng, hashSeed, seamlessFbm, type Rng } from 'tinker-share/models/vehicles/formula1'
+import { clamp } from 'tinker-share/lib/math'
 
 // -- Public shapes --
 
@@ -235,17 +236,17 @@ function smokePuffAtlas(cell = 256): THREE.DataTexture {
             d += Math.max(0, 1 - dr * dr) * l.w
           }
           d = Math.min(1, d * 0.85)
-          const n1 = fbm(x / cell, y / cell, {
+          const n1 = seamlessFbm(x / cell, y / cell, {
             freq: 4,
             octaves: 4,
             seed: c.seed,
           })
-          const n2 = fbm(x / cell + 0.31, y / cell + 0.17, {
+          const n2 = seamlessFbm(x / cell + 0.31, y / cell + 0.17, {
             freq: 11,
             octaves: 4,
             seed: c.seed + 11,
           })
-          const n3 = fbm(x / cell + 0.62, y / cell + 0.44, {
+          const n3 = seamlessFbm(x / cell + 0.62, y / cell + 0.44, {
             freq: 27,
             octaves: 3,
             seed: c.seed + 23,
@@ -324,7 +325,7 @@ function debrisAtlas(cell = 64): THREE.DataTexture {
 function swirlNormal(size = 128): THREE.DataTexture {
   const px = new Uint8Array(size * size * 4)
   const h = (x: number, y: number): number =>
-    fbm(x / size, y / size, { freq: 4, octaves: 4, seed: 77 })
+    seamlessFbm(x / size, y / size, { freq: 4, octaves: 4, seed: 77 })
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const u = (x + 0.5) / size - 0.5,

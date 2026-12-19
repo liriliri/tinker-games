@@ -37,8 +37,8 @@
  *   env.grandstands / env.barriers / env.crowd / env.startLights
  */
 import * as THREE from 'three'
-import { makeRng, hashSeed } from 'tinker-share/lib/rng'
-import type { Rng } from 'tinker-share/lib/rng'
+import { makeRng, hashSeed, type Rng } from 'tinker-share/models/vehicles/formula1'
+
 import type {
   BaseField,
   Bounds2D,

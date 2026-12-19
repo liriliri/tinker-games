@@ -1,12 +1,12 @@
 import * as T from 'three'
 import type { Profile } from './types'
 
-import { hash2 } from '../../../../lib/noise'
+import { hash2 } from '../../../../lib/math'
 import {
   dataToTexture,
   heightToNormalData,
   writeGray,
-} from '../../../../lib/texture'
+} from '../../../../lib/three/texture'
 
 // Bake seamless linear masks once for all fish, including their mip levels.
 function mask(sample: (u: number, v: number) => number) {
@@ -18,7 +18,7 @@ function mask(sample: (u: number, v: number) => number) {
       writeGray(pixels, (y * size + x) * 4, Math.round(255 * value))
     }
   }
-  return dataToTexture(pixels, size, false)
+  return dataToTexture(pixels, size, T.NoColorSpace)
 }
 
 const tau = Math.PI * 2
@@ -60,7 +60,7 @@ function skinTexture() {
   const pixels = heightToNormalData(heights, size, 1.35, true)
   for (let i = 0; i < heights.length; i++)
     pixels[i * 4 + 3] = Math.round(heights[i] * 255)
-  return dataToTexture(pixels, size, false)
+  return dataToTexture(pixels, size, T.NoColorSpace)
 }
 const SCALE_MAP = skinTexture()
 

@@ -2,7 +2,7 @@
  * Cockpit, steering wheel, driver, gloves and helmet.
  */
 
-import { mergeGeometries } from '../../../../lib/assets'
+import { mergeGeometries } from '../../../../lib/three/geometry'
 import { TUB } from './chassisBody'
 import {
   WEAVE,

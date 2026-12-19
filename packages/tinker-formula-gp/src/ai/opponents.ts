@@ -33,18 +33,14 @@
  */
 
 import * as THREE from 'three'
-import { clamp, lerp, makeRng, hashSeed, type Rng } from 'tinker-share/lib/rng'
+import { clamp, lerp } from 'tinker-share/lib/math'
+import { makeRng, hashSeed, type Rng, buildLiveryTexture, createCarModel, type CarModel, type GridEntry } from 'tinker-share/models/vehicles/formula1'
 import {
   Vehicle,
   type VehicleCircuit,
   type VehicleCircuitSample,
 } from '../physics/vehicle'
-import {
-  buildLiveryTexture,
-  createCarModel,
-  type CarModel,
-  type GridEntry,
-} from 'tinker-share/models/vehicles/formula1'
+
 
 const CAR_HALF_WIDTH = 1.0
 const EDGE_MARGIN = 0.1 // F1 cars genuinely put a wheel on the paint

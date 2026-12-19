@@ -18,10 +18,10 @@ import type { Battlefield } from './battlefield'
 import { BrickDebrisSystem } from './brickDebris'
 import { ExplosionSystem } from './explosionFx'
 import { createGradePass } from './grade'
-import { augmentWetConcrete, createWetGroundSystem } from './puddles'
-import type { WetGroundSystem } from './puddles'
-import { createSea, DECK_CLEARANCE, ISLAND_TOP_Y } from './sea'
-import type { SeaSystem } from './sea'
+import { augmentWetConcrete, createWetGroundSystem, type WetGroundSystem } from './puddles'
+
+import { createSea, DECK_CLEARANCE, ISLAND_TOP_Y, type SeaSystem } from './sea'
+
 import { createSkyDome } from './sky'
 import { StatisticsView, type StatisticsFrame } from './statisticsView'
 import type { Bullet, Direction, PowerUp, Tank } from './types'
@@ -64,7 +64,7 @@ import {
 import { applyCamoMap, type TankPalette } from 'tinker-share/models/vehicles/tank'
 import { spawnTank, PLAYER_PAINT, type TankLevel } from './models/tanks'
 import type { SnowMaps } from './models/snow'
-import type { SurfaceMaps } from 'tinker-share/lib/texture'
+import type { SurfaceMaps } from 'tinker-share/lib/three/texture'
 
 /** Camera tilt away from a perfect top-down view, in radians. */
 const CAMERA_TILT = (20 * Math.PI) / 180

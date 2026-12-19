@@ -1,7 +1,7 @@
 /**
  * FORMULA GP — shared procedural texture library. Everything is generated
  * here; no downloaded assets. Generators are deterministic (seeded through
- * `src/core/rng.ts`) and memoised.
+ * `./rng.ts`) and memoised.
  *
  * CONTRACT: surface generators return a `MaterialMaps` — `map` (albedo, sRGB),
  * `normalMap` (tangent-space, OpenGL +Y), `ormMap` (R=AO G=roughness
@@ -20,16 +20,15 @@
 
 import * as THREE from 'three'
 import {
-  fbm,
+  seamlessFbm,
   worley,
   valueNoise,
   makeRng,
   hashSeed,
-  clamp,
-  lerp,
-  smoothstep,
   type FbmOptions,
 } from './rng'
+import { clamp, lerp, smoothstep } from '../../../../lib/math'
+import { dataToTexture, sobelNormalBytes } from '../../../../lib/three/texture'
 
 export type Canvas2D = HTMLCanvasElement | OffscreenCanvas
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -62,7 +61,7 @@ type RGB = readonly [number, number, number]
 const _cache = new Map<string, unknown>()
 let _anisotropy = 8
 
-// Pre-planned noise. `rng.js`'s `fbm`/`worley` build a TEMPLATE-STRING cache key
+// Pre-planned noise. `rng.js`'s `seamlessFbm`/`worley` build a TEMPLATE-STRING cache key
 // on every call: at 2048^2 the asphalt bake makes ~50 M throwaway strings and
 // spends 3.1 s in the garbage collector instead of ~0.9 s of arithmetic.
 
@@ -228,26 +227,19 @@ export function disposeAll(): void {
   _cache.clear()
 }
 
+/**
+ * A texture for the F1 materials.
+ *
+ * The bytes go through the shared helper in `lib/three/texture`; only the
+ * anisotropy is decided here, because it follows the renderer the asset
+ * registry was wired to.
+ */
 export function dataTexture(
   bytes: Uint8Array,
   size: number,
   colorSpace: THREE.ColorSpace,
 ): THREE.DataTexture {
-  const t = new THREE.DataTexture(
-    bytes,
-    size,
-    size,
-    THREE.RGBAFormat,
-    THREE.UnsignedByteType,
-  )
-  t.colorSpace = colorSpace
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.magFilter = THREE.LinearFilter
-  t.minFilter = THREE.LinearMipmapLinearFilter
-  t.generateMipmaps = true
-  t.anisotropy = _anisotropy
-  t.needsUpdate = true
-  return t
+  return dataToTexture(bytes, size, colorSpace, _anisotropy)
 }
 
 const b = (v: number): number => clamp(Math.round(v * 255), 0, 255)
@@ -325,44 +317,6 @@ function bakeSurface(
     },
   }
   return maps
-}
-
-export function sobelNormalBytes(
-  h: Float32Array,
-  width: number,
-  height: number,
-  strength: number,
-): Uint8Array {
-  const px = new Uint8Array(width * height * 4)
-  const at = (x: number, y: number): number =>
-    h[
-      (((y % height) + height) % height) * width +
-        (((x % width) + width) % width)
-    ]
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const dx =
-        at(x + 1, y - 1) +
-        2 * at(x + 1, y) +
-        at(x + 1, y + 1) -
-        (at(x - 1, y - 1) + 2 * at(x - 1, y) + at(x - 1, y + 1))
-      const dy =
-        at(x - 1, y + 1) +
-        2 * at(x, y + 1) +
-        at(x + 1, y + 1) -
-        (at(x - 1, y - 1) + 2 * at(x - 1, y) + at(x + 1, y - 1))
-      const nx = -dx * strength
-      const ny = -dy * strength
-      const nz = 1
-      const inv = 1 / Math.hypot(nx, ny, nz)
-      const i = (y * width + x) * 4
-      px[i] = b(nx * inv * 0.5 + 0.5)
-      px[i + 1] = b(ny * inv * 0.5 + 0.5)
-      px[i + 2] = b(nz * inv * 0.5 + 0.5)
-      px[i + 3] = 255
-    }
-  }
-  return px
 }
 
 function normalFromHeight(
@@ -538,7 +492,7 @@ export function carbonFibre(o: CarbonFibreOptions = {}): MaterialMaps {
       const along = over ? fv : fu
       const across = over ? fu : fv
       const bulge = Math.sin(Math.PI * clamp(across, 0, 1))
-      const fil = fbm(over ? u : v, over ? v * 0.06 : u * 0.06, {
+      const fil = seamlessFbm(over ? u : v, over ? v * 0.06 : u * 0.06, {
         freq: 220,
         octaves: 2,
         seed: 9,
@@ -566,10 +520,12 @@ export function rubber(o: RubberOptions = {}): MaterialMaps {
   const { size = 512, scuff = 0.3 } = o
   return cached(o.key ?? `rubber:${size}:${scuff}`, () =>
     bakeSurface(size, 1.0, 0.5, (u, v, t) => {
-      const grain = fbm(u, v, { freq: 140, octaves: 3, seed: 31 })
-      const blotch = fbm(u, v, { freq: 6, octaves: 4, seed: 57 })
+      const grain = seamlessFbm(u, v, { freq: 140, octaves: 3, seed: 31 })
+      const blotch = seamlessFbm(u, v, { freq: 6, octaves: 4, seed: 57 })
       const flow = Math.abs(
-        Math.sin((v + fbm(u, v, { freq: 8, seed: 3 }) * 0.1) * Math.PI * 60),
+        Math.sin(
+          (v + seamlessFbm(u, v, { freq: 8, seed: 3 }) * 0.1) * Math.PI * 60,
+        ),
       )
       const l = 0.032 + grain * 0.022 + blotch * 0.018 + flow * 0.006
       t.r = l
@@ -594,8 +550,12 @@ export function brushedMetal(o: BrushedMetalOptions = {}): MaterialMaps {
   const { size = 512, roughBase = 0.28, anisotropy = 1 } = o
   return cached(o.key ?? `metal:${size}:${roughBase}:${anisotropy}`, () =>
     bakeSurface(size, 0.6, 0.3, (u, v, t) => {
-      const streak = fbm(u, v * 0.02, { freq: 300, octaves: 3, seed: 13 })
-      const macro = fbm(u, v, { freq: 5, octaves: 3, seed: 71 })
+      const streak = seamlessFbm(u, v * 0.02, {
+        freq: 300,
+        octaves: 3,
+        seed: 13,
+      })
+      const macro = seamlessFbm(u, v, { freq: 5, octaves: 3, seed: 71 })
       const l = 0.62 + streak * 0.14 + macro * 0.06
       t.r = l
       t.g = l * 0.995
@@ -623,8 +583,12 @@ export function concrete(o: ConcreteOptions = {}): MaterialMaps {
   return cached(o.key ?? `concrete:${size}:${stain}`, () =>
     bakeSurface(size, 1.0, 2, (u, v, t) => {
       const pits = 1 - worley(u, v, 40, 19)
-      const macro = fbm(u, v, { freq: 4, octaves: 5, seed: 61 })
-      const grime = fbm(u * 0.5, v * 3, { freq: 6, octaves: 4, seed: 83 })
+      const macro = seamlessFbm(u, v, { freq: 4, octaves: 5, seed: 61 })
+      const grime = seamlessFbm(u * 0.5, v * 3, {
+        freq: 6,
+        octaves: 4,
+        seed: 83,
+      })
       let l = 0.46 + macro * 0.14 - pits * 0.16
       l = lerp(l, l * 0.72, stain * smoothstep(0.55, 0.95, grime))
       t.r = l * 1.01
@@ -648,9 +612,9 @@ export function grass(o: GrassOptions = {}): MaterialMaps {
   const { size = 512, dry = 0.25 } = o
   return cached(o.key ?? `grass:${size}:${dry}`, () =>
     bakeSurface(size, 1.4, 3, (u, v, t) => {
-      const blades = fbm(u, v, { freq: 190, octaves: 3, seed: 101 })
-      const clump = fbm(u, v, { freq: 9, octaves: 4, seed: 113 })
-      const macro = fbm(u, v, { freq: 2.5, octaves: 3, seed: 127 })
+      const blades = seamlessFbm(u, v, { freq: 190, octaves: 3, seed: 101 })
+      const clump = seamlessFbm(u, v, { freq: 9, octaves: 4, seed: 113 })
+      const macro = seamlessFbm(u, v, { freq: 2.5, octaves: 3, seed: 127 })
       const dryness = clamp(dry + macro * 0.5 - 0.2, 0, 1)
       const g = 0.2 + clump * 0.16 + blades * 0.1
       t.r = lerp(g * 0.42, g * 0.95, dryness)
@@ -675,7 +639,7 @@ export function gravel(o: GravelOptions = {}): MaterialMaps {
     bakeSurface(size, 2.6, 1.5, (u, v, t) => {
       const s1 = 1 - worley(u, v, 26, 5)
       const s2 = 1 - worley(u, v, 55, 17)
-      const s3 = fbm(u, v, { freq: 150, octaves: 2, seed: 29 })
+      const s3 = seamlessFbm(u, v, { freq: 150, octaves: 2, seed: 29 })
       const stone = clamp(s1 * 0.7 + s2 * 0.45, 0, 1)
       const l = 0.34 + stone * 0.24 + s3 * 0.06
       t.r = l * 1.06
@@ -716,9 +680,9 @@ export function paintedLine(o: PaintedLineOptions = {}): MaterialMaps {
     o.key ?? `line:${size}:${colour.join()}:${wear}:${edgeDirt}`,
     () =>
       bakeSurface(size, 0.8, 2, (u, v, t) => {
-        const chip = fbm(u, v, { freq: 40, octaves: 4, seed: 137 })
-        const grit = fbm(u, v, { freq: 200, octaves: 2, seed: 151 })
-        const fray = fbm(u, v, { freq: 90, octaves: 3, seed: 163 })
+        const chip = seamlessFbm(u, v, { freq: 40, octaves: 4, seed: 137 })
+        const grit = seamlessFbm(u, v, { freq: 200, octaves: 2, seed: 151 })
+        const fray = seamlessFbm(u, v, { freq: 90, octaves: 3, seed: 163 })
         const worn = smoothstep(0.45, 0.8, chip) * wear
         const rim = smoothstep(0.4, 0.5, Math.abs(u - 0.5))
         const dirt = clamp(edgeDirt * rim * (0.45 + fray * 0.85), 0, 1)
@@ -777,13 +741,13 @@ export function kerbStripe(o: KerbStripeOptions = {}): MaterialMaps {
       const band = Math.floor(u * blocks)
       const red = (band & 1) === 0
       const col: RGB = bands ? (red ? a : c) : [1, 1, 1]
-      const grime = fbm(u, v, { freq: 12, octaves: 4, seed: 173 })
+      const grime = seamlessFbm(u, v, { freq: 12, octaves: 4, seed: 173 })
       // Grit frequency 46: 180 was a 2.8 px feature at 512 — pure Nyquist mush.
-      const grit = fbm(u, v, { freq: 46, octaves: 3, seed: 191 })
+      const grit = seamlessFbm(u, v, { freq: 46, octaves: 3, seed: 191 })
       const rubberMark = smoothstep(
         0.55,
         0.95,
-        fbm(u * 0.7, v, { freq: 7, octaves: 3, seed: 199 }),
+        seamlessFbm(u * 0.7, v, { freq: 7, octaves: 3, seed: 199 }),
       )
       const rib = ribs ? 0.5 - 0.5 * Math.cos(u * Math.PI * 2 * ribCycles) : 0.5
       // The casting's own arris: the outer 4 cm of the top face rolls off.
@@ -815,7 +779,7 @@ export function fabric(o: FabricOptions = {}): MaterialMaps {
       const wu = Math.abs(Math.sin(u * Math.PI * 90))
       const wv = Math.abs(Math.sin(v * Math.PI * 90))
       const weave = (wu + wv) * 0.5
-      const fuzz = fbm(u, v, { freq: 120, octaves: 2, seed: 211 })
+      const fuzz = seamlessFbm(u, v, { freq: 120, octaves: 2, seed: 211 })
       const l = 0.78 + weave * 0.2 + fuzz * 0.1
       t.r = colour[0] * l
       t.g = colour[1] * l

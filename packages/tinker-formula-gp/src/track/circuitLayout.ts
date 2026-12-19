@@ -3,7 +3,7 @@
  * into a closed polyline with plausible corner radii.
  */
 import * as THREE from 'three'
-import { clamp, lerp } from 'tinker-share/lib/rng'
+import { clamp, lerp } from 'tinker-share/lib/math'
 import type { LayoutVertex, FilletCorner, FilletResult } from './circuitTypes'
 export const UP = new THREE.Vector3(0, 1, 0)
 

@@ -18,3 +18,43 @@ export type {
   TeamStyle,
   TeamTone,
 } from './share/types'
+
+// The Formula 1 stack. The car model is built from it and the game drives it,
+// so it is part of the family's public face.
+export { assets } from './share/assets'
+export {
+  makeRng,
+  hashSeed,
+  rngFor,
+  valueNoise,
+  seamlessFbm,
+  ridged,
+  worley,
+  type Rng,
+  type FbmOptions,
+} from './share/rng'
+export {
+  asphalt,
+  brushedMetal,
+  carbonFibre,
+  cloneMaps,
+  concrete,
+  crowdSprite,
+  fabric,
+  grass,
+  gravel,
+  kerbStripe,
+  makeCanvas,
+  mapsToMaterial,
+  paintedLine,
+  setRepeat,
+  dataTexture,
+  setTextureAnisotropy,
+  disposeAll,
+  CROWD_COLS,
+  CROWD_ROWS,
+  type Canvas2D,
+  type Ctx2D,
+  type MaterialMaps,
+  type BrushedMetalOptions,
+} from './share/procedural'

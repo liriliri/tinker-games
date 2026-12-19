@@ -37,32 +37,30 @@
 
 import * as THREE from 'three'
 
-import { assets } from 'tinker-share/lib/assets'
+import { assets, type CarModel, type WheelSet, makeRng, hashSeed } from 'tinker-share/models/vehicles/formula1'
 import { Input } from './input'
 import { Sky } from '../render/sky'
 import { Lighting } from '../render/lighting'
 import { PostFX } from '../render/postfx'
 import { Circuit, laneOffset } from '../track/circuit'
-import { Environment } from '../track/environment'
-import type { EnvironmentDetail } from '../track/environment'
-import { OpponentField, AIDriver } from '../ai/opponents'
-import type { OpponentCar } from '../ai/opponents'
+import { Environment, type EnvironmentDetail } from '../track/environment'
+
+import { OpponentField, AIDriver, type OpponentCar } from '../ai/opponents'
+
 import { fullGrid } from '../car/teams'
-import type { CarModel } from 'tinker-share/models/vehicles/formula1'
-import type { WheelSet } from 'tinker-share/models/vehicles/formula1'
-import { CameraRig } from '../camera/cameras'
-import type { FollowTarget } from '../camera/cameras'
-import { HUD } from '../hud/hud'
-import type { RaceSnapshot as HudRaceSnapshot } from '../hud/hud'
-import { Particles } from '../fx/particles'
-import type { ParticleCar } from '../fx/particles'
+
+import { CameraRig, type FollowTarget } from '../camera/cameras'
+
+import { HUD, type RaceSnapshot as HudRaceSnapshot } from '../hud/hud'
+
+import { Particles, type ParticleCar } from '../fx/particles'
+
 import { EngineAudio } from '../audio/engine'
 import { Weather } from '../weather/weather'
-import { RaceSession } from '../game/race'
-import type { RaceSnapshot as SessionRaceSnapshot } from '../game/race'
-import type { RaceCar } from '../game/race'
+import { RaceSession, type RaceSnapshot as SessionRaceSnapshot, type RaceCar } from '../game/race'
+
 import { applyWakes } from '../physics/vehicle'
-import { clamp, makeRng, hashSeed } from 'tinker-share/lib/rng'
+import { clamp } from 'tinker-share/lib/math'
 
 const FIXED_DT = 1 / 60
 

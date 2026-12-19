@@ -4,8 +4,10 @@
  * The wishbones, track rod and pushrod are unit-length aerofoil sections re-oriented every frame between a chassis-side pickup and an upright-side pickup, so the linkage genuinely follows the wheel.
  */
 
-import { assets, mergeGeometries } from '../../../../lib/assets'
-import { clamp, hashSeed, makeRng } from '../../../../lib/rng'
+import { assets } from './assets'
+import { mergeGeometries } from '../../../../lib/three/geometry'
+import { clamp } from '../../../../lib/math'
+import { hashSeed, makeRng } from './rng'
 import { setEnvGain } from './materialEnv'
 import {
   COVER_OUTER,
