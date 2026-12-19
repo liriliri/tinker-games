@@ -12,6 +12,7 @@
     "./models": "./src/models/defineModel.ts",
     "./lib/device": "./src/lib/device.ts",
     "./lib/gamepad": "./src/lib/gamepad.ts",
+    "./lib/i18n": "./src/lib/i18n.ts",
     "./lib/math": "./src/lib/math.ts",
     "./lib/three/geometry": "./src/lib/three/geometry.ts",
     "./lib/three/shadow": "./src/lib/three/shadow.ts",

@@ -1,7 +1,6 @@
-import clamp from 'licia/clamp'
-import startWith from 'licia/startWith'
+import { createI18n, type Locale } from 'tinker-share/lib/i18n'
 
-type Locale = 'en' | 'zh-CN'
+import clamp from 'licia/clamp'
 
 interface Messages {
   title: string
@@ -255,26 +254,13 @@ const messages: Record<Locale, Messages> = {
   },
 }
 
-function detectLocaleFallback(): Locale {
-  const locale = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase()
-  return startWith(locale, 'zh') ? 'zh-CN' : 'en'
-}
-
-let locale: Locale = detectLocaleFallback()
-
-export async function initLanguage(): Promise<void> {
-  if (typeof tinker === 'undefined') return
-  try {
-    const language = await tinker.getLanguage()
-    locale = language === 'zh-CN' ? 'zh-CN' : 'en'
-  } catch {
-    // Keep Intl locale fallback already applied at module load.
-  }
-}
-
-export function t(key: keyof Messages): string {
-  return messages[locale][key]
-}
+export const { t, initLanguage, getFontFamily, table } = createI18n(messages, {
+  fonts: {
+    en: '"Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", "Varela Round", "Nunito", "Trebuchet MS", "Helvetica Neue", Arial, sans-serif',
+    'zh-CN':
+      '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif',
+  },
+})
 
 type GuardianKey =
   | 'guardian1'
@@ -292,11 +278,5 @@ type GuardianKey =
 export function guardianName(tier: number): string {
   const index = clamp(Math.round(tier), 1, 10)
   const key = ('guardian' + index) as GuardianKey
-  return messages[locale][key]
-}
-
-export function getFontFamily(): string {
-  return locale === 'zh-CN'
-    ? '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif'
-    : '"Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", "Varela Round", "Nunito", "Trebuchet MS", "Helvetica Neue", Arial, sans-serif'
+  return table()[key]
 }

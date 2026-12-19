@@ -1,4 +1,5 @@
-import startWith from "licia/startWith";
+import { detectLocale, detectLocaleFallback, type Locale } from "tinker-share/lib/i18n";
+
 
 export const copy = {
   en: {
@@ -55,22 +56,8 @@ export const copy = {
   },
 } as const;
 
-export type Locale = keyof typeof copy;
 export type Copy = (typeof copy)[Locale];
 
-export function detectLocaleFallback(): Locale {
-  const locale = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase();
-  return startWith(locale, "zh") ? "zh-CN" : "en";
-}
+export type { Locale };
 
-export async function detectLocale(): Promise<Locale> {
-  if (typeof tinker !== "undefined") {
-    try {
-      const language = await tinker.getLanguage();
-      return language === "zh-CN" ? "zh-CN" : "en";
-    } catch {
-      // Browser mode does not provide the optional Tinker bridge.
-    }
-  }
-  return detectLocaleFallback();
-}
+export { detectLocale, detectLocaleFallback };

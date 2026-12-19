@@ -1,8 +1,4 @@
-import isStr from 'licia/isStr'
-import startWith from 'licia/startWith'
-import strTpl from 'licia/strTpl'
-
-type Locale = 'en' | 'zh-CN'
+import { createI18n } from 'tinker-share/lib/i18n'
 
 const messages = {
   en: {
@@ -55,36 +51,7 @@ const messages = {
 
 type MessageKey = keyof typeof messages.en
 
-function detectLocaleFallback(): Locale {
-  const locale = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase()
-  return startWith(locale, 'zh') ? 'zh-CN' : 'en'
-}
-
-let locale: Locale = detectLocaleFallback()
-
-export async function initLanguage(): Promise<void> {
-  if (typeof tinker === 'undefined') return
-  try {
-    const language = await tinker.getLanguage()
-    if (isStr(language)) {
-      locale = startWith(language.toLowerCase(), 'zh') ? 'zh-CN' : 'en'
-    }
-  } catch {
-    // Keep Intl locale fallback.
-  }
-}
-
-export function t(key: MessageKey): string {
-  return messages[locale][key]
-}
-
-export function tf(
-  key: MessageKey,
-  vars: Record<string, string | number>,
-): string {
-  return strTpl(messages[locale][key], vars)
-}
-
-export function getFontFamily(): string {
-  return '"Avenir Next", "DIN Alternate", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif'
-}
+export const { t, tf, initLanguage, getFontFamily } = createI18n(messages, {
+  fonts:
+    '"Avenir Next", "DIN Alternate", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif',
+})

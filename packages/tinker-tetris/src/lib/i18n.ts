@@ -1,7 +1,4 @@
-import replaceAll from 'licia/replaceAll'
-import startWith from 'licia/startWith'
-
-type Locale = 'en' | 'zh-CN'
+import { createI18n, type Locale } from 'tinker-share/lib/i18n'
 
 interface Messages {
   subtitle: string
@@ -71,13 +68,13 @@ const messages: Record<Locale, Messages> = {
     combo: 'COMBO',
     perfectClear: 'PERFECT CLEAR',
     garbageIncoming: 'GARBAGE INCOMING',
-    garbageCount: 'GARBAGE ' + '{count}',
-    rows: '{count} ROWS',
+    garbageCount: 'GARBAGE ' + '{{count}}',
+    rows: '{{count}} ROWS',
     single: 'SINGLE',
     double: 'DOUBLE',
     triple: 'TRIPLE',
-    playerWins: 'PLAYER {player} WINS THE ROUND',
-    matchWinner: 'PLAYER {player} WINS THE MATCH',
+    playerWins: 'PLAYER {{player}} WINS THE ROUND',
+    matchWinner: 'PLAYER {{player}} WINS THE MATCH',
     controlSolo:
       '← → move · ↓ soft drop · ↑/Space hard drop · Z turn left · X turn right · C hold',
     controlP1:
@@ -114,13 +111,13 @@ const messages: Record<Locale, Messages> = {
     combo: '连击',
     perfectClear: '全消',
     garbageIncoming: '垃圾来袭',
-    garbageCount: '垃圾 ' + '{count}',
-    rows: '{count} 行',
+    garbageCount: '垃圾 ' + '{{count}}',
+    rows: '{{count}} 行',
     single: '单行',
     double: '双行',
     triple: '三行',
-    playerWins: '{player} 赢下本回合',
-    matchWinner: '{player} 赢得整场比赛',
+    playerWins: '{{player}} 赢下本回合',
+    matchWinner: '{{player}} 赢得整场比赛',
     controlSolo: '← → 移动 · ↓ 软降 · ↑/空格 硬降 · Z 左旋 · X 右旋 · C 暂存',
     controlP1: 'A D 移动 · S 软降 · W 硬降 · Q 左旋 · E 右旋 · Shift 暂存',
     controlP2: '← → 移动 · ↓ 软降 · ↑ 硬降 · , 左旋 · . 右旋 · / 暂存',
@@ -129,40 +126,10 @@ const messages: Record<Locale, Messages> = {
   },
 }
 
-function detectLocaleFallback(): Locale {
-  const locale = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase()
-  return startWith(locale, 'zh') ? 'zh-CN' : 'en'
-}
-
-let locale: Locale = detectLocaleFallback()
-
-export async function initLanguage(): Promise<void> {
-  if (typeof tinker === 'undefined') return
-  try {
-    const language = await tinker.getLanguage()
-    locale = language === 'zh-CN' ? 'zh-CN' : 'en'
-  } catch {
-    // Keep Intl locale fallback already applied at module load.
-  }
-}
-
-export function t(key: keyof Messages): string {
-  return messages[locale][key]
-}
-
-/** Replaces {placeholders} in a message with the given values. */
-export function tf(
-  key: keyof Messages,
-  values: Record<string, string>,
-): string {
-  return Object.entries(values).reduce(
-    (text, [name, value]) => replaceAll(text, '{' + name + '}', value),
-    messages[locale][key],
-  )
-}
-
-export function getFontFamily(): string {
-  return locale === 'zh-CN'
-    ? '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif'
-    : '"Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", "Varela Round", "Nunito", "Trebuchet MS", "Helvetica Neue", Arial, sans-serif'
-}
+export const { t, tf, initLanguage, getFontFamily } = createI18n(messages, {
+  fonts: {
+    en: '"Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", "Varela Round", "Nunito", "Trebuchet MS", "Helvetica Neue", Arial, sans-serif',
+    'zh-CN':
+      '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif',
+  },
+})

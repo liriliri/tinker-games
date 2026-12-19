@@ -18,11 +18,11 @@ Do **not** add shared components, styles, or design tokens — those belong to t
 
 Shared code lives at one of three levels. Pick the lowest one that fits.
 
-| Tier                | Where                                | What belongs there                                                     |
-| ------------------- | ------------------------------------ | ---------------------------------------------------------------------- |
-| Game utilities      | `src/lib/*.ts`                       | Anything a game may want on its own: `device`, `gamepad`, `math`   |
-| 3D toolbox          | `src/lib/three/*.ts`                 | Helpers for building baked Three.js models: `geometry`, `shadow`, `texture` |
-| Model family        | `src/models/<category>/<family>/`    | One family of models, plus the helpers only that family needs           |
+| Tier           | Where                             | What belongs there                                                          |
+| -------------- | --------------------------------- | --------------------------------------------------------------------------- |
+| Game utilities | `src/lib/*.ts`                    | Anything a game may want on its own: `device`, `gamepad`, `math`, `i18n`    |
+| 3D toolbox     | `src/lib/three/*.ts`              | Helpers for building baked Three.js models: `geometry`, `shadow`, `texture` |
+| Model family   | `src/models/<category>/<family>/` | One family of models, plus the helpers only that family needs               |
 
 `src/lib` is for code with no game and no family knowledge. A helper that only
 one model family needs belongs in that family's `share/` folder instead — the
@@ -33,6 +33,50 @@ procedural material library that its car is built from.
 plain value-noise pair (`hash2`, `fbm`). The Formula 1 family keeps a
 second, lattice-based noise set for surfaces that must tile across u,v; the two
 are not interchangeable.
+
+## i18n
+
+The message tables are each game's own copy, so they stay in the game. What is
+shared is the runtime behind them: how the locale is detected, how Tinker
+hands the language over, and how a message is looked up.
+
+```ts
+// src/lib/i18n.ts in a game
+import { createI18n, type Locale } from 'tinker-share/lib/i18n'
+
+interface Messages {
+  score: string
+}
+
+const messages: Record<Locale, Messages> = {
+  en: { score: 'SCORE' },
+  'zh-CN': { score: '分数' },
+}
+
+export const { t, initLanguage, getFontFamily } = createI18n(messages, {
+  fonts: {
+    en: '"Helvetica Neue", Arial, sans-serif',
+    'zh-CN':
+      '"PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif',
+  },
+})
+```
+
+| Export            | Does                                                |
+| ----------------- | --------------------------------------------------- |
+| `t(key)`          | The message for a key                               |
+| `t(key, values)`  | The message, with `{{name}}` placeholders filled in |
+| `tf(key, values)` | The same, with the values required                  |
+| `table()`         | The whole table for the active locale               |
+| `initLanguage()`  | Ask Tinker for the language and switch to it        |
+| `getFontFamily()` | The font stack for the active locale                |
+
+The lookup comes from licia's `I18n`, so a key may also be a dotted path
+(`t('species.tetra')`) or a fallback chain (`t(['a.b', 'c'])`).
+
+A game that reads the table itself — rather than through `t` — can import
+`detectLocale` and `detectLocaleFallback` directly and keep its own
+`copy` table.
 
 ## Device
 
