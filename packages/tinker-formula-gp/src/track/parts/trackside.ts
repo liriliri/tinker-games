@@ -4,24 +4,68 @@
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { armcoGateGeometry } from 'tinker-share/models/environments/trackside/armcoGate'
-import { armcoPostGeometry, armcoPostMaterial } from 'tinker-share/models/environments/trackside/armcoPost'
-import { debrisFencePostGeometry, debrisFencePostMaterial } from 'tinker-share/models/environments/trackside/debrisFencePost'
-import { tecProBlockGeometry, tecProMaterial } from 'tinker-share/models/environments/trackside/tecProBlock'
-import { tyreBandGeometry, tyreBandMaterial } from 'tinker-share/models/environments/trackside/tyreBand'
-import { tyreBeltGeometry, tyreBeltMaterial } from 'tinker-share/models/environments/trackside/tyreBelt'
-import { tyreStackGeometry, tyreWallMaterial } from 'tinker-share/models/environments/trackside/tyreStack'
+import {
+  armcoPostGeometry,
+  armcoPostMaterial,
+} from 'tinker-share/models/environments/trackside/armcoPost'
+import {
+  debrisFencePostGeometry,
+  debrisFencePostMaterial,
+} from 'tinker-share/models/environments/trackside/debrisFencePost'
+import {
+  tecProBlockGeometry,
+  tecProMaterial,
+} from 'tinker-share/models/environments/trackside/tecProBlock'
+import {
+  tyreBandGeometry,
+  tyreBandMaterial,
+} from 'tinker-share/models/environments/trackside/tyreBand'
+import {
+  tyreBeltGeometry,
+  tyreBeltMaterial,
+} from 'tinker-share/models/environments/trackside/tyreBelt'
+import {
+  tyreStackGeometry,
+  tyreWallMaterial,
+} from 'tinker-share/models/environments/trackside/tyreStack'
 import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
 import { mapsToMaterial } from 'tinker-share/textures/share/surface'
 import { railMaps } from 'tinker-share/models/share/surfaces'
 
 import { clamp, lerp } from 'tinker-share/lib/math'
-import { type EmitColumn, type MeshBucket, type RailPostPlacement, type TecproPlacement, type TrackRibbonRow, type TracksidePost, CHUNKS, FENCE_POST_SPACING, FENCE_TILE, HOARD_H, HOARD_PANELS, HOARD_REPEAT, TECPRO, TECPRO_PITCH, TYRES, UP, WALL, _col, _m, _one, _q, _q2, _qb, _v, _v2 } from '../environmentCommon'
+import {
+  type EmitColumn,
+  type MeshBucket,
+  type RailPostPlacement,
+  type TecproPlacement,
+  type TrackRibbonRow,
+  type TracksidePost,
+  CHUNKS,
+  FENCE_POST_SPACING,
+  FENCE_TILE,
+  HOARD_H,
+  HOARD_PANELS,
+  HOARD_REPEAT,
+  TECPRO,
+  TECPRO_PITCH,
+  TYRES,
+  UP,
+  WALL,
+  _col,
+  _m,
+  _one,
+  _q,
+  _q2,
+  _qb,
+  _v,
+  _v2,
+} from '../environment/common'
 
 import {
   boardMaterial,
   canvasTexture,
   fenceTexture,
-} from '../environmentTextures'
+} from '../environment/textures'
 import type { Environment } from '../environment'
 export const tracksidePart = {
   _buildTrackside(this: Environment): THREE.Group {

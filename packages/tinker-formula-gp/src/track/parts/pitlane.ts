@@ -3,34 +3,76 @@
  */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
-import { garageShellGeometry, garageMaterial } from 'tinker-share/models/environments/pitlane/garageShell'
-import { garageInteriorGeometry, garageInteriorMaterial } from 'tinker-share/models/environments/pitlane/garageInterior'
-import { garageFitoutGeometry, garageFitoutMaterial } from 'tinker-share/models/environments/pitlane/garageFitout'
-import { pitWallGeometry, pitWallMaterial } from 'tinker-share/models/environments/pitlane/pitWall'
+import {
+  garageShellGeometry,
+  garageMaterial,
+} from 'tinker-share/models/environments/pitlane/garageShell'
+import {
+  garageInteriorGeometry,
+  garageInteriorMaterial,
+} from 'tinker-share/models/environments/pitlane/garageInterior'
+import {
+  garageFitoutGeometry,
+  garageFitoutMaterial,
+} from 'tinker-share/models/environments/pitlane/garageFitout'
+import {
+  pitWallGeometry,
+  pitWallMaterial,
+} from 'tinker-share/models/environments/pitlane/pitWall'
 import { pitStackGeometry } from 'tinker-share/models/environments/pitlane/pitStack'
 import { trolleyGeometry } from 'tinker-share/models/environments/pitlane/trolley'
-import { tyreBlanketGeometry, pitBlanketMaterial } from 'tinker-share/models/environments/pitlane/tyreBlanket'
+import {
+  tyreBlanketGeometry,
+  pitBlanketMaterial,
+} from 'tinker-share/models/environments/pitlane/tyreBlanket'
 import { wheelGunGeometry } from 'tinker-share/models/environments/pitlane/wheelGun'
 import { pitKitMaterial } from 'tinker-share/models/environments/pitlane/share/materials'
 import { GARAGE } from 'tinker-share/models/environments/pitlane/share/garage'
-import { startGantryGeometry, startGantryMaterial } from 'tinker-share/models/environments/trackside/startGantry'
-import { startLightBarGeometry, startLightBarMaterial } from 'tinker-share/models/environments/trackside/startLightBar'
-import { startLightGeometry, startLightMaterial } from 'tinker-share/models/environments/trackside/startLight'
+import {
+  startGantryGeometry,
+  startGantryMaterial,
+} from 'tinker-share/models/environments/trackside/startGantry'
+import {
+  startLightBarGeometry,
+  startLightBarMaterial,
+} from 'tinker-share/models/environments/trackside/startLightBar'
+import {
+  startLightGeometry,
+  startLightMaterial,
+} from 'tinker-share/models/environments/trackside/startLight'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
-import { mapsToMaterial, setRepeat, cloneMaps } from 'tinker-share/textures/share/surface'
+import {
+  mapsToMaterial,
+  setRepeat,
+  cloneMaps,
+} from 'tinker-share/textures/share/surface'
 
 import { TEAMS } from '../../car/teams'
-import { type EnvironmentCircuitSample, UP, _col, _fa, _fb, _m, _m2, _one, _q, _qb, _v, _v2, _v3 } from '../environmentCommon'
+import {
+  type EnvironmentCircuitSample,
+  UP,
+  _col,
+  _fa,
+  _fb,
+  _m,
+  _m2,
+  _one,
+  _q,
+  _qb,
+  _v,
+  _v2,
+  _v3,
+} from '../environment/common'
 
-import { GARAGE_SIGN_ROWS, garageSignTexture } from '../environmentGarage'
-import { breakTiling } from '../environmentShaders'
+import { GARAGE_SIGN_ROWS, garageSignTexture } from '../environment/garage'
+import { breakTiling } from '../environment/shaders'
 import {
   DISPLAY,
   boardMaterial,
   canvasTexture,
   fitFont,
-} from '../environmentTextures'
+} from '../environment/textures'
 import type { Environment } from '../environment'
 export const pitlanePart = {
   _buildPitLane(this: Environment): THREE.Group {
@@ -287,8 +329,14 @@ export const pitlanePart = {
     garages.name = 'Garages'
     garages.castShadow = garages.receiveShadow = true
 
-    const interiorGeo = assets.geometry('env/garageInterior', garageInteriorGeometry)
-    const interiorMat = assets.material('env/garageInteriorMat', garageInteriorMaterial)
+    const interiorGeo = assets.geometry(
+      'env/garageInterior',
+      garageInteriorGeometry,
+    )
+    const interiorMat = assets.material(
+      'env/garageInteriorMat',
+      garageInteriorMaterial,
+    )
     const interiors = new THREE.InstancedMesh(interiorGeo, interiorMat, nBoxes)
     interiors.name = 'GarageInteriors'
     interiors.receiveShadow = true
@@ -583,7 +631,9 @@ export const pitlanePart = {
     group.name = 'Gantries'
     const span = c.halfWidth * 2 + 22
 
-    const gantryGeo = assets.geometry(`env/gantry-${span}`, () => startGantryGeometry(span))
+    const gantryGeo = assets.geometry(`env/gantry-${span}`, () =>
+      startGantryGeometry(span),
+    )
     const gantryMat = assets.material('env/gantryMat', startGantryMaterial)
     const bannerW = span - 5,
       bannerH = 2.1

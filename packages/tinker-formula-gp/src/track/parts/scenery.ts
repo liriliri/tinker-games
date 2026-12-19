@@ -10,17 +10,30 @@ import { mergeGeometries } from 'tinker-share/lib/three/geometry'
 import { setShadows } from 'tinker-share/lib/three/shadow'
 
 import { clamp, lerp } from 'tinker-share/lib/math'
-import { type CityBand, type MassBand, type TreeMassOptions, UP, _col, _m, _one, _q, _qb, _v, _v2, _v3 } from '../environmentCommon'
+import {
+  type CityBand,
+  type MassBand,
+  type TreeMassOptions,
+  UP,
+  _col,
+  _m,
+  _one,
+  _q,
+  _qb,
+  _v,
+  _v2,
+  _v3,
+} from '../environment/common'
 
 import {
   aerialPerspective,
   bladeCardTexture,
   crownAtlas,
   treeMassTexture,
-} from '../environmentFoliage'
+} from '../environment/foliage'
 import { Kit } from 'tinker-share/lib/three/kit'
-import { TUFT_FRAG, TUFT_VERT } from '../environmentShaders'
-import { canvasTexture } from '../environmentTextures'
+import { TUFT_FRAG, TUFT_VERT } from '../environment/shaders'
+import { canvasTexture } from '../environment/textures'
 import type { Environment } from '../environment'
 export const sceneryPart = {
   _buildGrassTufts(this: Environment): THREE.Group {

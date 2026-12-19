@@ -3,20 +3,40 @@
  */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
-import { signPostGeometry, signPostMaterial } from 'tinker-share/models/environments/signage/signPost'
-import { marshalPostGeometry, marshalPostMaterial } from 'tinker-share/models/environments/signage/marshalPost'
+import {
+  signPostGeometry,
+  signPostMaterial,
+} from 'tinker-share/models/environments/signage/signPost'
+import {
+  marshalPostGeometry,
+  marshalPostMaterial,
+} from 'tinker-share/models/environments/signage/marshalPost'
 import { timingTowerGeometry } from 'tinker-share/models/environments/signage/timingTower'
 import { pylonGeometry } from 'tinker-share/models/environments/signage/pylon'
 import { marshalCabinGeometry } from 'tinker-share/models/environments/signage/marshalCabin'
 import { marqueeGeometry } from 'tinker-share/models/environments/signage/marquee'
 import { recoveryTruckGeometry } from 'tinker-share/models/environments/signage/recoveryTruck'
 import { spareTyresGeometry } from 'tinker-share/models/environments/signage/spareTyres'
-import { furnitureMaterial, towerMaterial } from 'tinker-share/models/environments/signage/share/materials'
+import {
+  furnitureMaterial,
+  towerMaterial,
+} from 'tinker-share/models/environments/signage/share/materials'
 import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
 
-import { type FlagPlacement, type SignFace, UP, _m, _one, _q, _qb, _v, _v2, _v3 } from '../environmentCommon'
+import {
+  type FlagPlacement,
+  type SignFace,
+  UP,
+  _m,
+  _one,
+  _q,
+  _qb,
+  _v,
+  _v2,
+  _v3,
+} from '../environment/common'
 
-import { signTexture } from '../environmentTextures'
+import { signTexture } from '../environment/textures'
 import type { Environment } from '../environment'
 export const signagePart = {
   _buildSignage(this: Environment): THREE.Group {

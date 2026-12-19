@@ -6,14 +6,40 @@ import { assets } from 'tinker-share/models/vehicles/formula1'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { grass } from 'tinker-share/textures/terrain/grass'
 import { gravel } from 'tinker-share/textures/terrain/gravel'
-import { makeRng, hashSeed, seamlessFbm, ridged } from 'tinker-share/textures/share/noise'
-import { mapsToMaterial, setRepeat, cloneMaps } from 'tinker-share/textures/share/surface'
+import {
+  makeRng,
+  hashSeed,
+  seamlessFbm,
+  ridged,
+} from 'tinker-share/textures/share/noise'
+import {
+  mapsToMaterial,
+  setRepeat,
+  cloneMaps,
+} from 'tinker-share/textures/share/surface'
 
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
-import { type CorridorInfo, type EnvironmentCircuitNearest, type EnvironmentCircuitSample, type PaintBucket, ARMCO, CARVE_DEPTH, TECPRO, TYRES, UP, VERGE_DROP, VERGE_TAIL, WALL, _fa, _fb, _m2, _v } from '../environmentCommon'
+import {
+  type CorridorInfo,
+  type EnvironmentCircuitNearest,
+  type EnvironmentCircuitSample,
+  type PaintBucket,
+  ARMCO,
+  CARVE_DEPTH,
+  TECPRO,
+  TYRES,
+  UP,
+  VERGE_DROP,
+  VERGE_TAIL,
+  WALL,
+  _fa,
+  _fb,
+  _m2,
+  _v,
+} from '../environment/common'
 
-import { turfGrade } from '../environmentShaders'
-import { SPONSORS, trackPaintTexture } from '../environmentTextures'
+import { turfGrade } from '../environment/shaders'
+import { SPONSORS, trackPaintTexture } from '../environment/textures'
 import type { Environment } from '../environment'
 export const terrainPart = {
   /**
@@ -112,8 +138,10 @@ export const terrainPart = {
       const u = i / n
       breathe[i] =
         1 +
-        0.3 * (seamlessFbm(u, 0.31, { freq: 7, octaves: 3, seed: 613 }) * 2 - 1) +
-        0.14 * (seamlessFbm(u, 0.77, { freq: 19, octaves: 2, seed: 941 }) * 2 - 1)
+        0.3 *
+          (seamlessFbm(u, 0.31, { freq: 7, octaves: 3, seed: 613 }) * 2 - 1) +
+        0.14 *
+          (seamlessFbm(u, 0.77, { freq: 19, octaves: 2, seed: 941 }) * 2 - 1)
     }
 
     this.pitFrom = c.wrapS(-430)

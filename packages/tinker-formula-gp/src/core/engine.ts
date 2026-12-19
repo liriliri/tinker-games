@@ -11,30 +11,38 @@
 
 import * as THREE from 'three'
 
-import { assets, type CarModel, type WheelSet } from 'tinker-share/models/vehicles/formula1'
+import {
+  assets,
+  type CarModel,
+  type WheelSet,
+} from 'tinker-share/models/vehicles/formula1'
 import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
 import { Input } from './input'
-import { Sky } from '../render/sky'
-import { Lighting } from '../render/lighting'
-import { PostFX } from '../render/postfx'
+import { Sky } from '../view/sky'
+import { Lighting } from '../view/lighting'
+import { PostFX } from '../view/postfx'
 import { Circuit, laneOffset } from '../track/circuit'
 import { Environment, type EnvironmentDetail } from '../track/environment'
 
-import { OpponentField, AIDriver, type OpponentCar } from '../ai/opponents'
+import { OpponentField, AIDriver, type OpponentCar } from '../car/opponents'
 
 import { fullGrid } from '../car/teams'
 
-import { CameraRig, type FollowTarget } from '../camera/cameras'
+import { CameraRig, type FollowTarget } from '../view/cameras'
 
-import { HUD, type RaceSnapshot as HudRaceSnapshot } from '../hud/hud'
+import { HUD, type RaceSnapshot as HudRaceSnapshot } from '../ui/hud'
 
-import { Particles, type ParticleCar } from '../fx/particles'
+import { Particles, type ParticleCar } from '../view/particles'
 
 import { EngineAudio } from '../audio/engine'
-import { Weather } from '../weather/weather'
-import { RaceSession, type RaceSnapshot as SessionRaceSnapshot, type RaceCar } from '../game/race'
+import { Weather } from '../view/weather'
+import {
+  RaceSession,
+  type RaceSnapshot as SessionRaceSnapshot,
+  type RaceCar,
+} from '../game'
 
-import { applyWakes } from '../physics/vehicle'
+import { applyWakes } from '../car/vehicle'
 import { clamp } from 'tinker-share/lib/math'
 
 const FIXED_DT = 1 / 60

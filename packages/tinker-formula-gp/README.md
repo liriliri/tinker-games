@@ -60,24 +60,27 @@ npm run build      # output to dist/
 
 The car model, its livery painters and the shared procedural texture helpers live in `tinker-share`, so other games can reuse them. This package owns the championship: ten teams, twenty drivers and the grid order in `src/car/teams.ts`.
 
-`three` is pinned to `^0.185.1` across the whole repository, because `src/render/lighting.ts` rewrites `THREE.ShaderChunk` and depends on that version's `CSMShader`.
+`three` is pinned to `^0.185.1` across the whole repository, because `src/view/lighting.ts` rewrites `THREE.ShaderChunk` and depends on that version's `CSMShader`.
 
 ## Layout
+
+Six domains, grouped by what owns the data rather than by subsystem name.
 
 ```
 src/
   main.ts            entry point
-  core/              engine loop and input
-  physics/           vehicle dynamics
-  car/               the championship roster
-  track/             circuit and surroundings
-  ai/                opponent AI
-  weather/           weather system
-  camera/            cameras
-  render/            sky, lighting, post-processing
-  fx/  audio/  hud/  particles, synthesised audio, interface
-  game/              race weekend flow
+  core/              engine loop, input, world chunking
+  game/              race weekend flow (session, rules, types, front end)
+  car/               vehicle dynamics, opponent AI, championship roster
+  track/             circuit geometry, environment, trackside parts
+  view/              cameras, sky, lighting, post stack, weather, particles
+  ui/                heads-up display
+  audio/             synthesised engine and effects audio
 ```
+
+Each domain folder holds one file per concern. Shared helpers that more than
+one model in the same folder needs live in that folder's `share/`; anything
+used across folders stays in `tinker-share`.
 
 ## Debug
 

@@ -3,15 +3,34 @@
  */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
-import { grandstandMaterial, grandstandModuleGeometry } from 'tinker-share/models/environments/trackside/grandstandModule'
-import { grandstandScreenGeometry, grandstandScreenMaterial } from 'tinker-share/models/environments/trackside/grandstandScreen'
-import { concrete } from 'tinker-share/textures/road/concrete'
+import {
+  grandstandMaterial,
+  grandstandModuleGeometry,
+} from 'tinker-share/models/environments/trackside/grandstandModule'
+import {
+  grandstandScreenGeometry,
+  grandstandScreenMaterial,
+} from 'tinker-share/models/environments/trackside/grandstandScreen'
 import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
-import { crowd, CROWD_COLS, CROWD_ROWS } from 'tinker-share/textures/sprites/crowd'
-import { mapsToMaterial, setRepeat, cloneMaps } from 'tinker-share/textures/share/surface'
+import {
+  crowd,
+  CROWD_COLS,
+  CROWD_ROWS,
+} from 'tinker-share/textures/sprites/crowd'
 
-import { lerp } from 'tinker-share/lib/math'
-import { type CrowdSeat, type FlagPlacement, type StandPlacement, UP, _col, _m, _one, _q, _qb, _v, _v2 } from '../environmentCommon'
+import {
+  type CrowdSeat,
+  type FlagPlacement,
+  type StandPlacement,
+  UP,
+  _col,
+  _m,
+  _one,
+  _q,
+  _qb,
+  _v,
+  _v2,
+} from '../environment/common'
 
 import {
   FIGURE_POSES,
@@ -21,13 +40,13 @@ import {
   figureGeometry,
   figureMaterial,
   spriteMaterial,
-} from '../environmentShaders'
+} from '../environment/shaders'
 import {
   DISPLAY,
   boardMaterial,
   canvasTexture,
   flagTexture,
-} from '../environmentTextures'
+} from '../environment/textures'
 import type { Environment } from '../environment'
 export const standsPart = {
   _standModuleGeometry(this: Environment): THREE.BufferGeometry {
@@ -178,7 +197,10 @@ export const standsPart = {
     group.add(fronts)
 
     const screenGeo = assets.geometry('env/bigscreen', grandstandScreenGeometry)
-    const screenMat = assets.material('env/bigscreenMat', grandstandScreenMaterial)
+    const screenMat = assets.material(
+      'env/bigscreenMat',
+      grandstandScreenMaterial,
+    )
     const panelMat = assets.material('env/bigscreenPanel', () => {
       const tex = canvasTexture('env/screenFeed', 512, 320, (ctx, w, h) => {
         ctx.fillStyle = '#0e1216'
