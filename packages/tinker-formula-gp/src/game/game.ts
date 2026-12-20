@@ -36,7 +36,6 @@ import { Particles } from './rendering/effects/particles'
 import type { ParticleCar } from './rendering/effects/particleTypes'
 
 import { EngineAudio } from '../lib/audio'
-import { Weather } from './rendering/environment/weather'
 import { RaceSession } from './session'
 import type { RaceSnapshot as SessionRaceSnapshot } from './types'
 
@@ -75,7 +74,6 @@ const BODY_LOD: Record<string, number> = {
   glass: 1,
   darkMetal: 1,
   exhaust: 1,
-  rainLight: 1,
 }
 
 /** Coarsest tier at which each `body:*` bucket still CASTS. A shadow is a silhouette, so only the shells and the tyres carry it. */
@@ -87,7 +85,6 @@ const BODY_SHADOW_LOD: Record<string, number> = {
   glass: 0,
   darkMetal: 1,
   exhaust: 0,
-  rainLight: 0,
 }
 
 /** Metres past which nothing needs to cast. Must clear the CSM's last cascade box (~424 m reach plus headroom); the ladder is anchored to the CAMERA. */
@@ -688,7 +685,6 @@ interface EngineOptions {
   maxPixelRatio?: number
   timeOfDay?: number
   detail?: EnvironmentDetail
-  weather?: string
   laps?: number
 }
 
@@ -745,7 +741,6 @@ export class Engine {
   hud!: HUD
   particles!: Particles
   audio!: EngineAudio
-  weather!: Weather
   session!: RaceSession
 
   /** Screen-size car LOD. `?lod=0` disables it for A/B measurement. */
@@ -932,20 +927,6 @@ export class Engine {
     this.audio = new EngineAudio()
     this.audio.attachPlayer(this.player.vehicle)
 
-    this.weather = new Weather({
-      sky: this.sky,
-      lighting: this.lighting,
-      circuit: this.circuit,
-      scene: this.scene,
-      camera: this.camera,
-      rig: this.rig,
-      particles: this.particles,
-      carMaterials: this.field.cars.map((c) => c.model.materials),
-      trackMaterial: assets.items.get('mat:track/asphalt') as
-        THREE.MeshStandardMaterial | undefined,
-    })
-    this.weather.setState(this.opts.weather ?? 'dry', { immediate: true })
-
     // Audio needs the world to spatialise opponents, occlude behind stands and
     // pick the cockpit/TV mix. Everything it reads is read-only.
     this.audio.attachWorld({
@@ -954,17 +935,7 @@ export class Engine {
       field: { cars: this.field.activeCars },
       circuit: this.circuit,
       environment: this.environment,
-      weather: this.weather,
     })
-
-    for (const c of this.field.cars) {
-      const v = c.vehicle
-      const surface = { grip: 1 }
-      v.surfaceProbe = () => {
-        surface.grip = this.weather.gripAt(v.trackS, v.trackLateral)
-        return surface
-      }
-    }
 
     this.session = new RaceSession({
       circuit: this.circuit,
@@ -1040,7 +1011,6 @@ export class Engine {
     this._target.position = this.player.model.group.position
     this._target.quaternion = this.player.model.group.quaternion
     this._target.driver = this.player.model.driver.root
-    this.weather.setCarMaterials(this.field.cars.map((c) => c.model.materials))
     this._autoDriver = null
     this._manualGearbox = false
     this._autopilot = false
@@ -1168,10 +1138,9 @@ export class Engine {
       this.field.update(dt)
     }
     this.session.update(dt)
-    this.weather.update(dt, this.field.activeCars, player.position)
 
     for (const c of this.field.activeCars)
-      this.particles.driveFromCar(asParticleCar(c), dt, this.weather.wetness)
+      this.particles.driveFromCar(asParticleCar(c), dt)
     this.particles.update(dt)
 
     this.simTime += dt
@@ -1297,8 +1266,7 @@ export class Engine {
     if (this.fog) {
       this.fog.color.copy(this.sky.skyColour()).multiplyScalar(1.15)
       this.fog.density =
-        (0.00038 + (1 - sunUp) * 0.00029) * (this._fogK ?? 1) +
-        this.weather.rain * 0.002
+        (0.00038 + (1 - sunUp) * 0.00029) * (this._fogK ?? 1)
     }
     if (this._fogH) this.lighting.aerialHeightScale = this._fogH
 
@@ -1516,7 +1484,6 @@ export class Engine {
     this.ui.destroy()
     this.particles.dispose()
     this.audio.dispose()
-    this.weather.dispose()
     this.field.dispose()
     this.postfx.dispose()
     this.lighting.dispose()

@@ -2,7 +2,7 @@
   "name": "tinker-formula-gp",
   "version": "0.1.0",
   "type": "module",
-  "description": "F1-style procedural 3D open-wheel racing — 20 cars, DRS/ERS, tyre wear, weather, all generated in code.",
+  "description": "F1-style procedural 3D open-wheel racing — 20 cars, DRS/ERS and tyre wear, all generated in code.",
   "files": [
     "dist/",
     "icon.png"
@@ -23,7 +23,7 @@
     "locales": {
       "zh-CN": {
         "name": "极速方程式",
-        "description": "全程序化生成的 F1 风格 3D 方程式赛车——20 车同场、DRS/ERS、轮胎磨损与动态天气。"
+        "description": "全程序化生成的 F1 风格 3D 方程式赛车——20 车同场、DRS/ERS 与轮胎磨损。"
       }
     }
   },

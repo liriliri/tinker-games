@@ -572,8 +572,7 @@ export class CockpitInterior {
     cam.quaternion.copy(quaternion).multiply(_cq)
     cam.updateMatrixWorld(true)
 
-    // Re-walk every ~10 s of cockpit time: weather states build their pools
-    // late.
+    // Re-walk every ~10 s of cockpit time: pools are built late.
     if (!this._mirrorHide || this._mirrorTick % 600 === 0) {
       this._mirrorHide = []
       const hide = this._mirrorHide

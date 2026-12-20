@@ -18,7 +18,6 @@ interface MixProfile {
   tyre: number
   surface: number
   wind: number
-  rain: number
   opponents: number
   reverb: number
   tone: number
@@ -35,7 +34,6 @@ const MIX_MODES: Record<string, MixProfile> = {
     tyre: 0.8,
     surface: 1.1,
     wind: 2.1,
-    rain: 1.5,
     opponents: 0.5,
     reverb: 0.3,
     tone: 15000,
@@ -49,7 +47,6 @@ const MIX_MODES: Record<string, MixProfile> = {
     tyre: 1.0,
     surface: 0.85,
     wind: 0.75,
-    rain: 0.7,
     opponents: 0.85,
     reverb: 0.55,
     tone: 12000,
@@ -63,7 +60,6 @@ const MIX_MODES: Record<string, MixProfile> = {
     tyre: 0.85,
     surface: 0.45,
     wind: 0.12,
-    rain: 0.35,
     opponents: 1.0,
     reverb: 0.95,
     tone: 6200,
@@ -77,7 +73,6 @@ const MIX_MODES: Record<string, MixProfile> = {
     tyre: 0.9,
     surface: 0.6,
     wind: 0.25,
-    rain: 0.45,
     opponents: 0.95,
     reverb: 0.8,
     tone: 8800,
@@ -256,18 +251,12 @@ interface EnvironmentLike {
   pitTo?: number
 }
 
-interface WeatherLike {
-  wetness?: number
-  rain?: number
-}
-
 interface WorldLike {
   camera?: CameraLike | null
   rig?: CameraRigLike | null
   field?: FieldLike | null
   circuit?: CircuitLike | null
   environment?: EnvironmentLike | null
-  weather?: WeatherLike | null
 }
 
 type EngineAudioContext = AudioContext | OfflineAudioContext
@@ -690,7 +679,6 @@ export class EngineAudio {
   _lastGear: number
   _popTimer: number
   _grainTimer: number
-  _rainTimer: number
   _onKerb: boolean
   _offTrack: number
   _t: number
@@ -725,7 +713,6 @@ export class EngineAudio {
   declare busTyre: GainNode
   declare busSurface: GainNode
   declare busWind: GainNode
-  declare busRain: GainNode
   declare busOpponents: GainNode
   declare busTransient: GainNode
 
@@ -812,9 +799,6 @@ export class EngineAudio {
   declare windHi: AudioBufferSourceNode
   declare windHiBP: BiquadFilterNode
   declare windHiGain: GainNode
-  declare rainNoise: AudioBufferSourceNode
-  declare rainBP: BiquadFilterNode
-  declare rainGain: GainNode
 
   declare convA: ConvolverNode
   declare convB: ConvolverNode
@@ -858,7 +842,6 @@ export class EngineAudio {
     this._lastGear = 1
     this._popTimer = 0
     this._grainTimer = 0
-    this._rainTimer = 0
     this._onKerb = false
     this._offTrack = 0
     this._t = 0
@@ -1006,7 +989,6 @@ export class EngineAudio {
     this.busTyre = bus(1, 0.6)
     this.busSurface = bus(1, 0.5)
     this.busWind = bus(1, 0)
-    this.busRain = bus(1, 0)
     this.busOpponents = bus(1, 0) // voices carry their own distance-scaled send
     this.busTransient = bus(1, 1.0)
   }
@@ -1362,17 +1344,6 @@ export class EngineAudio {
       .connect(this.windHiGain)
       .connect(this.busWind)
 
-    this.rainNoise = this._noiseSource(0.23)
-    this.rainBP = ctx.createBiquadFilter()
-    this.rainBP.type = 'bandpass'
-    this.rainBP.frequency.value = 3400
-    this.rainBP.Q.value = 0.7
-    this.rainGain = ctx.createGain()
-    this.rainGain.gain.value = 0
-    this.rainNoise
-      .connect(this.rainBP)
-      .connect(this.rainGain)
-      .connect(this.busRain)
   }
 
   _buildSpace(): void {
@@ -1452,7 +1423,6 @@ export class EngineAudio {
     set(this.busTyre, m.tyre)
     set(this.busSurface, m.surface)
     set(this.busWind, m.wind)
-    set(this.busRain, m.rain)
     set(this.busOpponents, m.opponents)
     this.reverbReturn?.gain.setTargetAtTime(m.reverb, t, tau)
     this.airLP?.frequency.setTargetAtTime(m.tone, t, tau)
@@ -1875,14 +1845,11 @@ export class EngineAudio {
       1,
     )
     const moving = clamp(speed / 14, 0, 1)
-    const grip = this.world?.weather
-      ? 1 - clamp(this.world.weather.wetness ?? 0, 0, 1) * 0.55
-      : 1
 
     set(this.scrubGain.gain, scrub01 * 0.085 * moving, 0.05)
     set(this.scrubBP.frequency, 1050 + scrub01 * 1200, 0.06)
 
-    const squeal = Math.pow(scrub01, 1.6) * moving * grip
+    const squeal = Math.pow(scrub01, 1.6) * moving
     set(this.squealGain.gain, squeal * 0.075, 0.05)
     set(
       this.squealBP.frequency,
@@ -1963,21 +1930,6 @@ export class EngineAudio {
     set(this.windLowBP.frequency, 170 + wind * 240, 0.1)
     set(this.windHiGain.gain, wind * 0.042, 0.08)
     set(this.windHiBP.frequency, 1500 + wind * 2100, 0.1)
-
-    const rain = clamp(this.world?.weather?.rain ?? 0, 0, 1)
-    set(this.rainGain.gain, rain * (0.03 + wind * 0.045), 0.15)
-    set(this.rainBP.frequency, 2600 + rain * 1600, 0.2)
-
-    this._rainTimer -= dt
-    if (rain > 0.15 && this.mix === 'onboard' && this._rainTimer <= 0) {
-      this._rainTimer = (0.5 + this._rng()) / (8 + rain * 34)
-      this._burst({
-        freq: 3200 + this._rng() * 3600,
-        Q: 2.5,
-        gain: 0.03 * rain,
-        decay: 0.02,
-      })
-    }
   }
 
   // -- opponents -----------------------------------------------------------

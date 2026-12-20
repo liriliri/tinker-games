@@ -41,24 +41,7 @@ export const TYRES: Record<TyreCompound, TyreSpec> = {
     life: 1.0,
     colour: '#eef2f6',
   },
-  inter: {
-    labelKey: 'tyreInter',
-    letter: 'IN',
-    pace: 0.93,
-    wear: 1.55,
-    life: 0.62,
-    colour: '#22e07c',
-  },
-  wet: {
-    labelKey: 'tyreWet',
-    letter: 'WE',
-    pace: 0.86,
-    wear: 1.35,
-    life: 0.7,
-    colour: '#3399ff',
-  },
 }
-export const DRY_COMPOUNDS: TyreCompound[] = ['soft', 'medium', 'hard']
 
 export const DIFFICULTIES: Record<string, DifficultyDef> = {
   rookie: {

@@ -1283,8 +1283,6 @@ export class HUD {
     })
 
     this._label('lapTime', x + 12, y + 15)
-    const cond = frame.weather?.labelKey ?? race.weatherLabel ?? 'weatherDry'
-    this._label(cond, x + w - 12, y + 15, { align: 'right', colour: C.dim })
 
     this._text(race.currentLapText ?? '--:--.---', x + w - 12, y + 48, {
       size: 34,

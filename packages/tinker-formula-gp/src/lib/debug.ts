@@ -49,9 +49,7 @@ export function applyDebugFlags(engine: Engine): void {
   for (const name of ['ao', 'dof', 'bloom', 'smaa', 'look', 'preGrade']) {
     if (q.has(name)) engine.postfx.enable(name, q.get(name) !== '0')
   }
-  // `?env=<float>` — documented as "IBL intensity", but a no-op unless the
-  // BASE is set: `weather.update()` recomputes the live value from
-  // `baseEnvironmentIntensity` every frame.
+  // `?env=<float>` — the IBL intensity.
   if (q.has('env')) {
     engine.lighting.baseEnvironmentIntensity = num('env', 1)
     engine.lighting.setEnvironmentIntensity(num('env', 1))
@@ -73,11 +71,6 @@ export function applyDebugFlags(engine: Engine): void {
   // `?lod=0` — every car at full detail, no off-frustum culling. The A/B switch
   // the draw-call numbers in the CarLOD header were measured with.
   if (q.get('lod') === '0') engine.lodEnabled = false
-  // `?weather=heavyRain` — pins the weather state so the wet look can be
-  // reviewed without waiting for a transition.
-  if (q.has('weather')) {
-    engine.weather.setState(q.get('weather') ?? 'dry', { immediate: true })
-  }
 }
 
 export function installDiagnostics(engine: Engine, app: HTMLElement) {

@@ -18,7 +18,6 @@ export interface CarMaterials extends TeamDecalMaterials {
   brakeDisc: THREE.MeshPhysicalMaterial
   brakeDuct: THREE.MeshPhysicalMaterial
   caliper: THREE.MeshPhysicalMaterial
-  rainLight: THREE.MeshStandardMaterial
   haloTip: THREE.MeshPhysicalMaterial
   decal: THREE.MeshStandardMaterial
   extra: THREE.Material[]
@@ -29,8 +28,5 @@ export interface CarMaterials extends TeamDecalMaterials {
     | undefined
   decorate(entry: CarEntry): THREE.Group
   setBrakeHeat(t: number): void
-  setRainLight(on: boolean): void
-  setWetness(w: number): void
-  setRainLightColour(hex: THREE.ColorRepresentation): void
   dispose(): void
 }

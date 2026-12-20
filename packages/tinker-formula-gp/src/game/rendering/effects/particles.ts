@@ -1,7 +1,7 @@
 import { swirlNormal } from 'tinker-share/textures/masks/swirlNormal'
 import { debris } from 'tinker-share/textures/sprites/debris'
 import { smokePuff } from 'tinker-share/textures/sprites/smokePuff'
-/** Particle emission: smoke, spray, sparks and marbles. */
+/** Particle emission: smoke, dust, sparks and marbles. */
 import * as THREE from 'three'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/textures/share/noise'
 import { clamp } from 'tinker-share/lib/math'
@@ -17,7 +17,6 @@ import type {
   ParticlesPostFX,
   SmokeOptions,
   SparksOptions,
-  SprayOptions,
 } from './particleTypes'
 import { Pool } from './particlePool'
 
@@ -308,7 +307,6 @@ export class Particles {
   rng: Rng
   enabled: boolean
   time: number
-  wetness: number
   windX: number
   windZ: number
   playerIndex: number
@@ -320,7 +318,6 @@ export class Particles {
   ambientScale: number
   smoke: Pool
   dust: Pool
-  spray: Pool
   spark: Pool
   debris: Pool
   haze: Pool
@@ -352,7 +349,6 @@ export class Particles {
     this.rng = makeRng(hashSeed('particles'))
     this.enabled = true
     this.time = 0
-    this.wetness = 0
     this.windX = 0.9
     this.windZ = -0.4
     this.playerIndex = o.playerIndex ?? 0
@@ -406,25 +402,6 @@ export class Particles {
       growDecay: 1.4,
       defines: ['LIT', 'SOFT'],
       renderOrder: 20,
-    })
-
-    this.spray = new Pool(scene, {
-      count: o.maxSpray ?? 1200,
-      map: puff,
-      atlas: 2,
-      blending: N,
-      opacity: 0.0,
-      fadeIn: 0.05,
-      fadeOut: 0.28,
-      spin: 1.2,
-      soft: 0.8,
-      sorted: true,
-      turbulence: 1.8,
-      turbScale: 0.6,
-      wind: 1,
-      growDecay: 1.2,
-      defines: ['LIT', 'SOFT'],
-      renderOrder: 21,
     })
 
     this.spark = new Pool(scene, {
@@ -514,8 +491,7 @@ export class Particles {
       this.debris,
       this.smoke,
       this.dust,
-      this.spray,
-      this.spark,
+        this.spark,
       this.wind,
       this.haze,
     ]
@@ -785,29 +761,6 @@ export class Particles {
     }
   }
 
-  emitSpray(
-    pos: THREE.Vector3,
-    vel: THREE.Vector3,
-    amount: number,
-    o: SprayOptions = {},
-  ): void {
-    const n = this._count(amount)
-    for (let i = 0; i < n; i++) {
-      _sp.set(this._j(pos.x, 0.3), pos.y + 0.08, this._j(pos.z, 0.3))
-      _sv.set(this._j(vel.x, 4.5), 1.6 + this.rng() * 3.6, this._j(vel.z, 4.5))
-      this.spray.spawn(_sp, _sv, {
-        size: 0.16 + this.rng() * 0.26,
-        grow: 1.5 + this.rng() * 1.1,
-        lifetime: 0.75 + this.rng() * 0.85,
-        colour: o.colour ?? [0.78, 0.83, 0.92],
-        alpha: 0.26 + this.rng() * 0.21,
-        seed: this.rng(),
-        drag: 1.7,
-        gravity: -2.4,
-      })
-    }
-  }
-
   emitDebris(
     pos: THREE.Vector3,
     vel: THREE.Vector3,
@@ -899,8 +852,8 @@ export class Particles {
 
   // -- car-driven emission -------------------------------------------------
 
-  /** Reads a car's physics state and emits everything it should be producing. `wetness` is 0..1 from the weather system. */
-  driveFromCar(car: ParticleCar, dt: number, wetness = 0): void {
+  /** Reads a car's physics state and emits everything it should be producing. */
+  driveFromCar(car: ParticleCar, dt: number): void {
     if (!this.enabled) return
     const v = car.vehicle
     const speed = v.speed
@@ -1054,10 +1007,6 @@ export class Particles {
         }
       }
 
-      if (wetness > 0.12 && speed > 10) {
-        this.emitSpray(_p, _v, wetness * speed * 0.3 * lod * dt * 60)
-      }
-
       if (v.brakeTemp[i] > 620 && v.controls.brake > 0.4 && lod > 0.4) {
         _q.copy(v.position)
           .addScaledVector(_fwd, -1.98)
@@ -1123,8 +1072,6 @@ export class Particles {
           lifetime: 0.4,
         })
       }
-      if (wetness > 0.12 && speed > 10)
-        this.emitSpray(_p, _v, wetness * speed * 0.16 * lod * dt * 60)
     }
 
     // --- titanium skid-block sparks -----------------------------------------
@@ -1195,7 +1142,7 @@ export class Particles {
         tangent: _fwd,
         // A plank scrape throws chips ALONG the floor, not out to the side: a
         // 5.5 m/s lateral fan over a 0.5 s life read as pyrotechnics. A kerb
-        // sprays wider.
+        // throws them wider.
         spread: 2.4 + onKerb * 2.6,
         rise: 0.85 + onKerb * 1.4,
         // The plank is 300 mm wide and the skid it wears is not a point: 0.16 m
@@ -1339,19 +1286,6 @@ export class Particles {
     const scale =
       (heightPx * dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(fovDeg) * 0.5))
     for (const p of this.pools) p.material.uniforms.uPixelScale.value = scale
-    return this
-  }
-
-  setWetness(w: number): this {
-    this.wetness = clamp(w, 0, 1)
-    this.spray.material.uniforms.uOpacity.value = clamp(
-      this.wetness * 1.6,
-      0,
-      1,
-    )
-    // Wet tarmac cannot smoke and does not shed dust.
-    this.smoke.material.uniforms.uOpacity.value = 1 - this.wetness * 0.85
-    this.dust.material.uniforms.uOpacity.value = 1 - this.wetness * 0.9
     return this
   }
 

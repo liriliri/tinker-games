@@ -9,41 +9,13 @@ import {
   RIM_RADIUS,
   V_BAND_A,
   V_BAND_B,
-  V_TREAD_IN,
-  V_TREAD_OUT,
   profileAtV,
 } from './tyre'
 import * as THREE from 'three'
 
-export function buildTyreGeometry(
-  halfWidth: number,
-  grooved: boolean,
-): THREE.BufferGeometry {
-  const segs = grooved ? 176 : 96
+export function buildTyreGeometry(halfWidth: number): THREE.BufferGeometry {
   const pts = PROFILE.map(([r, a]) => new THREE.Vector2(r, a * halfWidth))
-  const g = new THREE.LatheGeometry(pts, segs)
-
-  if (grooved) {
-    const pos = g.attributes.position
-    const uv = g.attributes.uv
-    for (let i = 0; i < pos.count; i++) {
-      const v = uv.getY(i)
-      if (v < V_TREAD_IN - 0.02 || v > V_TREAD_OUT + 0.02) continue
-      const u = uv.getX(i)
-      const t = (v - V_TREAD_IN) / (V_TREAD_OUT - V_TREAD_IN)
-      const lane = Math.abs(Math.sin((t * 3.5 + 0.25) * Math.PI))
-      const block = Math.abs(Math.sin((u * 13 + t * 1.8) * Math.PI))
-      const cut = Math.min(lane, block)
-      if (cut > 0.32) continue
-      const depth = 0.0085 * (1 - cut / 0.32)
-      const y = pos.getY(i),
-        z = pos.getZ(i)
-      const r = Math.hypot(y, z) || 1
-      pos.setY(i, y * (1 - depth / r))
-      pos.setZ(i, z * (1 - depth / r))
-    }
-    pos.needsUpdate = true
-  }
+  const g = new THREE.LatheGeometry(pts, 96)
 
   g.rotateZ(-Math.PI / 2)
   g.computeVertexNormals()

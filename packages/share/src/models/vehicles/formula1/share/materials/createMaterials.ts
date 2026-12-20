@@ -11,10 +11,8 @@ import { bodySurfaceMaps } from '../livery/surface'
 import {
   CARBON_ENV,
   CARBON_MATTE_ENV,
-  CARBON_MATTE_WET,
   PAINT_ENV,
   envResponse,
-  setEnvGain,
 } from './environment'
 import {
   brushDirectionMap,
@@ -301,18 +299,6 @@ export function createCarMaterials(
     1.25,
   )
 
-  const rainLight = envResponse(
-    new THREE.MeshStandardMaterial({
-      color: 0x1a0303,
-      emissive: new THREE.Color(0xff1100),
-      emissiveIntensity: 0.0,
-      roughness: 0.22,
-      metalness: 0,
-    }),
-    1.0,
-    1.1,
-  )
-
   const tipCoat = new THREE.Color(team.accent)
   const tipMax = Math.max(tipCoat.r, tipCoat.g, tipCoat.b, 1e-4)
   tipCoat.multiplyScalar(0.78 / tipMax).addScalar(0.03)
@@ -347,8 +333,6 @@ export function createCarMaterials(
     1.05,
   )
 
-  const baseRough = { paint: 1, carbonCC: 0.055, tyre: 1 }
-
   return {
     carbon,
     carbonMatte,
@@ -365,7 +349,6 @@ export function createCarMaterials(
     brakeDisc,
     brakeDuct,
     caliper,
-    rainLight,
     haloTip,
     decal,
 
@@ -385,45 +368,6 @@ export function createCarMaterials(
         THREE.LinearSRGBColorSpace,
       )
       brakeDisc.roughness = lerp(0.85, 0.62, k)
-    },
-
-    setRainLight(on) {
-      rainLight.emissiveIntensity = on ? 5.0 : 0.0
-    },
-
-    setWetness(w) {
-      const x = clamp(w, 0, 1)
-      paint.clearcoatRoughness = lerp(1, 0.3, x)
-      paint.roughness = lerp(baseRough.paint, 0.42, x)
-      setEnvGain(
-        paint,
-        PAINT_ENV[0],
-        lerp(PAINT_ENV[1], 1.6, x),
-        lerp(PAINT_ENV[2], 0.1, x),
-      )
-      paintSecondary.userData.envGain.copy(paint.userData.envGain)
-      carbon.clearcoatRoughness = lerp(baseRough.carbonCC, 0.02, x)
-      setEnvGain(
-        carbon,
-        CARBON_ENV[0],
-        lerp(CARBON_ENV[1], 1.85, x),
-        lerp(CARBON_ENV[2], 0.15, x),
-      )
-      carbonMatte.clearcoat = lerp(0.8, 0.95, x)
-      carbonMatte.clearcoatRoughness = lerp(0.12, 0.06, x)
-      setEnvGain(
-        carbonMatte,
-        CARBON_MATTE_ENV[0],
-        lerp(CARBON_MATTE_ENV[1], CARBON_MATTE_WET[0], x),
-        lerp(CARBON_MATTE_ENV[2], CARBON_MATTE_WET[1], x),
-      )
-      tyre.roughness = lerp(baseRough.tyre, 0.42, x)
-      setEnvGain(tyre, 0.6, lerp(0.45, 1.6, x))
-      setEnvGain(metal, 1.0, lerp(1.5, 1.9, x))
-    },
-
-    setRainLightColour(hex) {
-      rainLight.emissive.set(hex)
     },
 
     dispose() {

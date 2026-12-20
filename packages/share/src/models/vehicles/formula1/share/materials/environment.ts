@@ -53,4 +53,3 @@ export const PAINT_ENV = [0.94, 0.8, 0.75]
 
 export const CARBON_ENV = [1.3, 1.1, 0.55]
 export const CARBON_MATTE_ENV = [1.05, 1.9, 0.9]
-export const CARBON_MATTE_WET = [2.1, 0.5]

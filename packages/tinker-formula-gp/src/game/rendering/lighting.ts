@@ -275,7 +275,6 @@ export class Lighting {
   aerialSunGlow: number
   keyDirection: THREE.Vector3
   _skyBase: number
-  _weatherScale: number
   _lastApplied: number
   _splits: Float32Array
   keyIntensity?: number
@@ -335,7 +334,7 @@ export class Lighting {
       this.cascadeLights.push(l)
     }
 
-    // The key light; other modules (weather) write `lighting.sun.intensity`.
+    // The key light.
     this.sun = this.cascadeLights[0]
 
     this.fill = new THREE.HemisphereLight(0x9fc0ff, 0x2a2622, 0.35)
@@ -371,9 +370,7 @@ export class Lighting {
     this.envRefreshInterval = opts.envRefreshInterval ?? 3.0
     // THE SKY'S SHARE OF THE ILLUMINANCE — one decision with `sunBoost`.
     // `baseEnvironmentIntensity` is the CALIBRATION and nothing outside this
-    // file may write it; `environmentIntensity` is the LIVE value, scaled by
-    // weather.js's per-preset `envScale` RATIO (1.00 for dry) via
-    // `setEnvironmentIntensity`, which takes an ABSOLUTE. MEASURED over the
+    // file may write it; `environmentIntensity` is the LIVE value. MEASURED over the
     // nine capture shots, % of pixels below L=6: env 1.70 front 2.49 % wheel
     // 18.10 % hud 7.62 % 2 cells lost
     this.baseEnvironmentIntensity = opts.environmentIntensity ?? 1.7
@@ -405,8 +402,8 @@ export class Lighting {
     // The number that decides whether a shadow READS: measured off `grid`,
     // sunlit tarmac 0.078 display-linear against 0.026 for the same tarmac with
     // the key at zero — 3.0:1, so a perfect shadow could only ever be 1.6 stops
-    // down; the IBL is NOT what is wrong (`_skyBase` cannot change — weather.js
-    // round-trips through it), so the boost lives here. Swept as a PAIR (the
+    // down; the IBL is NOT what is wrong (`_skyBase` is the sky's own share), so
+    // the boost lives here. Swept as a PAIR (the
     // sunlit level has to stay put): `env 1.70 sun 5.10` gives 5.8:1, chase L<6
     // = 4.86 % <- shipped; the 36-38 deg suns then sit at 5.79 (grid) and 5.48
     // (chase) — inside the window.
@@ -430,7 +427,6 @@ export class Lighting {
     /** Direction the key light comes FROM: the sun by day, the main floodlight bank at night. */
     this.keyDirection = new THREE.Vector3().copy(sky.sunDirection)
     this._skyBase = this.sun.intensity // what the sky alone asks for
-    this._weatherScale = 1 // what weather.js last multiplied it by
     this._lastApplied = this.sun.intensity
 
     this._splits = new Float32Array(CASCADES + 1)
@@ -506,8 +502,8 @@ export class Lighting {
     s.sunColour(_colour)
     if (night > 0.01) _colour.lerp(FLOODLIGHT_COLOUR, night)
 
-    // Keep the exact shape of the formula weather.js multiplies, so its writes
-    // stay meaningful; the night floodlight bank is added on top of it.
+    // The sky's own share of the illuminance; the night floodlight bank is
+    // added on top of it.
     this._skyBase = 0.35 + 3.6 * i
     this.floodBoost = night * 3.1
 
@@ -546,10 +542,9 @@ export class Lighting {
     return this
   }
 
-  /** `_skyBase` must keep the literal shape `0.35 + 3.6 * sunIntensity()`: `weather.js` writes its own copy into `sun.intensity` and `update()` divides by `_skyBase` to recover the cloud scale, so `sunBoost` is applied on the way OUT and never folded into `_skyBase`. */
+  /** `_skyBase` keeps the literal shape `0.35 + 3.6 * sunIntensity()`, so `sunBoost` is applied on the way OUT and never folded into `_skyBase`. */
   _applyKeyIntensity(): void {
-    const key =
-      this._skyBase * this._weatherScale * this.sunBoost + this.floodBoost
+    const key = this._skyBase * this.sunBoost + this.floodBoost
     for (const l of this.cascadeLights) l.intensity = key
     this._lastApplied = key
     this.keyIntensity = key
@@ -716,7 +711,7 @@ export class Lighting {
     const cosGround = Math.max(0, s.sunDirection.y)
     const cosKey = Math.max(0, this.keyDirection.y)
     const direct =
-      this._skyBase * this._weatherScale * this.sunBoost * sunLum * cosGround +
+      this._skyBase * this.sunBoost * sunLum * cosGround +
       this.floodBoost * cosKey
     const ambient =
       (s.averageLuminance() * this.environmentIntensity + this.fill.intensity) *
@@ -873,20 +868,7 @@ export class Lighting {
     // Before anything reads `keyDirection`: the shot's authored bearing may put the sun behind a grandstand. Cached against the authored sun.
     this._rescueKey()
 
-    // weather.js writes `sun.intensity` with its own copy of the `0.35 + 3.6 *
-    // sunIntensity()` formula times a cloud-cover scale; read it back AS A
-    // SCALE so the night floodlight bank survives.
-    if (Math.abs(this.sun.intensity - this._lastApplied) > 1e-6) {
-      this._weatherScale = THREE.MathUtils.clamp(
-        this.sun.intensity / Math.max(this._skyBase, 1e-4),
-        0,
-        1.5,
-      )
-      this._applyKeyIntensity()
-      this._updateExposure()
-    } else {
-      this._applyKeyIntensity()
-    }
+    this._applyKeyIntensity()
 
     this._applyShadowSide()
     this._fitCascades()
@@ -1066,11 +1048,6 @@ export class Lighting {
   setEnvironmentIntensity(v: number): void {
     this.environmentIntensity = v
     this.scene.environmentIntensity = v
-  }
-
-  /** Weather's handle on the sky's share of the illuminance: a RATIO against the calibrated baseline, which is what `weather.js`'s per-preset `envScale` numbers (0.96 dry-ish .. 1.22 storm) have always meant; prefer this over `setEnvironmentIntensity`, which takes an absolute. */
-  setEnvironmentScale(k: number): void {
-    this.setEnvironmentIntensity(this.baseEnvironmentIntensity * k)
   }
 
   dispose(): void {

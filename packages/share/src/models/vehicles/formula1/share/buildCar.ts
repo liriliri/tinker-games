@@ -57,7 +57,6 @@ type ChassisBucketName =
   | 'darkMetal'
   | 'glass'
   | 'exhaust'
-  | 'rainLight'
 
 interface ChassisGeometry {
   buckets: Map<ChassisBucketName, THREE.BufferGeometry>
@@ -156,15 +155,6 @@ function buildChassisGeometry(
       add('exhaust', wg)
     }
 
-    const light = new THREE.BoxGeometry(0.1, 0.134, 0.03)
-    light.translate(0, 0.318, 2.482)
-    add('rainLight', light)
-    for (const side of [-1, 1]) {
-      const l = new THREE.BoxGeometry(0.052, 0.052, 0.022)
-      l.translate(side * 0.452, 0.176, 2.442)
-      add('rainLight', l)
-    }
-
     const merged = new Map<ChassisBucketName, THREE.BufferGeometry>()
     for (const [mat, list] of buckets) merged.set(mat, mergeGeometries(list))
     for (const g of merged.values()) g.computeBoundingSphere()
@@ -233,7 +223,7 @@ export class CarModel {
         this.materials.carbon
       const m = new THREE.Mesh(geo, mat)
 
-      m.castShadow = matName !== 'glass' && matName !== 'rainLight'
+      m.castShadow = matName !== 'glass'
       m.receiveShadow = matName !== 'glass'
       m.name = `body:${matName}`
       this.group.add(m)

@@ -70,8 +70,6 @@ export const COMPOUNDS: Record<string, CompoundStyle> = {
   soft: { colour: '#ff2d37', letter: 'S' },
   medium: { colour: '#ffd21e', letter: 'M' },
   hard: { colour: '#eef2f6', letter: 'H' },
-  inter: { colour: '#22e07c', letter: 'I' },
-  wet: { colour: '#3399ff', letter: 'W' },
 }
 export const COMPOUND_CYCLE = [
   'soft',

@@ -222,16 +222,6 @@ export interface RaceEnvironment {
   setStartLights?(n: number): void
 }
 
-export interface WeatherLike {
-  wetness?: number
-  labelKey?: string
-  conditions?: { labelKey?: string } | null
-  setState?(
-    name: string,
-    opts?: { immediate?: boolean; transition?: number },
-  ): void
-}
-
 interface HudLike {
   setVisible?(visible: boolean): void
   setGlass?(on: boolean): void
@@ -270,7 +260,6 @@ export interface RaceEngine {
   input: { reset(): void }
   field: OpponentField
   environment: RaceEnvironment | null
-  weather: WeatherLike | null
   circuit: RaceCircuit
   _autoDriver?: { launched?: boolean; launchTimer?: number } | null
   frozen?: boolean
@@ -287,7 +276,6 @@ export interface RaceSessionOptions {
   playerIndex?: number
   field?: OpponentField | null
   environment?: RaceEnvironment | null
-  weather?: WeatherLike | null
   engine?: RaceEngine | null
   sessionType?: string
   format?: string
@@ -535,7 +523,6 @@ export interface RaceSnapshot {
   sectorLive: number
   prevSectorTimes: number[] | undefined
   lapsRemaining: number
-  weatherLabel: string | null
   delta: number
   deltaText: string
   flag: string
@@ -561,7 +548,6 @@ export interface FrontEndConfig {
   format: string
   driver: number
   livery: number
-  weather: string
   difficulty: string
   laps: number
   gridSlot: number
@@ -571,12 +557,6 @@ export interface FrontEndConfig {
   volume: number
   assists: boolean
   quality: QualityTier
-}
-
-export interface WeatherSwatchInput {
-  rain?: number
-  wetness?: number
-  cloudCoverage?: number
 }
 
 /** Championship points for the top ten, plus the fastest-lap bonus. */

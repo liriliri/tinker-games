@@ -14,8 +14,6 @@ const COMPOUND_COLOURS = {
   soft: '#e10600',
   medium: '#f5d000',
   hard: '#efefef',
-  inter: '#2fbf3f',
-  wet: '#1d6fe0',
 } as const
 
 export const TYRE_RADIUS = 0.36
@@ -23,11 +21,9 @@ export const TYRE_HALF_WIDTH_FRONT = 0.1525
 export const TYRE_HALF_WIDTH_REAR = 0.2025
 export const RIM_RADIUS = 0.2286
 export const TYRE_SQUASH_STATIC = 0.0065
-export const COMPOUNDS = ['soft', 'medium', 'hard', 'inter', 'wet'] as const
+export const COMPOUNDS = ['soft', 'medium', 'hard'] as const
 
 export type TyreCompound = (typeof COMPOUNDS)[number]
-
-export const WET_COMPOUNDS = new Set(['inter', 'wet'])
 
 export const DISC_SOAK = 0.4
 
@@ -181,7 +177,6 @@ export function tyreMaps(compound: string): TyreMaps {
     const W = 2048,
       H = 1024
     const Y = (v: number): number => (1 - v) * H
-    const wet = WET_COMPOUNDS.has(compound)
     const bandInk = '#' + bandColour(compound).getHexString()
     const rng = makeRng(hashSeed(`tyre/${compound}`))
 
@@ -263,22 +258,6 @@ export function tyreMaps(compound: string): TyreMaps {
       }
     }
 
-    if (wet) {
-      x.strokeStyle = '#050506'
-      x.lineWidth = H * (compound === 'wet' ? 0.026 : 0.017)
-      x.lineCap = 'round'
-      const lanes = compound === 'wet' ? 4 : 3
-      for (let i = 0; i < lanes; i++) {
-        const v = V_TREAD_IN + ((i + 0.5) / lanes) * (V_TREAD_OUT - V_TREAD_IN)
-        x.beginPath()
-        for (let px = 0; px <= W; px += 8) {
-          const y = Y(v) + Math.sin((px / W) * Math.PI * 2 * 9) * H * 0.018
-          px === 0 ? x.moveTo(px, y) : x.lineTo(px, y)
-        }
-        x.stroke()
-      }
-    }
-
     tileFill(x, grainTile(`tyregrain/${compound}`, 0.6), W, H, 0.31, 1.0)
 
     const { c: hc, x: hx } = canvas2d(W, H, true)
@@ -330,23 +309,7 @@ export function tyreMaps(compound: string): TyreMaps {
         hx.fillText(`${compound.toUpperCase()}`, 0, 0)
         hx.restore()
       }
-    }
-    if (wet) {
-      hx.strokeStyle = '#2a2a2a'
-      hx.lineWidth = H * (compound === 'wet' ? 0.026 : 0.017)
-      hx.lineCap = 'round'
-      const lanes = compound === 'wet' ? 4 : 3
-      for (let i = 0; i < lanes; i++) {
-        const v = V_TREAD_IN + ((i + 0.5) / lanes) * (V_TREAD_OUT - V_TREAD_IN)
-        hx.beginPath()
-        for (let px = 0; px <= W; px += 8) {
-          const y = Y(v) + Math.sin((px / W) * Math.PI * 2 * 9) * H * 0.018
-          px === 0 ? hx.moveTo(px, y) : hx.lineTo(px, y)
-        }
-        hx.stroke()
-      }
-    }
-    for (const v of [V_TREAD_IN - 0.012, V_TREAD_OUT + 0.012]) {
+    }    for (const v of [V_TREAD_IN - 0.012, V_TREAD_OUT + 0.012]) {
       hx.strokeStyle = '#c8c8c8'
       hx.lineWidth = H * 0.0022
       hx.beginPath()

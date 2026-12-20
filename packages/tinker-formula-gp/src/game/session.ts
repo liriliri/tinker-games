@@ -28,12 +28,10 @@ import type {
   SessionDef,
   StrategyPlan,
   StrategyStop,
-  WeatherLike,
 } from './types'
 import {
   DIFFICULTIES,
   DRS_WINDOW,
-  DRY_COMPOUNDS,
   FASTEST_LAP_POINT,
   FLAG_CELL,
   PIT_SPEED_LIMIT,
@@ -68,7 +66,6 @@ export class RaceSession {
   declare playerIndex: number
   declare field: OpponentField | null
   declare environment: RaceEnvironment | null
-  declare weather: WeatherLike | null
   declare engine: RaceEngine | null
   declare difficulty: string
   declare rng: Rng
@@ -133,7 +130,6 @@ export class RaceSession {
     playerIndex = 0,
     field = null,
     environment = null,
-    weather = null,
     engine = null,
     sessionType = 'race',
     format = 'quick',
@@ -147,7 +143,6 @@ export class RaceSession {
     this.playerIndex = playerIndex
     this.field = field
     this.environment = environment
-    this.weather = weather
     this.engine = engine
     this.difficulty = difficulty
     this.onClassified = onClassified
@@ -290,7 +285,6 @@ export class RaceSession {
     this.engine = eng
     this.field = this.field ?? eng.field
     this.environment = this.environment ?? eng.environment
-    this.weather = this.weather ?? eng.weather
 
     this._bindMarshals()
     this.setDifficulty(this.difficulty)
@@ -1274,11 +1268,8 @@ export class RaceSession {
     }
   }
 
-  /** What a driver starts the race on. Taking the entry list's compound gave a grid stratified in blocks (eight softs, eight mediums, four hards); a real grid correlates with qualifying without being sorted by it. Weather overrides. */
+  /** What a driver starts the race on. Taking the entry list's compound gave a grid stratified in blocks (eight softs, eight mediums, four hards); a real grid correlates with qualifying without being sorted by it. */
   _startingCompound(st: RaceCarState, laps: number, rng: Rng): TyreCompound {
-    const wet = this.weather?.wetness ?? 0
-    if (wet > 0.55) return 'wet'
-    if (wet > 0.22) return 'inter'
     const slot = Math.max(0, this.gridOrder.indexOf(st.index))
     const front = slot / Math.max(1, this.gridOrder.length - 1) // 0 = pole
     const r = rng()
@@ -1296,9 +1287,6 @@ export class RaceSession {
 
   _buildStrategy(st: RaceCarState, laps: number): StrategyPlan {
     const start = st.compound
-    const wet = (this.weather?.wetness ?? 0) > 0.35
-    if (wet)
-      return { stops: [{ lap: Math.round(laps * 0.5), compound: 'inter' }] }
     const stops = laps > 26 ? 2 : 1
     // Two-stoppers go softer as the fuel comes off; a one-stopper takes the
     // compound that will see the flag. Nobody starts and finishes on the same.
@@ -1333,7 +1321,7 @@ export class RaceSession {
       car.vehicle.tyreWear = [0, 0, 0, 0]
       st.tyreFittedLap = st.lapsDone
       st.tyreLife = 1
-      car.ai?.fitTyres?.(DRY_COMPOUNDS.includes(compound) ? compound : 'medium')
+      car.ai?.fitTyres?.(compound)
     }
   }
 
@@ -1441,9 +1429,6 @@ export class RaceSession {
   }
 
   _pickCompound(st: RaceCarState): TyreCompound {
-    const wet = this.weather?.wetness ?? 0
-    if (wet > 0.6) return 'wet'
-    if (wet > 0.25) return 'inter'
     const next = st.plan?.stops?.[st.pitStops]
     if (next) return next.compound
     const left = this.totalLaps - st.lapsDone
@@ -2033,8 +2018,6 @@ export class RaceSession {
         0,
         this.totalLaps - clamp(st.lapsDone + 1, 1, this.totalLaps) + 1,
       ),
-      weatherLabel:
-        this.weather?.conditions?.labelKey ?? this.weather?.labelKey ?? null,
       delta,
       deltaText: deltaLive ? formatDelta(delta) : '',
       flag: this.flag,

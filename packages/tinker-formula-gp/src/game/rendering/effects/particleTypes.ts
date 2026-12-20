@@ -10,7 +10,6 @@ export interface ParticlesOptions {
   maxSmoke?: number
   maxDust?: number
   maxSpark?: number
-  maxSpray?: number
   maxDebris?: number
   maxHaze?: number
   maxWind?: number
@@ -48,10 +47,6 @@ export interface SparksOptions {
   jitter?: number
   colour?: readonly number[]
   drag?: number
-}
-
-export interface SprayOptions {
-  colour?: readonly number[]
 }
 
 export interface DebrisOptions {

@@ -416,9 +416,8 @@ sampledDiffuseColor.rgb *= mix( 1.0, 0.44, skid );
 apexRough = mix( apexRough, 0.68, skid * 0.85 );
 apexNrmTexel.xy = mix( apexNrmTexel.xy, vec2( 0.5 ), skid * 0.5 );
 
-// SPECULAR ANTI-ALIASING, DRY. weather.js does this in the wet
-// branch and documents why; the dry surface needs it for the same
-// reason. The bands above are metre-scale, and a long-lens broadcast
+// SPECULAR ANTI-ALIASING. The bands above are metre-scale, and a
+// long-lens broadcast
 // camera views the road at 10-15 deg, which stretches one pixel's
 // world footprint across the road by ~1/sin(depression). A smooth band
 // integrated over that footprint hands back a single sky sample and

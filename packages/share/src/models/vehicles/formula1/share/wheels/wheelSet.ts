@@ -33,7 +33,6 @@ import {
   TYRE_SQUASH_STATIC,
   V_TREAD_IN,
   V_TREAD_OUT,
-  WET_COMPOUNDS,
   bandColour,
   profileAtV,
   tyreMaps,
@@ -55,9 +54,9 @@ import {
   orientLink,
 } from './suspension'
 
-function tyreGeometry(halfWidth: number, side: number, wet: boolean) {
-  const key = `wheels/tyre/${halfWidth}/${wet ? 'wet' : 'slick'}`
-  const base = assets.geometry(key, () => buildTyreGeometry(halfWidth, wet))
+function tyreGeometry(halfWidth: number, side: number) {
+  const key = `wheels/tyre/${halfWidth}/slick`
+  const base = assets.geometry(key, () => buildTyreGeometry(halfWidth))
   return side > 0 ? base : assets.geometry(`${key}/m`, () => mirrorU(base))
 }
 
@@ -123,7 +122,7 @@ export class WheelSet {
 
       const { tyreMat, deformation } = this.factory.makeTyre(maps, hw)
       this.tyreMaterials.push(tyreMat)
-      const tyre = new THREE.Mesh(tyreGeometry(hw, c.side, false), tyreMat)
+      const tyre = new THREE.Mesh(tyreGeometry(hw, c.side), tyreMat)
       tyre.scale.x = c.side // v = 1 (the lettered bead) always faces out
       tyre.castShadow = true
       tyre.receiveShadow = true
@@ -465,8 +464,6 @@ export class WheelSet {
       !(COMPOUNDS as readonly string[]).includes(compound)
     )
       return
-    // Wet compounds change the tread geometry as well as the maps.
-    const wasWet = WET_COMPOUNDS.has(this.compound)
     this.compound = compound
     const maps = tyreMaps(compound)
     for (const m of this.tyreMaterials) {
@@ -476,13 +473,6 @@ export class WheelSet {
       m.needsUpdate = true
     }
     this.factory.band(this.compound).color.copy(bandColour(compound))
-
-    const isWet = WET_COMPOUNDS.has(compound)
-    if (isWet !== wasWet) {
-      for (const w of this.wheels) {
-        w.tyre.geometry = tyreGeometry(w.halfWidth, w.side, isWet)
-      }
-    }
   }
 
   setBrakeGlow(vals: number | number[]): void {

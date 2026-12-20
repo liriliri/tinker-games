@@ -1,19 +1,9 @@
 import { t } from 'tinker-share/lib/i18n'
 import { fullGrid } from '../game/car/teams'
-import { WEATHER_STATES } from '../game/rendering/environment/weather'
 import { DIFFICULTIES, WEEKEND_FORMATS } from '../game/rules'
 import type { RaceSession } from '../game/session'
-import type { FrontEndConfig, WeatherSwatchInput } from '../game/types'
+import type { FrontEndConfig } from '../game/types'
 import { MenuPanel, renderOption, type MenuActions } from './menuPanel'
-
-/** Colour a weather swatch from what the state actually does, not its name, so a new entry in `WEATHER_STATES` gets a sensible chip for free. */
-function weatherSwatch(w: WeatherSwatchInput): string {
-  if ((w.rain ?? 0) > 0.5) return '#2f6fc8'
-  if ((w.rain ?? 0) > 0.04) return '#3399ff'
-  if ((w.wetness ?? 0) > 0.08) return '#22e07c'
-  if ((w.cloudCoverage ?? 0) > 0.5) return '#9fb6cf'
-  return '#ffd21e'
-}
 
 export class RaceSetup extends MenuPanel {
   constructor(
@@ -55,19 +45,6 @@ export class RaceSetup extends MenuPanel {
             <div class="opts">
               <div class="opt on" style="cursor:default">${t('circuitName')}</div>
               <div class="opt" style="opacity:.35;cursor:default">${(session.circuit.length / 1000).toFixed(3)} KM · ${session.circuit.corners?.length ?? 16} ${t('corners')} · ${session.circuit.drsZones.length} DRS</div>
-            </div></div>
-
-          <div class="row"><div class="lab">${t('weather')}</div>
-            <div class="opts" data-group="weather">
-              ${Object.entries(WEATHER_STATES)
-                .map(([k, w]) =>
-                  renderOption(
-                    k,
-                    `<span class="sw" style="color:${weatherSwatch(w)};background:currentColor"></span>${t(w.labelKey)}`,
-                    k === c.weather,
-                  ),
-                )
-                .join('')}
             </div></div>
 
           <div class="row"><div class="lab">${t('difficulty')}</div>

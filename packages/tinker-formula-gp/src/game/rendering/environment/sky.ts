@@ -1073,8 +1073,6 @@ export class Sky {
       uCloudCoverage: { value: opts.cloudCoverage ?? 0.42 },
       uCloudDensity: { value: opts.cloudDensity ?? 0.95 },
       uCloudBase: { value: opts.cloudBase ?? 1750 },
-      // NOTE: weather/weather.js overrides this per state (dry = 1450). Do not
-      // tune the look here — tune it there.
       uCloudThickness: { value: opts.cloudThickness ?? 1500 },
       uCloudScale: { value: opts.cloudScale ?? 1.0 },
       uCloudOffset: { value: new THREE.Vector3() },
@@ -1174,8 +1172,7 @@ export class Sky {
     const geo = new THREE.BoxGeometry(2, 2, 2)
     this.mesh = new THREE.Mesh(geo, this.material)
     this.mesh.frustumCulled = false
-    // Opaque list, LAST — the whole point of the depth test above; still drawn
-    // before rain and particles.
+    // Opaque list, LAST — the whole point of the depth test above.
     this.mesh.renderOrder = 1000
     this.mesh.name = 'Sky'
     // The prepass writes view normals and screen velocity; the sky has neither.
@@ -1250,7 +1247,7 @@ export class Sky {
     return this
   }
 
-  /** Cloud layer controls; `weather/weather.js` drives these. */
+  /** Cloud layer controls. */
   setClouds({
     coverage,
     density,

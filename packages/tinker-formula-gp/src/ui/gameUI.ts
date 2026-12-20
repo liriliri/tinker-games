@@ -19,7 +19,7 @@ const ATTRACT_ANGLE = 1.3
 const ATTRACT_SWAY = 0.085
 const ATTRACT_RATE = 0.085
 
-/** The game shell: title, setup, pause, settings and results. It drives the engine through the documented public API only — `engine.frozen`, `rig.setMode`, `hud.setVisible`, `weather.setState`, `audio.setMasterVolume` — so it stays valid as those modules evolve. */
+/** The game shell: title, setup, pause, settings and results. It drives the engine through the documented public API only — `engine.frozen`, `rig.setMode`, `hud.setVisible`, `audio.setMasterVolume` — so it stays valid as those modules evolve. */
 export class GameUI extends Component {
   private session!: RaceSession
   private screen: Screen | null = null
@@ -98,7 +98,6 @@ export class GameUI extends Component {
       format: 'quick',
       driver: 0,
       livery: 0,
-      weather: 'dry',
       difficulty: 'pro',
       laps: session.totalLaps,
       gridSlot: 0, // 0 = whatever the seeded qualifying gave you
@@ -262,9 +261,6 @@ export class GameUI extends Component {
     const c = this.config
     if (!e) return
     switch (group) {
-      case 'weather':
-        e.weather?.setState?.(c.weather, { immediate: false })
-        break
       case 'difficulty':
         this.session.setDifficulty(c.difficulty)
         break
@@ -338,7 +334,6 @@ export class GameUI extends Component {
     e?.configureGrid(c.driver, c.livery)
     s.setDifficulty(c.difficulty, c.assists)
     if (e) {
-      e.weather?.setState?.(c.weather, { immediate: true })
       e.hud?.setVisible?.(c.hud)
       e.hud?.setGlass?.(c.glass)
       e.rig?.setMode?.(c.camera)

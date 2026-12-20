@@ -32,7 +32,6 @@ async function init() {
   const ui = new GameUI(uiContainer)
   const game = new Engine(canvas, ui, {
     timeOfDay: 15.2,
-    weather: 'dry',
     laps: 24,
     detail: 'high',
   })
