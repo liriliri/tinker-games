@@ -12,7 +12,7 @@ import {
   createScene,
   updateSceneMotion,
   type ChessScene,
-} from "../lib/scene";
+} from "./scene";
 import {
   loadDifficulty,
   loadMode,

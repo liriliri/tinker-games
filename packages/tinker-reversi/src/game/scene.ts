@@ -11,7 +11,7 @@ import {
   EMPTY,
   type Move,
   type Stone,
-} from "../game/rules";
+} from "./rules";
 
 const CELL_SPACING = 1.05;
 const GRID_SPAN = CELL_SPACING * BOARD_SIZE;

@@ -20,7 +20,7 @@ import {
   ROWS,
   type Move,
   type Piece,
-} from '../game/rules'
+} from './rules'
 
 const BOARD_Y = 0.62
 const BOARD_SIZE = 8

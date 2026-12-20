@@ -13,7 +13,7 @@ import {
   createScene,
   updateSceneMotion,
   type CheckersScene,
-} from "../lib/scene";
+} from "./scene";
 import {
   loadDifficulty,
   loadMode,

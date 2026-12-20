@@ -6,7 +6,7 @@ import {
   createScene,
   updateSceneMotion,
   type GomokuScene,
-} from "../lib/scene";
+} from "./scene";
 import {
   loadDifficulty,
   loadMode,

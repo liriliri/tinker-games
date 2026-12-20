@@ -5,7 +5,6 @@ import max from 'licia/max'
 import min from 'licia/min'
 import now from 'licia/now'
 import random from 'licia/random'
-import $class from 'licia/$class'
 import {
   BLOCK,
   BOTTLE,
@@ -14,11 +13,11 @@ import {
   GAME,
   type GameState,
 } from './constants'
-import { Block } from './Block'
-import { Bottle } from './Bottle'
-import { Ground } from './Ground'
-import { TailSystem } from './TailSystem'
-import { Wave } from './Wave'
+import { Block } from './block'
+import { Bottle } from './bottle'
+import { Ground } from './ground'
+import { TailSystem } from './tailSystem'
+import { Wave } from './wave'
 import { getBestScore, setBestScore } from '../lib/storage'
 import {
   playCharge,
@@ -31,6 +30,7 @@ import {
   preloadAudio,
   unlockAudio,
 } from '../lib/audio'
+import type { GameUI } from '../ui/gameUI'
 
 type HitResult = 'perfect' | 'ok' | 'current' | 'miss'
 
@@ -68,24 +68,19 @@ export class Game {
   private lastTime = 0
   private pointerDown = false
 
-  private scoreEl: HTMLElement
-  private bestEl: HTMLElement
-  private overlayEl: HTMLElement
-  private finalScoreEl: HTMLElement
-  private hintEl: HTMLElement
-  private floatEl: HTMLElement
+  private readonly ui: GameUI
 
-  constructor() {
+  constructor(canvas: HTMLCanvasElement, ui: GameUI) {
     preloadAudio()
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true })
+    this.ui = ui
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     // Original jump-jump has no filmic curve — keep midtones bright and flat.
     this.renderer.toneMapping = THREE.NoToneMapping
     this.renderer.setPixelRatio(min(window.devicePixelRatio, 2))
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.BasicShadowMap
-    document.body.appendChild(this.renderer.domElement)
 
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -50, 120)
     this.applyViewport()
@@ -143,16 +138,9 @@ export class Game {
       this.scene.add(wave.obj)
     }
 
-    this.scoreEl = document.getElementById('score')!
-    this.bestEl = document.getElementById('best')!
-    this.overlayEl = document.getElementById('overlay')!
-    this.finalScoreEl = document.getElementById('final-score')!
-    this.hintEl = document.getElementById('hint')!
-    this.floatEl = document.getElementById('float-score')!
+    this.ui.setBest(this.best)
 
-    this.bestEl.textContent = String(this.best)
-
-    document.getElementById('restart-btn')!.addEventListener('click', () => {
+    this.ui.on('restart', () => {
       this.restart()
     })
 
@@ -215,7 +203,7 @@ export class Game {
     this.predictedHit = 'miss'
     this.updateScoreUi()
     this.hideOverlay()
-    $class.remove(this.hintEl, 'hidden')
+    this.ui.showHint()
 
     this.currentBlock = Block.createStarter()
     this.currentBlock.showAt(0, 0, false)
@@ -280,7 +268,7 @@ export class Game {
     this.chargeStartedAt = now()
     this.bottle.prepare()
     this.currentBlock.shrink()
-    $class.add(this.hintEl, 'hidden')
+    this.ui.hideHint()
     playCharge()
   }
 
@@ -473,33 +461,20 @@ export class Game {
   private finishGameOver() {
     this.state = 'gameover'
     this.pointerDown = false
-    this.finalScoreEl.textContent = String(this.score)
-    const recordEl = document.getElementById('overlay-record')
-    if (recordEl) {
-      if (this.beatBestThisRun) $class.remove(recordEl, 'hidden')
-      else $class.add(recordEl, 'hidden')
-    }
-    $class.remove(this.overlayEl, 'hidden')
-    this.overlayEl.setAttribute('aria-hidden', 'false')
+    this.ui.showGameOver(this.score, this.beatBestThisRun)
   }
 
   private hideOverlay() {
-    $class.add(this.overlayEl, 'hidden')
-    this.overlayEl.setAttribute('aria-hidden', 'true')
+    this.ui.hideGameOver()
   }
 
   private updateScoreUi() {
-    this.scoreEl.textContent = String(this.score)
-    this.bestEl.textContent = String(this.best)
+    this.ui.setScore(this.score)
+    this.ui.setBest(this.best)
   }
 
   private showFloatScore(value: number, perfect: boolean) {
-    this.floatEl.textContent = `+${value}`
-    if (perfect) $class.add(this.floatEl, 'is-perfect')
-    else $class.remove(this.floatEl, 'is-perfect')
-    $class.remove(this.floatEl, 'is-show')
-    void this.floatEl.offsetWidth
-    $class.add(this.floatEl, 'is-show')
+    this.ui.showFloatScore(value, perfect)
   }
 
   private midPoint(a: Block, b: Block) {

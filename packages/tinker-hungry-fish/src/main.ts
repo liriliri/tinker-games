@@ -1,6 +1,6 @@
 import { WebGLRenderer } from 'three'
 import { chime, enableAudio } from './lib/audio'
-import { Game } from './game/Game'
+import { Game } from './game/game'
 import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'
 import enUS from './i18n/en-US.json'
 import zhCN from './i18n/zh-CN.json'

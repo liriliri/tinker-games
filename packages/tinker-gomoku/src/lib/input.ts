@@ -1,6 +1,6 @@
 import { gamepads } from "tinker-share/lib/gamepad";
 import type { Phase } from "../game/state";
-import type { GomokuScene } from "./scene";
+import type { GomokuScene } from "../game/scene";
 
 type Cursor = { row: number; column: number };
 

@@ -1,6 +1,6 @@
 import throttle from "licia/throttle";
 import { gamepads } from "tinker-share/lib/gamepad";
-import type { ChessScene } from "./scene";
+import type { ChessScene } from "../game/scene";
 import type { Phase } from "../game/state";
 
 type Cursor = { row: number; column: number };

@@ -7,7 +7,7 @@ import {
   createScene,
   updateSceneMotion,
   type ReversiScene,
-} from "../lib/scene";
+} from "./scene";
 import {
   loadDifficulty,
   loadMode,

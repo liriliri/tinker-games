@@ -1,4 +1,4 @@
-import type { ChessScene } from './scene'
+import type { ChessScene } from '../game/scene'
 import type { Phase } from '../game/state'
 import { COLUMNS } from '../game/rules'
 

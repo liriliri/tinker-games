@@ -24,7 +24,7 @@ import {
   rowOf,
   type Move,
   type Piece,
-} from "../game/rules";
+} from "./rules";
 
 const BOARD_Y = 0.62;
 const FACE_TOP = BOARD_Y - 0.05;

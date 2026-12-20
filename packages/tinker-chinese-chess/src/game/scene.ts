@@ -10,7 +10,7 @@ import {
   ROWS,
   rowOf,
   type Piece,
-} from "../game/rules";
+} from "./rules";
 
 const BOARD_Y = 0.72;
 const GRID_X = COLUMNS - 1;

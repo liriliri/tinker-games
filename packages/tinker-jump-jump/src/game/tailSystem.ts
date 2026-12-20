@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import max from 'licia/max'
-import type { Bottle } from './Bottle'
+import type { Bottle } from './bottle'
 
 const LIFETIME_MS = 100
 const PLANE_W = 0.5

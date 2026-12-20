@@ -19,9 +19,11 @@ Report each hit as `[Category] path:line — …`.
 
 ### 1. Naming
 - Package dir + npm name: `tinker-*` kebab-case
-- Scene / GameObject / class files + identifiers: PascalCase (e.g. `GameScene.ts`, `Board.ts`)
+- Class files are **lowercase by default** — the file name names the part, not the class (`game.ts`, `hud.ts`, `gameUI.ts`, `scene.ts`)
+- **PascalCase is required only** when a file exports a single class and that class is instantiated more than once — the file is then named after the class (`Block.ts`, `Brick.ts`, `Enemy.ts`)
+- Class identifiers always stay PascalCase, whatever the file is called (`game.ts` → `export class Game`)
 - Functions/vars: camelCase; constants: `UPPER_SNAKE`; types/interfaces: PascalCase
-- Scene keys: `export const SCENE_*` in the scene file that owns the key (e.g. `SCENE_GAME` in `GameScene.ts`). Other files import that constant. No `scenes/keys.ts`, and not a class static
+- Scene keys: `export const SCENE_*` in the scene file that owns the key (e.g. `SCENE_GAME` in the game scene file). Other files import that constant. No `scenes/keys.ts`, and not a class static
 
 ### 2. Layout
 - Required: `src/main.ts`, `index.html`, `icon.png` (200×200), `package.json`, `vite.config.ts`
