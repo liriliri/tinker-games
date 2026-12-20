@@ -1,6 +1,7 @@
 import sum from 'licia/sum'
 import type { TankPalette } from 'tinker-share/models/vehicles/tank'
-import { PLAYER_PAINT, TANKS, type TankLevel } from './tanks'
+import type { TankLevel } from '../../tanks'
+import { PLAYER_PAINT, TANKS } from './tanks'
 /** Flash schemes reuse the same muted paints so HP colour cycles stay readable. */
 type SchemeName = 'silver' | 'green' | 'yellow'
 

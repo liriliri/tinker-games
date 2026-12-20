@@ -1,5 +1,5 @@
 import Component from 'licia/Component'
-import lpad from 'licia/lpad'
+import { formatStageNumber } from '../game/levels/stages'
 
 interface PlayerStats {
   lives: number
@@ -14,38 +14,38 @@ export class BattleHud extends Component {
     this.setHtml(`
       <div class="hud-top">
         <div class="chip">
-          <span class="chip-label" data-i18n="stage">STAGE</span>
+          <span class="chip-label" data-i18n="stage"></span>
           <span class="chip-value" id="stage-number">1</span>
         </div>
         <div class="chip chip--enemies">
-          <span class="chip-label" data-i18n="enemies">ENEMY</span>
+          <span class="chip-label" data-i18n="enemies"></span>
           <span class="chip-value" id="enemy-count">20</span>
         </div>
       </div>
 
       <div class="hud-bottom">
         <div class="player-card" id="player-card-1">
-          <div class="player-name" data-i18n="p1">P1</div>
+          <div class="player-name" data-i18n="p1"></div>
           <div class="player-stats">
             <span class="stat">
-              <i data-i18n="lives">LIVES</i>
+              <i data-i18n="lives"></i>
               <b id="p1-lives">3</b>
             </span>
             <span class="stat">
-              <i data-i18n="score">SCORE</i>
+              <i data-i18n="score"></i>
               <b id="p1-score">0</b>
             </span>
           </div>
         </div>
         <div class="player-card" id="player-card-2" hidden>
-          <div class="player-name" data-i18n="p2">P2</div>
+          <div class="player-name" data-i18n="p2"></div>
           <div class="player-stats">
             <span class="stat">
-              <i data-i18n="lives">LIVES</i>
+              <i data-i18n="lives"></i>
               <b id="p2-lives">3</b>
             </span>
             <span class="stat">
-              <i data-i18n="score">SCORE</i>
+              <i data-i18n="score"></i>
               <b id="p2-score">0</b>
             </span>
           </div>
@@ -88,11 +88,8 @@ export class BattleHud extends Component {
     this.container.hidden = true
   }
 
-  setStage(stage: number | string) {
-    this.setOption(
-      'stage',
-      typeof stage === 'number' ? lpad(String(stage), 2, '0') : stage,
-    )
+  setStage(stage: number) {
+    this.setOption('stage', formatStageNumber(stage))
   }
 
   setEnemyCount(remaining: number) {

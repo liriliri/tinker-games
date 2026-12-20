@@ -1,4 +1,3 @@
-import type { TankLevel } from './rendering/models/tanks'
 import clamp from 'licia/clamp'
 import contain from 'licia/contain'
 import each from 'licia/each'
@@ -15,10 +14,10 @@ import trim from 'licia/trim'
 import { AudioManager } from '../lib/audio'
 import { t } from 'tinker-share/lib/i18n'
 import { GameInput } from '../lib/input'
-import { testCollide, type Rect } from '../lib/rect'
+import { mergeRects, testCollide, type Rect } from '../lib/util'
 import type { GameUI } from '../ui/gameUI'
 import { StatisticsAnimator, type StatisticsInput } from '../ui/statistics'
-import { BotBrain, type AiContext } from './ai/botBrain'
+import { BotBrain, type AiContext } from './ai'
 import {
   Battlefield,
   bulletRect,
@@ -68,11 +67,16 @@ import {
   generateRandomStage,
   isEndlessSelect,
 } from './levels/randomStage'
-import { STAGES, type StageDefinition } from './levels/stages'
+import {
+  formatStageNumber,
+  STAGES,
+  type StageDefinition,
+} from './levels/stages'
 import { BattleScene } from './rendering/scene'
 import type {
   Bullet,
   Direction,
+  GameOverReason,
   PlayerState,
   PowerUp,
   PowerUpName,
@@ -88,7 +92,8 @@ import {
   moveSpeed,
   nextTankLevel,
   tankHp,
-} from './tankRules'
+  type TankLevel,
+} from './tanks'
 
 type Phase =
   | 'menu'
@@ -99,9 +104,6 @@ type Phase =
   | 'game-over'
   | 'paused'
 
-/** Why the run ended. */
-type GameOverReason = 'eagle' | 'dead' | 'victory'
-
 const STAGE_INTRO_DURATION = 1400
 const BULLET_SUBSTEP = 0.05
 const TOTAL_BOTS_PER_STAGE = 20
@@ -111,7 +113,6 @@ interface ShovelState {
   flashing: boolean
   flashTimer: number
   flashCount: number
-  /** Whether the surrounding walls are currently steel. */
   asSteel: boolean
 }
 
@@ -162,7 +163,9 @@ export class Game {
     ui.on('start', (count: 1 | 2, stageIndex: number) =>
       this.startGame(count, stageIndex),
     )
-    ui.on('restart', () => this.startGame(this.playerCount, this.startStageIndex))
+    ui.on('restart', () =>
+      this.startGame(this.playerCount, this.startStageIndex),
+    )
     ui.on('menu', () => this.toMenu())
     ui.on('resume', () => this.resume())
     this.input.setInputModeListener((touch) => this.ui.setTouchControls(touch))
@@ -175,7 +178,6 @@ export class Game {
     requestAnimationFrame(this.loop)
   }
 
-  /** A snapshot of the current game state, used by the development build. */
   debugState() {
     return {
       phase: this.phase,
@@ -299,7 +301,7 @@ export class Game {
 
   private beginStageLoad(stage: StageDefinition, displayStage: number) {
     // Cover first so teardown / rebuild never flash an empty deck.
-    this.ui.showCurtain(`${t('stage')} ${padStage(displayStage)}`, {
+    this.ui.showCurtain(`${t('stage')} ${formatStageNumber(displayStage)}`, {
       instant: true,
     })
     this.teardownStage()
@@ -317,7 +319,6 @@ export class Game {
     this.shovel = null
 
     for (const player of this.players) {
-      // Per-stage tallies — reset like the reference StartStage killInfo clear.
       player.kills = emptyKills()
       player.respawnTimer = 0
       player.isSpawning = false
@@ -326,7 +327,7 @@ export class Game {
 
     // Reference fills the field up to the concurrent bot cap at stage start.
     this.pendingSpawns = clamp(this.remainingBots.length, 0, this.maxBotCount())
-    this.ui.battleHud.setStage(padStage(displayStage))
+    this.ui.battleHud.setStage(displayStage)
     this.ui.battleHud.setEnemyCount(this.remainingBots.length)
 
     this.phase = 'stage-intro'
@@ -365,7 +366,6 @@ export class Game {
     this.lastFrame = now
     this.clock += dt
 
-    // A gamepad takes over from the on-screen buttons, like the keyboard.
     this.input.pollInputMode()
 
     if (this.input.consumePauseRequest()) {
@@ -391,8 +391,6 @@ export class Game {
         this.updatePlaying(dt)
         break
       case 'stage-clear-delay':
-        // Hold the field for a beat so the final blast finishes before the
-        // tally — but the player keeps driving until it appears.
         this.phaseTimer -= dt
         if (this.updateStageClearDelay(dt)) this.beginStageClear()
         break
@@ -406,11 +404,9 @@ export class Game {
       case 'game-over':
         this.phaseTimer -= dt
         if (this.phaseTimer <= 0) this.showGameOver()
-        // Drive the game-over sheet once it is on screen.
         this.ui.updateMenu()
         break
       case 'paused':
-        // Keep polling so the pause sheet can be driven by a gamepad.
         this.ui.updateMenu()
         break
       default:
@@ -465,14 +461,12 @@ export class Game {
     else this.audio.stopLoop('tank_move')
   }
 
-  /** Runs the per-tank timers: reload, shield and the friendly-fire freeze. */
   private updateTankTimers(dt: number) {
     for (const tank of this.tanks) {
       if (tank.cooldown > 0) tank.cooldown -= dt
       if (tank.helmetDuration > 0) tank.helmetDuration -= dt
       if (tank.frozenTimeout > 0) {
         tank.frozenTimeout -= dt
-        // Blink while the tank is frozen by friendly fire.
         tank.visible = Math.floor(this.clock / 110) % 2 === 0
         if (tank.frozenTimeout <= 0) tank.visible = true
       }
@@ -698,7 +692,9 @@ export class Game {
     this.botBrains.set(tank.id, new BotBrain(tank))
     this.scene.addTank(tank)
     this.pendingSpawns = Math.max(0, this.pendingSpawns - 1)
-    this.ui.battleHud.setEnemyCount(this.remainingBots.length + this.countAliveBots())
+    this.ui.battleHud.setEnemyCount(
+      this.remainingBots.length + this.countAliveBots(),
+    )
   }
 
   private clearAllPowerUps() {
@@ -715,11 +711,7 @@ export class Game {
 
   // ------------------------------------------------------------------ movement
 
-  /**
-   * Moves a tank. Perpendicular turns snap onto a half-cell that still leaves
-   * room to drive in the new direction — blind reserved snaps often wedge the
-   * tank against a wall column so it can neither move nor usefully re-turn.
-   */
+  /** Check room beyond a turn so the half-cell snap cannot wedge the tank against a wall. */
   private moveTank(tank: Tank, dt: number, desired: Direction | null) {
     if (tank.spawnProgress < 1) return
 
@@ -812,7 +804,6 @@ export class Game {
     tank.reservedY = reserved.y
   }
 
-  /** True when the tank centre sits on a snow cell. */
   private tankOnSnow(tank: Tank) {
     const col = Math.floor(tank.x + 0.5)
     const row = Math.floor(tank.y + 0.5)
@@ -822,10 +813,6 @@ export class Game {
     return !!this.field.snows[row * FIELD_BLOCKS + col]
   }
 
-  /**
-   * Picks a half-cell snap for a perpendicular turn that the tank fits in and
-   * can step forward from in the new direction.
-   */
   private pickTurnPosition(tank: Tank, desired: Direction) {
     const horizontal = tank.direction === 'left' || tank.direction === 'right'
     const coordinate = horizontal ? tank.x : tank.y
@@ -896,7 +883,6 @@ export class Game {
     return { x: tank.x, y: tank.y }
   }
 
-  /** Checks whether a tank may occupy the given position. */
   private canTankMove(tank: Tank, x: number, y: number, ignoreId: number) {
     const rect = tankRect(x, y)
     if (!isInField(rect)) return false
@@ -997,9 +983,7 @@ export class Game {
       survivors.push(bullet)
     }
 
-    // A bullet that cancelled with another one may already sit in
-    // `survivors` — it was moved before the cancel was detected. Drop it as
-    // well, otherwise the "cancelled" shot keeps flying and still kills.
+    // A cancelled bullet can already be in survivors if it moved first.
     this.bullets = survivors.filter(
       (bullet) => !this.removedBullets.has(bullet.id),
     )
@@ -1013,13 +997,11 @@ export class Game {
     const previous = bulletRect(bullet.lastX, bullet.lastY)
     const swept = mergeRects(current, previous)
 
-    // Leaving the battlefield.
     if (!isInField(current)) {
       this.detonateBullet(bullet, bullet.x, bullet.y, 0xffcf7a, 0.5, 'border')
       return true
     }
 
-    // Bricks.
     let hitBrick = false
     this.field.forEachBrick(swept, (index) => {
       if (hitBrick || !this.field.bricks[index]) return
@@ -1042,14 +1024,12 @@ export class Game {
       return true
     }
 
-    // Direct eagle hit.
     const eagle = this.field.eagleRect()
     if (eagle && testCollide(eagle, swept)) {
       this.detonateBullet(bullet, bullet.x, bullet.y, 0xffd98a, 1)
       return true
     }
 
-    // Tanks.
     for (const tank of this.tanks) {
       if (!tank.alive || tank.id === bullet.ownerId) continue
       if (tank.spawnProgress < 1) continue
@@ -1190,7 +1170,9 @@ export class Game {
       if (this.remainingBots.length > 0) {
         this.pendingSpawns += 1
       }
-      this.ui.battleHud.setEnemyCount(this.remainingBots.length + this.countAliveBots())
+      this.ui.battleHud.setEnemyCount(
+        this.remainingBots.length + this.countAliveBots(),
+      )
 
       const player =
         creditedPlayer ??
@@ -1430,7 +1412,9 @@ export class Game {
       this.killTank(tank, null, 'grenade', player)
     }
     this.audio.play('explosion_2')
-    this.ui.battleHud.setEnemyCount(this.remainingBots.length + this.countAliveBots())
+    this.ui.battleHud.setEnemyCount(
+      this.remainingBots.length + this.countAliveBots(),
+    )
   }
 
   // ------------------------------------------------------------------- shovel
@@ -1489,7 +1473,6 @@ export class Game {
     if (opts.place === 'steel') {
       this.field.forEachSteel(box, (index) => {
         const rect = this.field.steelRect(index)
-        // Skip eagle footprint and living tanks.
         if (testCollide(eagle, rect, -0.1)) return
         if (this.anyTankBlocksRect(rect)) return
         this.field.steels[index] = 1
@@ -1592,46 +1575,30 @@ export class Game {
     const botsLeft = this.remainingBots.length + this.countAliveBots()
     this.ui.battleHud.setEnemyCount(botsLeft)
 
-    const spawningBot = this.tanks.some(
-      (tank) => tank.side === 'bot' && tank.alive && tank.spawnProgress < 1,
-    )
-    if (botsLeft === 0 && !spawningBot) {
+    if (botsLeft === 0) {
       this.beginStageClearDelay()
       return
     }
 
-    // Match reference isAllPlayerDead: no lives, no active tank, not spawning.
-    const allDead = this.players.every((player) =>
-      this.isPlayerDefeated(player),
-    )
-    if (allDead) {
-      this.endGame('dead')
-    }
+    this.endIfAllPlayersDefeated()
   }
 
-  /**
-   * The battlefield is cleared, but the player keeps control until the
-   * tally appears: the tank can still drive around and pick up the
-   * power-ups left on the ground.
-   */
+  private endIfAllPlayersDefeated() {
+    if (!this.players.every((player) => this.isPlayerDefeated(player))) {
+      return false
+    }
+    this.endGame('dead')
+    return true
+  }
+
+  /** Keep the field interactive so players can pick up items before the tally. */
   private updateStageClearDelay(dt: number) {
     this.updateField(dt)
 
-    // Running out of lives in this window still ends the run.
-    const allDead = this.players.every((player) =>
-      this.isPlayerDefeated(player),
-    )
-    if (allDead) {
-      this.endGame('dead')
-      return false
-    }
-    return this.phaseTimer <= 0
+    return !this.endIfAllPlayersDefeated() && this.phaseTimer <= 0
   }
 
-  /**
-   * Pause on the cleared field for a beat so the last explosion is visible
-   * before the stage tally takes over the screen.
-   */
+  /** Let the last explosion play before showing the tally. */
   private beginStageClearDelay() {
     this.phase = 'stage-clear-delay'
     this.phaseTimer = STAGE_CLEAR_DELAY
@@ -1645,8 +1612,8 @@ export class Game {
     // rumble before the tally takes over the screen.
     this.audio.stop('tank_move')
     const stageLabel = this.endless
-      ? padStage(0)
-      : padStage(this.stageIndex + 1)
+      ? formatStageNumber(0)
+      : formatStageNumber(this.stageIndex + 1)
     this.ui.battleHud.hide()
     this.ui.hideOverlay({ revealCanvas: true })
     this.beginStatistics({
@@ -1721,10 +1688,6 @@ export class Game {
 
 // ------------------------------------------------------------------- helpers
 
-function padStage(stage: number) {
-  return String(stage).padStart(2, '0')
-}
-
 function parseBotWave(descriptors: string[]): TankLevel[] {
   const wave: TankLevel[] = []
   for (const descriptor of descriptors) {
@@ -1743,7 +1706,6 @@ function isPerpendicular(a: Direction, b: Direction) {
   return aVertical !== bVertical
 }
 
-/** True when `other` sits in front of `tank`. */
 function isInFront(other: Tank, tank: Tank) {
   switch (tank.direction) {
     case 'left':
@@ -1757,7 +1719,6 @@ function isInFront(other: Tank, tank: Tank) {
   }
 }
 
-/** The position a bullet leaves its tank from, in cells. */
 function bulletStartPosition(tank: Tank) {
   // Centre on the tank cell — 6/16 was a half-pixel short and read as left-biased.
   const mid = (1 - BULLET_SIZE) / 2
@@ -1789,13 +1750,4 @@ function spreadBulletRect(bullet: Bullet) {
     rect.height += 2 * value
   }
   return rect
-}
-
-/** Smallest rectangle covering both inputs. */
-function mergeRects(a: Rect, b: Rect): Rect {
-  const left = Math.min(a.x, b.x)
-  const top = Math.min(a.y, b.y)
-  const right = Math.max(a.x + a.width, b.x + b.width)
-  const bottom = Math.max(a.y + a.height, b.y + b.height)
-  return { x: left, y: top, width: right - left, height: bottom - top }
 }

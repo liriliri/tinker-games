@@ -1,8 +1,10 @@
-import type { TankLevel } from './rendering/models/tanks'
+import type { TankLevel } from './tanks'
+
+export type GameOverReason = 'eagle' | 'dead' | 'victory'
 
 export type Direction = 'up' | 'down' | 'left' | 'right'
 
-export type TankSide = 'player' | 'bot'
+type TankSide = 'player' | 'bot'
 
 export type PowerUpName =
   'tank' | 'star' | 'grenade' | 'timer' | 'helmet' | 'shovel'

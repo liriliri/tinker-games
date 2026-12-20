@@ -183,10 +183,7 @@ export function createSea(options: {
     uSandMap: { value: sandMap },
     uSandRepeat: { value: sandMap.repeat.clone() },
     uSeaSize: { value: size },
-    // How many octaves of the wave field are evaluated per vertex.
-    // Four is the original detail level; three is the default because the
-    // finest octave costs a measurable share of the frame on high-resolution
-    // displays while adding little that reads at play distance.
+    // Omit the finest octave by default to reduce rendering cost at play distance.
     uOctaves: { value: 3 },
     uBeachSnow: { value: 0 },
   }

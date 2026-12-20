@@ -3,15 +3,14 @@ import { m46 } from 'tinker-share/models/vehicles/tank/m46'
 import { m1a1 } from 'tinker-share/models/vehicles/tank/m1a1'
 import { challenger2 } from 'tinker-share/models/vehicles/tank/challenger2'
 import type { TankPalette } from 'tinker-share/models/vehicles/tank'
+import type { TankLevel } from '../../tanks'
 
 export const TANKS = {
   basic: m48a5,
   fast: m46,
   power: m1a1,
   armor: challenger2,
-}
-export type TankLevel = keyof typeof TANKS
-export const TANK_LEVELS = Object.keys(TANKS) as TankLevel[]
+} satisfies Record<TankLevel, typeof m48a5>
 const HULL_LENGTH = 0.76
 export const TRACK_HALF_WIDTH_REF = m46.trackHalfWidth(HULL_LENGTH)
 export const PLAYER_PAINT = {

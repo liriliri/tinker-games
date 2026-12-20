@@ -3,11 +3,11 @@ import filter from 'licia/filter'
 import find from 'licia/find'
 import random from 'licia/random'
 import sample from 'licia/sample'
-import { BRICK_SIZE, FIELD_BLOCKS } from '../constants'
-import { testCollide } from '../../lib/rect'
-import { isTerrainBlocking } from '../levels/battlefield'
-import type { Battlefield } from '../levels/battlefield'
-import type { Bullet, Direction, Tank } from '../types'
+import { BRICK_SIZE, FIELD_BLOCKS } from './constants'
+import { testCollide } from '../lib/util'
+import { isTerrainBlocking } from './levels/battlefield'
+import type { Battlefield } from './levels/battlefield'
+import type { Bullet, Direction, Tank } from './types'
 
 export interface AiContext {
   field: Battlefield
@@ -683,16 +683,16 @@ function pickRandomCell(
   minDistance: number,
 ): Cell {
   const far: Cell[] = []
-  const any: Cell[] = []
+  const passable: Cell[] = []
   for (let row = 0; row < FIELD_BLOCKS; row += 1) {
     for (let col = 0; col < FIELD_BLOCKS; col += 1) {
       if (!isCellPassable(ctx, col, row, selfId)) continue
       const cell = { col, row }
-      any.push(cell)
+      passable.push(cell)
       if (cellDistance(from, cell) >= minDistance) far.push(cell)
     }
   }
-  const pool = far.length > 0 ? far : any
+  const pool = far.length > 0 ? far : passable
   if (pool.length === 0) return { col: 6, row: 6 }
   return sample(pool, 1)[0]
 }

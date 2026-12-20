@@ -1,6 +1,5 @@
 import Component from 'licia/Component'
 
-/** Shares focus and activation behavior across the three menus. */
 export class MenuPanel extends Component {
   private readonly items: HTMLElement[]
   protected focusIndex = 0

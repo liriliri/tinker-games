@@ -1,7 +1,6 @@
-import lpad from 'licia/lpad'
 import { t } from 'tinker-share/lib/i18n'
 import { stageSelectCount } from '../game/levels/randomStage'
-import { STAGES } from '../game/levels/stages'
+import { formatStageNumber, STAGES } from '../game/levels/stages'
 import { MenuPanel } from './menuPanel'
 import { MenuRuins } from './menuRuins'
 
@@ -27,7 +26,9 @@ export class MainMenu extends MenuPanel {
     container: HTMLElement,
     private readonly onStart: (players: 1 | 2, stage: number) => void,
   ) {
-    super(container, `
+    super(
+      container,
+      `
       <div class="menu-main">
         <img class="menu-banner" src="${TITLE_BANNER}" alt="BATTLE TANK" draggable="false" />
         <div class="menu-body fc-menu">
@@ -37,7 +38,7 @@ export class MainMenu extends MenuPanel {
                 ><img src="images/menu_cursor.png" alt="" draggable="false"
               /></span>
               <button class="fc-label fc-stage" type="button" role="menuitem">
-                <span data-i18n="stage">STAGE</span>
+                <span data-i18n="stage"></span>
                 <span id="menu-stage-value">01</span>
               </button>
             </li>
@@ -51,9 +52,7 @@ export class MainMenu extends MenuPanel {
                 type="button"
                 role="menuitem"
                 data-i18n="onePlayer"
-              >
-                1 PLAYER
-              </button>
+              ></button>
             </li>
             <li class="fc-option" role="none">
               <span class="fc-cursor" aria-hidden="true"
@@ -65,25 +64,20 @@ export class MainMenu extends MenuPanel {
                 type="button"
                 role="menuitem"
                 data-i18n="twoPlayers"
-              >
-                2 PLAYERS
-              </button>
+              ></button>
             </li>
           </ul>
         </div>
       </div>
       <footer class="fc-controls">
-        <p class="fc-controls-line fc-controls-line--p1" data-i18n="p1Controls">
-          P1 · WASD MOVE · J FIRE
-        </p>
-        <p class="fc-controls-line fc-controls-line--p2" data-i18n="p2Controls">
-          P2 · ARROWS MOVE · / FIRE
-        </p>
+        <p class="fc-controls-line fc-controls-line--p1" data-i18n="p1Controls"></p>
+        <p class="fc-controls-line fc-controls-line--p2" data-i18n="p2Controls"></p>
       </footer>
       <div class="menu-ruins" aria-hidden="true">
         <canvas id="menu-ruins-canvas" class="menu-ruins-canvas"></canvas>
       </div>
-    `)
+    `,
+    )
     const banner = this.find('.menu-banner').get(0) as HTMLImageElement
     banner.alt = t('title')
     this.ruins = new MenuRuins(
@@ -142,6 +136,6 @@ export class MainMenu extends MenuPanel {
   private selectStage(index: number) {
     const count = stageSelectCount(STAGES.length)
     this.selectedStage = ((index % count) + count) % count
-    this.stageValue.textContent = lpad(String(this.selectedStage), 2, '0')
+    this.stageValue.textContent = formatStageNumber(this.selectedStage)
   }
 }

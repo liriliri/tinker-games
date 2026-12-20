@@ -10,11 +10,7 @@ import './ui/style.css'
 registerI18n({ 'en-US': enUS, 'zh-CN': zhCN })
 
 async function init() {
-  await Promise.all([
-    initLanguage(),
-    preloadMenuAssets(),
-    preloadEagleModel(),
-  ])
+  await Promise.all([initLanguage(), preloadMenuAssets(), preloadEagleModel()])
 
   const root = document.getElementById('game') as HTMLElement
   const canvas = document.createElement('canvas')

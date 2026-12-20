@@ -1,5 +1,7 @@
+import clamp from 'licia/clamp'
 import * as THREE from 'three'
-import { spawnTank, TANK_LEVELS, type TankLevel } from './models/tanks'
+import { TANK_LEVELS, type TankLevel } from '../tanks'
+import { spawnTank } from './models/tanks'
 
 export interface StatisticsLabels {
   stage: string
@@ -193,7 +195,7 @@ export class StatisticsView {
   ) {
     this.viewWidth = Math.max(1, width)
     this.viewHeight = Math.max(1, height)
-    const dpr = Math.min(Math.max(pixelRatio, 1), 2)
+    const dpr = clamp(pixelRatio, 1, 2)
     this.pixelRatio = dpr
     const bw = Math.max(2, Math.round(this.viewWidth * dpr))
     const bh = Math.max(2, Math.round(this.viewHeight * dpr))
@@ -364,10 +366,7 @@ export class StatisticsView {
       return width
     }
 
-    // The counts, points and total are revealed one by one, so measuring the
-    // live values would move the columns every time a wider number landed.
-    // Measure the digit budget instead — the layout then stays put for the
-    // whole animation.
+    // Measure the digit budget so the columns stay fixed as counts appear.
     const countWidth = measure(COUNT_BASIS, sizes.count, 600, 'num')
     // The "PTS" and "TOTAL" captions share the points column.
     let ptsWidth = Math.max(
@@ -410,7 +409,7 @@ export class StatisticsView {
     // Top-down camera with up=+Z maps world +X to screen-left — flip anchors.
     const wanted = cx - this.worldToCanvas(TEXT_X, 0, this.tankZs[0]!).x
     const limit = dual ? cx - margin - reach : cx + reach - margin
-    const offset = Math.max(0, Math.min(wanted, limit))
+    const offset = clamp(wanted, 0, Math.max(0, limit))
 
     // The columns must not crowd the tank column, nor the centred score.
     const tankHalfPx = (w / (2 * Math.abs(this.camera.right))) * 0.5
@@ -428,9 +427,7 @@ export class StatisticsView {
     const ctx = this.overlay.getContext('2d')
     if (!ctx || !this.frame || this.tankZs.length === 0) return
 
-    // `lookAt` stores the orientation but leaves `matrixWorld` holding only the
-    // old translation, and the renderer refreshes it *after* this paint. Without
-    // this the very first report projects the columns from a stale matrix.
+    // Refresh the world matrix before projecting the first report's columns.
     this.camera.updateMatrixWorld()
 
     const w = this.overlay.width

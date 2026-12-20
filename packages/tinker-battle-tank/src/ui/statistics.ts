@@ -1,7 +1,9 @@
 import { TANK_KILL_SCORE } from '../game/constants'
-import type { StatisticsFrame, StatisticsLabels } from '../game/rendering/statisticsView'
-import { TANK_LEVELS, type TankLevel } from '../game/rendering/models/tanks'
-import { emptyTankLevels } from '../game/tankRules'
+import type {
+  StatisticsFrame,
+  StatisticsLabels,
+} from '../game/rendering/statisticsView'
+import { emptyTankLevels, TANK_LEVELS, type TankLevel } from '../game/tanks'
 
 export interface StatisticsInput {
   stageLabel: string
@@ -62,7 +64,6 @@ export class StatisticsAnimator {
     return this.phase.kind === 'done'
   }
 
-  /** True when a tally tick just happened (play statistics). */
   consumeTick() {
     if (!this.tickPending) return false
     this.tickPending = false
@@ -212,7 +213,6 @@ export class StatisticsAnimator {
     for (let p = 0; p < this.shown.length; p += 1) {
       this.shown[p][levelIndex] = 0
     }
-    // First non-zero tick happens here; leftover dt waits for the next frame.
     this.advanceCount(levelIndex)
   }
 

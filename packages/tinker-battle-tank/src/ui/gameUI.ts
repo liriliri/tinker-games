@@ -1,10 +1,11 @@
+import type { GameOverReason } from '../game/types'
 import Component from 'licia/Component'
 import { isTouchPrimary } from 'tinker-share/lib/device'
 import { gamepads } from 'tinker-share/lib/gamepad'
 import { t } from 'tinker-share/lib/i18n'
 import { MENU_GAMEPAD_DEADZONE, readPadAxes } from '../lib/input'
 import { BattleHud } from './battleHud'
-import { GameOverScreen } from './gameOverScreen'
+import { GameOver } from './gameOver'
 import { MainMenu } from './mainMenu'
 import type { MenuPanel } from './menuPanel'
 import { PauseMenu } from './pauseMenu'
@@ -13,7 +14,7 @@ export class GameUI extends Component {
   readonly battleHud: BattleHud
   private readonly mainMenu: MainMenu
   private readonly pauseMenu: PauseMenu
-  private readonly gameOver: GameOverScreen
+  private readonly gameOver: GameOver
   private readonly overlay: HTMLElement
   private readonly curtain: HTMLElement
   private readonly curtainText: HTMLElement
@@ -41,7 +42,7 @@ export class GameUI extends Component {
       () => this.emit('resume'),
       () => this.emit('menu'),
     )
-    this.gameOver = new GameOverScreen(
+    this.gameOver = new GameOver(
       get('panel-over'),
       () => this.emit('restart'),
       () => this.emit('menu'),
@@ -95,7 +96,7 @@ export class GameUI extends Component {
     this.showPanel(this.pauseMenu)
   }
 
-  showGameOver(reason: 'eagle' | 'dead' | 'victory', score: number) {
+  showGameOver(reason: GameOverReason, score: number) {
     this.gameOver.setResult(reason, score)
     this.showPanel(this.gameOver)
   }

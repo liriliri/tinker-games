@@ -9,7 +9,7 @@ import {
   STEEL_SIZE,
 } from '../constants'
 import type { StageDefinition } from './stages'
-import { between, testCollide, type Rect } from '../../lib/rect'
+import { between, testCollide, type Rect } from '../../lib/util'
 
 export function isInField(rect: Rect) {
   return (

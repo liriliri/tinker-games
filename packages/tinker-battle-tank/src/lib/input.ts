@@ -19,10 +19,6 @@ interface KeyBinding {
   action: Action
 }
 
-/**
- * Player 1 uses WASD and fires with J; player 2 uses the arrow keys and fires
- * with Slash.
- */
 const KEY_BINDINGS: Record<string, KeyBinding> = {
   KeyW: { player: 0, action: 'up' },
   KeyA: { player: 0, action: 'left' },
@@ -40,15 +36,12 @@ const TOUCH_STICK_RADIUS = 56
 const TOUCH_STICK_DEADZONE = 8
 
 /** Dead zone while driving — tight, so stick drift cannot creep the tank. */
-export const DRIVE_GAMEPAD_DEADZONE = 0.28
+const DRIVE_GAMEPAD_DEADZONE = 0.28
 
 /** Dead zone while navigating menus — looser, the stick acts as a cursor. */
 export const MENU_GAMEPAD_DEADZONE = 0.45
 
-/**
- * Reads a pad's left stick plus d-pad into a normalised axis pair.
- * The d-pad wins over the stick, matching console layout conventions.
- */
+/** Prefer the d-pad when both it and the stick are active. */
 export function readPadAxes(pad: GamepadState, deadzone: number) {
   let x = pad.leftStick.x
   let y = pad.leftStick.y
@@ -79,24 +72,18 @@ interface TouchStick {
 export class GameInput {
   private readonly pressed = new Set<string>()
   private readonly touchSticks = new Map<number, TouchStick>()
-  /** Pointer ids currently holding the fire button. */
   private readonly touchFire = new Set<number>()
   /** The on-screen overlay: one stick and one fire button for the first tank. */
   private touchContainer: HTMLElement | null = null
   private stickElement: HTMLElement | null = null
   private fireButton: HTMLElement | null = null
-  /** True while the on-screen controls are shown. */
   private touchRevealed = false
-  /** True while the on-screen controls are the active input. */
   private touchMode = false
   private enabled = false
   private padPauseWas = false
   private pauseLatched = false
-  /** True while at least one gamepad is connected. */
   private padConnected = false
-  /** True while a gamepad reports button or stick activity. */
   private padActive = false
-  /** Notified when the player switches between touch and keyboard. */
   private inputModeListener: ((touch: boolean) => void) | null = null
 
   constructor() {
@@ -114,18 +101,10 @@ export class GameInput {
     })
   }
 
-  /** Reports every switch between the on-screen controls and the keyboard. */
   setInputModeListener(listener: (touch: boolean) => void) {
     this.inputModeListener = listener
   }
 
-  /**
-   * Polls the pads and hands the controls over when one is used.
-   *
-   * A gamepad replaces the on-screen buttons just like the keyboard does:
-   * as soon as a pad is plugged in or moved, the overlay steps aside and
-   * the HUD swaps its control hint. Touching the screen takes them back.
-   */
   pollInputMode() {
     const pads = gamepads.getAll()
     let connected = false
@@ -142,8 +121,7 @@ export class GameInput {
       if (x !== 0 || y !== 0) active = true
     }
 
-    // Only the edges hand over, so a connected but idle pad does not keep
-    // stealing the overlay from a player who went back to touch.
+    // Only new pad activity or connection can take control back from touch.
     const connectedEdge = connected && !this.padConnected
     const activeEdge = active && !this.padActive
     this.padConnected = connected
@@ -222,17 +200,10 @@ export class GameInput {
     return { direction: pickDirection(directions), fire }
   }
 
-  /**
-   * Creates the on-screen controls; call once the game starts.
-   *
-   * One stick and one fire button — a touch screen drives the first tank.
-   * The overlay stays hidden until a finger touches the screen, so a device
-   * that merely reports touch support does not get screen buttons.
-   */
+  /** Wait for touch input before showing controls on a touch-capable device. */
   createTouchControls() {
     this.clearTouchDom()
 
-    // A desktop plays with the keyboard; only touch devices get the overlay.
     if (!usesTouchControls()) return
 
     const container = document.createElement('div')

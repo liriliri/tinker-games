@@ -1,3 +1,5 @@
+import lpad from 'licia/lpad'
+
 /**
  * Stage data ported verbatim from the Battle City reference implementation
  * (references/battle-city-master/app/stages).
@@ -722,3 +724,7 @@ export const STAGES: StageDefinition[] = [
     bots: ['4*power', '6*fast', '10*armor'],
   },
 ]
+
+export function formatStageNumber(stage: number) {
+  return lpad(String(stage), 2, '0')
+}

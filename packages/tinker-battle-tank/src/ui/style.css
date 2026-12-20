@@ -251,7 +251,7 @@ body.is-stage-hidden #game > #stage {
   gap: 0;
   overflow: hidden;
   /* FC / NES menu chrome — hard edges, monospace, no soft UI. */
-  font-family: 'Courier New', 'Lucida Console', Monaco, monospace;
+  font-family: var(--font);
   image-rendering: pixelated;
 }
 
@@ -505,7 +505,7 @@ body.is-stage-hidden #game > #stage {
   text-align: center;
   text-transform: uppercase;
   /* Pixel-crisp edges, monospace — never a soft web surface. */
-  font-family: 'Courier New', 'Lucida Console', Monaco, monospace;
+  font-family: var(--font);
   image-rendering: pixelated;
 }
 

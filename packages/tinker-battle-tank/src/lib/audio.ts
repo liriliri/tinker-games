@@ -115,9 +115,7 @@ export class AudioManager {
 
     const target = this.volumeFor(name) * volumeScale
 
-    // Howler decides when a loop is alive: a rejected play or an interrupted
-    // context stops it behind our back, and it has to be started again even
-    // when the target volume did not change.
+    // Howler can stop the loop after an interruption even if the target volume is unchanged.
     if (!sound.playing()) {
       this.loopTargets.set(name, target)
       sound.volume(0)

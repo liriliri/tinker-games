@@ -24,9 +24,17 @@ import { BrickDebrisSystem } from './effects/brickDebris'
 import { ExplosionSystem } from './effects/explosionFx'
 import { wetConcrete } from 'tinker-share/shaders/surfaces/wetConcrete'
 import { grade } from 'tinker-share/shaders/postprocessing/grade'
-import { createWetGroundSystem, type WetGroundSystem } from './environment/puddles'
+import {
+  createWetGroundSystem,
+  type WetGroundSystem,
+} from './environment/puddles'
 
-import { createSea, DECK_CLEARANCE, ISLAND_TOP_Y, type SeaSystem } from './environment/sea'
+import {
+  createSea,
+  DECK_CLEARANCE,
+  ISLAND_TOP_Y,
+  type SeaSystem,
+} from './environment/sea'
 
 import { createSkyDome } from './environment/sky'
 import { StatisticsView, type StatisticsFrame } from './statisticsView'
@@ -66,7 +74,8 @@ import {
   applyCamoMap,
   type TankPalette,
 } from 'tinker-share/models/vehicles/tank'
-import { spawnTank, PLAYER_PAINT, type TankLevel } from './models/tanks'
+import type { TankLevel } from '../tanks'
+import { spawnTank, PLAYER_PAINT } from './models/tanks'
 import type { SnowMaps } from './models/snow'
 import type { SurfaceMaps } from 'tinker-share/textures/share/texture'
 
@@ -231,7 +240,6 @@ export class BattleScene {
   private readonly muzzleWorld = new THREE.Vector3()
   /** Orthographic zoom — 1 fits the whole field; higher = closer. */
   private viewZoom = 1
-  /** Render resolution in device pixels per CSS pixel. */
   private renderRatio = this.deviceRatio()
   /** Frame counter — the adaptation ignores the first ADAPT_WARMUP_FRAMES. */
   private frames = 0
