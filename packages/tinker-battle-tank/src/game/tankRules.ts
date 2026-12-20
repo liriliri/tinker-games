@@ -1,7 +1,7 @@
 import clamp from 'licia/clamp'
 import { BULLET_INTERVAL, BULLET_SPEED, MOVE_SPEED } from './constants'
 import type { Tank } from './types'
-import { TANK_LEVELS, type TankLevel } from './models/tanks'
+import { TANK_LEVELS, type TankLevel } from './rendering/models/tanks'
 
 export function moveSpeed(tank: Tank) {
   if (tank.side === 'player') {

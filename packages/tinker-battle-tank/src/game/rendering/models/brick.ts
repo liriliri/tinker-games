@@ -1,6 +1,6 @@
 import type { BrickMaps } from 'tinker-share/textures/materials/brick'
 import * as THREE from 'three'
-import { BRICK_SIZE } from '../constants'
+import { BRICK_SIZE } from '../../constants'
 
 export function createBrickGeometry() {
   const geometry = new THREE.BoxGeometry(

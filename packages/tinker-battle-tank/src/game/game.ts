@@ -1,4 +1,4 @@
-import type { TankLevel } from './models/tanks'
+import type { TankLevel } from './rendering/models/tanks'
 import clamp from 'licia/clamp'
 import contain from 'licia/contain'
 import each from 'licia/each'
@@ -15,17 +15,17 @@ import trim from 'licia/trim'
 import { AudioManager } from '../lib/audio'
 import { t } from 'tinker-share/lib/i18n'
 import { GameInput } from '../lib/input'
+import { testCollide, type Rect } from '../lib/rect'
 import type { GameUI } from '../ui/gameUI'
 import { StatisticsAnimator, type StatisticsInput } from '../ui/statistics'
-import { BotBrain, type AiContext } from './ai'
+import { BotBrain, type AiContext } from './ai/botBrain'
 import {
   Battlefield,
   bulletRect,
   isInField,
   isTerrainBlocking,
   tankRect,
-  testCollide,
-} from './battlefield'
+} from './levels/battlefield'
 import {
   AI_SPAWN_SPEED,
   BOT_FREEZE_DURATION,
@@ -67,16 +67,15 @@ import {
   ENDLESS_STAGE_SELECT,
   generateRandomStage,
   isEndlessSelect,
-} from './randomStage'
-import { STAGES, type StageDefinition } from './stages'
-import { BattleScene } from './scene'
+} from './levels/randomStage'
+import { STAGES, type StageDefinition } from './levels/stages'
+import { BattleScene } from './rendering/scene'
 import type {
   Bullet,
   Direction,
   PlayerState,
   PowerUp,
   PowerUpName,
-  Rect,
   Tank,
 } from './types'
 import {
@@ -89,7 +88,7 @@ import {
   moveSpeed,
   nextTankLevel,
   tankHp,
-} from './values'
+} from './tankRules'
 
 type Phase =
   | 'menu'

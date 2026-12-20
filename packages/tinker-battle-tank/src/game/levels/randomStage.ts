@@ -1,6 +1,6 @@
 import clamp from 'licia/clamp'
 import seedRandom from 'licia/seedRandom'
-import { FIELD_BLOCKS } from './constants'
+import { FIELD_BLOCKS } from '../constants'
 import type { StageDefinition } from './stages'
 
 type Rnd = () => number

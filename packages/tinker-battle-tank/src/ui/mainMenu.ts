@@ -1,7 +1,7 @@
 import lpad from 'licia/lpad'
 import { t } from 'tinker-share/lib/i18n'
-import { stageSelectCount } from '../game/randomStage'
-import { STAGES } from '../game/stages'
+import { stageSelectCount } from '../game/levels/randomStage'
+import { STAGES } from '../game/levels/stages'
 import { MenuPanel } from './menuPanel'
 import { MenuRuins } from './menuRuins'
 

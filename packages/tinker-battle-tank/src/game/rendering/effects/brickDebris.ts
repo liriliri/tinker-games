@@ -1,8 +1,8 @@
 import { brick } from 'tinker-share/textures/materials/brick'
 import * as THREE from 'three'
 import random from 'licia/random'
-import type { Direction } from './types'
-import { createBrickMaterial } from './models/brick'
+import type { Direction } from '../../types'
+import { createBrickMaterial } from '../models/brick'
 
 const MAX_DEBRIS = 96
 const PIECES_PER_BRICK = 2

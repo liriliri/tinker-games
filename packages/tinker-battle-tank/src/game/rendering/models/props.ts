@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import type { PowerUpName } from '../types'
+import type { PowerUpName } from '../../types'
 import { standardMaterial } from 'tinker-share/models/vehicles/tank'
 import { spawnTank } from './tanks'
 import { mergeGroupByMaterial } from 'tinker-share/lib/three/geometry'

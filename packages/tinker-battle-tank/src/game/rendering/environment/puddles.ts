@@ -13,7 +13,7 @@ import { wetness } from 'tinker-share/textures/masks/wetness'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import random from 'licia/random'
-import { TRACK_HALF_WIDTH_REF } from './models/tanks'
+import { TRACK_HALF_WIDTH_REF } from '../models/tanks'
 
 const SNOW_RUT_LIFE = 2.4
 /** After leaving water, keep stamping for this long (shared birth time). */

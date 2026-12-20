@@ -2,8 +2,8 @@ import { snow, type SnowRutUniforms } from 'tinker-share/shaders/surfaces/snow'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import { fbm, smoothstep } from 'tinker-share/lib/math'
-import { BRICK_GRID, FIELD_BLOCKS, FIELD_SIZE, STEEL_GRID } from '../constants'
-import type { Battlefield } from '../battlefield'
+import { BRICK_GRID, FIELD_BLOCKS, FIELD_SIZE, STEEL_GRID } from '../../constants'
+import type { Battlefield } from '../../levels/battlefield'
 
 export interface SnowMaps {
   map: THREE.Texture

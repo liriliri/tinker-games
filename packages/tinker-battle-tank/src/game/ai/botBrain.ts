@@ -3,10 +3,11 @@ import filter from 'licia/filter'
 import find from 'licia/find'
 import random from 'licia/random'
 import sample from 'licia/sample'
-import { BRICK_SIZE, FIELD_BLOCKS } from './constants'
-import { isTerrainBlocking, testCollide } from './battlefield'
-import type { Battlefield } from './battlefield'
-import type { Bullet, Direction, Tank } from './types'
+import { BRICK_SIZE, FIELD_BLOCKS } from '../constants'
+import { testCollide } from '../../lib/rect'
+import { isTerrainBlocking } from '../levels/battlefield'
+import type { Battlefield } from '../levels/battlefield'
+import type { Bullet, Direction, Tank } from '../types'
 
 export interface AiContext {
   field: Battlefield

@@ -1,5 +1,5 @@
 import { Game } from './game/game'
-import { preloadEagleModel } from './game/models'
+import { preloadEagleModel } from './game/rendering/models'
 import { GameUI } from './ui/gameUI'
 import { preloadMenuAssets } from './ui/mainMenu'
 import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'

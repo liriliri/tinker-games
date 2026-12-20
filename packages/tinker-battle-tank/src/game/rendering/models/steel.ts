@@ -1,6 +1,6 @@
 import type { SteelMaps } from 'tinker-share/textures/materials/steel'
 import * as THREE from 'three'
-import { STEEL_SIZE } from '../constants'
+import { STEEL_SIZE } from '../../constants'
 
 export function createSteelGeometry() {
   return new THREE.BoxGeometry(STEEL_SIZE * 0.96, 0.38, STEEL_SIZE * 0.96)

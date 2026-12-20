@@ -18,19 +18,19 @@ import {
   HALF_FIELD,
   STEEL_GRID,
   STEEL_SIZE,
-} from './constants'
-import type { Battlefield } from './battlefield'
-import { BrickDebrisSystem } from './brickDebris'
-import { ExplosionSystem } from './explosionFx'
+} from '../constants'
+import type { Battlefield } from '../levels/battlefield'
+import { BrickDebrisSystem } from './effects/brickDebris'
+import { ExplosionSystem } from './effects/explosionFx'
 import { wetConcrete } from 'tinker-share/shaders/surfaces/wetConcrete'
 import { grade } from 'tinker-share/shaders/postprocessing/grade'
-import { createWetGroundSystem, type WetGroundSystem } from './puddles'
+import { createWetGroundSystem, type WetGroundSystem } from './environment/puddles'
 
-import { createSea, DECK_CLEARANCE, ISLAND_TOP_Y, type SeaSystem } from './sea'
+import { createSea, DECK_CLEARANCE, ISLAND_TOP_Y, type SeaSystem } from './environment/sea'
 
-import { createSkyDome } from './sky'
+import { createSkyDome } from './environment/sky'
 import { StatisticsView, type StatisticsFrame } from './statisticsView'
-import type { Bullet, Direction, PowerUp, Tank } from './types'
+import type { Bullet, Direction, PowerUp, Tank } from '../types'
 import {
   brickTintRgb,
   createBrickGeometry,

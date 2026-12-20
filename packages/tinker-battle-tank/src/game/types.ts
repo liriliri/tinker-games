@@ -1,4 +1,4 @@
-import type { TankLevel } from './models/tanks'
+import type { TankLevel } from './rendering/models/tanks'
 
 export type Direction = 'up' | 'down' | 'left' | 'right'
 
@@ -6,13 +6,6 @@ export type TankSide = 'player' | 'bot'
 
 export type PowerUpName =
   'tank' | 'star' | 'grenade' | 'timer' | 'helmet' | 'shovel'
-
-export interface Rect {
-  x: number
-  y: number
-  width: number
-  height: number
-}
 
 export interface Tank {
   id: number
