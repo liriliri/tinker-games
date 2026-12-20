@@ -1,8 +1,8 @@
-import type { QualityTier } from '../view/quality'
+import type { QualityTier } from './rendering/quality'
 /** Race session data types: cars, timing, strategy and control state. */
 import * as THREE from 'three'
 import { type TyreCompound } from 'tinker-share/models/vehicles/formula1'
-import type { VehicleResetOptions } from '../car/vehicle'
+import type { VehicleResetOptions } from './car/vehicle'
 
 export interface TyreSpec {
   labelKey: string

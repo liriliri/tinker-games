@@ -199,7 +199,7 @@ interface WeatherOptions {
 
 // -- States --
 
-/** Every field is a continuously interpolated target, so any transition between two states is valid. Units: wetness/rain 0..1; windSpeed m/s at track level; skyDim, sunScale, envScale and fogScale multipliers (fogScale on lighting.aerialStrength); mist 0..1; ev in stops; lineSwept 0..1. fogScale is BELOW 1 in the wet states because `core/engine.js` already drives `scene.fog.density` from `weather.rain` and the aerial integral MULTIPLIES with it: at fogScale 1 the product reached 10.4x dry extinction (track p05 0.35 at 150 m) and the frame lost every black, so these values land heavy rain at ~3.6x dry extinction. */
+/** Every field is a continuously interpolated target, so any transition between two states is valid. Units: wetness/rain 0..1; windSpeed m/s at track level; skyDim, sunScale, envScale and fogScale multipliers (fogScale on lighting.aerialStrength); mist 0..1; ev in stops; lineSwept 0..1. fogScale is BELOW 1 in the wet states because `game/game.ts` already drives `scene.fog.density` from `weather.rain` and the aerial integral MULTIPLIES with it: at fogScale 1 the product reached 10.4x dry extinction (track p05 0.35 at 150 m) and the frame lost every black, so these values land heavy rain at ~3.6x dry extinction. */
 export const WEATHER_STATES: Record<WeatherStateName, WeatherStateParams> = {
   dry: {
     labelKey: 'weatherDry',

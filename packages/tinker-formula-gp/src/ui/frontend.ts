@@ -1,25 +1,25 @@
-import { DEFAULT_QUALITY, QUALITY } from '../view/quality'
-import { F_NUM, F_UI } from '../ui/hudTheme'
+import { DEFAULT_QUALITY, QUALITY } from '../game/rendering/quality'
+import { F_NUM, F_UI } from './hudTheme'
 import { t } from 'tinker-share/lib/i18n'
 /** The shell around the race: menus, setup and the attract-mode camera. */
-import { formatLapTime } from '../ui/hud'
-import { TEAMS, fullGrid } from '../car/teams'
-import { WEATHER_STATES } from '../view/weather'
+import { formatLapTime } from './hud'
+import { TEAMS, fullGrid } from '../game/car/teams'
+import { WEATHER_STATES } from '../game/rendering/environment/weather'
 import type {
   ClassificationRow,
   FrontEndConfig,
   RaceControlMessage,
   RaceEngine,
   WeatherSwatchInput,
-} from './types'
+} from '../game/types'
 import {
   CAMERA_OPTIONS,
   DIFFICULTIES,
   SESSION_DEFS,
   TYRES,
   WEEKEND_FORMATS,
-} from './rules'
-import type { RaceSession } from './session'
+} from '../game/rules'
+import type { RaceSession } from '../game/session'
 
 const ATTRACT_ANGLE = 1.3
 /** Bounded sway around it: alive, but never wanders out of composition. */

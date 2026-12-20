@@ -52,7 +52,7 @@ import {
   forwardDelta,
   wrapDelta,
 } from './rules'
-import { RaceFrontEnd } from './frontend'
+import { RaceFrontEnd } from '../ui/frontend'
 
 const _v = new THREE.Vector3()
 

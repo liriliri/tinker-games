@@ -2,14 +2,14 @@
  * FORMULA GP — entry point.
  *
  * Boots the engine, installs the loading overlay, and starts the loop.
- * Everything interesting lives in src/core/engine.ts.
+ * Everything interesting lives in src/game/game.ts.
  */
 
 import { initLanguage, locale, registerI18n, t } from 'tinker-share/lib/i18n'
 import enUS from './i18n/en-US.json'
 import zhCN from './i18n/zh-CN.json'
-import { installDiagnostics, installAudit } from './core/debug'
-import { Engine } from './core/engine'
+import { installDiagnostics, installAudit } from './lib/debug'
+import { Engine } from './game/game'
 
 declare global {
   interface Window {

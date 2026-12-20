@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import lpad from 'licia/lpad'
 import { clamp } from 'tinker-share/lib/math'
-import { TEAMS } from '../../car/teams'
+import { TEAMS } from '../../../car/teams'
 import { _col } from './common'
 import { DISPLAY, canvasTexture, drawMark, fitFont } from './textures'
 export const GARAGE_SIGN_ROWS = 10

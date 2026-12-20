@@ -48,7 +48,7 @@ import {
   cloneMaps,
 } from 'tinker-share/textures/share/surface'
 
-import { TEAMS } from '../../car/teams'
+import { TEAMS } from '../../../car/teams'
 import {
   type EnvironmentCircuitSample,
   _col,

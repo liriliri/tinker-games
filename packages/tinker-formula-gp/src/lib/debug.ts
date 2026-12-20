@@ -1,4 +1,4 @@
-import type { Engine } from './engine'
+import type { Engine } from '../game/game'
 import * as THREE from 'three'
 // `Material.onBeforeCompile` is ONE slot: assigning it over a hook another
 // module installed silently drops that injection, so `?obcaudit=1` proves which

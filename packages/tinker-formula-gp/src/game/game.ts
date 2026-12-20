@@ -1,6 +1,6 @@
-import { sceneryRule, compactGeometry } from '../track/sceneryLod'
-import { DEFAULT_QUALITY, QUALITY, type QualityTier } from '../view/quality'
-import { applyDebugFlags } from './debug'
+import { sceneryRule, compactGeometry } from './rendering/track/sceneryLod'
+import { DEFAULT_QUALITY, QUALITY, type QualityTier } from './rendering/quality'
+import { applyDebugFlags } from '../lib/debug'
 /**
  * FORMULA GP — engine core. Owns the renderer, scene and fixed-timestep sim
  * loop. `debug.ts`'s obcaudit patch must be installed on
@@ -14,32 +14,32 @@ import {
   type CarModel,
   type WheelSet,
 } from 'tinker-share/models/vehicles/formula1'
-import { Input } from './input'
-import { Sky } from '../view/sky'
-import { Lighting } from '../view/lighting'
-import { PostFX } from '../view/postfx'
-import { Circuit } from '../track/circuit'
-import { Environment, type EnvironmentDetail } from '../track/environment'
+import { Input } from '../lib/input'
+import { Sky } from './rendering/environment/sky'
+import { Lighting } from './rendering/lighting'
+import { PostFX } from './rendering/postfx'
+import { Circuit } from './rendering/track/circuit'
+import { Environment, type EnvironmentDetail } from './rendering/track/environment'
 
-import { OpponentField, AIDriver, type OpponentCar } from '../car/opponents'
+import { OpponentField, AIDriver, type OpponentCar } from './car/opponents'
 
-import { fullGrid, withLivery } from '../car/teams'
+import { fullGrid, withLivery } from './car/teams'
 
-import { CameraRig } from '../view/cameras/rig'
-import type { FollowTarget } from '../view/cameras/types'
+import { CameraRig } from './rendering/cameras/rig'
+import type { FollowTarget } from './rendering/cameras/types'
 
 import { HUD } from '../ui/hud'
 import type { CarDot } from '../ui/hudTypes'
 
-import { Particles } from '../view/particles'
-import type { ParticleCar } from '../view/particleTypes'
+import { Particles } from './rendering/effects/particles'
+import type { ParticleCar } from './rendering/effects/particleTypes'
 
-import { EngineAudio } from '../audio/engine'
-import { Weather } from '../view/weather'
-import { RaceSession } from '../game/session'
-import type { RaceSnapshot as SessionRaceSnapshot } from '../game/types'
+import { EngineAudio } from '../lib/audio'
+import { Weather } from './rendering/environment/weather'
+import { RaceSession } from './session'
+import type { RaceSnapshot as SessionRaceSnapshot } from './types'
 
-import { applyWakes } from '../car/vehicle'
+import { applyWakes } from './car/vehicle'
 import { clamp } from 'tinker-share/lib/math'
 import { isInstancedMesh, isMesh } from '../lib/three'
 

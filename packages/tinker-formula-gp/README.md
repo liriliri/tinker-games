@@ -58,29 +58,26 @@ npm run dev        # Vite dev server
 npm run build      # output to dist/
 ```
 
-The car model, its livery painters and the shared procedural texture helpers live in `tinker-share`, so other games can reuse them. This package owns the championship: ten teams, twenty drivers and the grid order in `src/car/teams.ts`.
+The car model, its livery painters and the shared procedural texture helpers live in `tinker-share`, so other games can reuse them. This package defines the ten teams, twenty drivers and the grid order in `src/game/car/teams.ts`.
 
-`three` is pinned to `^0.185.1` across the whole repository, because `src/view/lighting.ts` rewrites `THREE.ShaderChunk` and depends on that version's `CSMShader`.
+`three` is pinned to `^0.185.1` across the whole repository, because `src/game/rendering/lighting.ts` rewrites `THREE.ShaderChunk` and depends on that version's `CSMShader`.
 
 ## Layout
-
-Six domains, grouped by what owns the data rather than by subsystem name.
 
 ```
 src/
   main.ts            entry point
-  core/              engine loop, input, world chunking
-  game/              race weekend flow (session, rules, types, front end)
-  car/               vehicle dynamics, opponent AI, championship roster
-  track/             circuit geometry, environment, trackside parts
-  view/              cameras, sky, lighting, post stack, weather, particles
-  ui/                heads-up display
-  audio/             synthesised engine and effects audio
+  game/              engine loop, race session and rules
+    car/             vehicle dynamics, opponent AI and championship roster
+    rendering/       lighting, post-processing and render quality
+      cameras/       cockpit and follow cameras
+      effects/       particle effects and shaders
+      environment/   sky and weather
+      track/         circuit geometry, terrain and trackside scenery
+  i18n/              translation tables
+  lib/               input, synthesised audio, diagnostics and Three.js helpers
+  ui/                menus and heads-up display
 ```
-
-Each domain folder holds one file per concern. Shared helpers that more than
-one model in the same folder needs live in that folder's `share/`; anything
-used across folders stays in `tinker-share`.
 
 ## Debug
 

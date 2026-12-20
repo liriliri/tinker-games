@@ -1,7 +1,7 @@
 /** Cockpit interior — wheel, dash, mirrors and the visor aperture. */
 import * as THREE from 'three'
 import { clamp } from 'tinker-share/lib/math'
-import { isMesh, isPoints } from '../../lib/three'
+import { isMesh, isPoints } from '../../../lib/three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { carbonFibre } from 'tinker-share/textures/materials/carbonFibre'
 import { fabric } from 'tinker-share/textures/materials/fabric'

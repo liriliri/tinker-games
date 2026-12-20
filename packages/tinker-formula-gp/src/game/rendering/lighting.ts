@@ -6,7 +6,7 @@ import {
   type CSMShader as CSMShaderChunks,
 } from 'three/addons/csm/CSMShader.js'
 
-import { Sky, aerialUniforms } from './sky'
+import { Sky, aerialUniforms } from './environment/sky'
 
 // @types/three declares CSMShader as an interface only; the addon exports the runtime chunk object under the same name.
 declare module 'three/addons/csm/CSMShader.js' {
@@ -630,7 +630,7 @@ export class Lighting {
     return blocked / total
   }
 
-  /** THE KEY HAS TO REACH THE SUBJECT: `stageSun` in `core/engine.js` authors each shot's key as a bearing off the ROAD and cannot know what is BUILT beside it — at the start line the main grandstand stands ~10 m off a 13.4 m track and is ~15 m tall, so the authored bearing lays 19 m of roof shadow across the racing surface; measured with `tools/_r5lt.mjs` (capture, re-render with the cascade lights at zero and difference), two tarmac patches in `grid` came back at direct:ambient 1.00 and 1.01, i.e. not a weak key — no key. The rescue mirrors the authored bearing about the VIEW AXIS, then lifts the sun, then falls back to the authored bearing; it moves the SKY, not just the light, and is cached against the AUTHORED (elevation, azimuth). */
+  /** THE KEY HAS TO REACH THE SUBJECT: `stageSun` in `game/game.ts` authors each shot's key as a bearing off the ROAD and cannot know what is BUILT beside it — at the start line the main grandstand stands ~10 m off a 13.4 m track and is ~15 m tall, so the authored bearing lays 19 m of roof shadow across the racing surface; measured with `tools/_r5lt.mjs` (capture, re-render with the cascade lights at zero and difference), two tarmac patches in `grid` came back at direct:ambient 1.00 and 1.01, i.e. not a weak key — no key. The rescue mirrors the authored bearing about the VIEW AXIS, then lifts the sun, then falls back to the authored bearing; it moves the SKY, not just the light, and is cached against the AUTHORED (elevation, azimuth). */
   _rescueKey(): boolean {
     if (!this.keyRescue || !this._camera) return false
     const s = this.sky
