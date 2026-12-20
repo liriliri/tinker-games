@@ -6,6 +6,7 @@
  * bypasses the ramp and is used raw (deadzone + gamma curve).
  */
 import clamp from 'licia/clamp'
+import { gamepads, type GamepadState } from 'tinker-share/lib/gamepad'
 
 /** Normalised control state produced by `Input.update()`. */
 interface ControlState {
@@ -72,7 +73,7 @@ export class Input {
   // Preserve taps shorter than one physics step.
   _tapped: Set<string>
 
-  /** Previous-frame gamepad shoulder (button 5) / downshift (button 4) state. */
+  /** Previous-frame R1 / L1, so a held shoulder only shifts once. */
   _padUp: boolean | undefined
   _padDown: boolean | undefined
 
@@ -156,11 +157,8 @@ export class Input {
     if (l) for (const cb of l) cb()
   }
 
-  _readGamepad(): Gamepad | null {
-    if (typeof navigator === 'undefined' || !navigator.getGamepads) return null
-    const pads = navigator.getGamepads()
-    for (const p of pads) if (p && p.connected) return p
-    return null
+  _readGamepad(): GamepadState | null {
+    return gamepads.first()
   }
 
   _curve(v: number): number {
@@ -179,20 +177,17 @@ export class Input {
     s.gamepad = !!pad
 
     if (pad) {
-      s.steer = this._curve(pad.axes[0] ?? 0)
-      // Triggers: analog buttons 6/7; button 0 also means full throttle.
-      const rt = pad.buttons[7]?.value ?? 0
-      const lt = pad.buttons[6]?.value ?? 0
-      s.throttle = rt
-      s.brake = lt
-      if (pad.buttons[0]?.pressed) s.throttle = Math.max(s.throttle, 1)
-      s.drs = !!pad.buttons[2]?.pressed
-      s.ers = !!pad.buttons[3]?.pressed
-      if (pad.buttons[5]?.pressed && !this._padUp) this.actions.shiftUp = true
-      if (pad.buttons[4]?.pressed && !this._padDown)
-        this.actions.shiftDown = true
-      this._padUp = pad.buttons[5]?.pressed
-      this._padDown = pad.buttons[4]?.pressed
+      s.steer = this._curve(pad.leftStick.x)
+      // Triggers stay analog; A is a digital full-throttle fallback.
+      s.throttle = pad.buttons[7]?.value ?? 0
+      s.brake = pad.buttons[6]?.value ?? 0
+      if (pad.A) s.throttle = Math.max(s.throttle, 1)
+      s.drs = pad.X
+      s.ers = pad.Y
+      if (pad.R1 && !this._padUp) this.actions.shiftUp = true
+      if (pad.L1 && !this._padDown) this.actions.shiftDown = true
+      this._padUp = pad.R1
+      this._padDown = pad.L1
     } else {
       // Keyboard: ramp toward the commanded value so it feels analog.
       const want =
