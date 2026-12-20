@@ -1,8 +1,8 @@
 import Component from 'licia/Component'
 import { t } from 'tinker-share/lib/i18n'
 import type { MazeGrid } from '../game/maze'
-import { Minimap } from './Minimap'
-import { TouchStick } from './TouchStick'
+import { Minimap } from './minimap'
+import { TouchStick } from './touchStick'
 
 export class GameUI extends Component {
   readonly touchStick: TouchStick

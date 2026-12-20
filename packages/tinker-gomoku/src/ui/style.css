@@ -36,8 +36,8 @@ button {
   font: inherit;
 }
 
-#app,
-#ui {
+#game,
+.ui-root {
   position: fixed;
   inset: 0;
 }
@@ -50,7 +50,7 @@ canvas {
   touch-action: none;
 }
 
-#ui {
+.ui-root {
   z-index: 2;
   pointer-events: none;
 }

@@ -39,7 +39,7 @@ button {
   font: inherit;
 }
 
-#app {
+#game {
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -57,7 +57,7 @@ button {
     linear-gradient(145deg, #090a0c, #14161a 55%, #0a0b0d);
 }
 
-#app::before {
+#game::before {
   position: absolute;
   inset: 0;
   opacity: 0.09;
@@ -412,7 +412,7 @@ button:focus-visible {
   }
 }
 
-#app > canvas {
+#game > canvas {
   position: absolute;
   inset: 0;
   display: block;

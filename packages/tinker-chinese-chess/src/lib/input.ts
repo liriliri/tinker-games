@@ -1,9 +1,7 @@
-import each from "licia/each";
 import throttle from "licia/throttle";
 import { gamepads } from "tinker-share/lib/gamepad";
 import type { ChessScene } from "./scene";
-import type { GameUi } from "../ui/view";
-import type { Difficulty, Mode, Phase } from "../game/state";
+import type { Phase } from "../game/state";
 
 type Cursor = { row: number; column: number };
 
@@ -27,61 +25,12 @@ type InputActions = {
   startMatch: () => void;
   openMenu: () => void;
   undo: () => void;
-  setMode: (mode: Mode) => void;
-  setDifficulty: (difficulty: Difficulty) => void;
-  toggleSound: () => void;
   unlockAudio: () => void;
   requestRender: () => void;
 };
 
-export function bindInput(
-  scene: ChessScene,
-  ui: GameUi,
-  actions: InputActions,
-) {
-  each(
-    document.querySelectorAll<HTMLButtonElement>("[data-mode]"),
-    (button) => {
-      button.addEventListener("click", () =>
-        actions.setMode(button.dataset.mode as Mode),
-      );
-    },
-  );
-  each(
-    document.querySelectorAll<HTMLButtonElement>("[data-difficulty]"),
-    (button) => {
-      button.addEventListener("click", () =>
-        actions.setDifficulty(button.dataset.difficulty as Difficulty),
-      );
-    },
-  );
-
-  ui.startButton.addEventListener("click", actions.startMatch);
-  ui.againButton.addEventListener("click", actions.startMatch);
-  ui.menuButton.addEventListener("click", actions.openMenu);
-  ui.resultMenuButton.addEventListener("click", actions.openMenu);
-  ui.undoButton.addEventListener("click", actions.undo);
-  ui.soundButton.addEventListener("click", actions.toggleSound);
-
-  each(
-    document.querySelectorAll<HTMLButtonElement>("[data-direction]"),
-    (button) => {
-      button.addEventListener("click", () => {
-        const direction = button.dataset.direction;
-        if (direction === "up") actions.moveCursor(-1, 0);
-        if (direction === "down") actions.moveCursor(1, 0);
-        if (direction === "left") actions.moveCursor(0, -1);
-        if (direction === "right") actions.moveCursor(0, 1);
-      });
-    },
-  );
-  document
-    .querySelector<HTMLButtonElement>('[data-action="place"]')!
-    .addEventListener("click", () => {
-      const cursor = actions.getCursor();
-      actions.selectCell(cursor.row, cursor.column);
-    });
-
+/** Keyboard, pointer and gamepad handling. The buttons live in the UI components. */
+export function bindInput(scene: ChessScene, actions: InputActions) {
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       if (actions.getPhase() !== "menu") actions.openMenu();

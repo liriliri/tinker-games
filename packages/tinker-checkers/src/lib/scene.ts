@@ -637,9 +637,10 @@ function updateSpeedLines(
   });
 }
 
-export function createScene(onAssetLoad: () => void = () => {}): CheckersScene {
+export function createScene(canvas: HTMLCanvasElement): CheckersScene {
   RectAreaLightUniformsLib.init();
   const renderer = new THREE.WebGLRenderer({
+    canvas,
     antialias: true,
     powerPreference: "high-performance",
   });
@@ -649,7 +650,6 @@ export function createScene(onAssetLoad: () => void = () => {}): CheckersScene {
   renderer.toneMappingExposure = 1.1;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  document.getElementById("app")!.prepend(renderer.domElement);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#0b0c0e");
@@ -671,7 +671,6 @@ export function createScene(onAssetLoad: () => void = () => {}): CheckersScene {
   floor.position.y = 0.2;
   floor.receiveShadow = true;
   scene.add(floor, makeBoardShadow(), makeBoard());
-  onAssetLoad();
 
   const cursor = makeMarker(0x3b9eff, true);
   const selected = makeMarker(0x3b9eff, true);

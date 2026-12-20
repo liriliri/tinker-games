@@ -1,9 +1,6 @@
-import type { Difficulty } from "../game/ai";
 import type { CheckersScene } from "./scene";
-import type { GameUi } from "../ui/view";
-import type { Mode, Phase } from "../game/state";
+import type { Phase } from "../game/state";
 import { COLUMNS } from "../game/rules";
-import each from "licia/each";
 
 const DIRECTIONS: Record<string, [number, number]> = {
   ArrowUp: [-1, 0],
@@ -24,41 +21,12 @@ type InputActions = {
   startMatch: () => void;
   openMenu: () => void;
   undo: () => void;
-  setMode: (mode: Mode) => void;
-  setDifficulty: (difficulty: Difficulty) => void;
-  toggleSound: () => void;
   unlockAudio: () => void;
   requestRender: () => void;
 };
 
-export function bindInput(
-  scene: CheckersScene,
-  ui: GameUi,
-  actions: InputActions,
-) {
-  each(
-    document.querySelectorAll<HTMLButtonElement>("[data-mode]"),
-    (button) => {
-      button.addEventListener("click", () =>
-        actions.setMode(button.dataset.mode as Mode),
-      );
-    },
-  );
-  each(
-    document.querySelectorAll<HTMLButtonElement>("[data-difficulty]"),
-    (button) => {
-      button.addEventListener("click", () =>
-        actions.setDifficulty(button.dataset.difficulty as Difficulty),
-      );
-    },
-  );
-  ui.startButton.addEventListener("click", actions.startMatch);
-  ui.againButton.addEventListener("click", actions.startMatch);
-  ui.menuButton.addEventListener("click", actions.openMenu);
-  ui.resultMenuButton.addEventListener("click", actions.openMenu);
-  ui.undoButton.addEventListener("click", actions.undo);
-  ui.soundButton.addEventListener("click", actions.toggleSound);
-
+/** Keyboard and pointer handling. The buttons live in the UI components. */
+export function bindInput(scene: CheckersScene, actions: InputActions) {
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       if (actions.getPhase() !== "menu") actions.openMenu();

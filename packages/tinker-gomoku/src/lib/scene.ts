@@ -153,8 +153,9 @@ function makeGridOverlay() {
   return group;
 }
 
-export function createScene(): GomokuScene {
+export function createScene(canvas: HTMLCanvasElement): GomokuScene {
   const renderer = new THREE.WebGLRenderer({
+    canvas,
     antialias: true,
     powerPreference: "high-performance",
   });
@@ -164,7 +165,6 @@ export function createScene(): GomokuScene {
   renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  document.getElementById("app")!.prepend(renderer.domElement);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#0e131a");

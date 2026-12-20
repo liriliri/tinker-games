@@ -33,7 +33,7 @@ import {
   getCameraDistance,
 } from './constants'
 import { AxisInput } from '../lib/input'
-import type { GameUI } from '../ui/GameUI'
+import type { GameUI } from '../ui/gameUI'
 import {
   braidMaze,
   BRAID_CHANCE,

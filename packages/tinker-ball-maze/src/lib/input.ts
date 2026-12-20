@@ -2,7 +2,7 @@ import clamp from 'licia/clamp'
 import isFn from 'licia/isFn'
 import once from 'licia/once'
 import { gamepads } from 'tinker-share/lib/gamepad'
-import type { TouchStick } from '../ui/TouchStick'
+import type { TouchStick } from '../ui/touchStick'
 
 type Axis = [number, number]
 

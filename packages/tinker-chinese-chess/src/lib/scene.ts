@@ -536,8 +536,9 @@ function makeBoardTopGeometry() {
   return geometry;
 }
 
-export function createScene(): ChessScene {
+export function createScene(canvas: HTMLCanvasElement): ChessScene {
   const renderer = new THREE.WebGLRenderer({
+    canvas,
     antialias: true,
     powerPreference: "high-performance",
   });
@@ -547,7 +548,6 @@ export function createScene(): ChessScene {
   renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  document.getElementById("app")!.prepend(renderer.domElement);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#11171a");

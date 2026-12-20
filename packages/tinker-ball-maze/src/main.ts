@@ -1,5 +1,5 @@
-import { Game } from './game/Game'
-import { GameUI } from './ui/GameUI'
+import { Game } from './game/game'
+import { GameUI } from './ui/gameUI'
 import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'
 import enUS from './i18n/en-US.json'
 import zhCN from './i18n/zh-CN.json'

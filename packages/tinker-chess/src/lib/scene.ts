@@ -457,9 +457,13 @@ function makeBoard(woodTextures: {
   return group
 }
 
-export function createScene(onAssetLoad: () => void = () => {}): ChessScene {
+export function createScene(
+  canvas: HTMLCanvasElement,
+  onAssetLoad: () => void = () => {},
+): ChessScene {
   RectAreaLightUniformsLib.init()
   const renderer = new THREE.WebGLRenderer({
+    canvas,
     antialias: true,
     powerPreference: 'high-performance',
   })
@@ -469,7 +473,6 @@ export function createScene(onAssetLoad: () => void = () => {}): ChessScene {
   renderer.toneMappingExposure = 1.1
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
-  document.getElementById('app')!.prepend(renderer.domElement)
 
   const scene = new THREE.Scene()
   scene.background = new THREE.Color('#0f1315')
