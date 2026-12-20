@@ -1,5 +1,5 @@
 import clamp from 'licia/clamp'
-import $class from 'licia/$class'
+import Component from 'licia/Component'
 import type { MazeGrid } from '../game/maze'
 
 const MINIMAP_SIZE = 84
@@ -20,16 +20,17 @@ function cellRect(
   return { x0, y0, x1, y1 }
 }
 
-export class Minimap {
+export class Minimap extends Component {
   private canvas: HTMLCanvasElement
-  private panel: HTMLElement
   private ctx: CanvasRenderingContext2D
   private revealed = false
   private revealPointerId: number | null = null
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(container: HTMLElement) {
+    super(container)
+    this.setHtml('<canvas id="minimap-canvas"></canvas>')
+    const canvas = this.find('#minimap-canvas').get(0) as HTMLCanvasElement
     this.canvas = canvas
-    this.panel = canvas.closest('#minimap') ?? canvas.parentElement!
     canvas.width = MINIMAP_SIZE
     canvas.height = MINIMAP_SIZE
     const ctx = canvas.getContext('2d')
@@ -38,14 +39,27 @@ export class Minimap {
     }
     this.ctx = ctx
 
-    this.panel.addEventListener('pointerdown', this.onPointerDown)
-    this.panel.addEventListener('contextmenu', this.onContextMenu)
-    this.panel.addEventListener('touchstart', this.onTouchStart, {
+    this.setup({
+      events: {
+        pointerdown: this.onPointerDown,
+        contextmenu: this.onContextMenu,
+      },
+    })
+    container.addEventListener('touchstart', this.onTouchStart, {
       passive: false,
     })
     window.addEventListener('pointerup', this.onPointerUp)
     window.addEventListener('pointercancel', this.onPointerUp)
     window.addEventListener('blur', this.clearReveal)
+  }
+
+  destroy() {
+    this.container.removeEventListener('touchstart', this.onTouchStart)
+    window.removeEventListener('pointerup', this.onPointerUp)
+    window.removeEventListener('pointercancel', this.onPointerUp)
+    window.removeEventListener('blur', this.clearReveal)
+    this.clearReveal()
+    super.destroy()
   }
 
   draw(maze: MazeGrid, ballX: number, ballY: number) {
@@ -153,7 +167,7 @@ export class Minimap {
     this.revealPointerId = event.pointerId
     this.setRevealed(true)
     try {
-      this.panel.setPointerCapture(event.pointerId)
+      this.container.setPointerCapture(event.pointerId)
     } catch {
       // Capture is optional; window pointerup still clears reveal.
     }
@@ -179,10 +193,6 @@ export class Minimap {
       return
     }
     this.revealed = revealed
-    if (revealed) {
-      $class.add(this.panel, 'is-revealed')
-    } else {
-      $class.remove(this.panel, 'is-revealed')
-    }
+    this.container.classList.toggle('is-revealed', revealed)
   }
 }

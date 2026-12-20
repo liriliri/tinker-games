@@ -1,9 +1,8 @@
 import clamp from 'licia/clamp'
-import $class from 'licia/$class'
-import $css from 'licia/$css'
 import isFn from 'licia/isFn'
 import once from 'licia/once'
 import { gamepads } from 'tinker-share/lib/gamepad'
+import type { TouchStick } from '../ui/TouchStick'
 
 type Axis = [number, number]
 
@@ -91,24 +90,8 @@ export class AxisInput {
   private touchOrigin: { x: number; y: number } | null = null
   private orientationAxis: Axis = [0, 0]
   private orientationBase: { beta: number; gamma: number } | null = null
-  private stickEl: HTMLDivElement
-  private stickKnobEl: HTMLDivElement
 
-  constructor() {
-    this.stickEl = document.createElement('div')
-    this.stickEl.className = 'touch-stick'
-    this.stickEl.setAttribute('aria-hidden', 'true')
-    this.stickEl.innerHTML = `
-      <div class="touch-stick-ring touch-stick-ring--outer"></div>
-      <div class="touch-stick-ring touch-stick-ring--inner"></div>
-      <div class="touch-stick-cross"></div>
-      <div class="touch-stick-knob"><span></span></div>
-    `
-    this.stickKnobEl = this.stickEl.querySelector(
-      '.touch-stick-knob',
-    ) as HTMLDivElement
-    document.body.appendChild(this.stickEl)
-
+  constructor(private readonly stick: TouchStick) {
     window.addEventListener('keydown', this.onKeyDown)
     window.addEventListener('keyup', this.onKeyUp)
     window.addEventListener('blur', this.onBlur)
@@ -177,7 +160,7 @@ export class AxisInput {
     this.touchPointerId = event.pointerId
     this.touchOrigin = { x: event.clientX, y: event.clientY }
     this.touchAxis = [0, 0]
-    this.showStick(event.clientX, event.clientY)
+    this.stick.show(event.clientX, event.clientY)
 
     try {
       ;(event.target as Element | null)?.setPointerCapture?.(event.pointerId)
@@ -202,7 +185,7 @@ export class AxisInput {
       applyDeadzone(stickX, STICK_DEADZONE),
       applyDeadzone(stickY, STICK_DEADZONE),
     ]
-    this.updateStickKnob(
+    this.stick.setOffset(
       stickX * TOUCH_STICK_RADIUS,
       stickY * -TOUCH_STICK_RADIUS,
     )
@@ -219,28 +202,7 @@ export class AxisInput {
     this.touchPointerId = null
     this.touchOrigin = null
     this.touchAxis = [0, 0]
-    $class.remove(this.stickEl, 'is-active')
-    this.updateStickKnob(0, 0)
-  }
-
-  private showStick(x: number, y: number) {
-    // Position while hidden so the stick doesn't jump mid-fade.
-    $class.remove(this.stickEl, 'is-active')
-    this.stickEl.style.transition = 'none'
-    $css(this.stickEl, {
-      left: `${x}px`,
-      top: `${y}px`,
-    })
-    this.updateStickKnob(0, 0)
-    void this.stickEl.offsetWidth
-    this.stickEl.style.removeProperty('transition')
-    requestAnimationFrame(() => {
-      $class.add(this.stickEl, 'is-active')
-    })
-  }
-
-  private updateStickKnob(offsetX: number, offsetY: number) {
-    $css(this.stickKnobEl, 'transform', `translate(${offsetX}px, ${offsetY}px)`)
+    this.stick.hide()
   }
 
   private ensureOrientation = once(async () => {

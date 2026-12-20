@@ -33,7 +33,7 @@ import {
   getCameraDistance,
 } from './constants'
 import { AxisInput } from '../lib/input'
-import { Minimap } from '../ui/Minimap'
+import type { GameUI } from '../ui/GameUI'
 import {
   braidMaze,
   BRAID_CHANCE,
@@ -79,9 +79,6 @@ export class Game {
   private envCamera: THREE.CubeCamera
   private ballReflection = new BallReflection()
 
-  private levelNumberEl: HTMLElement
-  private minimap: Minimap
-  private victoryFlashEl: HTMLElement
   private screenFlashPhase: ScreenFlashPhase = 'hold'
   private screenFlashStartTime = 0
   private levelReadyAt = 0
@@ -95,8 +92,11 @@ export class Game {
   private rollingSoundVolume = 0
   private lastHitSoundTime = 0
 
-  constructor() {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true })
+  constructor(
+    canvas: HTMLCanvasElement,
+    private readonly ui: GameUI,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = TONE_MAPPING_EXPOSURE
@@ -104,7 +104,6 @@ export class Game {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.renderer.setSize(window.innerWidth, window.innerHeight)
     this.renderer.setPixelRatio(window.devicePixelRatio)
-    document.body.appendChild(this.renderer.domElement)
 
     this.scene.add(new THREE.AmbientLight(0xffffff, AMBIENT_LIGHT_INTENSITY))
 
@@ -129,14 +128,7 @@ export class Game {
       this.renderer.capabilities.getMaxAnisotropy(),
     )
 
-    this.levelNumberEl = document.getElementById('level-number')!
-    this.minimap = new Minimap(
-      document.getElementById('minimap-canvas') as HTMLCanvasElement,
-    )
-    this.victoryFlashEl = document.getElementById('victory-flash')!
-    this.victoryFlashEl.style.opacity = '1'
-
-    this.axisInput = new AxisInput()
+    this.axisInput = new AxisInput(ui.touchStick)
     this.rollingSound = new Howl({
       src: ['sound/rolling.mp3'],
       loop: true,
@@ -222,7 +214,7 @@ export class Game {
     const { startX, startY } = this.levelLayout
     this.camera.position.set(startX, startY, getCameraDistance())
     this.light.position.set(startX, startY, CAMERA_LIGHT_HEIGHT)
-    this.levelNumberEl.textContent = String(level)
+    this.ui.setLevel(level)
     this.ballReflection.reset(startX, startY)
     this.shadowWarmUpFrames = 0
     this.shadowsReady = false
@@ -304,7 +296,7 @@ export class Game {
   }
 
   private renderSceneUnderWhite(flashOpacity = 1) {
-    this.victoryFlashEl.style.opacity = String(flashOpacity)
+    this.ui.setFlashOpacity(flashOpacity)
     this.renderer.toneMappingExposure = TONE_MAPPING_EXPOSURE
     setInitialSceneLighting(
       this.levelLayout!,
@@ -319,7 +311,7 @@ export class Game {
   }
 
   private finishWhiteReveal() {
-    this.victoryFlashEl.style.opacity = '0'
+    this.ui.setFlashOpacity(0)
     this.renderer.toneMappingExposure = TONE_MAPPING_EXPOSURE
     this.levelReadyAt = 0
     this.shadowWarmUpFrames = 0
@@ -330,7 +322,7 @@ export class Game {
   }
 
   private setVictoryFlashVisuals(flash: number) {
-    this.victoryFlashEl.style.opacity = String(flash)
+    this.ui.setFlashOpacity(flash)
     this.renderer.toneMappingExposure = THREE.MathUtils.lerp(
       TONE_MAPPING_EXPOSURE,
       VICTORY_FLASH_PEAK_EXPOSURE,
@@ -480,7 +472,7 @@ export class Game {
       return
     }
 
-    this.minimap.draw(this.maze, ballMesh.position.x, ballMesh.position.y)
+    this.ui.updateMinimap(this.maze, ballMesh.position.x, ballMesh.position.y)
   }
 
   private updateBallReflection(force = false) {
