@@ -28,7 +28,8 @@ import { fullGrid, withLivery } from './car/teams'
 import { CameraRig } from './rendering/cameras/rig'
 import type { FollowTarget } from './rendering/cameras/types'
 
-import { HUD } from '../ui/hud'
+import type { HUD } from '../ui/hud'
+import type { GameUI } from '../ui/gameUI'
 import type { CarDot } from '../ui/hudTypes'
 
 import { Particles } from './rendering/effects/particles'
@@ -775,8 +776,12 @@ export class Engine {
   _onResize: () => void
   _raf: number | null
 
-  constructor(container: HTMLElement, opts: EngineOptions = {}) {
-    this.container = container
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly ui: GameUI,
+    opts: EngineOptions = {},
+  ) {
+    this.container = canvas.parentElement!
     this.opts = opts
     this.running = false
     this.frozen = false
@@ -821,6 +826,7 @@ export class Engine {
     const height = this.container.clientHeight || window.innerHeight
 
     this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
       antialias: false, // SMAA in the post stack does this better
       powerPreference: 'high-performance',
       stencil: false,
@@ -848,7 +854,6 @@ export class Engine {
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.renderer.shadowMap.autoUpdate = true
     this.renderer.info.autoReset = false
-    this.container.appendChild(this.renderer.domElement)
     assets.attachRenderer(this.renderer)
 
     this.scene = new THREE.Scene()
@@ -919,7 +924,7 @@ export class Engine {
     this.rig.follow(this._target)
     this.rig.setMode('chase')
 
-    this.hud = new HUD(this.container, { circuit: this.circuit })
+    this.hud = this.ui.createHud({ circuit: this.circuit })
     this.hud.resize(width, height, Math.min(window.devicePixelRatio || 1, 2))
 
     this.particles = new Particles(this.scene)
@@ -967,7 +972,10 @@ export class Engine {
       totalLaps: this.opts.laps ?? 12,
       playerIndex: 0,
       engine: this,
+      onClassified: () => this.ui.onSessionEnd(),
     })
+    this.session._bindEngine()
+    this.ui.attachSession(this.session)
     this.session.beginSession('race', { lights: true, formation: false })
 
     this.postfx = new PostFX(this.renderer, this.scene, this.camera, {
@@ -980,7 +988,6 @@ export class Engine {
     applyDebugFlags(this)
 
     this._bindEvents()
-    this.session._bindEngine()
 
     this.field.syncModels()
     this.rig.snap()
@@ -1193,7 +1200,7 @@ export class Engine {
     this.field.syncModels(alpha)
     this.sky.update(dt)
     this.environment.update(dt)
-    this.session.frontEnd?.update(dt)
+    this.ui.update(dt)
 
     // ORDER IS LOAD BEARING. `lighting.update()` fits its shadow cascades to
     // the camera
@@ -1502,11 +1509,11 @@ export class Engine {
     this.ready = false
     this.lifetime.abort()
     if (window.FORMULA_ENGINE === this) delete window.FORMULA_ENGINE
-    this.session.dispose()
     this.rig.dispose()
     window.removeEventListener('resize', this._onResize)
     this.input.dispose()
     this.hud.dispose()
+    this.ui.destroy()
     this.particles.dispose()
     this.audio.dispose()
     this.weather.dispose()

@@ -1,15 +1,10 @@
-/**
- * FORMULA GP — entry point.
- *
- * Boots the engine, installs the loading overlay, and starts the loop.
- * Everything interesting lives in src/game/game.ts.
- */
-
-import { initLanguage, locale, registerI18n, t } from 'tinker-share/lib/i18n'
+import { initLanguage, locale, registerI18n } from 'tinker-share/lib/i18n'
+import { Engine } from './game/game'
 import enUS from './i18n/en-US.json'
 import zhCN from './i18n/zh-CN.json'
-import { installDiagnostics, installAudit } from './lib/debug'
-import { Engine } from './game/game'
+import { installAudit, installDiagnostics } from './lib/debug'
+import { GameUI } from './ui/gameUI'
+import './ui/style.css'
 
 declare global {
   interface Window {
@@ -19,70 +14,39 @@ declare global {
 
 registerI18n({ 'en-US': enUS, 'zh-CN': zhCN })
 
-async function boot() {
+async function init() {
   installAudit()
   await initLanguage()
   document.documentElement.lang = locale()
-  const app = document.getElementById('app')
-  if (!app)
-    throw new Error('Formula GP: #app container is missing from index.html')
 
-  const overlay = document.createElement('div')
-  overlay.id = 'formula-loading'
-  Object.assign(overlay.style, {
-    position: 'absolute',
-    inset: '0',
-    display: 'flex',
-    zIndex: '50',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'column',
-    background: 'radial-gradient(circle at 50% 45%, #131a24 0%, #05070c 70%)',
-    color: '#e8edf3',
-    font: '600 13px/1.6 "Helvetica Neue", Helvetica, Arial, sans-serif',
-    letterSpacing: '3px',
-    transition: 'opacity 500ms ease',
-  })
-  overlay.innerHTML = `
-  <div style="font:800 34px/1 Helvetica,Arial,sans-serif;letter-spacing:10px;margin-bottom:14px">FORMULA GP</div>
-  <div style="opacity:.55">${t('buildingCircuit')}</div>
-`
-  app.appendChild(overlay)
+  const root = document.getElementById('game')
+  if (!root)
+    throw new Error('Formula GP: #game container is missing from index.html')
 
-  const engine = new Engine(app, {
+  const canvas = document.createElement('canvas')
+  canvas.id = 'stage'
+  const uiContainer = document.createElement('div')
+  uiContainer.className = 'formula-ui'
+  root.append(canvas, uiContainer)
+
+  const ui = new GameUI(uiContainer)
+  const game = new Engine(canvas, ui, {
     timeOfDay: 15.2,
     weather: 'dry',
     laps: 24,
     detail: 'high',
   })
+  window.FORMULA_ENGINE = game
 
-  engine
-    .init()
-    .then(() => {
-      engine.start()
-      overlay.style.opacity = '0'
-      const fade = window.setTimeout(() => overlay.remove(), 550)
-      engine.lifetime.signal.addEventListener(
-        'abort',
-        () => {
-          clearTimeout(fade)
-          overlay.remove()
-        },
-        { once: true },
-      )
-
-      installDiagnostics(engine, app)
-    })
-    .catch((err: unknown) => {
-      const detail =
-        err instanceof Error ? (err.stack ?? err.message) : String(err)
-      overlay.textContent = detail
-      overlay.style.whiteSpace = 'pre-wrap'
-      overlay.style.color = '#ff6b6b'
-      console.error(err)
-    })
-
-  // Handy for debugging from the console.
-  window.FORMULA_ENGINE = engine
+  try {
+    await game.init()
+    game.start()
+    ui.hideLoading()
+    installDiagnostics(game, root)
+  } catch (error) {
+    ui.showLoadError(error)
+    console.error(error)
+  }
 }
-void boot()
+
+void init()

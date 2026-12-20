@@ -1,0 +1,730 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #05070c;
+}
+#game {
+  position: fixed;
+  inset: 0;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.formula-ui {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.formula-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  z-index: 50;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  background: radial-gradient(circle at 50% 45%, #131a24 0%, #05070c 70%);
+  color: #e8edf3;
+  font:
+    600 13px/1.6 'Helvetica Neue',
+    Helvetica,
+    Arial,
+    sans-serif;
+  letter-spacing: 3px;
+  transition: opacity 500ms ease;
+  pointer-events: auto;
+}
+.formula-loading.is-loaded {
+  opacity: 0;
+}
+.formula-loading.is-error {
+  white-space: pre-wrap;
+  color: #ff6b6b;
+}
+.formula-loading-title {
+  font:
+    800 34px/1 Helvetica,
+    Arial,
+    sans-serif;
+  letter-spacing: 10px;
+  margin-bottom: 14px;
+}
+.formula-loading-message {
+  opacity: 0.55;
+}
+
+:root {
+  --formula-num-font:
+    'DIN Condensed', 'Oswald', 'Avenir Next Condensed', 'Arial Narrow',
+    'Helvetica Neue', sans-serif;
+  --formula-ui-font:
+    'DIN Alternate', 'Roboto Condensed', 'Helvetica Neue', Helvetica, Arial,
+    sans-serif;
+}
+
+/* The root never eats input; only a live screen does. The session-intro card
+   flashes over the running game, and must not block the mouse while it does. */
+#formula-frontend {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  color: #f2f6fa;
+  font-family: var(--formula-ui-font);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+  pointer-events: none;
+}
+#formula-frontend.hidden {
+  display: none;
+}
+#formula-frontend .scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    130% 100% at 50% 34%,
+    rgba(5, 8, 14, 0.3) 0%,
+    rgba(3, 5, 9, 0.88) 80%
+  );
+  backdrop-filter: blur(3px) saturate(1.2) brightness(0.8);
+  -webkit-backdrop-filter: blur(3px) saturate(1.2) brightness(0.8);
+}
+/* The title screen keeps the car visible on the right; everything else centres. */
+#formula-frontend.title .scrim {
+  background: linear-gradient(
+    101deg,
+    rgba(3, 5, 9, 0.95) 0%,
+    rgba(3, 5, 9, 0.88) 30%,
+    rgba(4, 7, 12, 0.34) 58%,
+    rgba(3, 5, 9, 0.24) 76%,
+    rgba(3, 5, 9, 0.66) 100%
+  );
+  backdrop-filter: blur(1.5px) saturate(1.3) brightness(0.92);
+  -webkit-backdrop-filter: blur(1.5px) saturate(1.3) brightness(0.92);
+}
+#formula-frontend .screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity 0.28s ease,
+    transform 0.28s ease;
+}
+#formula-frontend .screen.left {
+  align-items: flex-start;
+  padding-left: clamp(48px, 7vw, 120px);
+}
+#formula-frontend .screen.on {
+  opacity: 1;
+  transform: none;
+}
+#formula-frontend .screen.off {
+  pointer-events: none;
+  display: none;
+}
+
+#formula-frontend .panel {
+  position: relative;
+  background: linear-gradient(
+    180deg,
+    rgba(17, 22, 31, 0.72),
+    rgba(6, 9, 14, 0.86)
+  );
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 22px 60px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(14px) saturate(1.3) brightness(0.76);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3) brightness(0.76);
+  clip-path: polygon(
+    0 0,
+    calc(100% - 22px) 0,
+    100% 22px,
+    100% 100%,
+    22px 100%,
+    0 calc(100% - 22px)
+  );
+}
+#formula-frontend .panel > .rule {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    #c4202c 0%,
+    rgba(196, 32, 44, 0.25) 62%,
+    rgba(196, 32, 44, 0) 100%
+  );
+}
+
+#formula-frontend .lab {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2.1px;
+  color: rgba(223, 233, 243, 0.38);
+  text-transform: uppercase;
+}
+#formula-frontend .num {
+  font-family: var(--formula-num-font);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── title ─────────────────────────────────────────────────────────────── */
+#formula-frontend .wordmark {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  margin-bottom: 6px;
+  animation: apx-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes apx-in {
+  from {
+    opacity: 0;
+    transform: translateX(-26px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+#formula-frontend .wordmark b {
+  font-family: var(--formula-num-font);
+  font-size: 104px;
+  line-height: 0.84;
+  font-weight: 700;
+  letter-spacing: 8px;
+  transform: skewX(-11deg);
+  background: linear-gradient(180deg, #ffffff 8%, #c9d6e4 62%, #7d8fa3 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 22px rgba(0, 0, 0, 0.7));
+}
+#formula-frontend .wordmark i {
+  font-family: var(--formula-num-font);
+  font-style: normal;
+  font-size: 104px;
+  line-height: 0.84;
+  font-weight: 700;
+  letter-spacing: 6px;
+  transform: skewX(-11deg);
+  color: #ff2f3b;
+  text-shadow: 0 0 34px rgba(255, 47, 59, 0.55);
+}
+#formula-frontend .tagline {
+  font-size: 11.5px;
+  letter-spacing: 6.5px;
+  font-weight: 700;
+  color: rgba(223, 233, 243, 0.72);
+  margin-bottom: 30px;
+}
+#formula-frontend .speedline {
+  height: 2px;
+  width: 430px;
+  margin-bottom: 26px;
+  background: linear-gradient(
+    90deg,
+    #ff2f3b 0%,
+    #ffffff 34%,
+    #33ccff 66%,
+    rgba(51, 204, 255, 0) 100%
+  );
+}
+
+#formula-frontend .menu {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 430px;
+  padding: 14px 0;
+  position: relative;
+}
+#formula-frontend .screen.left .menu:before {
+  content: '';
+  position: absolute;
+  left: -26px;
+  right: -40px;
+  top: 0;
+  bottom: 0;
+  z-index: -1;
+  background: linear-gradient(
+    96deg,
+    rgba(8, 12, 18, 0.8),
+    rgba(8, 12, 18, 0.3) 72%,
+    rgba(8, 12, 18, 0)
+  );
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+}
+#formula-frontend .brandbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 0 clamp(48px, 7vw, 120px);
+  background: linear-gradient(0deg, rgba(3, 5, 9, 0.92), rgba(3, 5, 9, 0));
+  font-size: 9.5px;
+  letter-spacing: 2.4px;
+  font-weight: 700;
+  color: rgba(223, 233, 243, 0.42);
+}
+#formula-frontend .brandbar b {
+  color: rgba(223, 233, 243, 0.8);
+  font-weight: 700;
+}
+#formula-frontend .brandbar .dot {
+  width: 4px;
+  height: 4px;
+  background: #ff2f3b;
+  border-radius: 50%;
+}
+#formula-frontend .item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 50px;
+  padding: 0 18px;
+  cursor: pointer;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.055),
+    rgba(255, 255, 255, 0.012)
+  );
+  border-left: 3px solid rgba(255, 255, 255, 0.14);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    transform 0.16s ease;
+}
+#formula-frontend .item .k {
+  font-family: var(--formula-num-font);
+  font-size: 15px;
+  color: rgba(223, 233, 243, 0.34);
+  width: 22px;
+}
+#formula-frontend .item .t {
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: 2.6px;
+}
+#formula-frontend .item .d {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  color: rgba(223, 233, 243, 0.4);
+}
+#formula-frontend .item:hover,
+#formula-frontend .item.sel {
+  background: linear-gradient(
+    90deg,
+    rgba(196, 32, 44, 0.55),
+    rgba(196, 32, 44, 0.06)
+  );
+  border-left-color: #ff2f3b;
+  transform: translateX(5px);
+}
+#formula-frontend .item.sel .t {
+  color: #fff;
+}
+#formula-frontend .hint {
+  margin-top: 34px;
+  font-size: 10px;
+  letter-spacing: 2.6px;
+  color: rgba(223, 233, 243, 0.3);
+}
+
+/* ── setup ─────────────────────────────────────────────────────────────── */
+#formula-frontend .sheet {
+  width: min(1180px, 92vw);
+  max-height: 88vh;
+  max-height: 88dvh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 22px;
+}
+#formula-frontend .sheet > .head,
+#formula-frontend .sheet > .foot {
+  flex-shrink: 0;
+}
+#formula-frontend .sheet > .body {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+#formula-frontend .head {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 22px;
+  background: linear-gradient(
+    90deg,
+    rgba(196, 32, 44, 0.92) 0%,
+    rgba(120, 16, 26, 0.5) 58%,
+    rgba(10, 14, 20, 0.16) 100%
+  );
+}
+#formula-frontend .head h2 {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 3.4px;
+  margin: 0;
+}
+#formula-frontend .head .sub {
+  margin-left: auto;
+  font-size: 10.5px;
+  letter-spacing: 2.4px;
+  color: rgba(255, 255, 255, 0.62);
+}
+#formula-frontend .body {
+  padding: 22px 24px 4px;
+  display: grid;
+  gap: 20px;
+}
+#formula-frontend .row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+}
+#formula-frontend .row.top {
+  align-items: start;
+}
+#formula-frontend .row.top > .lab {
+  padding-top: 9px;
+}
+#formula-frontend .opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#formula-frontend .opt {
+  padding: 8px 15px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.7px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  color: rgba(233, 240, 248, 0.72);
+  transition: all 0.14s ease;
+}
+#formula-frontend .opt:hover {
+  background: rgba(255, 255, 255, 0.11);
+  color: #fff;
+}
+#formula-frontend .opt.on {
+  background: linear-gradient(
+    90deg,
+    rgba(51, 204, 255, 0.3),
+    rgba(51, 204, 255, 0.1)
+  );
+  border-color: #33ccff;
+  color: #fff;
+  box-shadow: 0 0 18px rgba(51, 204, 255, 0.22);
+}
+#formula-frontend .opt .sw {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  vertical-align: -1px;
+  border-radius: 1px;
+  box-shadow: 0 0 7px currentColor;
+}
+
+#formula-frontend .cars {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  max-height: 250px;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+#formula-frontend .card {
+  position: relative;
+  padding: 9px 10px 9px 13px;
+  cursor: pointer;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.05),
+    rgba(255, 255, 255, 0.012)
+  );
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  transition: all 0.14s ease;
+  overflow: hidden;
+}
+#formula-frontend .card:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--c);
+}
+#formula-frontend .card:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+#formula-frontend .card.on {
+  border-color: var(--c);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--c) 42%, transparent),
+    rgba(255, 255, 255, 0.02)
+  );
+  box-shadow: 0 0 20px -6px var(--c);
+}
+#formula-frontend .card .nm {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+}
+#formula-frontend .card .tm {
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  color: rgba(223, 233, 243, 0.46);
+  margin-top: 2px;
+}
+#formula-frontend .card .no {
+  position: absolute;
+  right: 9px;
+  top: 6px;
+  font-family: var(--formula-num-font);
+  font-size: 22px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.2);
+  transform: skewX(-11deg);
+}
+
+#formula-frontend .foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px 24px 0;
+  margin-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+#formula-frontend .btn {
+  padding: 12px 26px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2.6px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #e9f0f8;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  transition: all 0.15s ease;
+}
+#formula-frontend .btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+#formula-frontend .btn.go {
+  background: linear-gradient(90deg, #c4202c, #8a121c);
+  border-color: #ff4a55;
+  color: #fff;
+  box-shadow: 0 0 26px -6px rgba(255, 60, 70, 0.85);
+}
+#formula-frontend .btn.go:hover {
+  background: linear-gradient(90deg, #e12734, #a4141f);
+}
+#formula-frontend .spacer {
+  margin-left: auto;
+}
+#formula-frontend .start-hint {
+  margin-right: 14px;
+}
+
+@media (max-width: 640px) {
+  #formula-frontend .sheet .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  #formula-frontend .sheet .cars {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr));
+  }
+  #formula-frontend .start-hint {
+    display: none;
+  }
+}
+
+/* ── results ───────────────────────────────────────────────────────────── */
+#formula-frontend table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+#formula-frontend th {
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: rgba(223, 233, 243, 0.38);
+  font-weight: 700;
+  text-align: left;
+  padding: 0 8px 8px;
+  text-transform: uppercase;
+}
+#formula-frontend td {
+  padding: 4px 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+#formula-frontend tr.me td {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.17),
+    rgba(255, 255, 255, 0.06) 55%,
+    rgba(255, 255, 255, 0.03)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.1);
+}
+#formula-frontend tr.me td.p {
+  color: #fff;
+}
+#formula-frontend tr.podium td.p {
+  color: #ffd21e;
+}
+#formula-frontend tr.gone td {
+  color: rgba(223, 233, 243, 0.32);
+}
+#formula-frontend th.r,
+#formula-frontend td.p,
+#formula-frontend td.t,
+#formula-frontend td.pts {
+  text-align: right;
+}
+#formula-frontend td.p {
+  font-family: var(--formula-num-font);
+  font-size: 17px;
+  font-weight: 700;
+  width: 38px;
+}
+#formula-frontend td.t {
+  font-family: var(--formula-num-font);
+  font-size: 14.5px;
+  font-variant-numeric: tabular-nums;
+}
+#formula-frontend td.pts {
+  font-family: var(--formula-num-font);
+  font-size: 15px;
+  color: #22e07c;
+  width: 44px;
+}
+#formula-frontend td.c {
+  width: 5px;
+  padding: 0;
+}
+#formula-frontend td.c span {
+  display: block;
+  width: 5px;
+  height: 19px;
+  box-shadow: 0 0 8px -1px currentColor;
+}
+#formula-frontend .scroll {
+  max-height: 66vh;
+  overflow-y: auto;
+  padding: 0 24px 14px;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    #000 0,
+    #000 calc(100% - 26px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    #000 0,
+    #000 calc(100% - 26px),
+    transparent 100%
+  );
+}
+#formula-frontend .purple {
+  color: #c264ff;
+}
+#formula-frontend .fl {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  margin-left: 6px;
+  vertical-align: 2px;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 7px solid #c264ff;
+}
+
+/* ── pause ─────────────────────────────────────────────────────────────── */
+#formula-frontend .pause {
+  width: 380px;
+  padding: 0 0 20px;
+}
+#formula-frontend .slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#formula-frontend input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  outline: none;
+}
+#formula-frontend input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 16px;
+  background: #33ccff;
+  cursor: pointer;
+  box-shadow: 0 0 12px rgba(51, 204, 255, 0.7);
+}
+#formula-frontend .val {
+  font-family: var(--formula-num-font);
+  font-size: 15px;
+  width: 46px;
+  text-align: right;
+  color: #33ccff;
+}
+
+/* ── session intro banner ──────────────────────────────────────────────── */
+#formula-frontend .intro {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 34%;
+  text-align: center;
+  pointer-events: none;
+}
+#formula-frontend .intro .big {
+  font-family: var(--formula-num-font);
+  font-size: 74px;
+  font-weight: 700;
+  letter-spacing: 9px;
+  transform: skewX(-11deg);
+  text-shadow: 0 8px 40px rgba(0, 0, 0, 0.85);
+}

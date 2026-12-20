@@ -52,7 +52,6 @@ import {
   forwardDelta,
   wrapDelta,
 } from './rules'
-import { RaceFrontEnd } from '../ui/frontend'
 
 const _v = new THREE.Vector3()
 
@@ -114,8 +113,7 @@ export class RaceSession {
   declare state: RaceCarState[]
   declare standings: RaceCarState[]
 
-  declare uiMode: boolean | 'auto'
-  declare frontEnd: RaceFrontEnd | null
+  private readonly onClassified?: () => void
 
   declare _ref?: ReferenceLap | null
   declare _lightHold?: number
@@ -140,8 +138,8 @@ export class RaceSession {
     sessionType = 'race',
     format = 'quick',
     difficulty = 'pro',
-    ui = 'auto',
     seed = 7,
+    onClassified,
   }: RaceSessionOptions) {
     this.circuit = circuit
     this.cars = cars
@@ -152,6 +150,7 @@ export class RaceSession {
     this.weather = weather
     this.engine = engine
     this.difficulty = difficulty
+    this.onClassified = onClassified
     this.rng = makeRng(hashSeed(`race:${seed}`))
 
     this.time = 0 // session clock, seconds since update() began
@@ -200,12 +199,6 @@ export class RaceSession {
 
     this.standings = []
     this._rank()
-
-    this.uiMode = ui
-    this.frontEnd = null
-    if (ui !== false && typeof document !== 'undefined') {
-      this.frontEnd = new RaceFrontEnd(this, { auto: ui === 'auto' })
-    }
   }
 
   _makeState(c: RaceCar, i: number): RaceCarState {
@@ -303,7 +296,6 @@ export class RaceSession {
     this.setDifficulty(this.difficulty)
     // The reference lap needs the field's speed profile, which only exists now.
     this._syncStrategy()
-    this.frontEnd?.onEngineReady()
   }
 
   /** Find the marshal-post flag instances. Only the per-instance atlas cell is rewritten, never the geometry. */
@@ -1655,7 +1647,7 @@ export class RaceSession {
     if (this.classification) return this.classification
     this.phase = 'classified'
     this.classification = this.classify()
-    this.frontEnd?.onSessionEnd(this.classification)
+    this.onClassified?.()
     return this.classification
   }
 
@@ -1925,7 +1917,6 @@ export class RaceSession {
     if (last && last.title === title && last.text === text) return
     this.messages.push({ title, text, kind, ttl: 6.5, t: this.time })
     if (this.messages.length > 6) this.messages.shift()
-    this.frontEnd?.onMessage?.(this.messages[this.messages.length - 1])
   }
 
   _pruneMessages(dt: number): void {
@@ -2083,11 +2074,6 @@ export class RaceSession {
     }
     out.length = n
     return out
-  }
-
-  dispose(): void {
-    this.frontEnd?.dispose()
-    this.frontEnd = null
   }
 }
 

@@ -292,8 +292,8 @@ export interface RaceSessionOptions {
   sessionType?: string
   format?: string
   difficulty?: string
-  ui?: boolean | 'auto'
   seed?: number
+  onClassified?: () => void
 }
 
 export interface BeginSessionOptions {
@@ -561,7 +561,6 @@ export interface FrontEndConfig {
   format: string
   driver: number
   livery: number
-  circuit: number
   weather: string
   difficulty: string
   laps: number
