@@ -1,43 +1,4 @@
-/**
- * FORMULA GP — vehicle dynamics.
- *
- * A planar rigid body (surge / sway / yaw) coupled to a heave / pitch / roll
- * model of the sprung mass over four unsprung masses, driven by Pacejka tyres
- * with combined slip, a ground-effect aero map, a fuel-flow-limited V6 hybrid,
- * a sequential box, a clutch-pack LSD, carbon brakes and tyre state.
- *
- * INTEGRATION
- *   `step(dt)` is called at the sim rate (1/60) and internally substeps at a
- *   fixed 240 Hz. Damper and tyre-carcass forces — the two stiff terms — are
- *   integrated with implicit damping so the vertical model cannot ring or
- *   explode no matter how hard the car hits a kerb.
- *
- * FRAME (matches car/chassis.js)
- *   F = forward = (-sin psi, 0, -cos psi)   R = right = (cos psi, 0, -sin psi)
- *   u = velocity along F, v = velocity along R, r = yaw rate (+ve = LEFT)
- *   steer angle delta > 0 turns the wheels to the RIGHT
- *   wheel order is ALWAYS [FL, FR, RL, RR]
- *
- *   `vehicle.position` is the MODEL origin (what the renderer consumes). The
- *   dynamics run at the real centre of gravity, which sits `cgBehind` metres
- *   further back so the car carries a proper 45/55 rearward weight split while
- *   the chassis mesh stays where chassis.js put it.
- *
- * PUBLIC API
- *   new Vehicle({ circuit, config, id })
- *   vehicle.reset({ s, lateral, speed })
- *   vehicle.setControls({steer, throttle, brake, drs, ers, shiftUp, shiftDown, autoGearbox})
- *   vehicle.setAssists({ traction, abs, stability })
- *   vehicle.setSetup({ ... })              live suspension / aero / diff tuning
- *   vehicle.step(dt)
- *   vehicle.pose        { position, quaternion }
- *   vehicle.telemetry   see _updateTelemetry()
- *   vehicle.corneringLimit(speed)          peak lateral m/s^2 (AI speed profile)
- *   vehicle.surfaceProbe = (worldPos) => ({ grip, drag })     injected by the game
- *   vehicle.wake        { dirty, tow, gap } written by applyWakes()
- *   applyWakes(cars, circuit)              dirty air / slipstream for the field
- *   DEFAULT_CONFIG
- */
+/** FORMULA GP — vehicle dynamics: a planar rigid body (surge / sway / yaw) coupled to a heave / pitch / roll model of the sprung mass over four unsprung masses, driven by Pacejka tyres with combined slip, a ground-effect aero map, a fuel-flow-limited V6 hybrid, a sequential box, a clutch-pack LSD, carbon brakes and tyre state. INTEGRATION: `step(dt)` runs at the sim rate (1/60) and substeps at a fixed 240 Hz, with damper and tyre-carcass forces — the two stiff terms — integrated with implicit damping so the vertical model cannot ring or explode no matter how hard the car hits a kerb; FRAME (matches car/chassis.js): F = forward = (-sin psi, 0, -cos psi), R = right = (cos psi, 0, -sin psi), u = velocity along F, v = velocity along R, r = yaw rate (+ve = LEFT), steer angle delta > 0 turns the wheels to the RIGHT, wheel order is ALWAYS [FL, FR, RL, RR], and `vehicle.position` is the MODEL origin (what the renderer consumes) while the dynamics run at the real centre of gravity, `cgBehind` metres further back, so the car carries a proper 45/55 rearward weight split while the chassis mesh stays where chassis.js put it. */
 
 import * as THREE from 'three'
 import { clamp, lerp } from 'tinker-share/lib/math'
@@ -365,8 +326,8 @@ const DEFAULT_CONFIG: VehicleConfig = {
   wheelInertia: 1.45, // kg m^2 incl. disc, upright and driveshaft share
 
   // ---- aerodynamics --------------------------------------------------------
-  // F = 0.5 rho C v^2. clA ~ 4.9 / cdA ~ 1.28 gives ~5 g at 300 km/h and a
-  // ~335 km/h terminal speed on the available power — both F1-realistic.
+  // F = 0.5 rho C v^2. clA ~ 4.9 / cdA ~ 1.28 gives ~5 g at 300 km/h and a ~335
+  // km/h terminal speed on the available power — both F1-realistic.
   rho: 1.225,
   clA: 4.9,
   cdA: 1.28,
@@ -928,11 +889,7 @@ export class Vehicle {
 
   // -- integration -----------------------------------------------------------
 
-  /**
-   * Advance the simulation. `dt` is the sim step (1/60); internally the model
-   * runs at a fixed 240 Hz so tyre relaxation, wheel spin and the suspension stay
-   * well inside their stability limits.
-   */
+  /** Advance the simulation. `dt` is the sim step (1/60); internally the model runs at a fixed 240 Hz so tyre relaxation, wheel spin and the suspension stay well inside their stability limits. */
   step(dt: number): void {
     if (!(dt > 0)) return
     const n = clamp(Math.round(dt * 240), 1, 8)
@@ -1463,8 +1420,9 @@ export class Vehicle {
     const throttle = clamp(this.controls.throttle, 0, 1)
     const ratio = cfg.gearRatios[this.gear - 1] * cfg.finalDrive
 
-    // 0, so the wheels never turn, so `geared` stays 0. Measured before the fix:
-    // bit-identical — `lock` saturates at 1 above ~35 km/h) or a throttle-fed
+    // 0, so the wheels never turn, so `geared` stays 0. Measured before the
+    // fix: bit-identical — `lock` saturates at 1 above ~35 km/h) or a
+    // throttle-fed
     const geared = this._gearedRpm()
     const lock = clamp(
       (geared - cfg.idleRpm * 0.55) / (cfg.idleRpm * 0.5),
@@ -1597,11 +1555,7 @@ export class Vehicle {
     this.lastShift = { dir, at: this.trackS }
   }
 
-  /**
-   * Clutch-pack LSD: preload plus a torque-sensitive ramp, different on power
-   * and on the overrun. Returns the torque added to the LEFT rear and removed
-   * from the right, so the diff can only move torque across the axle.
-   */
+  /** Clutch-pack LSD: preload plus a torque-sensitive ramp, different on power and on the overrun. Returns the torque added to the LEFT rear and removed from the right, so the diff can only move torque across the axle. */
   _differential(driveTorque: number): number {
     const cfg = this.cfg
     const dOmega = this.wheelOmega[2] - this.wheelOmega[3]
@@ -1882,16 +1836,13 @@ export class Vehicle {
     t.brakeBias = cfg.brakeBias
   }
 
-  /**
-   * Peak lateral acceleration the car can sustain at `speed`, m/s^2. The AI's
-   * speed profile is built from this, so it must reflect the same aero map and
-   * load-sensitive tyre the physics actually uses.
-   */
+  /** Peak lateral acceleration the car can sustain at `speed`, m/s^2. The AI's speed profile is built from this, so it must reflect the same aero map and load-sensitive tyre the physics actually uses. */
   corneringLimit(speed: number): number {
     const cfg = this.cfg
     // This function is the AI's ONLY model of what the car can do (three call
     // sites, all in `ai/opponents.js`), so if it is optimistic the whole field
-    // 28 mm front ride height compresses to ~4 mm by 90 m/s — measured), and the
+    // 28 mm front ride height compresses to ~4 mm by 90 m/s — measured), and
+    // the
     const down =
       0.5 * cfg.rho * cfg.clA * speed * speed * cfg.aeroEffectiveProfile
     const total = cfg.mass * G + down

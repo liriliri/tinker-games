@@ -1,4 +1,4 @@
-import { DEFAULT_QUALITY } from '../view/quality'
+import { DEFAULT_QUALITY, QUALITY } from '../view/quality'
 import { F_NUM, F_UI } from '../ui/hudTheme'
 import { t } from 'tinker-share/lib/i18n'
 /** The shell around the race: menus, setup and the attract-mode camera. */
@@ -13,7 +13,13 @@ import type {
   RaceEngine,
   WeatherSwatchInput,
 } from './types'
-import { DIFFICULTIES, SESSION_DEFS, TYRES, WEEKEND_FORMATS } from './rules'
+import {
+  CAMERA_OPTIONS,
+  DIFFICULTIES,
+  SESSION_DEFS,
+  TYRES,
+  WEEKEND_FORMATS,
+} from './rules'
 import type { RaceSession } from './session'
 
 const ATTRACT_ANGLE = 1.3
@@ -185,10 +191,7 @@ const CSS = `
   transform:skewX(-11deg);text-shadow:0 8px 40px rgba(0,0,0,.85)}
 `
 
-/**
- * Colour a weather swatch from what the state actually does, not its name, so a
- * new entry in `WEATHER_STATES` gets a sensible chip for free.
- */
+/** Colour a weather swatch from what the state actually does, not its name, so a new entry in `WEATHER_STATES` gets a sensible chip for free. */
 function weatherSwatch(w: WeatherSwatchInput): string {
   if ((w.rain ?? 0) > 0.5) return '#2f6fc8'
   if ((w.rain ?? 0) > 0.04) return '#3399ff'
@@ -197,13 +200,7 @@ function weatherSwatch(w: WeatherSwatchInput): string {
   return '#ffd21e'
 }
 
-/**
- * The game shell: title, setup, pause, settings and results.
- *
- * It drives the engine through the documented public API only — `engine.frozen`,
- * `rig.setMode`, `hud.setVisible`, `weather.setState`, `audio.setMasterVolume` —
- * so it stays valid as those modules evolve.
- */
+/** The game shell: title, setup, pause, settings and results. It drives the engine through the documented public API only — `engine.frozen`, `rig.setMode`, `hud.setVisible`, `weather.setState`, `audio.setMasterVolume` — so it stays valid as those modules evolve. */
 export class RaceFrontEnd {
   declare session: RaceSession
   declare engine: RaceEngine | null
@@ -269,8 +266,6 @@ export class RaceFrontEnd {
     if (auto && !this.hidden) this.mount()
   }
 
-  // ── mounting ────────────────────────────────────────────────────────────
-
   mount() {
     if (this._root || typeof document === 'undefined') return
     if (!document.getElementById('formula-frontend-css')) {
@@ -321,13 +316,7 @@ export class RaceFrontEnd {
     if (this.visible) this._enterAttract()
   }
 
-  // ── engine control ──────────────────────────────────────────────────────
-
-  /**
-   * Attract mode: the sim is frozen on a formed-up grid and the hero rig makes a
-   * slow three-quarter orbit of the player car, so the menu sits over a live
-   * render rather than a still.
-   */
+  /** Attract mode: the sim is frozen on a formed-up grid and the hero rig makes a slow three-quarter orbit of the player car, so the menu sits over a live render. */
   _enterAttract() {
     const e = this.engine
     if (!e) return
@@ -354,8 +343,8 @@ export class RaceFrontEnd {
     e.rig.orbitRadius = 11.5
     e.rig.orbitHeight = 1.55
     e.rig.orbitDolly = 0.25
-    // `orbitLead` shifts the subject the OPPOSITE way to what its name
-    // suggests from this angle: negative pushes the car right, off the menu.
+    // `orbitLead` shifts the subject the OPPOSITE way to what its name suggests
+    // from this angle: negative pushes the car right, off the menu.
     e.rig.orbitLead = -0.28
     e.rig.orbitFov = 29
     // The rig's own drift accumulates without bound, which would rotate this
@@ -377,8 +366,6 @@ export class RaceFrontEnd {
     e.rig?.setMode?.(this.config.camera)
     e.audio?.resume?.()
   }
-
-  // ── screens ─────────────────────────────────────────────────────────────
 
   show(name: string | null): void {
     if (this.hidden) return
@@ -422,8 +409,6 @@ export class RaceFrontEnd {
     this.show(null)
   }
 
-  // ── title ───────────────────────────────────────────────────────────────
-
   _title() {
     const c = this.session.circuit
     const items = [
@@ -455,8 +440,6 @@ export class RaceFrontEnd {
         <span style="margin-left:auto">${t('techBadge')}</span>
       </div>`
   }
-
-  // ── setup ───────────────────────────────────────────────────────────────
 
   _setup() {
     const c = this.config
@@ -550,8 +533,6 @@ export class RaceFrontEnd {
       </div>`
   }
 
-  // ── pause ───────────────────────────────────────────────────────────────
-
   _pause() {
     const s = this.session
     const snap = s.snapshot()
@@ -566,8 +547,8 @@ export class RaceFrontEnd {
     const tyre = TYRES[st.compound] ?? TYRES.medium
     const laps = Math.max(1, s.totalLaps)
     // Laps of fuel in hand. This uses the burn rate race control actually
-    // calibrated (`_fuelPerLap`, which carries a 0.8-lap reserve) rather than the
-    // flat `103 / laps` the HUD assumes, so the number is the truth.
+    // calibrated (`_fuelPerLap`, which carries a 0.8-lap reserve) rather than
+    // the flat `103 / laps` the HUD assumes, so the number is the truth.
     const perLap = s._fuelPerLap || 103 / laps
     const margin = st.fuel / perLap - (laps - snap.lapsDone)
     const row = (caption: string, value: string, colour?: string) => `
@@ -611,8 +592,6 @@ export class RaceFrontEnd {
       </div>`
   }
 
-  // ── settings ────────────────────────────────────────────────────────────
-
   _settings() {
     const c = this.config
     const opt = (v: string | number, caption: string, on: boolean) =>
@@ -623,10 +602,12 @@ export class RaceFrontEnd {
         <div class="head"><h2>${t('settings')}</h2><div class="sub">FORMULA GP</div></div>
         <div class="body">
           <div class="row"><div class="lab">${t('camera')}</div><div class="opts" data-group="camera">
-            ${['chase', 'cockpit', 'halo', 'bumper', 'tv', 'hero', 'wide'].map((m) => opt(m, m.toUpperCase(), m === c.camera)).join('')}
+            ${CAMERA_OPTIONS.map((m) => opt(m.id, m.labelKey, m.id === c.camera)).join('')}
           </div></div>
           <div class="row"><div class="lab">${t('quality')}</div><div class="opts" data-group="quality">
-            ${['low', 'medium', 'high', 'ultra'].map((q) => opt(q, q.toUpperCase(), c.quality === q)).join('')}
+            ${Object.entries(QUALITY)
+              .map(([q, tier]) => opt(q, tier.labelKey, c.quality === q))
+              .join('')}
           </div></div>
           <div class="row"><div class="lab">${t('hud')}</div><div class="opts" data-group="hud">
             ${opt('1', 'hudBroadcast', c.hud)}${opt('0', 'off', !c.hud)}
@@ -649,8 +630,6 @@ export class RaceFrontEnd {
         <div class="foot"><div class="btn" data-act="back">${t('back')}</div></div>
       </div>`
   }
-
-  // ── results ─────────────────────────────────────────────────────────────
 
   _results() {
     const s = this.session
@@ -700,8 +679,6 @@ export class RaceFrontEnd {
         </div>
       </div>`
   }
-
-  // ── interaction ─────────────────────────────────────────────────────────
 
   _wire(el: HTMLElement): void {
     el.addEventListener('click', (ev: MouseEvent) => {
@@ -869,7 +846,6 @@ export class RaceFrontEnd {
     this._flashIntro(s.def.labelKey)
   }
 
-  /** A short broadcast-style session title card. */
   _flashIntro(text: string): void {
     if (!this._root) return
     this._root.querySelector('.intro')?.remove()
@@ -913,7 +889,6 @@ export class RaceFrontEnd {
       return
     }
     if (!this.visible) {
-      // In-game shortcuts owned by the shell.
       if (e.code === 'KeyB') {
         this.session.requestPit()
       }
@@ -944,8 +919,6 @@ export class RaceFrontEnd {
       items[i]?.click()
     }
   }
-
-  // ── session hooks ───────────────────────────────────────────────────────
 
   onSessionEnd(_classification?: ClassificationRow[] | null): void {
     if (this.hidden) return

@@ -1,19 +1,4 @@
-/**
- * FORMULA GP — physically based atmosphere, clouds and time of day.
- *
- * CONVENTIONS
- *   `sunDirection` is a UNIT vector FROM the origin TOWARD the sun. +Y is up.
- *   Azimuth 0 = +Z ("north"), increasing toward +X ("east").
- *   Radiance is scene-referred linear and ABSOLUTE.
- *
- * Measured in `chase` at 15:20: zenith 0.31, mid-sky 0.41, cloud base ~0.20,
- * brightest sunlit cloud 1.35, sun disc ~20.
- *
- * `installAerialPerspective()` replaces three's fog chunks with a height-falloff
- * in-scatter model; its uniforms are injected into `THREE.ShaderLib` as
- * Float32Arrays, which `UniformsUtils.clone` copies BY REFERENCE, so every lit
- * material shares one set of live uniforms.
- */
+/** FORMULA GP — physically based atmosphere, clouds and time of day. `sunDirection` is a UNIT vector from the origin TOWARD the sun; +Y is up and azimuth 0 = +Z ("north"), increasing toward +X ("east"). Radiance is scene-referred linear and ABSOLUTE. Measured in `chase` at 15:20: zenith 0.31, mid-sky 0.41, cloud base ~0.20, brightest sunlit cloud 1.35, sun disc ~20. `installAerialPerspective()` injects its uniforms into `THREE.ShaderLib` as Float32Arrays, which `UniformsUtils.clone` copies BY REFERENCE, so every lit material shares one live set. */
 
 import * as THREE from 'three'
 
@@ -21,10 +6,10 @@ import * as THREE from 'three'
 const R_GROUND = 6360e3
 const R_TOP = 6420e3
 const BETA_R = [5.802e-6, 13.558e-6, 33.1e-6] // Rayleigh scattering, per metre
-// Mie scattering / extinction, with the same mild Angstrom slope as the GLSL.
+// Mie scattering / extinction — same mild Angstrom slope as the GLSL.
 const BETA_M_S = [3.996e-6 * 0.93, 3.996e-6, 3.996e-6 * 1.09]
 const BETA_M_E = [4.44e-6 * 0.93, 4.44e-6, 4.44e-6 * 1.09]
-const BETA_O = [0.65e-6, 1.881e-6, 0.085e-6] // ozone absorption
+const BETA_O = [0.65e-6, 1.881e-6, 0.085e-6]
 const H_RAYLEIGH = 8000
 const H_MIE = 1200
 
@@ -813,13 +798,7 @@ void main() {
 
 // -- Aerial perspective — global fog chunk replacement --
 
-/**
- * Live uniforms shared by EVERY lit material in the scene.
- *
- * Injected into `THREE.ShaderLib[*].uniforms` as Float32Arrays. `UniformsUtils.
- * clone` deep-copies Colors/Vectors but assigns anything else by reference, so a
- * single write per frame updates the whole scene.
- */
+/** Live uniforms shared by EVERY lit material. Injected into `THREE.ShaderLib[*].uniforms` as Float32Arrays, which `UniformsUtils.clone` assigns by reference (it deep-copies only Colors/Vectors), so one write per frame updates the scene. */
 interface AerialUniforms {
   sunDir: Float32Array
   zenith: Float32Array
@@ -854,10 +833,9 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
 #endif
 `
 
-// Reconstructed from `mvPosition` rather than `transformed` so it works for every
-// shader that includes this chunk — instanced, batched, skinned, or a hand-written
-// ShaderMaterial. viewMatrix's rotation is orthonormal, so world = Rᵀ·view +
-// cameraPosition exactly.
+// Reconstructed from `mvPosition` rather than `transformed` so it works for
+// every shader that includes this chunk; viewMatrix's rotation is orthonormal,
+// so world = Rᵀ·view + cameraPosition exactly.
 const FOG_VERTEX = /* glsl */ `
 #ifdef USE_FOG
   vFogDepth = - mvPosition.z;
@@ -872,13 +850,7 @@ const FOG_PARS_VERTEX = /* glsl */ `
 #endif
 `
 
-/**
- * Directional aerial perspective.
- *
- * Instead of one flat fog colour we integrate an exponential-with-altitude air
- * density along the view ray and tint the in-scattered light by where the ray looks:
- * cool overhead, pale at the horizon, hot in a Mie lobe around the sun.
- */
+/** Directional aerial perspective. Instead of one flat fog colour we integrate an exponential-with-altitude air density along the view ray and tint the in-scattered light by where the ray looks: cool overhead, pale at the horizon. */
 const FOG_FRAGMENT = /* glsl */ `
 #ifdef USE_FOG
   {
@@ -946,10 +918,7 @@ installAerialPerspective()
 
 // -- Time-of-day presets --
 
-/**
- * Each preset is a complete look: clock time, air clarity, cloud state and an
- * exposure compensation in stops on top of the metered EV100.
- */
+/** A complete look: clock time, air clarity, cloud state and an exposure trim in stops on top of the metered EV100. */
 interface TimeOfDayPreset {
   hour: number
   turbidity: number
@@ -1133,19 +1102,8 @@ export class Sky {
       uSunDir: { value: new THREE.Vector3(0.3, 0.55, -0.78).normalize() },
       uSunIrradiance: { value: opts.sunIrradiance ?? 22.0 },
       uMultiScatter: { value: opts.multiScatter ?? 1.35 },
-      /**
-       * Achromatic aerosol multiple scattering — THE MILKY HORIZON BAND. Carried
-       * by the Mie column, so it is ~30x stronger along the skyline than at the
-       * zenith and needs no elevation ramp of its own. The JS twin uses the same
-       * number.
-       */
-      /**
-       * 6.2, not 1.6. At 1.6 the term existed but was inaudible: measured on the
-       * `wide` frame, the sky band read (146,159,151) — saturation 13.0% — i.e.
-       * Rayleigh blue running at full chroma straight down into the skyline with no
-       * pale band between them, the "horizon haze band gone" finding. At 6.2 the
-       * same band is (162,168,159): saturation 8.4%, luminance 166.
-       */
+      /** Achromatic aerosol multiple scattering — THE MILKY HORIZON BAND. Carried by the Mie column, so it is ~30x stronger along the skyline than at the zenith and needs no elevation ramp of its own. The JS twin uses the same number. */
+      /** 6.2, not 1.6: at 1.6 the band read (146,159,151) on the `wide` frame — saturation 13.0%, i.e. Rayleigh blue straight down into the skyline with no pale band. At 6.2 it is (162,168,159): saturation 8.4%, luminance 166. */
       uHazeMulti: { value: opts.hazeMulti ?? 6.2 },
       uMieG: { value: opts.mieG ?? 0.76 },
       /** Aerosol loading; 2.4 = clean air and is the normalisation reference. */
@@ -1156,25 +1114,24 @@ export class Sky {
       uViewAltitude: { value: opts.altitude ?? 220 },
 
       uSunAngularRadius: { value: 0.0055 },
-      // The disc has to be the unambiguously brightest thing in any frame it is in —
-      // 220 lands it at ~21 after the soft ceiling, comfortably the hottest thing.
+      // The disc has to be the unambiguously brightest thing in frame — 220
+      // lands it at ~21 after the soft ceiling.
       uSunDiscIntensity: { value: opts.sunDiscIntensity ?? 220 },
 
       uCloudCoverage: { value: opts.cloudCoverage ?? 0.42 },
       uCloudDensity: { value: opts.cloudDensity ?? 0.95 },
       uCloudBase: { value: opts.cloudBase ?? 1750 },
-      // NOTE: weather/weather.js overrides this per state (dry = 1450). Do not tune
-      // the look here — tune it there.
+      // NOTE: weather/weather.js overrides this per state (dry = 1450). Do not
+      // tune the look here — tune it there.
       uCloudThickness: { value: opts.cloudThickness ?? 1500 },
       uCloudScale: { value: opts.cloudScale ?? 1.0 },
       uCloudOffset: { value: new THREE.Vector3() },
       uCloudAbsorption: { value: opts.cloudAbsorption ?? 0.0055 },
-      // CLOUD RADIANCE. Scattering albedo scale on the direct term. The march is
-      // energy conserving (S * (1 - T), saturating at S), so an opaque sunlit face
-      // reaches sunTransmittance * uSunIrradiance * gain * phaseSum and no more —
-      // and `uCloudContrast` puts a hard soft-ceiling on top of that. The old source
-      // term divided by the extinction, leaving an albedo of 182 and whiting out every
-      // sunlit frame. Nothing here may reintroduce an unbounded source term.
+      // CLOUD RADIANCE. Scattering albedo scale on the direct term. The march
+      // is energy conserving (S * (1 - T), saturating at S) and
+      // `uCloudContrast` puts a hard soft-ceiling on top; the old source term
+      // divided by the extinction, leaving an albedo of 182 that whited out
+      // every sunlit frame.
       uCloudGain: { value: opts.cloudGain ?? 0.52 },
       /** Fraction of the sky's own radiance a cloud parcel scatters back. <= 1. */
       uCloudAmbient: { value: opts.cloudAmbient ?? 1.0 },
@@ -1185,16 +1142,17 @@ export class Sky {
       uSkyZenith: { value: new THREE.Vector3(0.12, 0.2, 0.38) },
       uSkyHorizon: { value: new THREE.Vector3(0.5, 0.6, 0.75) },
 
-      // HIGH CIRRUS — the second altitude. One analytic slab at 8.6 km, so the frame
-      // has cumulus at 1.75 km AND ice cloud five times higher up. Opacity is low: a
-      // cirrus veil must never compete with a cumulus crown.
+      // HIGH CIRRUS — a second altitude. One analytic slab at 8.6 km, so the
+      // frame has cumulus at 1.75 km AND ice cloud five times higher up, at low
+      // opacity.
       uCirrusHeight: { value: opts.cirrusHeight ?? 8600 },
-      // 0.50, not 0.62 — this is now the amount for the LOWER of two ice sheets and
-      // the upper one adds 0.74x of it again. Left at 0.62 the two tiers closed the dome.
+      // 0.50, not 0.62 — this is the amount for the LOWER of two ice sheets and
+      // the upper one adds 0.74x of it again; at 0.62 the two tiers closed the
+      // dome.
       uCirrusAmount: { value: opts.cirrusAmount ?? 0.5 },
       uCirrusOpacity: { value: opts.cirrusOpacity ?? 0.5 },
-      // Direct-scattering albedo scale for the ice sheet. See `shadeCirrus` — this
-      // is what makes the veil read as white cloud rather than a 4% tint.
+      // Direct-scattering albedo scale for the ice sheet — what makes the veil
+      // read as white cloud rather than a 4% tint.
       uCirrusGain: { value: opts.cirrusGain ?? 0.2 },
 
       uDitherFrame: { value: 0 },
@@ -1206,19 +1164,18 @@ export class Sky {
 
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
-      // CLOUD_DS_FRAC is the stride as a fraction of the layer thickness — the
-      // number that has to stay below the vertical noise wavelength or the deck
-      // quantises into slabs. 0.053 gives ~19 samples through a 1500 m layer.
+      // CLOUD_DS_FRAC is the stride as a fraction of the layer thickness; it
+      // must stay below the vertical noise wavelength or the deck quantises
+      // into slabs. 0.053 = ~19 samples through a 1500 m layer.
       defines: {
         ATMO_STEPS: 16,
         ATMO_LIGHT_STEPS: 5,
         CLOUD_STEPS: 128,
         CLOUD_LIGHT_STEPS: 6,
-        // CLOUD_RANGE must cover the whole chord a GRAZING ray cuts through the slab,
-        // because the aerial fade no longer completes and can no longer hide a march
-        // cut-off. From 220 m the tangent ray meets the 1.8 km base at ~98 km and
-        // leaves the 3.25 km top at ~200 km, so the chord is ~105 km.
-        // CLOUD_SKIP_MAX caps the slab-aware EMPTY-SPACE stride multiplier.
+        // CLOUD_RANGE must cover the whole chord a GRAZING ray cuts through the
+        // slab, because the aerial fade no longer completes and can no longer
+        // hide a march cut-off (~105 km from 220 m). CLOUD_SKIP_MAX caps the
+        // slab-aware EMPTY-SPACE stride multiplier.
         CLOUD_DS_FRAC: '0.053',
         CLOUD_LOD_RATE: '0.000111',
         CLOUD_RANGE: '116000.0',
@@ -1228,20 +1185,19 @@ export class Sky {
       fragmentShader: SKY_FRAG,
       side: THREE.BackSide,
       depthWrite: false,
-      // DEPTH-TESTED, AND DRAWN LAST. The vertex shader already emits
-      // `gl_Position = p.xyww`, i.e. depth exactly 1, so a LEQUAL test against a
-      // depth buffer the opaque pass has already filled is equivalent to drawing the
-      // sky first with the test off — except that every pixel the world covers is
-      // rejected before the fragment runs. With the test off this 128-step raymarch
-      // ran for all 2.07 M pixels of a 1080p frame.
+      // DEPTH-TESTED, AND DRAWN LAST. The vertex shader emits `gl_Position =
+      // p.xyww` (depth exactly 1), so a LEQUAL test against the filled depth
+      // buffer rejects every covered pixel before the fragment runs; with the
+      // test off this 128-step raymarch ran for all 2.07 M pixels of a 1080p
+      // frame.
       depthTest: true,
       fog: false,
       toneMapped: true,
     })
 
     // A cheap twin used only for the PMREM bake. It shares the uniform OBJECTS
-    // (not a clone), so the two can never drift out of sync, but compiles with
-    // a much lower step count — the irradiance integral does not care.
+    // (not a clone) so the two cannot drift, but compiles with a much lower
+    // step count.
     this.envMaterial = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       defines: {
@@ -1266,12 +1222,12 @@ export class Sky {
     const geo = new THREE.BoxGeometry(2, 2, 2)
     this.mesh = new THREE.Mesh(geo, this.material)
     this.mesh.frustumCulled = false
-    // Opaque list, LAST — the whole point of the depth test above. It stays in the
-    // opaque list, so it is still drawn before rain and particles.
+    // Opaque list, LAST — the whole point of the depth test above; still drawn
+    // before rain and particles.
     this.mesh.renderOrder = 1000
     this.mesh.name = 'Sky'
-    // The prepass writes view normals and screen velocity; the sky has neither. See
-    // postfx `_renderGBuffer`.
+    // The prepass writes view normals and screen velocity; the sky has neither.
+    // See postfx `_renderGBuffer`.
     this.mesh.userData.excludeFromGBuffer = true
 
     this.envMesh = new THREE.Mesh(geo, this.envMaterial)
@@ -1311,10 +1267,7 @@ export class Sky {
     return this
   }
 
-  /**
-   * Set clock time (0..24) using real solar geometry for a 45-degree latitude
-   * summer day, then retune air clarity for the elevation.
-   */
+  /** Set clock time (0..24) with real solar geometry for a 45-degree latitude summer day, then retune air clarity for the elevation. */
   setTimeOfDay(hours: number): this {
     this.timeOfDay = ((hours % 24) + 24) % 24
     const H = THREE.MathUtils.degToRad((this.timeOfDay - 12) * 15)
@@ -1331,9 +1284,8 @@ export class Sky {
     let az = THREE.MathUtils.radToDeg(Math.acos(cosA))
     if (H > 0) az = 360 - az
     // Thicker, hazier air near the horizon; ozone does the twilight colour, so
-    // turbidity only handles the dust/aerosol part. This has to be set BEFORE
-    // setSun(), because setSun triggers the probe refresh and the probes now read
-    // the aerosol loading.
+    // turbidity only handles dust/aerosol. Must be set BEFORE setSun(), which
+    // refreshes the probes.
     const low = THREE.MathUtils.clamp(
       1 - THREE.MathUtils.radToDeg(el) / 25,
       0,
@@ -1347,10 +1299,7 @@ export class Sky {
     return this
   }
 
-  /**
-   * Apply a named look from `TIME_OF_DAY`. Returns the preset so the caller can
-   * read `ev` (exposure compensation in stops) if it wants to.
-   */
+  /** Apply a named look from `TIME_OF_DAY`. Returns the preset so the caller can read `ev` (exposure compensation in stops) if it wants to. */
   setPreset(name: string): TimeOfDayPreset | null {
     const p = TIME_OF_DAY[name]
     if (!p) return null
@@ -1471,10 +1420,7 @@ export class Sky {
     this.uniforms.uSkyHorizon.value.set(hor.r, hor.g, hor.b)
   }
 
-  /**
-   * Direct sunlight colour (linear, normalised to peak 1) — the real atmospheric
-   * transmittance along the sun ray, so sunsets redden correctly.
-   */
+  /** Direct sunlight colour (linear, normalised to peak 1) — the real atmospheric transmittance along the sun ray, so sunsets redden correctly. */
   sunColour(target: THREE.Color = new THREE.Color()): THREE.Color {
     if (this._dirty) this._refreshProbes()
     const t = this.sunTransmittance
@@ -1482,11 +1428,7 @@ export class Sky {
     return target.setRGB(t.r / m, t.g / m, t.b / m, THREE.LinearSRGBColorSpace)
   }
 
-  /**
-   * Relative direct-sun brightness, 0 at/below the horizon and 1 with the sun
-   * overhead. This is the luminous transmittance, not a curve fit, so the key
-   * light dims correctly at dusk.
-   */
+  /** Relative direct-sun brightness, 0 at/below the horizon and 1 with the sun overhead — luminous transmittance, not a curve fit, so it dims correctly at dusk. */
   sunIntensity(): number {
     if (this.sunDirection.y <= 0.0) return 0
     if (this._dirty) this._refreshProbes()
@@ -1504,10 +1446,7 @@ export class Sky {
     return target.multiplyScalar(1 / m)
   }
 
-  /**
-   * Average sky radiance in the SAME scene-referred units the sky mesh emits
-   * (i.e. after `uIntensity`) — the number the renderer actually sees.
-   */
+  /** Average sky radiance in the SAME scene-referred units the sky mesh emits (after `uIntensity`) — the number the renderer actually sees. */
   averageLuminance(): number {
     if (this._dirty) this._refreshProbes()
     const z = this.zenithRadiance
@@ -1521,9 +1460,9 @@ export class Sky {
     this.time += dt
     const d = this.time * this.windSpeed
     this.uniforms.uCloudOffset.value.set(d, 0, d * 0.42)
-    // Slide the IGN dither one frame along its own sequence. The pattern has a
-    // period of 64, and `postfx`'s TAA resolve keeps ~10 frames of history, so
-    // what is left of the march quantisation averages out instead of being burned in.
+    // Slide the IGN dither one frame along its own sequence (period 64);
+    // postfx's TAA resolve keeps ~10 frames of history, so the residual
+    // averages out instead of burning in.
     this.uniforms.uDitherFrame.value =
       (this.uniforms.uDitherFrame.value + 1) % 64
   }
@@ -1627,10 +1566,7 @@ function transmittanceAt(
   return extinctionOf(_od, out)
 }
 
-/**
- * Transmittance of the whole atmosphere along the sun ray from `altitude`.
- * Used for the key-light colour.
- */
+/** Transmittance of the whole atmosphere along the sun ray from `altitude`. Used for the key-light colour. */
 function atmosphereTransmittance(
   altitude: number,
   sunY: number,
@@ -1645,9 +1581,7 @@ function atmosphereTransmittance(
   return target.setRGB(out[0], out[1], out[2], THREE.LinearSRGBColorSpace)
 }
 
-/**
- * Sky radiance along `dir` — the JS twin of `atmosphereRadiance()` in the shader.
- */
+/** Sky radiance along `dir` — the JS twin of `atmosphereRadiance()` in the shader. */
 function sampleSkyRadiance(
   dir: THREE.Vector3,
   sun: THREE.Vector3,
@@ -1706,10 +1640,10 @@ function sampleSkyRadiance(
   }
 
   const out: Vec3Tuple = [0, 0, 0]
-  // Same spectrally flat aerosol multiple-scattering term as the GLSL — see the
-  // note at `multi` in atmosphereRadiance(). It has to be here too or the horizon
-  // PROBE (and therefore the fog colour, the cloud ambient reference and the exposure
-  // meter) would describe a sky the camera is not looking at.
+  // Same spectrally flat aerosol multiple-scattering term as the GLSL — see
+  // `multi` in atmosphereRadiance(). Without it the horizon PROBE (and so the
+  // fog colour, cloud ambient and exposure meter) would describe a sky the
+  // camera is not looking at.
   const haze = opts.hazeMulti ?? 6.2
   for (let c = 0; c < 3; c++) {
     const single = sumR[c] * BETA_R[c] * pr + sumM[c] * BETA_M_S[c] * pm

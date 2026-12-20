@@ -2,7 +2,6 @@ import { t } from 'tinker-share/lib/i18n'
 import type { StandingSnapshot as Standing } from '../game/types'
 import { clamp, lerp } from 'tinker-share/lib/math'
 /** The heads-up display: instruments, timing tower, tyres and the minimap. */
-export type { CarDot, Circuit, RaceSnapshot } from './hudTypes'
 import {
   C,
   COMPOUNDS,
@@ -61,7 +60,6 @@ export class HUD {
   uh = 900
   time = 0
 
-  // animation / event state
   _glassPool: Map<string, HTMLDivElement>
   _glassUsed: Set<string>
   _rows: Map<number, RowAnim>
@@ -125,7 +123,6 @@ export class HUD {
     this.uh = 900
     this.time = 0
 
-    // animation / event state
     this._glassPool = new Map()
     this._glassUsed = new Set()
     this._rows = new Map() // driver index -> tower row animation
@@ -147,11 +144,9 @@ export class HUD {
   }
 
   /**
-   * COMING BACK FROM HIDDEN, THE TOWER SNAPS.
-   * `this.time` only advances inside `render()`, so the "just scrolled into the
-   * window" guard can never fire across a stretch when nothing was drawn: no
-   * time passed, yet the field behind re-ordered itself, and every row then
-   * flies in from a slot it last held minutes ago.
+   * COMING BACK FROM HIDDEN, THE TOWER SNAPS. `this.time` only advances inside
+   * `render()`, so the "just scrolled into the window" guard never fires
+   * across a stretch when nothing was drawn.
    */
   setVisible(v: boolean): void {
     const was = this.visible
@@ -181,8 +176,7 @@ export class HUD {
     this.dpr = dpr
     this.canvas.width = Math.max(1, Math.floor(width * dpr))
     this.canvas.height = Math.max(1, Math.floor(height * dpr))
-    // Design space is 1600x900; letterbox-fit so the HUD keeps its proportions
-    // and simply gains room on wider aspects.
+    // Design space is 1600x900; letterbox-fit so the HUD keeps its proportions.
     this.k = Math.min(width / 1600, height / 900)
     this.uw = width / this.k
     this.uh = height / this.k
@@ -210,9 +204,8 @@ export class HUD {
 
   /**
    * Chamfered rectangle. `cut` = { tl, tr, br, bl } in design px; `r` softens
-   * every corner that carries NO chamfer. Traced into an abstract sink so the
-   * identical geometry can go into the live path (`_shape`) or into a `Path2D`
-   * (`_path`) for clip/fill reuse.
+   * every corner that carries NO chamfer. Traced into a sink so the same
+   * geometry serves the live path (`_shape`) and a `Path2D` (`_path`).
    */
   _trace(
     p: TraceSink,
@@ -285,11 +278,7 @@ export class HUD {
     return p
   }
 
-  /**
-   * THE pill. One shape for every chip in the HUD (DRS, PIT, compound, toast
-   * accent): a rectangle with a single 45 degree chamfer on the leading corner,
-   * scaled down from `LAYOUT.cut` only when the chip is too short to take it.
-   */
+  /** THE pill: one shape for every chip — a rectangle with a single 45 degree chamfer on the leading corner. */
   _chip(x: number, y: number, w: number, h: number): void {
     this._shape(x, y, w, h, { tl: Math.min(LAYOUT.cut, h * 0.42) })
   }
@@ -354,8 +343,9 @@ export class HUD {
     el.style.width = `${(w * k).toFixed(1)}px`
     el.style.height = `${(h * k).toFixed(1)}px`
     el.style.borderRadius = r ? `${(r * k).toFixed(1)}px` : '0'
-    // `brightness` is what buys the type its contrast, so the CANVAS ink above
-    // can stay genuinely translucent: darkening the plate keeps the contrast and still lets the world read through.
+    // `brightness` buys the type its contrast, so the CANVAS ink can stay
+    // translucent: darkening the plate keeps contrast and lets the world
+    // through.
     const f = `blur(${(blur * k).toFixed(1)}px) saturate(1.16) brightness(${PANEL_DIM})`
     el.style.backdropFilter = f
     el.style.setProperty('-webkit-backdrop-filter', f)
@@ -365,11 +355,9 @@ export class HUD {
 
   /**
    * A frosted panel: DOM blur behind, translucent tint + hairline edge on the
-   * canvas, optional coloured accent rule along the top.
-   *
-   * THE SHADOW IS MASKED because a canvas shadow paints behind the WHOLE shape,
-   * not just outside it; the old single shadowed fill stacked 0.55 of black
-   * under a 0.70-alpha wash and every panel came out effectively opaque.
+   * canvas, optional coloured accent rule along the top. THE SHADOW IS MASKED:
+   * a canvas shadow paints behind the WHOLE shape, so the old fill stacked
+   * 0.55 black under a 0.70 wash and every panel came out opaque.
    */
   _panel(
     id: string,
@@ -413,7 +401,8 @@ export class HUD {
     c.fill(body)
 
     // Inner top highlight: a 1px lift that reads as a bevelled edge. A `flat`
-    // panel skips it AND the gradient, so a panel wearing it reads as a button from a different game.
+    // panel skips it AND the gradient, so it reads as a button from a different
+    // game.
     c.save()
     c.clip(body)
     if (!o.flat) {
@@ -530,11 +519,7 @@ export class HUD {
 
   // ── timing tower ──────────────────────────────────────────────────────────
 
-  /**
-   * Five rows around the player, plus the leader — which is the whole of what a
-   * world feed shows between full-tower stings. Returns its height so the
-   * caller can stack under it.
-   */
+  /** Five rows around the player, plus the leader — the whole of what a world feed shows between full-tower stings. */
   _tower(
     x: number,
     y: number,
@@ -549,8 +534,8 @@ export class HUD {
     const standings = race.standings ?? []
     const n = standings.length
 
-    // The window: the player plus two either side, clamped into the field, with
-    // the leader always present (broadcast never drops P1).
+    // The window: the player plus two either side, with the leader always
+    // present (broadcast never drops P1).
     const win = LAYOUT.towerRows
     let rows = standings
     let split = -1
@@ -576,9 +561,9 @@ export class HUD {
       bottom: 'rgba(5,8,13,0.72)',
     })
 
-    // Header — the lap counter lives HERE and nowhere else on the HUD.
-    // Clipped to a region that runs PAST the header bottom edge, so the shared
-    // corners round and the interior ones stay square.
+    // Header — the lap counter lives HERE and nowhere else on the HUD. Clipped
+    // to a region that runs PAST the header bottom edge, so the shared corners
+    // round and the interior ones stay square.
     c.save()
     this._shape(x, y, w, headH + 20, {}, PANEL_R)
     c.clip()
@@ -622,8 +607,8 @@ export class HUD {
     })
 
     // Column header. The right-hand number is the INTERVAL to the car in front,
-    // not the gap to the leader — unlabelled it reads as a gap column, and a gap
-    // column that is not monotonic is impossible, which is what made the tower look invented.
+    // not the gap to the leader — unlabelled it reads as a gap column, and a
+    // non-monotonic gap column is impossible.
     c.fillStyle = 'rgba(255,255,255,0.045)'
     c.fillRect(x + 1, y + headH, w - 2, colH)
     this._hair(
@@ -737,7 +722,6 @@ export class HUD {
     const colour = e.colour ?? '#888'
     const mid = ry + rowH / 2
 
-    // Row plate.
     c.fillStyle = isPlayer
       ? 'rgba(255,255,255,0.13)'
       : i % 2
@@ -774,7 +758,6 @@ export class HUD {
       font: F_NUM,
     })
 
-    // Movement arrow.
     if (r.flash > 0.35) {
       const a = clamp((r.flash - 0.35) * 3.2, 0, 1)
       c.save()
@@ -921,9 +904,7 @@ export class HUD {
     rule(barX + 124)
 
     // ── pedals ───────────────────────────────────────────────────────────────
-    // Two labelled horizontal traces, the way a pit-wall trace draws them. The
-    // previous pair of 10 px vertical slivers under a single-letter T / B carried
-    // the same information in a tenth of the readable area, so nobody parsed either.
+    // Two labelled horizontal traces, the way a pit-wall trace draws them.
     const pedX = barX + 138,
       pedW = 78
     this._pedalBar(pedX, barY + 24, pedW, 17, tel.throttle ?? 0, C.green, 'THR')
@@ -984,10 +965,9 @@ export class HUD {
     // ── DRS + ERS + FUEL
     const rX = barX + 462
     const rW = barW - (rX - barX) - 22
-    // DRS is disabled the moment the race is not green, so the pill must go dark
-    // under a yellow / SC / VSC even while the entitlement is still latched — an
-    // armed DRS pill under a safety car is a rules error on screen. It reads the
-    // RESOLVED flag passed in from `render()`, not `race.flag`.
+    // DRS is disabled the moment the race is not green, so the pill must go
+    // dark under a yellow / SC / VSC even while the entitlement is latched. It
+    // reads the RESOLVED flag passed in from `render()`, not `race.flag`.
     const racing = flag === 'green'
     const drsActive = !!tel.drs && racing
     const drsAvail = !!tel.drsAvailable && racing
@@ -1021,15 +1001,11 @@ export class HUD {
     })
 
     // ── ERS: mode, store, and the per-lap deployment allowance ──────────────
-    // Steel, not cyan: cyan is the speed group's. #8fd0ff was a light cyan
-    // sitting 40 px from the reserved speed/gear cyan and eating its priority.
-    // Deploy is the BRIGHT end of the slate ramp, not a second accent hue;
-    // harvest is the one green; holding is steel.
-    //
-    // The MODE is a real state read off the car, not a driver-selected map this
-    // sim does not have: `ersPower` is the MGU-K actually pushing and
-    // `ersDeployedLap` is the regulation 4 MJ per lap — which is why a full
-    // battery can still read HOLD.
+    // Steel, not cyan: cyan is the speed group's, and #8fd0ff sat 40 px from it
+    // and ate its priority. Deploy is the BRIGHT end of the slate ramp; harvest
+    // is the one green; holding is steel. The MODE is a real state read off the
+    // car: `ersPower` is the MGU-K actually pushing and `ersDeployedLap` is the
+    // regulation 4 MJ per lap.
     const ers = clamp(tel.ers ?? 0, 0, 1)
     this._shownErs = approach(this._shownErs, ers, 10, dt)
     const harvesting =
@@ -1071,8 +1047,8 @@ export class HUD {
       glow: deploying || harvesting,
       track: 'rgba(255,255,255,0.07)',
     })
-    // The per-lap deployment allowance, as a lit ceiling INSIDE the store bar:
-    // a hairline at how much of this lap's 4 MJ has already gone.
+    // The per-lap allowance is a lit ceiling INSIDE the store bar: a hairline
+    // at how much of this lap's 4 MJ has already gone.
     const used = clamp(tel.ersDeployedLap ?? 0, 0, 1)
     if (used > 0.01)
       this._hair(
@@ -1100,8 +1076,8 @@ export class HUD {
       colour: ersCol,
     })
 
-    // ── FUEL. Kilograms is what a pit wall says on the radio; the colour is the
-    // margin, so the number carries its own verdict without a second field.
+    // ── FUEL. Kilograms is what a pit wall says on the radio; the colour is
+    // the margin, so the number carries its own verdict.
     const fuelKg = tel.fuelKg
     const margin = tel.fuelLapsMargin
     const short = isFiniteNumber(margin) && margin < 0
@@ -1139,13 +1115,11 @@ export class HUD {
   }
 
   /**
-   * The shift-light strip: a true annulus (one `arc` stroke per segment, so the
-   * outer edge is analytically smooth), on its own dark shelf so it never sits
-   * on live scene pixels, ramped green -> amber -> red.
-   *
-   * LIMITER. A whole-strip violet flash is wrong here: the `hud` shot is a DRS
-   * run in top gear, permanently on the limiter, so it erases the ramp for a
-   * third of every second. The ramp holds and only the top `LIMIT_SEGS` blink.
+   * The shift-light strip: a true annulus (one `arc` stroke per segment, so
+   * the outer edge is analytically smooth), on its own dark shelf, ramped
+   * green -> amber -> red. LIMITER. A whole-strip violet flash is wrong: the
+   * shot is a DRS run in top gear, permanently on the limiter, so it erases
+   * the ramp. Only `LIMIT_SEGS` blink.
    */
   _rpmStrip(barX: number, barY: number, barW: number, limiter: boolean): void {
     const c = this.ctx
@@ -1153,12 +1127,11 @@ export class HUD {
     const R = 1180
     const chord = Math.min(barW - 200, 360)
     const half = Math.asin(chord / 2 / R)
-    // The ARC SAGS at its ends. Offsetting only by a constant put the outer
-    // segments inside the bar's top edge, which is what swallowed them.
+    // The ARC SAGS at its ends: a constant offset put the outer segments inside
+    // the bar's top edge, which is what swallowed them.
     const sag = R - Math.sqrt(R * R - (chord / 2) * (chord / 2))
-    // The strip TUCKS INTO the panel: its shelf overlaps the bar's top edge by a
-    // couple of px, so the two read as one piece of furniture rather than a row
-    // of lights hovering over the tarmac.
+    // The strip TUCKS INTO the panel: its shelf overlaps the bar's top edge, so
+    // the two read as one piece of furniture.
     const cy = barY + 3 - sag + R
     const segs = 21
     const LIMIT_SEGS = 5
@@ -1169,7 +1142,6 @@ export class HUD {
 
     c.save()
     c.lineCap = 'butt'
-    // The shelf: a wide, soft, dark stroke under the whole arc extent.
     c.beginPath()
     c.arc(cx, cy, R, -Math.PI / 2 - half - 0.012, -Math.PI / 2 + half + 0.012)
     c.strokeStyle = 'rgba(5,8,13,0.80)'
@@ -1230,9 +1202,9 @@ export class HUD {
   }
 
   /**
-   * One labelled pedal trace. The word is set INSIDE the left end of the track,
-   * in the tyre panel dark ink where the fill has reached it and in the pedal own
-   * colour where it has not — legible against both states without a second swatch.
+   * One labelled pedal trace. The word is set INSIDE the left end of the
+   * track, in the panel dark ink where the fill has reached it and in the
+   * pedal colour where it has not — legible against both states.
    */
   _pedalBar(
     x: number,
@@ -1256,8 +1228,8 @@ export class HUD {
       c.fillRect(x, y, fw, h)
       c.restore()
     }
-    // Quarter ticks, so a partial pedal is readable as a fraction — but never
-    // through the word: a tick the label reaches is simply not drawn.
+    // Quarter ticks, so a partial pedal reads as a fraction — but never through
+    // the word: a tick the label reaches is simply not drawn.
     const lw = this._labelW(label, { size: 11 })
     const labelEnd = 5 + lw + 2
     for (let i = 1; i < 4; i++) {
@@ -1269,11 +1241,8 @@ export class HUD {
     c.lineWidth = this._dev(1)
     c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
 
-    // THE WORD IS DRAWN TWICE AND SPLIT AT THE FILL EDGE. One colour for the
-    // whole label is right at 0 % and at 100 % and wrong at every value in
-    // between, which is where a throttle trace spends its life: at 22 % the fill
-    // had swallowed `TH` and the label read `R`. Dark ink inside the fill, the
-    // pedal colour outside it, clipped at exactly `fw`.
+    // THE WORD IS DRAWN TWICE AND SPLIT AT THE FILL EDGE. One colour is right
+    // at 0 % and 100 % and wrong in between: at 22 % the fill swallowed `TH`.
     const half = (colr: string, cx: number, cw: number): void => {
       if (cw <= 0.25) return
       c.save()
@@ -1310,12 +1279,10 @@ export class HUD {
       top: 'rgba(16,21,30,0.56)',
     })
 
-    // Header: the label, and the conditions (the only place they appear).
     this._label('lapTime', x + 12, y + 15)
     const cond = frame.weather?.labelKey ?? race.weatherLabel ?? 'weatherDry'
     this._label(cond, x + w - 12, y + 15, { align: 'right', colour: C.dim })
 
-    // Current lap, the loudest numeral in the block.
     this._text(race.currentLapText ?? '--:--.---', x + w - 12, y + 48, {
       size: 34,
       weight: 700,
@@ -1327,21 +1294,16 @@ export class HUD {
     })
 
     // ── sector strip ────────────────────────────────────────────────────────
-    // ONE LAP RECORD, and it is the lap in progress. Splits already banked read
-    // in their status colour; the sector being driven runs live; the ones still
-    // to come are dashes. That is the only arrangement in which the three cells
-    // add up to the big numeral directly above them.
+    // ONE LAP RECORD, and it is the lap in progress: banked splits read in
+    // their status colour, the sector being driven runs live, the rest are
+    // dashes.
     //
-    // A RUNNING SECTOR IS NOT A SECTOR TIME, and it must never read as one. A
-    // live S2 of 15.594 beside a banked S1 of 28.237 is an impossible timesheet
-    // and a perfectly ordinary stopwatch. So the live cell differs on four axes
-    // at once — lit tag with a running caret, dim slate numeral instead of
-    // white, a hollow bar outline rather than a solid fill, and it is the only
-    // cell that moves.
-    //
-    // Every cell that HAS a time gets a bar, filled against the longest sector
-    // of the lap, so a bar length is a real comparison rather than a binary
-    // banked / not banked flag that reads as broken rendering.
+    // A RUNNING SECTOR IS NOT A SECTOR TIME. A live S2 of 15.594 beside a
+    // banked S1 of 28.237 is an impossible timesheet, so the live cell differs
+    // four ways — lit tag with a caret, slate numeral, hollow bar, the only
+    // cell that moves — and every cell that HAS a time gets a bar filled
+    // against the longest sector of the lap, so a bar length is a real
+    // comparison.
     const st = race.sectorStatus ?? ['', '', '']
     const times = race.sectorTimes
     const liveIdx = race.sectorIndex ?? -1
@@ -1351,8 +1313,8 @@ export class HUD {
       const v = times?.[i]
       return isFiniteNumber(v) && v > 0 ? v : 0
     }
-    // The reference is the longest BANKED split, so the bars already on screen
-    // hold still while the live one grows past them (and clamps full).
+    // The reference is the longest BANKED split, so the bars on screen hold
+    // still while the live one grows past them.
     let ref = 0
     for (let i = 0; i < 3; i++) {
       const v = times?.[i]
@@ -1367,8 +1329,8 @@ export class HUD {
       const running = !banked && i === liveIdx && liveT > 0.05
       const t = val(i)
 
-      // Tag. The live one is white with a caret; everything else is faint or
-      // carries its banked status colour.
+      // Tag. The live one is white with a caret; the rest carry their banked
+      // colour.
       const tagCol = banked
         ? sectorColour(st[i])
         : running
@@ -1396,12 +1358,9 @@ export class HUD {
         baseline: 'middle',
       })
 
-      // Numeral. Slate for the stopwatch, status colour for a banked split.
-      //
-      // AND THE STOPWATCH IS QUOTED TO A TENTH, NOT A THOUSANDTH. A timing
-      // screen prints a split to the millisecond because the split is final. So
-      // the live cell reads `15.6` beside a banked `28.237`, and the two can no
-      // longer be mistaken for entries in the same column.
+      // Numeral. Slate for the stopwatch, status colour for a banked split. AND
+      // THE STOPWATCH IS QUOTED TO A TENTH, NOT A THOUSANDTH: the live cell
+      // reads `15.6` beside a banked `28.237`, so the two cannot be confused.
       this._text(
         t <= 0 ? '--.---' : running ? t.toFixed(1) : t.toFixed(3),
         sx + cell - 2,
@@ -1466,8 +1425,7 @@ export class HUD {
       colour: !hasBest ? C.faint : isSessionBest ? C.purple : C.green,
     })
 
-    // Delta to the driver's own best, as a signed number and a centre-zero rule
-    // along the panel's bottom edge.
+    // Delta to the driver's own best: a signed number and a centre-zero rule.
     const delta = race.delta ?? 0
     this._deltaSmooth = approach(this._deltaSmooth, delta, 6, dt)
     const d = this._deltaSmooth
@@ -1517,14 +1475,11 @@ export class HUD {
   // ── tyres ─────────────────────────────────────────────────────────────────
 
   /**
-   * Four corners. ONE tyre silhouette each — a rounded slab seen head-on —
-   * carrying ONE temperature fill, wear ring stroked outside, numeral in white
-   * on the dark panel beside it.
-   *
-   * NOT THREE BANDS ANYMORE: the three-band version had a 1 px seam through
-   * every corner so a tyre read as three swatches, and 4 x 74 x 32 px of the
-   * frame most chromatic pixels made tyre temperature out-shout the speed and
-   * gear. The numeral is the CORE temperature — what a pit wall quotes.
+   * Four corners, ONE tyre silhouette each — a rounded slab seen head-on —
+   * with ONE temperature fill, a wear ring stroked outside and the numeral in
+   * white; NOT THREE BANDS, because the old version had a 1 px seam through
+   * every corner and 4 x 74 x 32 px of the frame's most chromatic pixels
+   * out-shouted the speed and gear.
    */
   _tyres(x: number, y: number, tel: Telemetry, race: RaceSnapshot): void {
     const c = this.ctx
@@ -1552,9 +1507,8 @@ export class HUD {
     const ox = x + 12
     const oy = y + 28
 
-    // Steering tells us which shoulder the corner is loading (positive steer =
-    // right, so a right-hander loads the car's LEFT shoulders); it biases the
-    // surface temperature of the corner that is doing the work.
+    // Steering tells us which shoulder is loading (positive steer = right, so a
+    // right-hander loads the car's LEFT shoulders).
     const shoulder = -clamp((tel.steer ?? 0) * 2.4, -1, 1)
     const work = clamp(Math.abs(tel.gLat ?? 0) / 3.2, 0, 1)
 
@@ -1584,9 +1538,9 @@ export class HUD {
         baseline: 'alphabetic',
         colour: C.text,
       })
-      // The degree mark is DRAWN, not set. At 13 px a condensed grotesque `°`
-      // renders as a 2 px blob near the x-height, indistinguishable from a full
-      // stop — `85°` read as `85.`. A stroked ring at cap height is unambiguous.
+      // The degree mark is DRAWN, not set: at 13 px a `°` renders as a 2 px
+      // blob, so `85°` read as `85.`. A stroked ring at cap height is
+      // unambiguous.
       const degW = this._measure(temp, { size: 21, weight: 700, font: F_NUM })
       const dcx = this._snap(tx + 37.5 + degW),
         dcy = this._snap(ty + 33 - 12.6)
@@ -1600,8 +1554,7 @@ export class HUD {
 
   /**
    * One tyre: a rounded slab of rubber with a temperature fill, and the wear
-   * ring stroked around its outside as a dashed perimeter (dash = life, gap =
-   * the rest, so the ring literally empties as the tyre wears out).
+   * ring stroked outside as a dashed perimeter (dash = life).
    */
   _tyreGlyph(
     x: number,
@@ -1634,8 +1587,8 @@ export class HUD {
       return p
     }
 
-    // Carcass + temperature fill. A vertical shade keeps it reading as rubber
-    // rather than as a flat swatch, without adding chroma.
+    // Carcass + temperature fill. A vertical shade keeps it reading as rubber,
+    // not as a flat swatch, and adds no chroma.
     const body = round(x, y, w, h, r)
     const g = c.createLinearGradient(x, y, x + w, y)
     g.addColorStop(0, hexA(tempCol, 0.55))
@@ -1646,16 +1599,16 @@ export class HUD {
     c.fill(body)
     c.fillStyle = g
     c.fill(body)
-    // Tread grooves: two dark hairlines down the crown. They cost nothing and
-    // they are what stops the shape reading as a rounded rectangle.
+    // Tread grooves: two dark hairlines down the crown, and what stops the
+    // shape reading as a rounded rectangle.
     c.clip(body)
     c.fillStyle = 'rgba(6,10,14,0.30)'
     c.fillRect(x + w * 0.36, y, this._dev(1), h)
     c.fillRect(x + w * 0.64, y, this._dev(1), h)
     c.restore()
 
-    // Wear ring, outside the carcass. Dash length = the tyre's remaining life
-    // along the perimeter; the rest of the ring is the dark track.
+    // Wear ring: dash length = the tyre's remaining life, the rest is dark
+    // track.
     const ir = 2.5
     const ring = round(x - ir, y - ir, w + ir * 2, h + ir * 2, r + ir)
     const perim =
@@ -1694,9 +1647,8 @@ export class HUD {
 
   /**
    * No title, no footer, no glow. A 2-device-pixel trace, DRS zones stroked
-   * UNDER it so a dot pile can never hide them, and a de-clutter rule that fans
-   * a train of cars out perpendicular to the track instead of stacking them
-   * into a bead necklace.
+   * UNDER it so a dot pile can never hide them, and a de-clutter rule that
+   * fans a train of cars out perpendicular to the track.
    */
   _minimap(
     x: number,
@@ -1721,9 +1673,9 @@ export class HUD {
     c.lineJoin = 'round'
     c.lineCap = 'round'
 
-    // Casing, DRS zones, then the trace on top. The DRS band is stroked from the
-    // SAME spline at a narrower width than the casing, so its edges are parallel
-    // to the road instead of overshooting it, and butt-capped at the detection line.
+    // Casing, DRS zones, then the trace on top. The DRS band is stroked from
+    // the SAME spline at a narrower width, so its edges stay parallel to the
+    // road.
     c.strokeStyle = 'rgba(4,7,11,0.82)'
     c.lineWidth = this._dev(8)
     c.stroke(miniPath)
@@ -1737,8 +1689,7 @@ export class HUD {
     c.restore()
 
     // The trace, split at the sector boundaries and coloured by the player's
-    // sector status — which is how the map carries purple/green/yellow without
-    // a second widget. An unset sector is just the road.
+    // sector status — how the map carries purple/green/yellow without a widget.
     const st = race?.sectorStatus ?? ['', '', '']
     for (let i = 0; i < this._miniSectorPaths.length; i++) {
       c.strokeStyle = st[i] ? sectorColour(st[i]) : 'rgba(216,226,235,0.94)'
@@ -1746,9 +1697,8 @@ export class HUD {
       c.stroke(this._miniSectorPaths[i])
     }
 
-    // Start/finish as a single bar; sector boundaries as short perpendicular
-    // ticks (the local `right` vector, which is perpendicular by construction),
-    // each with its S1/S2/S3 tag set outboard of the trace.
+    // Start/finish as a single bar; sector boundaries as perpendicular ticks
+    // (the local `right` vector), each with its S1/S2/S3 tag outboard.
     for (let i = 0; i < this._miniSectorMarks.length; i++) {
       const m = this._miniSectorMarks[i]
       const len = i === 0 ? 6 : 4.5
@@ -1772,7 +1722,6 @@ export class HUD {
       })
     }
 
-    // Dots. Base positions first, then fan out any train.
     const R = 3.0
     const dots: MiniDot[] = []
     for (const car of cars ?? []) {
@@ -1796,10 +1745,8 @@ export class HUD {
       })
     }
     dots.sort((a, b) => a.s - b.s)
-    // De-clutter, BOUNDED. An unbounded ladder is worse than the bead necklace
-    // it replaces: a 14-car train threw dots 40 px clear of the trace. The fan
-    // is a 5-slot cycle — centre, +1, -1, +2, -2 — so a longer train simply
-    // overlaps, which is what a real broadcast map does.
+    // De-clutter, BOUNDED. An unbounded ladder threw dots 40 px clear of the
+    // trace; the fan is a 5-slot cycle — centre, +1, -1, +2, -2.
     const FAN = R * 1.15
     const OFFSET = [0, 1, -1, 2, -2]
     let tier = 0,
@@ -1812,9 +1759,8 @@ export class HUD {
       d.y = d.by + d.ny * mag
       prev = d
     }
-    // Z-ORDER BY POSITION. A dozen dots in a train overlap however hard the fan
-    // works, so the one that ends up on top has to be the one that matters:
-    // draw from the back of the field forwards, and the player last of all.
+    // Z-ORDER BY POSITION. Draw from the back of the field forwards, the player
+    // last of all.
     const painted = dots.slice().sort((a, b) => b.pos - a.pos)
     for (const d of painted) {
       if (d.me) continue
@@ -1863,18 +1809,16 @@ export class HUD {
       oy: pad + (avail - (maxZ - minZ) * scale) / 2 - minZ * scale,
     }
     this._mini = mini
-    // NEVER SNAP THE VERTICES. At map scale consecutive circuit samples land
-    // 0.06 px apart, so rounding each one to a device pixel quantised the curve
-    // into a staircase. The whole map is snapped once, at the translate.
+    // NEVER SNAP THE VERTICES: at map scale consecutive samples land 0.06 px
+    // apart, so rounding each one quantised the curve into a staircase.
     const P = (s: CircuitSample): [number, number, number] => [
       mini.ox + s.position.x * mini.scale,
       mini.oy + s.position.z * mini.scale,
       s.s,
     ]
 
-    // Decimate to ~0.7 px spacing (a few hundred points instead of a few
-    // thousand) and then run the stroke through midpoint quadratics, which is a
-    // C1 spline through the decimated set: no kinks, and cheap to stroke.
+    // Decimate to ~0.7 px spacing and run the stroke through midpoint
+    // quadratics — a C1 spline through the decimated set: no kinks, cheap.
     const pts: Array<[number, number, number]> = []
     for (const s of circuit.samples) {
       const p = P(s)
@@ -1932,10 +1876,8 @@ export class HUD {
       return spline(a, b, false)
     })
 
-    // The tick normal is the circuit's `right`, which points inboard on half the
-    // lap. A tag hung off it lands ON the trace (or on the dot train) whenever
-    // it does — so the LABEL always goes to the side facing away from the middle
-    // of the map, which is empty by construction.
+    // The tick normal is the circuit's `right`, which points inboard on half
+    // the lap, so the LABEL always faces away from the empty middle of the map.
     this._miniSectorMarks = starts.map((s) => {
       const sm = circuit.sampleAt(s)
       const [px, py] = P(sm)
@@ -1953,8 +1895,6 @@ export class HUD {
   /**
    * ONE slot, top centre. A flag or a race-control call owns it while it is
    * true; otherwise the newest personal-best / sector toast gets it for ~3 s.
-   * Nothing is drawn when there is nothing to say — which is most of the time,
-   * and is exactly why a broadcast package does not feel like a dashboard.
    */
   _pumpEvents(race: RaceSnapshot, dt: number): void {
     const st = race.sectorStatus ?? ['', '', '']
@@ -2016,7 +1956,7 @@ export class HUD {
     let item: SlotItem | null = null
     if (flag !== 'green' || banner) {
       // A flag owns its colour; an informational race-control call is neutral,
-      // because green in this HUD means personal best and DRS, nothing else.
+      // because green here means personal best and DRS, nothing else.
       const flagCol =
         flag === 'yellow' || flag === 'double'
           ? C.yellow
@@ -2058,12 +1998,11 @@ export class HUD {
       : 0
     const subW = item.sub ? this._labelW(item.sub) : 0
     // The rule between title and sub is positioned from the MEASURED width of
-    // the run before it plus a fixed gutter, never from the panel own edge.
+    // the run before it plus a fixed gutter, never from the panel's own edge.
     const GUT = LAYOUT.U * 1.5
     const inner =
       titleW + (subW ? subW + GUT * 2 : 0) + (valW ? valW + LAYOUT.U * 2 : 0)
-    // 2U of pad on each side — the chip used to carry 2U left and 3U right —
-    // plus the width of the accent edge on the left.
+    // 2U of pad on each side, plus the width of the accent edge on the left.
     const ACC = 3
     const w = Math.round(inner + LAYOUT.U * 4 + ACC)
     const h = 34
@@ -2072,9 +2011,9 @@ export class HUD {
 
     c.save()
     c.globalAlpha = clamp(e, 0, 1)
-    // Same furniture as the tower and the timing block: flat #10141a-ish at 85%,
-    // one hairline, no gradient and no bevel. The flag / call colour rides a
-    // 3 px edge on the left — the same device the tower uses for team colour.
+    // Same furniture as the tower and the timing block: flat #10141a-ish at
+    // 85%, one hairline, no gradient and no bevel. The flag / call colour rides
+    // a 3 px edge on the left — the device the tower uses for team colour.
     this._panel('slot', x, y, w, h, {
       cut: { tl: LAYOUT.cut },
       flat: true,
@@ -2133,7 +2072,7 @@ export class HUD {
 
     this._pumpEvents(race, dt)
 
-    // ONE resolved flag for the whole frame — the cluster, the slot and the wash
+    // ONE resolved flag for the whole frame: the cluster, the slot and the wash
     // must never disagree about what the race is doing.
     const flag = frame.flag ?? race.flag ?? 'green'
 
@@ -2156,7 +2095,6 @@ export class HUD {
     this._cluster(tel, race, playerIndex, dt, flag)
     this._slot(frame, race, dt)
 
-    // Countdown / phase overlay.
     const countdown = race.countdown ?? 0
     if (race.phase === 'countdown' && countdown > 0) {
       const n = Math.ceil(countdown)
@@ -2172,7 +2110,6 @@ export class HUD {
       })
     }
 
-    // Flag wash.
     if (flag && flag !== 'green') {
       const col =
         flag === 'yellow' || flag === 'double'
@@ -2189,7 +2126,6 @@ export class HUD {
       c.fillRect(0, 0, this.uw, this.uh)
     }
 
-    // Retire unused glass panels.
     for (const [id, el] of this._glassPool) {
       if (!this._glassUsed.has(id) && el.style.display !== 'none')
         el.style.display = 'none'
@@ -2225,8 +2161,8 @@ function sectorColour(status: string): string {
 
 /**
  * Cold blue → working green → amber → red, keyed to real slick temperatures.
- * DESATURATED 40 % toward luminance: at full chroma these were the most
- * saturated pixels in the frame and out-shouted the speed and gear group.
+ * DESATURATED 40 % toward luminance: at full chroma they out-shouted the speed
+ * and gear group.
  */
 const DESAT = 0.4
 const TEMP_STOPS: Array<[number, number, number, number]> = (

@@ -9,8 +9,8 @@ const _qb = new THREE.Quaternion()
 
 const REPLAY_STRIDE = 13 // px py pz qx qy qz qw speed gLat gLong trackS onTrack t
 
-// Fixed-size ring of car states. Cheap enough (13 floats/sample) to run all
-// the time, so a replay is always available without the game having to arm it.
+// Fixed-size ring of car states. Cheap enough (13 floats/sample) to run all the
+// time, so a replay is always available without arming it.
 export class ReplayBuffer {
   hz: number
   capacity: number

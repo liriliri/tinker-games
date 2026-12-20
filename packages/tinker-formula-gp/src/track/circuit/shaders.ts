@@ -2,11 +2,6 @@
  * The asphalt shader patches, lifted out of the material factory so the
  * circuit file stays about geometry rather than about a thousand lines of GLSL.
  */
-
-/**
- * The asphalt shader patches, lifted out of the material factory so the
- * circuit file stays about geometry rather than about a thousand lines of GLSL.
- */
 export const ASPHALT_VERT_HEAD = `
 attribute vec4 aWear;
 varying vec4 vWear;

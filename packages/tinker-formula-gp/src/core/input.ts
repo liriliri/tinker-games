@@ -1,15 +1,12 @@
 /**
- * FORMULA GP — input.
- *
- * Produces a single normalised control state the vehicle model consumes:
- * steer -1..+1, throttle/brake/clutch 0..1, drs/ers booleans (edge-triggered
- * actions live in `actions`).
- *
+ * FORMULA GP — input. Produces a single normalised control state the vehicle
+ * model consumes: steer -1..+1, throttle/brake/clutch 0..1, drs/ers booleans
+ * (edge-triggered actions live in `actions`).
  * Keyboard input is ramped so it behaves like an analog axis; a gamepad axis
  * bypasses the ramp and is used raw (deadzone + gamma curve).
- *
  * Deterministic capture: `setVirtual(partial)` overrides the state entirely,
- * which is how `__FORMULA__.capture()` poses the car without touching hardware.
+ * which is how `__FORMULA__.capture()` poses the car without touching
+ * hardware.
  */
 
 /** Normalised control state produced by `Input.update()`. */
@@ -43,7 +40,6 @@ interface InputOptions {
   deadzone?: number
 }
 
-/** Callback registered with `Input.on()`. */
 type InputListener = () => void
 
 const KEYMAP: Readonly<Record<string, readonly string[] | undefined>> = {
@@ -164,10 +160,7 @@ export class Input {
     if (l) for (const cb of l) cb()
   }
 
-  /**
-   * Force the control state (capture, replays, AI-driven player car). Pass `null`
-   * to hand control back to the hardware.
-   */
+  /** Force the control state (capture, replays, AI-driven player car). Pass `null` to hand control back to the hardware. */
   setVirtual(partial: Partial<ControlState> | null): void {
     this.virtual = partial ? { ...this.state, ...partial } : null
   }
@@ -261,7 +254,6 @@ export class Input {
     return s
   }
 
-  /** Call after the sim step consumed `actions`. */
   endFrame(): void {
     for (const k of this._actions) {
       this.actions[k] = false

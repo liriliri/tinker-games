@@ -1,8 +1,8 @@
 import type * as THREE from 'three'
-// --- DETERMINISTIC CAPTURE ---
 // Drivers hold PRNG streams and the sim runs before the harness pauses it, so
-// capture N+1 inherits capture N's state unless it is restored from a snapshot
-// banked at the end of `init()`.
+// capture
+// N+1 inherits capture N's state unless it is restored from a snapshot banked
+// at the end of `init()`.
 /** Keys never followed: shared world references, scene graph, big lookups. */
 const SNAP_SKIP = new Set([
   'circuit',
@@ -114,8 +114,7 @@ function isSnapStructure(v: unknown): boolean {
   )
 }
 
-/** Deep-copy the value leaves of `o`; `depth` bounds the walk so a stray
- *  back-reference past SNAP_SKIP cannot run away. */
+/** Deep-copy the value leaves of `o`; `depth` bounds the walk so a stray back-reference past SNAP_SKIP cannot run away. */
 export function snapState(o: unknown, depth = 4): SnapTree | null {
   if (!o || typeof o !== 'object') return null
   const src = o as Record<string, unknown>
@@ -157,8 +156,7 @@ export function snapState(o: unknown, depth = 4): SnapTree | null {
   return out
 }
 
-/** Write a snapshot tree back into the live object, in place — never replaces
- *  a reference. */
+/** Write a snapshot tree back into the live object, in place — never replaces a reference. */
 export function restoreState(
   o: unknown,
   snap: SnapTree | null,
@@ -184,8 +182,8 @@ export function restoreState(
       }
       continue
     }
-    // A vector snapshots as an array, so it must be recognised before the
-    // array branch or it is silently dropped.
+    // A vector snapshots as an array, so it must be recognised before the array
+    // branch or it is silently dropped.
     if (Array.isArray(s) && v && typeof v === 'object' && isSnapVector(v)) {
       ;(v as unknown as { fromArray(a: ArrayLike<number>): void }).fromArray(
         s as number[],

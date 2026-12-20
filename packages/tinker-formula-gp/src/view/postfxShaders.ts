@@ -17,11 +17,7 @@ const DEPTH_GLSL = /* glsl */ `
   }
 `
 
-/**
- * ACES fitted (Stephen Hill). The three.js built-in is the cheaper Narkowicz
- * curve; the fitted RRT/ODT keeps highlight hue and desaturates hot pixels the
- * way a film print does, which is most of the broadcast feel.
- */
+/** ACES fitted (Stephen Hill). The three.js built-in is the cheaper Narkowicz curve; the fitted RRT/ODT keeps highlight hue and desaturates hot pixels the way a film print does, which is most of the broadcast feel. */
 const ACES_GLSL = /* glsl */ `
   const mat3 ACES_IN = mat3(
     0.59719, 0.07600, 0.02840,
@@ -302,15 +298,7 @@ export const RESOLVE_FRAG = /* glsl */ `
   }
 `
 
-/**
- * The circle-of-confusion model, shared by the CoC prepass and the composite.
- *
- * FAR-FIELD DEFOCUS IS ALWAYS ON; the thin lens is not. With the aperture shut
- * a grandstand 400 m out resolved as crisply as a wing endplate 6 m away, so
- * aerial haze carried the whole depth cue alone. uFarCoC gives the deep field
- * a little defocus at no cost in the near field, where the CoC stays zero.
- * uNearGuard is the cockpit fix: the halo hoop sits ~0.3 m from the lens.
- */
+/** The circle-of-confusion model, shared by the CoC prepass and the composite: FAR-FIELD DEFOCUS IS ALWAYS ON, the thin lens is not; with the aperture shut a grandstand 400 m out resolved as crisply as a wing endplate 6 m away, so aerial haze carried the whole depth cue alone, and uFarCoC gives the deep field a little defocus at no cost in the near field, where the CoC stays zero, while uNearGuard is the cockpit fix: the halo hoop sits ~0.3 m from the lens. */
 const COC_GLSL = /* glsl */ `
   uniform float uFocus;       // metres
   uniform float uFocal;       // metres
@@ -989,7 +977,4 @@ export const FINISH_FRAG = /* glsl */ `
   }
 `
 
-/**
- * Builds the default race day look LUT: cool shadows, warm highlights, gentle
- * contrast S-curve, extra saturation. Operates on DISPLAY-referred sRGB.
- */
+/** Builds the default race day look LUT: cool shadows, warm highlights, gentle contrast S-curve, extra saturation. Operates on DISPLAY-referred sRGB. */

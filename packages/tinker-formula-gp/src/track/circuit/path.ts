@@ -21,7 +21,7 @@ export const circuitPathPart = {
     const { pts, owner, corners, cum, perimeter } = filletPolygon(LAYOUT)
 
     // Dense polyline -> closed centripetal spline: rounds the arc/straight
-    // junctions into something like a transition spiral.
+    // junctions into a transition spiral.
     const ctrl = pts.map((p) => new THREE.Vector3(p.x, 0, p.y))
     const curve = new THREE.CatmullRomCurve3(ctrl, true, 'centripetal', 0.5)
     this.curve = curve
@@ -80,7 +80,7 @@ export const circuitPathPart = {
   /**
    * Tag every sample with the LAYOUT corner it belongs to. The spline and the
    * source polyline share a parametrisation to within a fraction of a percent,
-   * so a proportional guess refined by a short local search is exact enough.
+   * so a proportional guess refined by a local search is exact enough.
    */
 
   _assignCorners(
@@ -116,8 +116,8 @@ export const circuitPathPart = {
   },
   /**
    * Elevation is a piecewise-linear profile through the corner elevations,
-   * blurred over ~60 m of arc length. That keeps the authored gradients but
-   * rounds crests and compressions the way earth-moving actually does.
+   * blurred over ~60 m of arc length: the authored gradients survive, but
+   * crests and compressions are rounded the way earth-moving actually does.
    */
 
   _buildElevation(
@@ -223,8 +223,8 @@ export const circuitPathPart = {
   },
   /**
    * Rotate the sample array so s = 0 sits START_BEFORE metres in front of
-   * START_CORNER. Authored rather than detected, so the grid, the pit lane and
-   * the first braking zone all land where the layout intends.
+   * START_CORNER. Authored rather than detected, so the grid, pit lane and
+   * first braking zone land where the layout intends.
    */
 
   _rotateStart(this: Circuit, corners: FilletCorner[]): void {
@@ -311,8 +311,7 @@ export const circuitPathPart = {
   },
   /**
    * Height of the racing surface at a lateral offset, relative to the
-   * centreline. `environment.js` inlines this same expression — see the file
-   * header before changing it.
+   * centreline. `environment.js` inlines this same expression.
    */
 
   _crossSlope(this: Circuit, sample: Sample, lateral: number): number {

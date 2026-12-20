@@ -51,7 +51,6 @@ import {
 import { TEAMS } from '../../car/teams'
 import {
   type EnvironmentCircuitSample,
-  UP,
   _col,
   _fa,
   _fb,
@@ -64,6 +63,7 @@ import {
   _v2,
   _v3,
 } from '../environment/common'
+import { UP } from '../circuit/layout'
 
 import { GARAGE_SIGN_ROWS, garageSignTexture } from '../environment/garage'
 import { breakTiling } from 'tinker-share/shaders/surfaces/breakTiling'
@@ -104,6 +104,7 @@ export const pitlanePart = {
         pos.push(_v.x, _v.y, _v.z)
         uv.push(lat / 4, ((i / steps) * laneLength) / 4)
         // The garage apron was 1.16 on an 0xb0b4b8 base, which measured 0.205
+        // in the pit straight.
         const apron = k <= 1 ? 1.0 : 0.88
         col.push(apron, apron, apron * 1.01)
       }
@@ -197,14 +198,12 @@ export const pitlanePart = {
 
     /**
      * PIT BOXES. These were a 0.88-alpha plane of flat 0xecece6 — a solid,
-     * untextured, near-white rectangle, and measured off `r3-world-grid.png` the
-     * brightest thing in the entire frame. Ten sheets of paper laid on the
-     * tarmac.
+     * untextured, near-white rectangle and, measured off `r3-world-grid.png`,
+     * the
+     * brightest thing in the entire frame: ten sheets of paper on the tarmac.
      *
-     * A real pit box is a *worn* painted outline, not a filled slab: two thick
-     * side lines and a stop line, the box number and team name stencilled
-     * inside it. So the box is now an ALPHA-MAPPED decal — the tarmac shows
-     * through the middle — with the paint itself at ~0.55 linear rather than 1.0.
+     * A real pit box is a *worn* painted outline, not a filled slab, so the box
+     * is an ALPHA-MAPPED decal with the paint at ~0.55 linear rather than 1.0.
      */
     const BOX_ROWS = 10
     const boxMat = assets.material('env/pitbox', () => {
@@ -313,16 +312,14 @@ export const pitlanePart = {
     // ---------------------------------------------------------------------
     const garageGeo = assets.geometry('env/garageShell', garageShellGeometry)
     /**
-     * APRON BOUNCE. The pit building faces the racing surface, which on the
-     * morning `grid` shot means it faces AWAY from a 22-degree sun: the facade
-     * gets no direct light at all and rendered at sRGB 3,14,31 — black. The IBL
-     * is a PMREM of the SKY, so it knows nothing about the sunlit ground.
-     * Measured: irradiance on the wall from a 0.2-albedo apron under this sun is
-     * ~0.25, giving ~0.015 of wall radiance.
+     * APRON BOUNCE. The pit building faces AWAY from a 22-degree sun on the
+     * morning `grid` shot, so the facade got no direct light at all and
+     * rendered at sRGB 3,14,31 — black. The IBL is a PMREM of the SKY, so it
+     * knows nothing about the sunlit ground (~0.015 of wall radiance).
      *
-     * This emissive term stands in for that one missing bounce. Calibrated by
-     * measurement: 0.185 puts the shaded facade at sRGB 55-60, against 3 before
-     * and 97 for the strip-lit interior behind the opening.
+     * This emissive term stands in for that missing bounce: 0.185 puts the
+     * shaded facade at sRGB 55-60, against 3 before and 97 for the strip-lit
+     * interior behind the opening.
      */
     const garageMat = assets.material('env/garage', garageMaterial)
     const garages = new THREE.InstancedMesh(garageGeo, garageMat, nBoxes)
@@ -343,19 +340,18 @@ export const pitlanePart = {
 
     const fitGeo = assets.geometry('env/garageFitout', garageFitoutGeometry)
     /**
-     * INTERIOR FILL. `emissive` in three is a flat per-material constant, which
-     * is why the previous attempt had to be set so low that it did nothing: one
-     * value has to serve both a white car cover and a black tyre. Multiply it by
-     * the surface's own albedo instead and it behaves like a room light — the
-     * cover comes up to sRGB ~120, the tyres stay at ~35, and the strip lights
-     * (`aMask`, 2.4x) are the brightest thing in the bay by a factor of four.
+     * INTERIOR FILL. `emissive` in three is a flat per-material constant, so
+     * the previous attempt had to be set so low that it did nothing: one value
+     * has to serve both a white car cover and a black tyre. Multiplying by the
+     * surface's own albedo makes it behave like a room light — the cover comes
+     * up to sRGB ~120, the tyres stay at ~35.
      */
     const fitMat = assets.material('env/garageFitout', garageFitoutMaterial)
     const fitouts = new THREE.InstancedMesh(fitGeo, fitMat, nBoxes)
     fitouts.name = 'GarageFitout'
     fitouts.receiveShadow = true
 
-    // carries its team's wordmark instead of a pastel swatch.
+    // Each sign carries its team's wordmark instead of a pastel swatch.
     const signMat = assets.material(
       'env/garageSign',
       () =>
@@ -473,7 +469,8 @@ export const pitlanePart = {
     const wallMat = assets.material('env/pitwall', pitWallMaterial)
     const wallCount = Math.floor(laneLength / 6.1)
     const wall = new THREE.InstancedMesh(wallGeo, wallMat, wallCount)
-    // instanced quad can only show the WHOLE texture, so every segment wore all
+    // An instanced quad can only show the WHOLE texture, so every segment wore
+    // all of it; the ad panel is sliced into 8 u ranges instead.
     const PW_PANELS = 8
     const pwAdMat = boardMaterial('env/pitwallAd', 'env/boardPitwall', {
       panels: PW_PANELS,
@@ -682,7 +679,7 @@ export const pitlanePart = {
 
     const lightGeo = assets.geometry('env/startlight', startLightGeometry)
     // three folds `instanceColor` into `vColor`, and `vColor` only multiplies
-    // `diffuseColor` — `totalEmissiveRadiance` never sees it. So `setStartLights`
+    // `diffuseColor` — `totalEmissiveRadiance` never sees it.
     const lightMat = assets.material('env/startlight', startLightMaterial)
     const lights = new THREE.InstancedMesh(lightGeo, lightMat, 10)
     lights.instanceColor = new THREE.InstancedBufferAttribute(

@@ -28,7 +28,6 @@ import {
   CARVE_DEPTH,
   TECPRO,
   TYRES,
-  UP,
   VERGE_DROP,
   VERGE_TAIL,
   WALL,
@@ -37,6 +36,7 @@ import {
   _m2,
   _v,
 } from '../environment/common'
+import { UP } from '../circuit/layout'
 
 import { turfGrade } from 'tinker-share/shaders/surfaces/turfGrade'
 import { SPONSORS, trackPaintTexture } from '../environment/textures'
@@ -170,6 +170,7 @@ export const terrainPart = {
         gravelA[ix] =
           outside && corner && corner.gravel ? smoothstep(0.18, 0.55, sev) : 0
         // Paved apron: only where the corner is a paved one, and it reaches
+        // as far as the run-off.
         paintA[ix] =
           outside && corner && corner.paved ? smoothstep(0.06, 0.3, sev) : 0
         if (corner && corner.blue) paintA[ix] *= -1 // sign selects blue paint
@@ -248,7 +249,7 @@ export const terrainPart = {
   /**
    * Ground height at a lateral offset from a sample. Matches
    * `circuit._buildRoad` exactly out to the verge (±(hw + 1.1)) and continues
-   * smoothly beyond — that is what glues run-off, grass and barriers to the road.
+   * smoothly beyond — that is what glues run-off and barriers to the road.
    */
 
   _edgeY(this: Environment, sm: EnvironmentCircuitSample, lat: number): number {
@@ -453,12 +454,14 @@ export const terrainPart = {
           (((z * 0.0135) % 1) + 1) % 1,
           { freq: 9, octaves: 2, seed: 77 },
         )
-        // Vertex colour now carries VALUE ONLY. Hue and saturation belong to
+        // Vertex colour now carries VALUE ONLY; hue and saturation belong to
+        // the turf shader.
         const shade =
           (0.62 + patch * 0.48) * (0.8 + patch2 * 0.42) * (0.9 + patch3 * 0.18)
         const v = shade * lerp(0.96, 1.12, wild)
         const warm = lerp(1.0, 1.06, wild)
         // The far field only loses contrast; the aerial-perspective pass in the
+        // shader takes the rest.
         col[ci++] = lerp(v * warm, v * 0.86 + 0.13, far)
         col[ci++] = lerp(v, v * 0.86 + 0.13, far)
         col[ci++] = lerp(v * 0.97, v * 0.86 + 0.14, far)
@@ -563,13 +566,13 @@ export const terrainPart = {
 
           /**
            * COMMIT TO ONE MATERIAL. `gAmt` is low-pass filtered ten times along
-           * the arc, so a gravel corner does not start — it *fades in* over a
-           * hundred metres, and every metre of that fade rendered as a 50/50 mix
-           * of blue-grey asphalt aggregate and warm beige gravel: two
-           * uncorrelated high-frequency noises interleaved at pixel scale. The
-           * mean is a reasonable warm grey (measured 96,91,84); the VARIANCE is
-           * what reads as pixel dirt. The remap turns the fade into a ~12 m
-           * transition at the trap's mouth.
+           * the arc, so a gravel corner fades in over a hundred metres, and
+           * every
+           * metre of that fade rendered as a 50/50 mix of blue-grey asphalt
+           * aggregate and warm beige gravel — two uncorrelated high-frequency
+           * noises interleaved at pixel scale. The mean is a reasonable warm
+           * grey
+           * (measured 96,91,84); the VARIANCE is what reads as pixel dirt.
            */
           const gravelHere = gAmt * smoothstep(0.3, 0.52, tt)
           const paintHere =
@@ -581,9 +584,9 @@ export const terrainPart = {
           blend.push(gravelHere, paintHere, pAmt < 0 ? 1 : 0, scuff)
           /**
            * ASTROTURF. Every modern circuit runs a 0.5-1 m synthetic green strip
-           * immediately outboard of the kerb, and its absence is why the tarmac
-           * met the run-off as a drawn line. It lives here rather than in
-           * `circuit.js` because this ribbon owns the first metre outboard.
+           * immediately outboard of the kerb; its absence is why the tarmac met
+           * the run-off as a drawn line. It lives here because this ribbon owns
+           * the first metre outboard.
            */
           const edgeM = tt * w
           const astro =
@@ -641,7 +644,9 @@ export const terrainPart = {
       m.onBeforeCompile = (shader) => {
         shader.uniforms.uGravelMap = { value: gravelMaps.map }
         shader.uniforms.uGravelNrm = { value: gravelMaps.normalMap }
-        // apron — dust, tyre rubber and two winters of UV. 0x37a04c was a display
+        // Run-off paint: dust, tyre rubber and two winters of UV. 0x37a04c was
+        // a
+        // display colour that vanished in the sun.
         shader.uniforms.uPaintA = { value: new THREE.Color(0x4a6b40) }
         shader.uniforms.uPaintB = { value: new THREE.Color(0x2f5580) }
         shader.uniforms.uAstro = { value: new THREE.Color(0x3f5c37) }
@@ -747,15 +752,18 @@ varying float vEdge;`,
         const ix = this._ci(i, side)
         const inner = hw + 1.15 + this.corr.runoff[ix]
         const outer = this.corr.barrier[ix] + this.corr.tail[ix]
-        // 40 m, and the reflectance flip is what a broadcast camera picks up.
+        // Mown in 41 m bands, so the stripe flips reflectance every 40 m — what
+        // a broadcast camera picks up.
         const stripe = 0.965 + 0.07 * (Math.floor(sm.s / 41) % 2)
         const macro = seamlessFbm(
           (((sm.position.x * 0.011) % 1) + 1) % 1,
           (((sm.position.z * 0.011) % 1) + 1) % 1,
           { freq: 6, octaves: 3, seed: 211 },
         )
-        // at exactly `barrier + tail` for the whole lap — a hard tonal cut with no
-        // terrain underneath in an irregular fringe. Only ever inward, so it can
+        // The verge must not end at exactly `barrier + tail` for the whole lap:
+        // a hard tonal cut with no terrain underneath in an irregular fringe.
+        // The
+        // fray only ever eats inward, so it can never cross the barrier.
         const fray =
           0.55 +
           2.5 *
@@ -776,6 +784,7 @@ varying float vEdge;`,
           const shadowed = smoothstep(0.62, 1.0, t)
           // Matched to the open field's own vertex-colour mean (~0.86). The
           // verge used to sit ~13 % brighter, which put a hard bright band along
+          // the track.
           const shade =
             stripe *
             (0.7 + macro * 0.36) *
@@ -829,7 +838,7 @@ varying float vEdge;`,
           mid: 0x404b3b,
           dry: 0x6a6e57,
           dirt: 0x655840,
-          // track: exactly what a ride-on mower driving the verge leaves behind.
+          // The mown stripes are the track a ride-on mower leaves behind.
           stripeMetres: 2.9,
           stripeAxis: 1,
           stripeAmount: 0.15,
@@ -984,7 +993,8 @@ varying float vEdge;`,
           _v.copy(sm.position).addScaledVector(sm.right, lat)
           _v.y = this._edgeY(sm, lat) + 0.012
           bucket.pos.push(_v.x, _v.y, _v.z)
-          // otherwise the left-hand apron gets mirror-image lettering.
+          // u must flip on the left-hand apron, or it gets mirror-image
+          // lettering.
           bucket.uv.push(spot.side > 0 ? t : 1 - t, k ? 0 : 1)
         }
       }

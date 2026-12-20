@@ -17,10 +17,7 @@ export const SC_SPEED = 27.0 // m/s ≈ 97 km/h behind the safety car
 export const SC_GAP = 22 // metres the field is bunched to
 export const VSC_PACE = 0.62 // fraction of the AI's normal target speed
 
-/**
- * Tyre compounds as race control sees them: relative pace, how fast they wear
- * (a multiplier on the physics `tyreWearRate`) and how far they will go.
- */
+/** Tyre compounds as race control sees them: relative pace, a wear multiplier on the physics `tyreWearRate`, and how far they will go. */
 export const TYRES: Record<TyreCompound, TyreSpec> = {
   soft: {
     labelKey: 'tyreSoft',
@@ -65,7 +62,6 @@ export const TYRES: Record<TyreCompound, TyreSpec> = {
 }
 export const DRY_COMPOUNDS: TyreCompound[] = ['soft', 'medium', 'hard']
 
-/** AI skill / assist package per difficulty. */
 export const DIFFICULTIES: Record<string, DifficultyDef> = {
   rookie: {
     labelKey: 'difficultyRookie',
@@ -104,10 +100,7 @@ export const DIFFICULTIES: Record<string, DifficultyDef> = {
   },
 }
 
-/**
- * Session definitions. `minutes` is wall-clock length; qualifying knockouts
- * eliminate `drop` cars from the back of the timesheet when the clock expires.
- */
+/** Session definitions. `minutes` is wall-clock length; qualifying knockouts eliminate `drop` cars from the back of the timesheet when the clock expires. */
 export const SESSION_DEFS: Record<string, SessionDef> = {
   practice: {
     key: 'practice',
@@ -166,6 +159,17 @@ export const SESSION_DEFS: Record<string, SessionDef> = {
   },
 }
 
+/** The camera modes the setup screen offers, with their message keys. */
+export const CAMERA_OPTIONS = [
+  { id: 'chase', labelKey: 'cameraChase' },
+  { id: 'cockpit', labelKey: 'cameraCockpit' },
+  { id: 'halo', labelKey: 'cameraHalo' },
+  { id: 'bumper', labelKey: 'cameraBumper' },
+  { id: 'tv', labelKey: 'cameraTv' },
+  { id: 'hero', labelKey: 'cameraHero' },
+  { id: 'wide', labelKey: 'cameraWide' },
+]
+
 export const WEEKEND_FORMATS: Record<string, WeekendFormat> = {
   quick: { labelKey: 'quickRace', sessions: ['race'] },
   grandPrix: {
@@ -187,13 +191,7 @@ export const TRACK_LIMIT_MARGIN = 0.95
 /** Sustained excursion that becomes an official warning. */
 export const TRACK_LIMIT_HOLD = 0.22
 
-/**
- * Every car keeps a ring buffer of (progress, time) so a gap can be answered
- * the way a real timing loop answers it — "how long ago was the car ahead
- * standing where I am now?" — instead of dividing metres by a speed that is
- * changing under braking. 2048 samples at 30 Hz is about one lap of history,
- * which is exactly as far back as a gap is ever meaningful.
- */
+/** Every car keeps a ring buffer of (progress, time) so a gap is answered the way a real timing loop answers it — "how long ago was the car ahead standing where I am now?" 2048 samples at 30 Hz is about one lap of history, exactly as far back as a gap is meaningful. */
 export const TRACE_N = 2048
 export const TRACE_DT = 1 / 30
 /** A jump larger than this is a restage, not driving: rebaseline, don't integrate. */
@@ -229,10 +227,7 @@ export function formatClock(seconds: number): string {
   return `${m}:${s < 10 ? '0' : ''}${s}`
 }
 
-/**
- * A race distance, not a lap. `formatLapTime` has no hours field, so a full
- * grand prix classified through it reads "63:12.480" instead of "1:03:12.480".
- */
+/** A race distance, not a lap. `formatLapTime` has no hours field, so a full grand prix reads "63:12.480" instead of "1:03:12.480". */
 export function formatRaceTime(seconds: number): string {
   if (!isFinite(seconds) || seconds <= 0) return '--:--.---'
   const h = Math.floor(seconds / 3600)

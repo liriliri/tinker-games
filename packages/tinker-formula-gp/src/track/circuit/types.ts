@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three'
 /** Kerb style requested by a layout vertex. */
-export type KerbKind = 'none' | 'standard' | 'apex' | 'negative'
+type KerbKind = 'none' | 'standard' | 'apex' | 'negative'
 
 /** One authored corner vertex of the layout polygon. */
 export interface LayoutVertex {

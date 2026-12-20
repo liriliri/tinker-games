@@ -63,6 +63,7 @@ Report each hit as `[Category] path:line — …`.
 ### 7. Comments
 - English only
 - **Why, not what** — delete comments that restate the next line / function name
+- At most **1-2 sentences** per comment; keep the conclusion and the key numbers, drop the tuning story
 - Keep non-obvious rationale (engine quirks, math, tradeoffs, upstream bugs)
 
 ### 8. Fonts & assets

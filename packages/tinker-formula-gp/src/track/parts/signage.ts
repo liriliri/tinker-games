@@ -26,7 +26,6 @@ import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
 import {
   type FlagPlacement,
   type SignFace,
-  UP,
   _m,
   _one,
   _q,
@@ -35,6 +34,7 @@ import {
   _v2,
   _v3,
 } from '../environment/common'
+import { UP } from '../circuit/layout'
 
 import { signTexture } from '../environment/textures'
 import type { Environment } from '../environment'
@@ -241,10 +241,10 @@ export const signagePart = {
 
     /**
      * Broadcast camera scaffold. The old one was a white ladder-box: every member
-     * inherited vertex colour 0xffffff on a metalness-0.8 material, so an 11 m
-     * tower of 160 mm tube read as a bright solid slab from 200 m. A real one is
-     * galvanised tube (mid grey, about 0.42 albedo), the deck is dark ply, the
-     * guard rail is open, and the whole thing carries a black shade canopy.
+     * inherited vertex colour 0xffffff, so an 11 m tower of 160 mm tube read as
+     * a bright solid slab from 200 m. A real one is galvanised tube (mid grey,
+     * about 0.42 albedo), the deck is dark ply, the guard rail is open, and the
+     * whole thing carries a black shade canopy.
      */
     const tvGeo = assets.geometry('env/tvtower', timingTowerGeometry)
     const metalMat = assets.material('env/towerMat', towerMaterial)

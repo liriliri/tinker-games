@@ -1,9 +1,7 @@
 import { FIXED_DT, type Engine } from './engine'
 import * as THREE from 'three'
 import { laneOffset } from '../track/circuit'
-/** Deterministically pose the world for a named shot. Every shot resets the
- *  RNG-independent state it needs, so repeated captures of the same name
- *  produce identical frames. */
+/** Deterministically pose the world for a named shot. Every shot resets the state it needs, so repeated captures of the same name produce identical frames. */
 export async function capture(
   this: Engine,
   shot: string,
@@ -24,8 +22,8 @@ export async function capture(
   this.postfx.resetHistory()
   this.particles.reset()
   // Rewind the whole simulation before staging anything (see DETERMINISTIC
-  // CAPTURE): without this, capture N+1 inherits capture N's tyre
-  // temperatures, fuel load, wear and every driver's PRNG stream.
+  // CAPTURE): without this, capture N+1 inherits capture N's tyre temperatures,
+  // fuel load, wear and every driver's PRNG stream.
   this.configureGrid(0, 0)
   this.input.reset()
   this.rig.lookBack = false
@@ -38,8 +36,7 @@ export async function capture(
   const paceAt = (s: number): number =>
     this.field.profile[c.sampleIndex(s)] * 0.97
 
-  /** Stage the whole field around the player: a few cars ahead (so the frame
-   *  has depth) and the rest strung out behind, all at racing pace. */
+  /** Stage the whole field around the player: a few cars ahead (so the frame has depth) and the rest strung out behind, all at racing pace. */
   const put = (s: number, lateral: number, speed?: number): void => {
     const AHEAD = [17, 33, 54]
     // KEEP THE FIELD ON THE ROAD — see `laneOffset` in track/circuit.ts.
@@ -60,8 +57,7 @@ export async function capture(
     void P
   }
 
-  /** Stage a moving shot upstream of `s` so that after the harness's ~90
-   *  warm frames (1.5 s) the car is actually AT the point we chose. */
+  /** Stage a moving shot upstream of `s` so that after the harness's ~90 warm frames (1.5 s) the car is actually AT the point we chose. */
   const lead = (s: number): number => c.wrapS(s - paceAt(s) * 1.45)
 
   /** A photogenic medium-fast corner: big enough radius to be taken at speed. */
@@ -81,26 +77,17 @@ export async function capture(
   }
 
   /**
-   * PUT THE SUN WHERE THE SHOT NEEDS IT. A clock time alone does not decide
-   * whether a frame has shadows in it; the BEARING of the sun relative to the
-   * lens does. `grid` once photographed with literally no shadow on the
-   * tarmac, and it was not the cascade ladder: at 10:24 the sun sat 173 deg
-   * round from the camera — dead behind it — so every car's shadow fell along
-   * the track and hid underneath its own caster (measured with
-   * tools/_sunprobe.mjs).
-   *
-   * So author the bearing off the TRACK, not off the clock. `side` is which of
-   * the driver's hands the sun stands over at `s` (+1 = right), which makes
-   * shadows rake ACROSS the frame for any camera looking along the road.
-   * Elevation still comes from the clock so the sky colour and the metered
-   * exposure stay honest — only the compass bearing is a directorial choice.
-   *
-   * `skewDeg` rotates that bearing off the perpendicular. Dead square to the
-   * road is right for a head-on shot but WRONG for a broadside one: a car seen
-   * from the side with the sun square across the track throws its shadow along
-   * its own 5.5 m length, underneath itself, and `tv` photographed with no
-   * shadow for exactly that reason. Skewing puts the shadow diagonally out
-   * from under the car where the lens can see it.
+   * PUT THE SUN WHERE THE SHOT NEEDS IT. The BEARING of the sun relative to
+   * the lens decides whether a frame has shadows in it, not the clock time:
+   * `grid` once photographed with no shadow at all because at 10:24 the sun
+   * sat 173 deg round from the camera — dead behind it — so every car's shadow
+   * fell along the track and hid under its own caster (tools/_sunprobe.mjs).
+   * So author the bearing off the TRACK, not off the clock: `side` is which
+   * hand the sun stands over at `s` (+1 = right) and `skewDeg` rotates it off
+   * the perpendicular. Dead square is right for a head-on shot but WRONG for a
+   * broadside one — a car seen from the side throws its shadow along its own
+   * 5.5 m length, underneath itself, which is why `tv` photographed with no
+   * shadow.
    */
   const stageSun = (
     hour: number,
@@ -121,14 +108,12 @@ export async function capture(
     this.sky.setTimeOfDay(hour)
     const sm = c.sampleAt(atS)
     const k = THREE.MathUtils.degToRad(skewDeg) * side
-    // Rotate `right` about +Y by the skew, staying in the ground plane.
     const x = sm.right.x * Math.cos(k) + sm.right.z * Math.sin(k)
     const z = -sm.right.x * Math.sin(k) + sm.right.z * Math.cos(k)
     const az = (Math.atan2(x * side, z * side) * 180) / Math.PI
     this.sky.setSun(elevationDeg ?? this.sky.elevation, az)
   }
 
-  // Default look: mid-afternoon, dry, HUD off.
   this.sky.setTimeOfDay(15.2)
   this.weather.setState(this._weatherFlag ?? 'dry', { immediate: true })
   this.hud.setVisible(false)
@@ -138,7 +123,6 @@ export async function capture(
   this.postfx.settings.flare = 0.32
   this.rig.orbitSpeed = 0
 
-  // A corner with elevation and a good background, plus a long straight.
   const CORNER_S = c.wrapS(findCorner())
   const STRAIGHT_S = c.wrapS((c.drsZones[0]?.startS ?? 0) + 180)
   const HERO_S = c.wrapS(findCorner() + 260)
@@ -161,9 +145,9 @@ export async function capture(
       // sees is lit, and the shadow rakes diagonally out from under the floor.
       stageSun(16.5, CORNER_S, +1, null, 55)
       this.rig.setMode('tv')
-      // See the note in `updateVisuals`: a world feed is a long lens wide
-      // open, and the shallow depth of field turns the foreground catch fence
-      // from a hard black lattice into the grey veil a photograph shows.
+      // See the note in `updateVisuals`: a world feed is a long lens wide open,
+      // and the shallow depth of field turns the foreground catch fence from a
+      // hard black lattice into the grey veil a photograph shows.
       this.postfx.settings.dof.enabled = true
       this.postfx.settings.dof.aperture = 0.0009
       this.postfx.settings.dof.maxblur = 0.007
@@ -192,21 +176,21 @@ export async function capture(
     case 'wide':
       put(lead(CORNER_S), c.racingLineOffset(lead(CORNER_S)))
       // An elevated establishing shot looks DOWN on the cars, so the only
-      // shadow it can see reaches out from under the floor. At the clock's
-      // 36 deg a car throws 1.2 m — entirely inside its own 2 m width from
-      // above — and the field read as decals on the tarmac. 26 deg doubles
-      // that, and skewing 30 deg off square walks it past the front wing.
+      // shadow it can see reaches out from under the floor. At the clock's 36
+      // deg a car throws 1.2 m — entirely inside its own 2 m width from above —
+      // and the field read as decals on the tarmac. 26 deg doubles that, and
+      // skewing 30 deg off square walks it past the front wing.
       stageSun(15.2, CORNER_S, -1, 26, 30)
       this.rig.setMode('wide')
       break
 
     case 'grid': {
       // Mid-morning, but raked ACROSS the grid rather than down it: at the
-      // clock's own bearing every one of the twenty shadows fell along the
-      // road and vanished under its own car. 38 deg is the trade — high
-      // enough that the pit building and the main grandstand do not throw the
-      // grid into shade, low enough that a car's shadow is 1.2x its own
-      // height and reads as a contact shadow from 100 m.
+      // clock's own bearing every one of the twenty shadows fell along the road
+      // and vanished under its own car. 38 deg is the trade — high enough that
+      // the pit building and the main grandstand do not throw the grid into
+      // shade, low enough that a car's shadow is 1.2x its own height and reads
+      // as a contact shadow from 100 m.
       stageSun(10.4, c.gridSlot(0).s, +1, 38)
       this.field.cars.forEach((car, i) => {
         const slot = c.gridSlot(i)
@@ -214,7 +198,6 @@ export async function capture(
       })
       this.frozen = true
       const g0 = c.gridSlot(0)
-      // Behind the last row, elevated: the classic pre-start establishing shot.
       const eye = c.pointAt(c.wrapS(g0.s - 108), 0, 0)
       eye.y += 9.5
       const look = c.pointAt(c.wrapS(g0.s + 6), 0, 0)
@@ -247,7 +230,6 @@ export async function capture(
       put(HERO_S, 0, 0)
       this.frozen = true
       const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(P.quaternion)
-      // Ahead of the nose, looking back down the centreline.
       const eye = P.position.clone().addScaledVector(fwd, 9.2)
       eye.y += 0.58
       const look = P.position.clone().addScaledVector(fwd, -0.4)

@@ -31,7 +31,6 @@ import { clamp, lerp } from 'tinker-share/lib/math'
 import {
   type CityBand,
   type MassBand,
-  UP,
   _col,
   _m,
   _one,
@@ -41,6 +40,7 @@ import {
   _v2,
   _v3,
 } from '../environment/common'
+import { UP } from '../circuit/layout'
 
 import { aerialPerspective, treeMassTexture } from '../environment/foliage'
 import type { Environment } from '../environment'
@@ -80,7 +80,8 @@ export const sceneryPart = {
         const roll = rng()
         const foot = roll < 0.14
         const beyond = !foot && roll > 0.9
-        // the cure is to break its SILHOUETTE: a band of short blades straddling
+        // The cure for the seam is to break its SILHOUETTE: a band of short
+        // blades straddling the verge edge.
         const seam = !foot && !beyond && roll > 0.72
         let lat: number, tall: boolean
         if (foot) {
@@ -242,18 +243,10 @@ export const sceneryPart = {
         /**
          * TREES BELONG ON THE TREELINE, NOT IN THE NEAR-MID FIELD.
          *
-         * The old test only rejected a tree that landed inside the terrain carve,
-         * so a 24 m oak could stand 45 m past the barrier. Measured in `wide`: the
-         * nearest canopy in frame sat at 138 m at instance scale 1.23, and the
-         * four nearest were 138-204 m — roughly 200 px of crown on a 900 px
-         * frame.
-         *
-         * 300 m was an over-correction and it emptied the mid-ground: measured on
-         * `wide` against the round-5 baseline, pushing the trees out that far cost
-         * SIX cells more than 15 % of their edge energy. Swept and measured, cells
-         * losing >15 % edge on `wide`: 300 m -> 6, 240 m -> 4, **200 m -> 4**,
-         * 170 m -> 3. 170 m recovers one more cell but walks back toward the 138 m
-         * case, so 200 m is defensible in both directions.
+         * The old test only rejected a tree inside the terrain carve, so a 24 m
+         * oak could stand 45 m past the barrier. Cells losing >15 % edge on
+         * `wide`: 300 m -> 6, 240 m -> 4, 200 m -> 4, 170 m -> 3 — 170 m walks
+         * back toward the measured 138 m case, so 200 m it is.
          */
         if (this._sampleField(x, z).d < 200) continue
         if (this._inStructure(x, z)) continue
@@ -585,23 +578,22 @@ export const sceneryPart = {
     /**
      * DEPTH BANDS MUST BE VALUE-SEPARATED, AND THE OLD LADDER RAN BACKWARDS.
      * Tone means were near 1.01, mid 0.95, far 0.90 — the *near* wood was the
-     * lightest, fighting the aerial perspective instead of setting it up. Aerial
-     * perspective LIFTS distance, so the albedo ladder has to descend toward the
-     * camera: near 0.66, mid 0.84, far 1.00.
+     * lightest, fighting the aerial perspective instead of setting it up. The
+     * albedo ladder has to descend toward the camera: near 0.66, mid 0.84,
+     * far 1.00.
      */
     /**
-     * `tone` is now a NARROW per-band spread with a wide per-instance jitter on
-     * top. The old ladder was doing the aerial perspective's job by hand — badly,
-     * because a flat albedo multiplier cannot desaturate and cannot add blue.
+     * `tone` is a NARROW per-band spread with a wide per-instance jitter on
+     * top.
      * Depth now comes from `aerialPerspective`; the bands only carry the species
      * difference, and `form` drops with distance so a horizon wood stops
      * cobbling into pebbles.
      */
     /**
      * `crown` is set so one blob subtends roughly what an 8 m tree crown does at
-     * that band's typical viewing distance. Card metres per texel: near
-     * 34/512 = 0.066, mid 78/512 = 0.152, far 132/512 = 0.258, so the same 8 m
-     * crown wants radius ~60, ~26 and ~15 texels against a 5-20 base.
+     * that band's typical viewing distance: card metres per texel are near
+     * 0.066, mid 0.152, far 0.258, so the same 8 m crown wants radius ~60, ~26
+     * and ~15 texels against a 5-20 base.
      */
     const bands: MassBand[] = [
       {

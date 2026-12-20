@@ -40,10 +40,9 @@ export const circuitSurfacePart = {
     return assets.material('track/asphalt', () => {
       const maps = assets.get('track/asphaltMaps', () => {
         // 2048, NOT 1024. `coarse: 2.1` asks for 300 chippings across the 4 m
-        // tile = a 13 mm SMA surface course. At 1024 that chip is 3.3 texels —
+        // tile = a 13 mm SMA surface course: at 1024 that chip is 3.3 texels,
         // below what a worley cell can resolve, so the aggregate mipped away to
-        // a flat grey felt and there was no visible surface texture at all three
-        // metres from the lens. At 2048 it is 6.6 texels and reads.
+        // a flat grey felt. At 2048 it is 6.6 texels and reads.
         const m = cloneMaps(
           asphalt.create({
             size: 2048,
@@ -70,17 +69,17 @@ export const circuitSurfacePart = {
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uDetail = { value: detail }
         shader.uniforms.uDetailScale = { value: 1 / DETAIL_WORLD_SIZE }
-        // Hue drift now lives in the macro block (`age`), so the global tint is
-        // only a nudge; anything stronger here fights it.
+        // Hue drift now lives in the macro block (`age`), so this is only a
+        // nudge; anything stronger fights it.
         shader.uniforms.uTint = { value: new THREE.Color(0.965, 1.0, 1.045) }
         // Tile-average albedo in LINEAR space — the centre the hex-tiling blend
-        // restores variance around. `procedural.js` measures it at bake time.
+        // restores variance around.
         shader.uniforms.uMeanAlbedo = {
           value: (
             maps.meanColor ?? new THREE.Vector3(0.02, 0.02, 0.02)
           ).clone(),
         }
-        // Arc-length window of the resurfaced section, metres (see _buildRoad).
+        // Arc-length window of the resurfaced section, metres.
         shader.uniforms.uRepave = {
           value: new THREE.Vector2(this._repaveA ?? 0, this._repaveB ?? 0),
         }
@@ -92,25 +91,17 @@ export const circuitSurfacePart = {
         shader.fragmentShader = shader.fragmentShader
           .replace('void main() {', ASPHALT_FRAG_MAIN)
           // Two rotated, differently scaled samples of the same asphalt tile,
-          // cross-faded by world-space noise. Kills the 4 m periodicity that
+          // cross-faded by world-space noise, to kill the 4 m periodicity that
           // otherwise reads as a chequerboard down a straight.
           .replace('#include <map_fragment>', ASPHALT_FRAG_MAP)
           .replace('#include <roughnessmap_fragment>', ASPHALT_FRAG_ROUGH)
           .replace('#include <normal_fragment_maps>', ASPHALT_FRAG_NORMAL)
-          // THE AO CHANNEL WAS THE DIAMOND CROSSHATCH.
-          //
-          // `aoMap` is the same ORM texture as `roughnessMap`, but three samples
-          // it in its own chunk with a PLAIN `texture2D( aoMap, vAoMapUv )` — no
-          // LOD bias, no stochastic tiling, none of the care the albedo and the
-          // normal get here. The AO channel is the deepest-contrast thing in the
-          // whole tile (it goes to 0.66 in the voids between chippings) and it is
-          // periodic at the 13 mm chip pitch, so from a broadcast tower it beat
-          // against the pixel grid into a regular diamond lattice about a metre
-          // across, painted over the tarmac, the racing line and everything else
-          // on the road. It survived a flat albedo, a flat normal, a constant
-          // roughness and `receiveShadow = false`, which is how it went three
-          // rounds being blamed on the aggregate.
-          //
+          // The AO channel was the diamond crosshatch. `aoMap` is the same ORM
+          // texture as `roughnessMap`, but three samples it in its own chunk
+          // with a plain `texture2D` — no LOD bias, no stochastic tiling — so
+          // the deepest-contrast thing in the tile (0.66 in the voids between
+          // chippings, periodic at the 13 mm chip pitch) beat against the pixel
+          // grid into a metre-wide diamond lattice painted over the whole road.
           // Route it through the same hex-tiled, LOD-biased tap as the rest.
           .replace('#include <aomap_fragment>', ASPHALT_FRAG_AO)
       }
@@ -124,20 +115,17 @@ export const circuitSurfacePart = {
     const brake = this.brakeProfile!
     const L = this.length
 
-    // The relaid section: 15 % of the lap, a different asphalt age. Read by the
+    // The relaid section: 15 % of the lap, a different asphalt age, read by the
     // shader as a uniform in metres of arc length; must not straddle s = 0.
     this._repaveA = L * 0.4
     this._repaveB = L * 0.55
 
     // 33 columns across the paved envelope, a verge column each side, and an
-    // OVERHANG column 0.5 m further out sloping 4.5 cm down.
-    //
-    // The overhang exists to kill the 1-2 px olive line that ran along the whole
-    // outboard track edge: the environment's run-off apron picks the surface up
-    // at exactly hw + VERGE, and any sub-pixel disagreement between the two
-    // ribbons there let the green verge behind them show through on the
-    // highest-contrast edge in the frame. Tucking my own asphalt under theirs
-    // means the worst case is asphalt-on-asphalt, never grass.
+    // OVERHANG column 0.5 m further out sloping 4.5 cm down. The overhang kills
+    // the 1-2 px olive line along the outboard edge: the environment's run-off
+    // apron picks the surface up at exactly hw + VERGE, and any sub-pixel
+    // disagreement there let the green verge show through. Tucking our own
+    // asphalt under theirs means the worst case is asphalt-on-asphalt.
     const INNER = 33
     const cols = new Float32Array(INNER + 4)
     cols[0] = -(hw + VERGE + 0.5)
@@ -167,7 +155,7 @@ export const circuitSurfacePart = {
       const bk = brake[r % n]
 
       // Signed arc-length distance from the start/finish line, so the launch
-      // rubber the whole grid lays down every start can be placed on it.
+      // rubber the grid lays down every start can be placed on it.
       const ds = s > L * 0.5 ? s - L : s
       const launch = smoothstep(-182, -140, ds) * smoothstep(78, 34, ds)
 
@@ -175,10 +163,10 @@ export const circuitSurfacePart = {
         const lat = cols[c]
         const al = Math.abs(lat)
         tmp.copy(sm.position).addScaledVector(sm.right, lat)
-        // The verge matches the run-off apron's own drop profile so there is no
-        // step where environment.js picks the surface up; the overhang column
-        // continues past it, deliberately lower so it always loses the depth
-        // test to whatever the environment lays on top.
+        // The verge matches the run-off apron's drop profile so there is no
+        // step
+        // where environment.js picks the surface up; the overhang column sits
+        // lower so it always loses the depth test to the environment.
         const droop =
           clamp(VERGE / 22, 0, 1) * 0.85 * clamp((al - hw) / VERGE, 0, 1) +
           (al > hw + VERGE ? 0.045 : 0)
@@ -190,46 +178,35 @@ export const circuitSurfacePart = {
         uv[ui++] = s / 4
 
         const dRacing = Math.abs(lat - sm.racing)
-        // Rubber: a tight glossy core on the line, widening into a fan under
-        // braking where twenty cars lock up in the same forty metres.
-        // 2.4 m half-width, not 3.3: a 6.6 m band is wider than the racing
-        // surface either side of the line, so it washed the whole road instead
-        // of reading as a laid-in strip you could point at.
+        // Rubber: a tight glossy core on the line widening into a fan under
+        // braking. 2.4 m half-width, not 3.3 — a 6.6 m band is wider than the
+        // racing surface, so it washed the whole road instead of reading as a
+        // laid-in strip.
         const core = smoothstep(2.4, 0.5, dRacing)
         const fan = smoothstep(5.2, 1.2, dRacing) * bk
         const onSurface = smoothstep(w + 0.7, w - 0.6, al)
         const rub =
           clamp(core * 0.82 + fan * 0.85 + launch * 0.55, 0, 1) * onSurface
 
-        // TRACK-WEAR CONTRAST IS A NARROW BAND, NOT A PAINT JOB.
+        // Track-wear contrast is a narrow band, not a paint job. Only the
+        // rubber
+        // band is carried in vertex colour, and only because it is 2.4-5.2 m
+        // wide — six to twelve columns, which Gouraud can interpolate. `dust`
+        // and `shoulder` used to live here too, on ramps 0.4 m wide against a
+        // 0.42 m column pitch: one vertex resolved the whole transition, so a
+        // soft dusty strip came out as a razor-straight tonal step.
         //
-        // Only the rubber band is carried in vertex colour, and only because it
-        // is 2.4-5.2 m wide — six to twelve columns, which Gouraud can actually
-        // interpolate. `dust` (marbles) and `shoulder` used to live here too, on
-        // ramps 0.4 m wide against a 0.42 m column pitch: one vertex resolved
-        // the whole transition, so what should have been a soft dusty strip came
-        // out as a razor-straight tonal STEP running diagonally across the road
-        // just inboard of the white line. Both now come off `vWear.w` in the
-        // fragment shader, where the ramp is exact at any distance.
-        //
-        // A photograph of an off-line strip is maybe 8-12 % lighter than the
-        // rubbered-in line and a lot DULLER, so most of that contrast is
-        // roughness, not albedo.
-        // A GENTLE gate, not the effect. Round 4 baked the whole 34 % of the
-        // racing line's contrast into vertex colour across a 0.42 m column
-        // pitch, which is why it came out as a soft tonal gradient nobody could
-        // point at — six columns cannot resolve an edge. The band's shape and
-        // contrast are now built per pixel off `aWear.z` (see _trackMaterial);
-        // this only carries the part that has to know about the mesh: where the
-        // paved surface actually is, and the launch box off the start line.
+        // A GENTLE gate, not the effect: the band's shape and contrast are
+        // built
+        // per pixel off `aWear.z`; this only carries where the paved surface is
+        // and the launch box off the start line.
         const shade = lerp(1, 0.88, rub)
         col[ci++] = shade
         col[ci++] = shade
         col[ci++] = shade * (1 + rub * 0.04)
-        // aWear: x = rubber build-up, y = braking-zone intensity (lock-up
-        // streaks), z = the racing line's own lateral offset / 8 (so the streaks
-        // can be scattered about it), w = signed metres outboard of the track
-        // limit — used for the analytic edge line AND the marble band.
+        // aWear: x = rubber, y = braking intensity, z = racing line offset / 8,
+        // w = signed metres outboard of the track limit (analytic edge line and
+        // marble band).
         wear[wi++] = rub
         wear[wi++] = bk * onSurface
         wear[wi++] = sm.racing / 8
@@ -242,8 +219,8 @@ export const circuitSurfacePart = {
           b = a + 1,
           d = a + cc,
           e = d + 1
-        // Columns run along +right, rows along +tangent, right x tangent = +up,
-        // so this is the winding that makes the road face the sky.
+        // Columns along +right, rows along +tangent, right x tangent = +up, so
+        // this winding makes the road face the sky.
         idx.push(a, b, d, b, e, d)
       }
     }
@@ -320,8 +297,7 @@ export const circuitSurfacePart = {
           i1 = i0 + 1,
           i2 = i0 + 2,
           i3 = i0 + 3
-        // Faces up whichever way the stripe runs; both windings are emitted for
-        // the two-triangle quad by ordering on the +right column.
+        // Faces up whichever way the stripe runs.
         buf.idx.push(i0, i1, i2, i1, i3, i2)
       }
       buf.base += rowsUsed.length * 2
@@ -332,11 +308,9 @@ export const circuitSurfacePart = {
 
     // Continuous edge lines, their outer edge exactly on the track limit.
     //
-    // WHITE PAINT IS NOT ONE VALUE. Where the racing line runs out to the track
-    // limit — every corner exit — twenty cars a lap drive across the paint and
-    // scrub it back toward the tarmac; everywhere else it stays bright. Driving
-    // the ink off the racing line's own proximity to the edge gets that for free
-    // and puts the variation in the right places on any layout.
+    // White paint is not one value: where the racing line runs out to the track
+    // limit, twenty cars a lap scrub the ink back toward the tarmac. Driving
+    // the ink off the racing line's proximity to the edge gets that for free.
     for (const side of [-1, 1]) {
       const ink = (_: number, sm: Sample): number[] => {
         const edge = side * (sm.width - 0.16)
@@ -346,8 +320,7 @@ export const circuitSurfacePart = {
       }
       // 16 cm in from the track limit, not 7: the kerb's inner lip lands at
       // `width - 0.04`, so at the old offset the kerb covered the edge line
-      // completely and every kerbed corner had a kerb growing straight out of
-      // bare tarmac with no track-limit line anywhere near it.
+      // completely.
       stripe(
         0,
         this.length - 0.001,
@@ -358,8 +331,8 @@ export const circuitSurfacePart = {
       )
     }
 
-    // Pit entry: the racing surface's edge line peels away to the pit lane,
-    // which environment.js starts at s = -420 and lat = -(halfWidth + 4).
+    // Pit entry: the edge line peels away to the pit lane, which environment.js
+    // starts at s = -420 and lat = -(halfWidth + 4).
     const entryA = this.wrapS(-640),
       entryB = this.wrapS(-430)
     stripe(
@@ -371,7 +344,7 @@ export const circuitSurfacePart = {
       WHITE,
       1,
     )
-    // Hatching between the two: three chevron-ish stripes.
+    // Hatching between the two.
     for (let hI = 0; hI < 3; hI++) {
       const a = this.wrapS(-620 + hI * 62)
       stripe(
@@ -445,8 +418,8 @@ export const circuitSurfacePart = {
     g.name = 'StartFinish'
     const tmp = new THREE.Vector3()
 
-    // The line itself: a 0.6 m band across the full racing surface. It is
-    // shorter than the sample step, so it has to be sampled continuously.
+    // The line itself: a 0.6 m band across the full racing surface, shorter
+    // than the sample step, so it has to be sampled continuously.
     {
       const pos: number[] = [],
         uv: number[] = [],
@@ -502,11 +475,10 @@ export const circuitSurfacePart = {
 
     // Painted grid boxes, one atlas cell per slot, merged into a single mesh.
     //
-    // ROWS MUST ADVANCE WITH s. They used to run the other way (`slot.s - along`
-    // with `along` increasing), which reversed the triangle winding against the
-    // road's, so all twenty boxes faced DOWN into the tarmac and were back-face
-    // culled: the grid shot had twenty cars sitting on completely unmarked
-    // asphalt. v is flipped instead, since v = 0 is the ahead end of the cell.
+    // ROWS MUST ADVANCE WITH s. They used to run the other way, which reversed
+    // the triangle winding against the road's, so all twenty boxes faced DOWN
+    // into the tarmac and were back-face culled. v is flipped instead, since
+    // v = 0 is the ahead end of the cell.
     {
       const atlas = assets.texture('track/gridAtlas', gridBox.create)
       const pos: number[] = [],

@@ -60,11 +60,7 @@ vec2 wetWindRipple( vec2 p, float t, vec2 w ) {
 }
 `
 
-/**
- * The body. Runs after `metalnessmap_fragment`, so `diffuseColor`,
- * `roughnessFactor` and `apexNrmTexel` are all live, and `normal_fragment_maps`
- * has not consumed the normal yet.
- */
+/** The body. Runs after `metalnessmap_fragment`, so `diffuseColor`, `roughnessFactor` and `apexNrmTexel` are all live, and `normal_fragment_maps` has not consumed the normal yet. */
 export const WET_BODY = /* glsl */ `
   if ( uWetGlobal > 0.001 ) {
     vec2 wuv = ( vWorld.xz - uWetMapXform.xy ) * uWetMapXform.z;
@@ -142,21 +138,7 @@ void main() {
 }
 `
 
-/**
- * WHY THIS EXISTS.
- *
- * `sky.js` raymarches a single-scattering cumulus layer. That is exactly right
- * for a cumulus and exactly wrong for a nimbostratus deck, where essentially
- * everything you see has scattered many times inside two kilometres of cloud
- * before leaving the base: at full coverage Beer's law takes the direct term to
- * zero, leaving a deck DARKER than the clear sky it replaced. A wet race day is
- * the opposite — the ceiling is the brightest thing in frame.
- *
- * So the deck is its own surface, authored in absolute radiance against the same
- * calibration everything else uses: ~0.30-0.55 scene-referred, comfortably under
- * the 1.25 bloom threshold. It is added to the PMREM scene as well as the render
- * scene, so the ambient light comes from the ceiling that is actually above it.
- */
+/** WHY THIS EXISTS. `sky.js` raymarches a single-scattering cumulus layer — right for a cumulus, wrong for a nimbostratus deck, where everything has scattered many times inside two kilometres of cloud: at full coverage Beer's law takes the direct term to zero and leaves a deck DARKER than the clear sky it replaced, while a wet race day's ceiling is the brightest thing in frame. So the deck is its own surface, authored in absolute radiance (~0.30-0.55 scene-referred, under the 1.25 bloom threshold) and added to the PMREM scene too, so the ambient light comes from the ceiling that is actually above it. */
 export const DECK_FRAG = /* glsl */ `
 precision highp float;
 varying vec3 vDir;

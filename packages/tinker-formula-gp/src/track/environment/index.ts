@@ -9,9 +9,6 @@
  * Furniture that must FACE the track uses the basis `(-side*tangent, up,
  * -side*right)` — right-handed for both sides; `(tangent, up, -right)` is
  * mirrored and silently corrupts `setFromRotationMatrix`.
- *
- * PUBLIC API: build(), update(dt), terrainHeightAt(x, z), corridorAt(s, side),
- * setStartLights(n).
  */
 import * as THREE from 'three'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/textures/share/noise'
@@ -110,7 +107,7 @@ export class Environment {
   }
 }
 
-export interface EnvironmentParts {
+interface EnvironmentParts {
   _faceTrack(
     sm: EnvironmentCircuitSample,
     side: number,

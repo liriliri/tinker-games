@@ -51,7 +51,6 @@ export interface FollowTarget {
   telemetry?: CameraTelemetry | null
 }
 
-/** Options accepted by `CameraRig.setMode`. */
 export interface SetModeOptions {
   instant?: boolean
   transition?: number
@@ -134,7 +133,6 @@ export interface ReplaySample {
   telemetry: ReplayTelemetry
 }
 
-/** Options for `ReplayBuffer`. */
 export interface ReplayBufferOptions {
   seconds?: number
   hz?: number

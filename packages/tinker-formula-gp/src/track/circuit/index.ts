@@ -2,15 +2,11 @@
  * FORMULA GP — circuit geometry and the track sampling API.
  *
  * "Vallonde International" is an original 5.7 km Grand Prix layout with the
- * character of Spa / Silverstone / Suzuka: a long pit straight, a plunge into a
- * compression followed by a steep uphill sweep, a 700 m back straight, a banked
- * right-hander and a slow-corner sector.
- *
- * The layout is authored as a closed polygon of named corner vertices, each
- * rounded with a tangent circular fillet — exactly how a real layout is drawn —
- * so the loop always closes and every corner has a plausible radius. That
- * polyline is resampled at a fixed arc-length step into `samples[]`, which is
- * THE source of truth for physics, AI, cameras, HUD and environment placement.
+ * character of Spa / Silverstone / Suzuka. It is authored as a closed polygon
+ * of
+ * named corner vertices, each rounded with a tangent circular fillet, then
+ * resampled at a fixed arc-length step into `samples[]` — THE source of truth
+ * for physics, AI, cameras, HUD and environment placement.
  *
  * COORDINATES: metres, +Y up, right-handed. For a sample, `tangent` is the
  * direction of travel, `right` = tangent x up (the driver's right hand), `s` is
@@ -23,9 +19,7 @@
  * `environment.js` duplicates this expression for the run-off apron and the
  * carved terrain — keep the two in step.
  *
- * PUBLIC API — see CONTRACT.md §3. Everything the old API promised still holds;
- * `widthAt`, `surfaceAt`, `corners`, `cornerAt`, `brakingAt`, `speedAt`,
- * `elevationAt` and `gradientAt` are additions.
+ * PUBLIC API — see CONTRACT.md §3.
  */
 import * as THREE from 'three'
 import { clamp } from 'tinker-share/lib/math'
@@ -56,17 +50,12 @@ interface LaneCircuit {
 }
 
 /**
- * A lateral offset that keeps a car inside the white line.
+ * A lateral offset that keeps a car inside the white line; `side` is +1 for
+ * the right of the racing line, -1 for the left.
  *
- * KEEP THE FIELD ON THE ROAD. A fixed +-1.6 m offset from the racing line
- * puts a car on the kerb wherever the line runs near the edge (the line
- * reaches +-5 m on a 7.6 m half-width), which is exactly where every capture
- * stages them. Parked on a kerb, the FX layer sees `kerbBand` for twenty cars
- * at once and turns the corner into a firework display, and the physics is
- * fighting for grip it does not have. Offset TOWARD the centre of the road
- * and clamp well inside the white line.
- *
- * `side` is +1 for the right of the racing line, -1 for the left.
+ * KEEP THE FIELD ON THE ROAD. A fixed +-1.6 m offset puts a car on the kerb
+ * wherever the line runs near the edge (the line reaches +-5 m on a 7.6 m
+ * half-width), which is where every capture stages them.
  */
 export function laneOffset(
   circuit: LaneCircuit,
@@ -130,7 +119,7 @@ export class Circuit {
   }
 }
 
-export interface CircuitParts {
+interface CircuitParts {
   _buildPath(): void
   _assignCorners(
     samples: Sample[],

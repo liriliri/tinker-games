@@ -19,7 +19,7 @@ export interface EnvironmentCircuitNearest {
   surfaceY: number
 }
 
-export interface EnvironmentDrsZone {
+interface EnvironmentDrsZone {
   startS: number
   detectS: number
 }
@@ -212,8 +212,6 @@ export interface CityBand {
   s1: number
   tone: [number, number]
 }
-
-export const UP = new THREE.Vector3(0, 1, 0)
 
 export const ARMCO = 0,
   TECPRO = 1,

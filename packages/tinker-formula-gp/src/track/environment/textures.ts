@@ -259,7 +259,7 @@ export function fitFont(
   return size
 }
 
-export function drawSponsorPanel(
+function drawSponsorPanel(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -413,7 +413,7 @@ export function drawSponsorPanel(
  * `aspect` is the WORLD aspect (width / height) of one panel; the caller maps
  * exactly `panels` panels across `panels * aspect * boardHeight` metres.
  */
-export function drawUtilityPanel(
+function drawUtilityPanel(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -527,7 +527,7 @@ export function drawUtilityPanel(
  * as a blank white slab once minified. A second, tiny texture carries ONE flat
  * colour per panel and the material cross-fades to it as texel density rises.
  */
-export function boardTextures(
+function boardTextures(
   key: string,
   opts: BoardTexturesOptions = {},
 ): BoardTexturesResult {

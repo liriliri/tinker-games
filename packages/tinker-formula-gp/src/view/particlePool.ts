@@ -240,8 +240,9 @@ export class Pool {
           vel[i3 + 1] = -vel[i3 + 1] * this.bounce
           vel[i3] *= 0.62
           vel[i3 + 2] *= 0.62
-          // A spark that has stopped skipping dies quickly rather than sliding — but ONCE.
-          // An unguarded `rate *= 1.9` compounded as 1.9^n and the shower was dead in 4 frames.
+          // A spark that has stopped skipping dies quickly rather than sliding
+          // — but ONCE. An unguarded `rate *= 1.9` compounded as 1.9^n and the
+          // shower was dead in 4 frames.
           if (vel[i3 + 1] < 0.5 && !settled[i]) {
             settled[i] = 1
             rate[i] *= 1.9
@@ -319,13 +320,4 @@ export class Pool {
 
 // -- Spark bounce light --
 
-/**
- * SPARK BOUNCE LIGHT — additive particles add their own radiance to the frame but never
- * to the surface they skitter across, so the road under a shower needs its own flat
- * additive patch (no shadow pass, no second exposure path).
- *
- * Three slots, one draw call each, to the three strongest showers on screen. The quad
- * carries the same NEGATIVE polygonOffset the track's decals use and rides 30 mm proud;
- * `transparent` keeps it out of the G-buffer, so it cannot contaminate AO, DOF or
- * motion-blur depth.
- */
+/** SPARK BOUNCE LIGHT — additive particles add their own radiance to the frame but never to the surface they skitter across, so the road under a shower needs its own flat additive patch (no shadow pass, no second exposure path). Three slots, one draw call each, to the three strongest showers on screen. The quad carries the same NEGATIVE polygonOffset the track's decals use and rides 30 mm proud; `transparent` keeps it out of the G-buffer, so it cannot contaminate AO, DOF or motion-blur depth. */

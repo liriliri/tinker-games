@@ -29,14 +29,12 @@ export const C = {
 }
 
 /**
- * PANEL_R softens every corner the chamfer does not claim (3 px: not a stamped
- * rectangle, not a rounded button). PANEL_BLUR is the backdrop blur in design
- * px. PANEL_DIM is the brightness the backdrop is knocked down to — that, not
- * the ink alpha, is what gives white numerals contrast over a sunlit sky.
- *
- * The world gets through as the PRODUCT `PANEL_DIM * (1 - bodyAlpha)`, not
- * either alone: 0.62 x (1 - 0.63) = 23 % transmission. Raise one of the pair
- * and you must lower the other.
+ * PANEL_R softens every corner the chamfer does not claim (3 px). PANEL_BLUR is
+ * the backdrop blur in design px. PANEL_DIM is the brightness the backdrop is
+ * knocked down to — that, not the ink alpha, gives white numerals contrast over
+ * a sunlit sky. The world gets through as the PRODUCT `PANEL_DIM *
+ * (1 - bodyAlpha)`: 0.62 x (1 - 0.63) = 23 % transmission, so raise one of the
+ * pair and you must lower the other.
  */
 export const PANEL_R = 3
 export const PANEL_BLUR = 6

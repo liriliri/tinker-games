@@ -24,7 +24,6 @@ import {
   type CrowdSeat,
   type FlagPlacement,
   type StandPlacement,
-  UP,
   _col,
   _m,
   _one,
@@ -33,6 +32,7 @@ import {
   _v,
   _v2,
 } from '../environment/common'
+import { UP } from '../circuit/layout'
 
 import {
   FIGURE_POSES,
@@ -55,21 +55,19 @@ export const standsPart = {
    * WHERE THE STANDS GO.
    *
    * A grand prix main straight is walled: the pit building runs one side and an
-   * unbroken tiered stand runs the other, from well before the line to well
-   * after it. So the main stand is placed by ARC LENGTH, not by a fraction, as
-   * one 12-module 365 m run on the non-pit side straddling s = 0, with a
-   * shorter opposing run on the pit side past the end of the garages. `side` is
+   * unbroken tiered stand runs the other. So the main stand is placed by ARC
+   * LENGTH, not by a fraction, as one 12-module 365 m run on the non-pit side
+   * straddling s = 0, with a shorter opposing run on the pit side. `side` is
    * explicit where it matters: deriving it from curvature on a straight always
    * returned +1, which is why nothing ever landed opposite the pits.
    *
    * SETBACK IS A LIGHTING DECISION. On the `grid` clock the sun sits at azimuth
-   * EXACTLY along the straight's `right` axis — measured, `sunDir . right = 1.00`
-   * — and 31 degrees up, so the main stand's 19.75 m roof fascia throws a
-   * 32.7 m bar of shadow across the racing surface. `out` is therefore a
-   * per-run setback in metres and the main straight carries 16 of it:
-   * 27.5 + 16 - 32.7 = +10.8, i.e. the terminator lands 3 m OUTBOARD of the
-   * right-hand white line and the grid is lit. Anyone re-timing the `grid` shot
-   * must re-check this number.
+   * EXACTLY along the straight's `right` axis (measured, `sunDir . right =
+   * 1.00`)
+   * and 31 degrees up, so the main stand's 19.75 m roof fascia throws a 32.7 m
+   * bar of shadow across the racing surface. The main straight carries 16 m of
+   * setback: 27.5 + 16 - 32.7 = +10.8, i.e. the terminator lands 3 m OUTBOARD
+   * of the right-hand white line and the grid is lit.
    */
 
   _standPlacements(this: Environment): StandPlacement[] {
@@ -96,8 +94,10 @@ export const standsPart = {
         spot.side ??
         (Math.abs(sm0.curvature) > 0.001 ? -Math.sign(sm0.curvature) : 1)
       for (let m = 0; m < spot.mods; m++) {
-        // 29.2, not 30.4: the module is exactly 30 m wide, and modules are spaced
-        // along ARC length while their walls are chords, so the old 40 cm surplus
+        // 29.2, not 30.4: the module is exactly 30 m wide and modules are
+        // spaced
+        // along ARC length while their walls are chords, so 30.4 left a 40 cm
+        // gap.
         const s = c.wrapS(s0 + (m - (spot.mods - 1) / 2) * 29.2)
         const i = c.sampleIndex(s)
         const sm = c.samples[i]
@@ -245,7 +245,7 @@ export const standsPart = {
         envMapIntensity: 0.3,
       })
     })
-    // not silently move them.
+    // Pick two fixed stands, so the big screens do not silently move them.
     const screenSpots = [this._stands[11], this._stands[24]].filter(Boolean)
     for (const st of screenSpots) {
       const q = this._faceTrack(st.sm, st.side, new THREE.Quaternion())
@@ -354,8 +354,9 @@ export const standsPart = {
         const cell = Math.floor(rng() * CROWD_COLS * CROWD_ROWS)
         cells[i * 2] = (cell % CROWD_COLS) / CROWD_COLS
         cells[i * 2 + 1] = Math.floor(cell / CROWD_COLS) / CROWD_ROWS
-        // saturation threw that palette away and repainted all ~4000 spectators
+        // Saturation threw that palette away and repainted all ~4000 spectators
         // in pure spectrum. The tint exists only to stop 60 atlas cells reading
+        // as one colour.
         if (rng() < 0.12)
           _col.setHSL(rng(), 0.42 + rng() * 0.2, 0.5 + rng() * 0.14)
         else

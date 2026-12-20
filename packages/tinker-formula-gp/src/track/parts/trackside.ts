@@ -49,7 +49,6 @@ import {
   TECPRO,
   TECPRO_PITCH,
   TYRES,
-  UP,
   WALL,
   _col,
   _m,
@@ -60,6 +59,7 @@ import {
   _v,
   _v2,
 } from '../environment/common'
+import { UP } from '../circuit/layout'
 
 import {
   boardMaterial,
@@ -114,20 +114,20 @@ export const tracksidePart = {
         ...mapsToMaterial(railMaps()),
         vertexColors: true,
         // Galvanised W-beam, not chrome: it must not be the brightest thing in
+        // frame.
         color: 0xb8bdc2,
         roughness: 1,
         metalness: 1,
         envMapIntensity: 0.85,
         /**
-         * DOUBLE SIDED, and this is the other half of "the catch fence renders
-         * as bare poles". An elevated camera on the OUTSIDE of a corner looks at
+         * DOUBLE SIDED: an elevated camera on the OUTSIDE of a corner looks at
          * the near-side barrier from behind, where the Armco and the hoarding
-         * were back-face culled and only the fence masts survived. An Armco run
-         * is a physical object with a back, so it renders from both sides.
+         * were back-face culled and only the fence masts survived.
          */
         side: THREE.DoubleSide,
       })
-      // is a 20 mm dark line plus a lap shadow — without them the ribbon has no
+      // Each panel joint is a 20 mm dark line plus a lap shadow — without them
+      // the ribbon has no rhythm.
       m.onBeforeCompile = (shader) => {
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <map_fragment>',
@@ -163,7 +163,9 @@ export const tracksidePart = {
       m.customProgramCacheKey = () => 'apex-armco-joints-weather'
       return m
     })
-    // the 4:1 texture panels land unstretched. `1 / HOARD_REPEAT` is the only u
+    // The 4:1 texture panels must land unstretched: `1 / HOARD_REPEAT` is the
+    // only u scale that keeps the artwork from mirroring, and it cannot be
+    // nothing or the barrier disappears.
     const hoardMat = boardMaterial('env/hoardingMat', 'env/boardTrack', {
       panels: HOARD_PANELS,
       aspect: 4,
@@ -171,7 +173,6 @@ export const tracksidePart = {
       height: 192,
       mix: 0.17,
     })
-    // artwork would read mirrored) and cannot be nothing (the barrier would
     const hoardBackMat = assets.material('env/hoardingBack', () => {
       const t = canvasTexture(
         'env/hoardBack',
@@ -186,11 +187,11 @@ export const tracksidePart = {
           ctx.fillStyle = 'rgba(48,54,60,0.35)'
           ctx.fillRect(16, 0, 4, h)
           /**
-           * From an elevated shot OUTSIDE a corner this sheet is a continuous band
-           * across the bottom third of frame, and a single flat grey is exactly
-           * the "bare grey concrete band" logged against `wide`. A real backing
-           * sheet is a bolted composite: panel joints, weather staining and rust
-           * bleed off the fixings.
+           * From an elevated shot OUTSIDE a corner this sheet is a band across
+           * the
+           * bottom third of frame, and a single flat grey is exactly the "bare
+           * grey concrete band" logged against `wide`. A real backing sheet has
+           * panel joints, weather staining and rust bleed off the fixings.
            */
           const r = makeRng(hashSeed('hoard-back', 5))
           ctx.fillStyle = 'rgba(30,34,39,0.55)'
@@ -224,13 +225,15 @@ export const tracksidePart = {
       })
     })
     const fenceTex = fenceTexture()
-    // The fence has to be BLENDED, not alpha-tested. The mesh's coverage is ~22 %,
-    // so every mip below the top one averages to alpha ≈ 0.22: an alphaTest above
-    // that erases the fence entirely past ~15 m, and an alphaTest below it turns
-    // those same mips into a SOLID grey wall. Blending is the only mapping that
+    // The fence has to be BLENDED, not alpha-tested. Coverage is ~22 %, so
+    // every
+    // mip below the top one averages to alpha ≈ 0.22: an alphaTest above that
+    // erases the fence past ~15 m, and one below turns those mips into a SOLID
+    // grey wall.
     const fenceMat = assets.material('env/fenceMat', () => {
       const m = new THREE.MeshStandardMaterial({
-        // green channel is the wire's *colour* (~0.2 after sRGB decode), so
+        // The alpha channel is the wire's coverage; the green channel is its
+        // *colour* (~0.2 after sRGB decode).
         map: fenceTex,
         alphaTest: 0.012,
         transparent: true,
@@ -239,15 +242,15 @@ export const tracksidePart = {
         side: THREE.DoubleSide,
         roughness: 0.66,
         metalness: 0.35,
-        // air. 0x6e747a at 22 % coverage over grass is under 2 % contrast.
+        // Against grass in the air the wire must stay low-contrast: 0x6e747a at
+        // 22 % coverage over grass is under 2 %.
         color: 0x4a5056,
         envMapIntensity: 0.3,
       })
-      // are the same quantity: how many 50 mm apertures a single pixel covers.
-      // `fwidth(vMapUv) * CELLS_PER_TILE` is exactly that — free, self-
-      // behind it — in focus. A distance-only ramp (5..34 m) was wrong for the
-      // returns the AREA average of the tile, ~0.18, and stops. A real fence
-      // becomes ~0.75.
+      // `fwidth(vMapUv) * CELLS_PER_TILE` is how many 50 mm apertures a
+      // single pixel covers — free, and self-antialiased in focus. A
+      // distance-only ramp (5..34 m) was wrong: it returns the AREA average of
+      // the tile (~0.18) and stops, while a real fence becomes ~0.75.
       m.onBeforeCompile = (shader) => {
         shader.vertexShader = shader.vertexShader
           .replace(
@@ -355,6 +358,7 @@ export const tracksidePart = {
               target.uv.push((abs ? row.sa : row.s) * u, vv)
               if (withColour) {
                 // Corrugation AO. The term must DARKEN the valleys: a W-beam's
+                // troughs sit in their own shadow.
                 const tone =
                   (row.type === WALL ? 1.24 : 1.0) *
                   (0.72 + 0.34 * clamp(o / 0.11, 0, 1)) *
@@ -369,7 +373,8 @@ export const tracksidePart = {
                 bb = a + 1,
                 d = a + nc,
                 e = d + 1
-              // so this winding faces -right; flip it on the left-hand side.
+              // Columns run along +right, so this winding faces -right; flip it
+              // on the left-hand side.
               if (side > 0) target.idx.push(a, bb, d, bb, e, d)
               else target.idx.push(a, d, bb, bb, d, e)
             }
@@ -387,8 +392,8 @@ export const tracksidePart = {
             },
             true,
           )
-          // along -tangent, i.e. u must DECREASE with s. The left-hand barrier
-          // is the mirror case and takes +u. Winding/FrontSide only decides
+          // The hoarding runs along -tangent, i.e. u must DECREASE with s; the
+          // left-hand barrier is the mirror case and takes +u.
           const uAd = (side > 0 ? -1 : 1) / HOARD_REPEAT
           emit(
             ad,
@@ -435,6 +440,7 @@ export const tracksidePart = {
               posts.push({ p: row.p, sm: c.samples[row.i], side })
             // Armco line posts on a 2 m pitch — one InstancedMesh, and the only
             // `gate` marks the marshal opening every ~34 m: a real run is broken
+            // by gates.
             if (row.type !== WALL && sArc % 2.0 < c.step) {
               rails.push({
                 p: row.p,
@@ -447,11 +453,11 @@ export const tracksidePart = {
             /**
              * TECPRO PITCH. `sArc % 1.04 < c.step` looked like a 1.04 m pitch
              * and was in fact "every sample": `c.step` is 2.0 m, so the modulo
-             * (always < 1.04) always passed. One 1.02 m element every 2.0 m is
-             * a row of isolated bollards with a metre of daylight between them,
-             * which is exactly how the `wide` foreground read. A TecPro wall is
-             * a CONTINUOUS interlocking run, so step along the row instead and
-             * lay elements end to end at their own width.
+             * always passed. One 1.02 m element every 2.0 m is a row of
+             * isolated
+             * bollards, which is exactly how the `wide` foreground read. A
+             * TecPro wall is a CONTINUOUS interlocking run, so step along the
+             * row and lay elements end to end.
              */
             if (row.type === TECPRO) {
               const nPer = Math.max(1, Math.round(c.step / TECPRO_PITCH))
@@ -509,9 +515,9 @@ export const tracksidePart = {
     return group
   },
   /**
-   * Armco line posts. 150 mm channel section on a 2 m pitch, standing behind
-   * the beam with a blockout spacer, plus the bolt boss. Dark, so it reads as a
-   * shadow rhythm along the run.
+   * Armco line posts: 150 mm channel section on a 2 m pitch, behind the beam
+   * with a blockout spacer and the bolt boss. Dark, so it reads as a shadow
+   * rhythm along the run.
    */
 
   _railPosts(this: Environment, list: RailPostPlacement[]): THREE.Group {
@@ -551,9 +557,9 @@ export const tracksidePart = {
     return group
   },
   /**
-   * Debris-fence line posts. A real one is a 90 mm galvanised RHS on a 12 m pitch
-   * with a cranked head — dark, slim and sparse. The previous version was a
-   * 140 mm post every 3.9 m with a near-white raking strut: a picket fence.
+   * Debris-fence line posts: a 90 mm galvanised RHS on a 12 m pitch with a
+   * cranked head — dark, slim and sparse. The previous version was a 140 mm
+   * post every 3.9 m with a near-white raking strut: a picket fence.
    */
 
   _fencePosts(this: Environment, list: TracksidePost[]): THREE.InstancedMesh {
@@ -579,10 +585,8 @@ export const tracksidePart = {
    * desaturated frame, reading as toy building blocks.
    *
    * Fixed three ways: the base colours are pulled ~28 % out of saturation and
-   * down in value; a grime ramp on the vertex colour darkens the bottom third
-   * and scuffs the leading corners; and each block takes ±0.15 m of spacing
-   * jitter and ±3 degrees of yaw. The black strap and bolt line that runs
-   * across a real stack is on the geometry as its own darker band.
+   * down in value, a grime ramp darkens the bottom third, and each block takes
+   * ±0.15 m of spacing jitter and ±3 degrees of yaw.
    */
 
   _tecpro(this: Environment, list: TecproPlacement[]): THREE.InstancedMesh {
@@ -599,11 +603,12 @@ export const tracksidePart = {
       _q.multiply(_qb.setFromAxisAngle(UP, (rng() - 0.5) * 0.055))
       _v.copy(o.p)
         .addScaledVector(o.sm.right, -o.side * (0.44 + (rng() - 0.5) * 0.055))
-        // top has to stay inside the 20 mm interlock.
+        // The block's top has to stay inside the 20 mm interlock.
         .addScaledVector(o.sm.tangent, (o.along ?? 0) + (rng() - 0.5) * 0.045)
       _m.compose(_v, _q, _one)
       inst.setMatrixAt(i, _m)
-      // sun-bleached by its own amount. Colour runs in blocks of ~6 m, which is
+      // Each block is sun-bleached by its own amount; colour runs in blocks of
+      // ~6 m, as real batches of blocks do.
       _col.setHex(Math.floor(o.k / 6) % 2 ? 0xba3f42 : 0x2b5ba6)
       _col.offsetHSL(0, -0.16 * rng(), (rng() - 0.5) * 0.09)
       tecCol[i * 3] = _col.r
@@ -645,7 +650,8 @@ export const tracksidePart = {
         _v.y = this._vergeY(i, side, lat)
         const p = _v.clone()
         this._faceTrack(sm, side, _q)
-        // never true, because `c.step` is 2 m. A tyre wall is stacks touching
+        // `nPer` is 1, never more, because `c.step` is 2 m. A tyre wall is
+        // stacks touching, so lay them end to end.
         const nPer = Math.max(1, Math.round(c.step / 0.76))
         for (let t = 0; t < nPer; t++) {
           const along = (t - (nPer - 1) / 2) * (c.step / nPer)
@@ -684,7 +690,8 @@ export const tracksidePart = {
       inst.castShadow = inst.receiveShadow = true
       belts.forEach((m, i) => inst.setMatrixAt(i, m))
       inst.instanceMatrix.needsUpdate = true
-      // `instanceColor`, not a custom attribute: the belt geometry's only vertex
+      // `instanceColor`, not a custom attribute: the belt geometry's only
+      // vertex attribute is a colour.
       inst.instanceColor = new THREE.InstancedBufferAttribute(
         new Float32Array(beltCols),
         3,

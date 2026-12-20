@@ -1,36 +1,4 @@
-/**
- * FORMULA GP — AI drivers, racecraft and the opponent field.
- *
- * THE PIPELINE
- *   1. `buildRacingLine` turns the track corridor into a driveable line by
- *      minimising the line's own curvature inside the width constraint, then
- *      warping the apex later wherever a long straight follows the exit.
- *   2. `buildSpeedProfile` runs the classic quasi-steady-state solve over that
- *      line: cornering limit -> backward (braking) pass -> forward (traction and
- *      power limited) pass, all on a friction ellipse so a corner exit is
- *      limited by whatever grip the lateral load has left over.
- *   3. `AIDriver` drives it through the SAME `Vehicle` the player uses. Nothing
- *      is scripted: steering is pure pursuit, braking comes from a predictive
- *      scan of the profile, and every overtake is a real lateral objective the
- *      tyres may or may not be able to deliver.
- *
- * WHAT MAKES THE FIELD FEEL ALIVE: personalities (skill / aggression /
- *   consistency / racecraft), braking-point variance, slipstream + dirty air,
- *   DRS trains, dive bombs, one-move defence, side-by-side awareness, blue
- *   flags, lock-ups and wide exits under pressure, tyre life with a real grip
- *   falloff, pit stops, off-track recovery, and a standing start with per-driver
- *   reaction times and wheelspin.
- *
- * PUBLIC API
- *   buildRacingLine(circuit, opts)          -> Float32Array lateral offsets
- *   racingLineFor(circuit)                  -> memoised line for a circuit
- *   buildSpeedProfile(circuit, vehicle, o)  -> Float32Array m/s per sample
- *   new AIDriver({ vehicle, circuit, profile, line, skill, seed, name, entry })
- *   ai.update(dt, rivals)                   rivals = Vehicle[] or field.cars
- *   new OpponentField({ circuit, scene, entries, playerIndex, detail })
- *   field.cars[i] = { entry, vehicle, model, ai, index, distance, position }
- *   field.update(dt) / field.syncModels() / field.dispose()
- */
+/** FORMULA GP — AI drivers, racecraft and the opponent field. THE PIPELINE: `buildRacingLine` turns the track corridor into a driveable line by minimising the line's own curvature inside the width constraint, then warping the apex later wherever a long straight follows the exit; `buildSpeedProfile` runs the classic quasi-steady-state solve over that line — cornering limit -> backward (braking) pass -> forward (traction and power limited) pass, all on a friction ellipse so a corner exit is limited by whatever grip the lateral load has left over — and `AIDriver` drives it through the SAME `Vehicle` the player uses, with nothing scripted: steering is pure pursuit, braking comes from a predictive scan of the profile, and every overtake is a real lateral objective; WHAT MAKES THE FIELD FEEL ALIVE: personalities (skill / aggression / consistency / racecraft), braking-point variance, slipstream + dirty air, DRS trains, dive bombs, one-move defence, side-by-side awareness, blue flags, lock-ups and wide exits under pressure, tyre life with a real grip falloff, pit stops, off-track recovery, and a standing start with per-driver reaction times and wheelspin. */
 
 import * as THREE from 'three'
 import { clamp, lerp } from 'tinker-share/lib/math'
@@ -73,11 +41,7 @@ interface AICircuitGridSlot {
   lateral: number
 }
 
-/**
- * Minimal structural view of `track/circuit.ts` used by this module. It extends
- * the physics model's `VehicleCircuit` so the very same object can be handed to
- * `new Vehicle({ circuit })` without a cast.
- */
+/** Minimal structural view of `track/circuit.ts` used by this module. It extends the physics model's `VehicleCircuit` so the very same object can be handed to `new Vehicle({ circuit })` without a cast. */
 interface AICircuit extends VehicleCircuit {
   readonly step: number
   readonly samples: readonly AICircuitSample[]
@@ -157,11 +121,7 @@ export interface OpponentCar {
 
 type Rival = Vehicle | OpponentCar
 
-/**
- * The kinematic state of a car driving down the pit lane. Named apart from race
- * control's own `PitState` in game/race.ts: that one is what the timing screen
- * sees, this one is what the AI's lane-follower drives.
- */
+/** The kinematic state of a car driving down the pit lane. Named apart from race control's own `PitState` in game/race.ts: that one is what the timing screen sees, this one is what the AI's lane-follower drives. */
 interface AIPitState {
   phase: 'in' | 'brake' | 'stop' | 'out'
   s: number
@@ -873,11 +833,7 @@ export class AIDriver {
 
   // -- racecraft ------------------------------------------------------------
 
-  /**
-   * One pass over the field producing everything the driver needs to know: the
-   * car it is attacking, the car attacking it, aero interaction and the lateral
-   * avoidance it must apply right now.
-   */
+  /** One pass over the field producing everything the driver needs to know: the car it is attacking, the car attacking it, aero interaction and the lateral avoidance it must apply right now. */
   _scanRivals(
     rivals: readonly Rival[] | null | undefined,
     s: number,
@@ -967,7 +923,7 @@ export class AIDriver {
         ctx.aheadSpeedLimit = Math.min(ctx.aheadSpeedLimit, safeSpeed)
       }
 
-      // Reserve the occupied side through the whole pass. A distant racing
+      // Reserve the occupied side through the whole pass — a distant racing
       // line or a defensive move must not pull us through another car.
       if (Math.abs(ds) < 7 && lateral > 0.6) {
         const clearance = Math.min(2.55, lateral + 0.65)
@@ -1338,8 +1294,8 @@ export class OpponentField {
     this._trackProgress(dt)
   }
 
-  // A spun car can pin an entire queue against the barrier. Rejoin at the
-  // same lap distance only when there is a clear lane and no fast approach.
+  // A spun car can pin an entire queue against the barrier. Rejoin at the same
+  // lap distance only when there is a clear lane and no fast approach.
   private _recoverStalled(ai: AIDriver): void {
     const v = ai.vehicle
     const edge = this.circuit.halfWidth - 1.5
@@ -1392,12 +1348,7 @@ export class OpponentField {
 
   // -- pit lane -------------------------------------------------------------
 
-  /**
-   * Pit stops run kinematically. The pit lane sits ~11 m outside the racing
-   * surface, where the tyre model would see gravel-grade grip and the car would
-   * simply stop — so for the length of the stop the field drives the car along
-   * the lane itself and hands it back to physics at the exit.
-   */
+  /** Pit stops run kinematically. The pit lane sits ~11 m outside the racing surface, where the tyre model would see gravel-grade grip and the car would simply stop — so for the length of the stop the field drives the car along the lane itself and hands it back to physics at the exit. */
   _enterPit(car: OpponentCar): void {
     const hw = this.circuit.halfWidth
     const laneLat = -(hw + 8.5)

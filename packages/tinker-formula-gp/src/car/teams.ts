@@ -1,9 +1,4 @@
-/**
- * The championship roster: ten teams, twenty drivers, and the grid order.
- *
- * The names, colours and numbers are this game's; the car model itself lives
- * in the tinker-share formula1 family and takes a palette from here.
- */
+/** The championship roster: ten teams, twenty drivers, and the grid order. Names, colours and numbers are this game's; the car model itself lives in the tinker-share formula1 family and takes a palette from here. */
 import {
   w17,
   sf26,

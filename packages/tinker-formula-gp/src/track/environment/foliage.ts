@@ -12,14 +12,11 @@ export function treeMassTexture(key: string, o: TreeMassOptions) {
  * AERIAL PERSPECTIVE — the one function that owns distance haze on vegetation.
  *
  * `scene.fog` is tuned for an 8 km skyline and hazes a 1 km woodland card too
- * little, inverting depth ordering, so vegetation gets its own haze term: the
- * same constant for near, mid and far, monotone in depth, `max()`-ed against the
- * scene fog, and coloured from the sky's own zenith/horizon probe.
- *
- * It RIDES ON TOP OF `sky.js`'s chunk (composite 1-(1-skyHaze)(1-vegHaze)),
- * never replaces it. `sky.js` declares `vFogWorldPos` and not `vFogDepth`.
+ * little, inverting depth ordering, so vegetation gets its own haze term:
+ * monotone in depth, `max()`-ed against the scene fog, and coloured from the
+ * sky's own zenith/horizon probe. It RIDES ON TOP OF `sky.js`'s chunk.
  */
-export const AP_K = 6.0e-4
+const AP_K = 6.0e-4
 export function aerialPerspective<T extends THREE.Material>(
   mat: T,
   { k = AP_K, max = 0.46, desat = 0.42, key }: AerialPerspectiveOptions,

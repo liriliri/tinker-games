@@ -295,14 +295,14 @@ export class PostFX {
 
     /** Live tunables. Mutate freely; `applySettings()` pushes them to the GPU. */
     this.settings = {
-      // BLOOM IS AUTHORED IN *EXPOSED* UNITS. The prefilter multiplies the scene
-      // by the same single exposure the composite uses, so 1.0 here means
+      // BLOOM IS AUTHORED IN *EXPOSED* UNITS: the prefilter multiplies the
+      // scene by the same single exposure the composite uses, so 1.0 here means
       // "diffuse white after exposure" — the tone map's shoulder starts around
-      // there. Threshold must sit ABOVE it or ordinary sunlit paint blooms.
-      //   threshold  where the soft knee starts (1.0 = diffuse white)
-      //   knee       width of the quadratic shoulder below the threshold
-      //   clamp      firefly ceiling, soft; a 40x sun disc contributes like a 6x one
-      //   scatter    per-mip energy weight of the upsample chain (see render())
+      // there, and the threshold must sit ABOVE it or ordinary sunlit paint
+      // blooms. threshold where the soft knee starts (1.0 = diffuse white) ·
+      // knee width of the quadratic shoulder below the threshold · clamp
+      // firefly ceiling, soft (a 40x sun disc contributes like a 6x one) ·
+      // scatter per-mip energy weight of the upsample chain (see render())
       bloom: {
         enabled: true,
         strength: 0.8,
@@ -314,13 +314,13 @@ export class PostFX {
         dirt: 0.1,
       },
       // `contact` is a SECOND, much tighter AO that runs alongside GTAO in the
-      // resolve — see contactAO(). `radius` is world metres (the floor-to-road
-      // gap is 50-70 mm, so 0.30 m is the scale that reads as contact rather
-      // than as ambient), `far` is where the gap goes sub-pixel and the term is
-      // skipped, `maxPx` caps the screen-space search so a wing 40 cm from the
-      // lens cannot cost a 900 px spiral. `shadowGuard` is how much of the AO
-      // survives in a pixel that is already almost black: 1.0 = full AO
-      // everywhere (which is what turns a shadowed diffuser into a slab).
+      // resolve — see contactAO(): `radius` is world metres (the floor-to-road
+      // gap is 50-70 mm, so 0.30 m reads as contact rather than as ambient),
+      // `far` is where the gap goes sub-pixel and the term is skipped, `maxPx`
+      // caps the screen-space search so a wing 40 cm from the lens cannot cost
+      // a 900 px spiral, and `shadowGuard` is how much of the AO survives in a
+      // pixel that is already almost black: 1.0 = full AO everywhere (which is
+      // what turns a shadowed diffuser into a slab).
       ao: {
         enabled: true,
         intensity: 0.85,
@@ -337,19 +337,18 @@ export class PostFX {
         },
         shadowGuard: 0.45,
       },
-      // `farField` runs even when the thin lens is off — see COC_FRAG. `coc` is
-      // in full-res pixels at/after `end` metres; `nearGuard` forces anything
-      // closer than that many metres to be in focus (the cockpit halo).
-      // THE FAR FIELD HAS TWO SETTINGS, AND WHICH ONE RUNS IS DECIDED BY THE
-      // THIN LENS. `dof.enabled` is true only for the photographic shots — the
-      // broadcast tower, the hero orbit, the wheel and front-wing details — and
-      // there a 2.6 px deep defocus starting at 55 m is exactly right: it is
-      // what turns a foreground catch fence into a grey veil.
-      //
-      // On the onboard cameras the same numbers were the "whole deep field is
-      // mush" finding: 2.6 px from 55 m left a 150 m grandstand crowd as colour
-      // noise with no individual figures. A chase cam is a short lens at a
-      // working f-stop and F1 24's background is essentially sharp, so the
+      // `farField` runs even when the thin lens is off — see COC_FRAG: `coc` is
+      // in full-res pixels at/after `end` metres, and `nearGuard` forces
+      // anything closer than that many metres to be in focus (the cockpit
+      // halo). THE FAR FIELD HAS TWO SETTINGS, AND WHICH ONE RUNS IS DECIDED BY
+      // THE THIN LENS: `dof.enabled` is true only for the photographic shots —
+      // the broadcast tower, the hero orbit, the wheel and front-wing details —
+      // and there a 2.6 px deep defocus starting at 55 m is exactly right, it
+      // is what turns a foreground catch fence into a grey veil, while on the
+      // onboard cameras the same numbers were the "whole deep field is mush"
+      // finding: 2.6 px from 55 m left a 150 m grandstand crowd as colour noise
+      // with no individual figures, and a chase cam is a short lens at a
+      // working f-stop with F1 24's background essentially sharp, so the
       // gameplay far field is 1.5 px and does not start until 120 m — enough to
       // separate the skyline from the barriers, not enough to erase either.
       dof: {
@@ -368,38 +367,36 @@ export class PostFX {
           heroStart: 55,
         },
       },
-      // THE SMEAR CEILING IS A FRACTION OF FRAME HEIGHT, GRADED BY DEPTH.
-      // A 1/60 s frame at 95 m/s puts several hundred pixels of ground velocity
-      // on screen; the old global 14 px ceiling threw away ~95% of it.
-      //   maxPixelsFrac  near-field ceiling, x frame height (0.055 -> 50 px @900)
-      //   nearFactor/farFactor + gradeNear/gradeFar  the depth grade: full
-      //     ceiling inside 4 m, 18% past 40 m, so the horizon stays under 10 px
-      //     and readable while the tarmac under the wing dissolves.
-      //   radialMaxFrac  the vanishing-point zoom's OWN ceiling (clamped
-      //     separately; see radialAt()).
-      //   shutterTrim    postfx-side calibration on the shutter angle `engine.js`
-      //     authors per camera mode (0.42 onboard -> 0.50 exposed).
-      //   egoVel/egoNear  the ego-subject test (see egoAt()): a pixel inside
-      //     egoNear metres whose OWN screen velocity is under egoVel px/frame is
-      //     exempted. Measured on 'chase': bodywork 0.5-1.0 px, tyre 64 px,
-      //     kerb 56, near tarmac 173. 4 px sits clear of both sides.
+      // THE SMEAR CEILING IS A FRACTION OF FRAME HEIGHT, GRADED BY DEPTH: a
+      // 1/60 s frame at 95 m/s puts several hundred pixels of ground velocity
+      // on screen and the old global 14 px ceiling threw away ~95% of it.
+      // maxPixelsFrac near-field ceiling, x frame height (0.055 -> 50 px @900)
+      // · radialMaxFrac the vanishing-point zoom's OWN ceiling (clamped
+      // separately; see radialAt()) · nearFactor/farFactor + gradeNear/gradeFar
+      // the depth grade: full ceiling inside 4 m, 18% past 40 m, so the horizon
+      // stays under 10 px and readable while the tarmac under the wing
+      // dissolves · shutterTrim postfx-side calibration on the shutter angle
+      // `engine.js` authors per camera mode (0.42 onboard -> 0.50 exposed) ·
+      // egoVel/egoNear the ego-subject test (see egoAt()): a pixel inside
+      // egoNear metres whose OWN screen velocity is under egoVel px/frame is
+      // exempted, measured on 'chase': bodywork 0.5-1.0 px, tyre 64 px, kerb
+      // 56, near tarmac 173, so 4 px sits clear of both sides.
       motionBlur: {
         enabled: true,
         strength: 0,
         maxStrength: 0.05,
         // 0.30 (engine.js, onboard) x 1.00 = a 108-degree shutter. The trim was
-        // 1.19, i.e. 128 degrees, and every extra degree of it landed on the
-        // MID field: the near ground is pinned at its ceiling either way
-        // (173 px of raw velocity against a 30 px cap), so trimming the shutter
-        // hands back the barriers and the grandstand and costs nothing where
-        // the speed cue actually lives.
+        // 1.19 (128 degrees), and every extra degree landed on the MID field:
+        // the near ground is pinned at its ceiling either way (173 px of raw
+        // velocity vs a 30 px cap), so trimming the shutter hands back the
+        // barriers and the grandstand for free.
         shutter: 0.5,
         shutterTrim: 1.0,
         // farFactor 0.18 still put ~9 px on a barrier 100 m away and ~6 px of
-        // radial zoom on a cumulus at 40 km. The deep field is where a frame
-        // gets read as "soft" rather than "fast": at 333 km/h a 200 m object
-        // subtends sub-pixel motion over a 1/60 s shutter, so anything the
-        // grade leaves out there is pure loss. 0.05 past 60 m is 1.5 px.
+        // radial zoom on a cumulus at 40 km; the deep field is where a frame
+        // gets read as "soft" rather than "fast", since at 333 km/h a 200 m
+        // object subtends sub-pixel motion over a 1/60 s shutter, so anything
+        // the grade leaves out there is pure loss and 0.05 past 60 m is 1.5 px.
         maxPixelsFrac: 0.033,
         nearFactor: 1.0,
         farFactor: 0.05,
@@ -409,15 +406,15 @@ export class PostFX {
         radialFarFactor: 0.1,
         egoVel: 4.0,
         egoNear: 14.0,
-        // depthGuard  the silhouette test, as a FRACTION of the centre pixel's
-        //   depth: a tap whose depth differs from the LOCAL PLANE FIT by more
-        //   than this much of the distance to it belongs to another object.
-        //   0.055 is ~0.39 m at the 7 m the hero's rear tyre sits at, which is
-        //   the ~0.4 m the review asked for, expressed so it also holds at 60 m.
-        // spinMaxPx   the ceiling a rotation-dominated pixel (a tyre) gathers
-        //   at. The tread has to spin; the outline has to stay.
-        // preserve    how much of an along-streak-only sample is folded back in
-        //   so the asphalt keeps its low frequencies ACROSS the smear.
+        // depthGuard the silhouette test, as a FRACTION of the centre pixel's
+        // depth: a tap whose depth differs from the LOCAL PLANE FIT by more
+        // than this much of the distance to it belongs to another object —
+        // 0.055 is ~0.39 m at the 7 m the hero's rear tyre sits at, which is
+        // the ~0.4 m the review asked for, expressed so it also holds at 60 m ·
+        // spinMaxPx the ceiling a rotation-dominated pixel (a tyre) gathers at,
+        // where the tread has to spin but the outline has to stay · preserve
+        // how much of an along-streak-only sample is folded back in so the
+        // asphalt keeps its low frequencies ACROSS the smear.
         depthGuard: 0.055,
         spinMaxPx: 24.0,
         preserve: 0.18,
@@ -434,14 +431,15 @@ export class PostFX {
       saturation: 1.1,
       exposureTrim: 1.0,
       smaa: true,
-      // ASC CDL on scene-referred linear, pre tone map. The negative offset is
-      // THE black anchor: it is the only lever in this file that can put the
-      // bottom of the histogram back on zero once the fog has lifted the toe.
-      // Slope stays within a couple of percent of unity — this is a contrast
-      // move, not an exposure move, and exposure has exactly one owner.
-      // Slope had green LOWEST of the three and power had blue LOWEST, i.e. the
-      // CDL was itself a magenta/violet push on the midtones. Both are now
-      // within 0.5% of each other; the contrast move survives, the cast does not.
+      // ASC CDL on scene-referred linear, pre tone map: the negative offset is
+      // THE black anchor, the only lever in this file that can put the bottom
+      // of the histogram back on zero once the fog has lifted the toe, while
+      // the slope stays within a couple of percent of unity — this is a
+      // contrast move, not an exposure move, and exposure has exactly one
+      // owner. Slope had green LOWEST of the three and power had blue LOWEST,
+      // i.e. the CDL was itself a magenta/violet push on the midtones; both are
+      // now within 0.5% of each other, the contrast move survives and the cast
+      // does not.
       cdl: {
         slope: [1.02, 1.019, 1.02],
         offset: [-0.0085, -0.0075, -0.0035],
@@ -581,9 +579,9 @@ export class PostFX {
       screenSpaceRadius: false,
     })
     // GTAO at 16 horizon samples plus a 16-tap poisson denoise, both at full
-    // 1080p, measured 2.9 ms of the frame — the most expensive pass, for a
-    // term that only darkens wheel arches and panel gaps. 11 + 8 costs
-    // 1.7 ms and is visually indistinguishable at 4x zoom.
+    // 1080p, measured 2.9 ms of the frame — the most expensive pass, for a term
+    // that only darkens wheel arches and panel gaps. 11 + 8 costs 1.7 ms and is
+    // visually indistinguishable at 4x zoom.
     this.aoPass.updatePdMaterial({
       lumaPhi: 10,
       depthPhi: 2,
@@ -711,8 +709,8 @@ export class PostFX {
       uRadialCentre: { value: new THREE.Vector2(0.5, 0.5) },
       uJitter: { value: 0 },
       // THESE TWO WERE DECLARED IN THE SHADER AND NEVER DECLARED HERE, so the
-      // ego-subject branch ran with uEgoVel = uEgoNear = 0 and egoAt returned
-      // a hard zero for every pixel. A missing uniform is silent in three.js,
+      // ego-subject branch ran with uEgoVel = uEgoNear = 0 and egoAt returned a
+      // hard zero for every pixel. A missing uniform is silent in three.js,
       // which is why the code read as correct and the frame did not.
       uEgoVel: { value: 4.0 },
       uEgoNear: { value: 14.0 },
@@ -857,15 +855,7 @@ export class PostFX {
     return THREE.MathUtils.clamp(this.settings.bloom.scatter ?? 0.7, 0.0, 0.92)
   }
 
-  /**
-   * ENERGY NORMALISATION — the single most important number in this file.
-   * The up chain is additive, so an unweighted chain (k = 1) hands the
-   * composite `levels` times the energy that was thresholded out; with six
-   * levels that is a 6x gain nothing downstream accounts for, and the result
-   * is fog, not a glow. Weighting by k and dividing by the geometric sum
-   * 1/(1-k) makes the chain energy-preserving, so bloom.strength genuinely
-   * means the fraction of over-threshold energy scattered back into the frame.
-   */
+  /** ENERGY NORMALISATION — the single most important number in this file: the up chain is additive, so an unweighted chain (k = 1) hands the composite `levels` times the energy that was thresholded out, with six levels that is a 6x gain nothing downstream accounts for, and the result is fog, not a glow; weighting by k and dividing by the geometric sum 1/(1-k) makes the chain energy-preserving, so bloom.strength genuinely means the fraction of over-threshold energy scattered back into the frame. */
   _bloomGain(): number {
     const k = this._bloomScatter()
     return (this.settings.bloom.strength ?? 0.6) * (1 - k)
@@ -876,7 +866,6 @@ export class PostFX {
     const w = this.width,
       h = this.height
 
-    // Bloom.
     this.bloomPreMat.uniforms.uThreshold.value = s.bloom.threshold
     this.bloomPreMat.uniforms.uKnee.value = Math.max(0.05, s.bloom.knee ?? 0.55)
     this.bloomPreMat.uniforms.uClamp.value = Math.max(1.0, s.bloom.clamp ?? 6)
@@ -888,7 +877,6 @@ export class PostFX {
       : 0
     this.compositeMat.uniforms.uDirt.value = s.bloom.dirt ?? 0.1
 
-    // AO.
     this.aoPass.enabled = s.ao.enabled && this._enabled.ao
     this.resolveMat.uniforms.uAO.value = s.ao.intensity
     if (this._aoSamples !== s.ao.samples || this._aoRadius !== s.ao.radius) {
@@ -911,7 +899,6 @@ export class PostFX {
       this.resolveMat.needsUpdate = true
     }
 
-    // Contact AO.
     const ct = s.ao.contact ?? {}
     const ctOn = ct.enabled !== false && this._enabled.ao
     const ru = this.resolveMat.uniforms
@@ -931,7 +918,6 @@ export class PostFX {
 
     this._updateDof()
 
-    // Motion blur.
     const mb = s.motionBlur
     const m = this.motionMat.uniforms
     m.uScale.value = mb.shutter * (mb.shutterTrim ?? 1)
@@ -949,12 +935,10 @@ export class PostFX {
     m.uSpinMaxPx.value = Math.max(2.0, mb.spinMaxPx ?? 24.0)
     m.uPreserve.value = clamp(mb.preserve ?? 0.18, 0, 0.6)
 
-    // TAA.
     this.resolveMat.uniforms.uBlend.value =
       s.taa.enabled && this._enabled.taa ? s.taa.blend : 0
     this.resolveMat.uniforms.uClampScale.value = s.taa.clampScale
 
-    // Composite / grade.
     const c = this.compositeMat.uniforms
     c.uAberration.value = this._enabled.preGrade ? s.aberration : 0
     c.uDistortion.value = this._enabled.preGrade ? s.distortion : 0
@@ -967,7 +951,6 @@ export class PostFX {
     c.uPower.value.fromArray(s.cdl.power)
     c.uAspect.value = w / h
 
-    // Finish.
     const f = this.finishMat.uniforms
     f.uSharpen.value = s.sharpen
     f.uVignette.value = this._enabled.look ? s.vignette : 0
@@ -978,10 +961,7 @@ export class PostFX {
     return this
   }
 
-  /**
-   * Thin-lens DOF from the legacy BokehPass-style knobs. Depends on the live
-   * camera FOV, so it is refreshed every frame rather than only on change.
-   */
+  /** Thin-lens DOF from the legacy BokehPass-style knobs. Depends on the live camera FOV, so it is refreshed every frame rather than only on change. */
   _updateDof(): void {
     const s = this.settings.dof
     const u = this.cocMat.uniforms
@@ -990,8 +970,8 @@ export class PostFX {
     const thin = !!(s.enabled && this._enabled.dof)
     const farOn = ff.enabled !== false && this._enabled.dof
     // The thin lens is engaged only by the photographic shots, so it doubles as
-    // the long-lens-wide-open flag the far field needs; the onboard cameras
-    // get the shallower gameplay pair.
+    // the long-lens-wide-open flag the far field needs; the onboard cameras get
+    // the shallower gameplay pair.
     const farCoC = farOn
       ? Math.max(0, (thin ? (ff.heroCoc ?? ff.coc) : ff.coc) ?? 1.5)
       : 0
@@ -1049,18 +1029,7 @@ export class PostFX {
     this.motionMat.uniforms.uRadialCentre.value.set(u, v)
   }
 
-  /**
-   * Shutter angle and the per-pixel smear ceiling — i.e. the LENS, live.
-   * `strength`/`setMotionBlur` only control the radial vanishing-point term;
-   * the geometry velocity buffer blurs regardless. They are separate
-   * quantities: how fast the camera is moving, and how long the shutter is open.
-   * THE CEILING IS NOT IN ABSOLUTE PIXELS. `maxPixels` is a legacy hint divided
-   * by `LEGACY_PX_REF` into a fraction of frame height, which is what the
-   * shader clamps against; a value below 1 is taken as that fraction directly.
-   * The reference maps the two hints engine.js sends — 13 px onboard, 5 px
-   * broadcast — onto 0.054 and 0.021 of frame height, i.e. ~49 px and ~19 px of
-   * NEAR-field ceiling at 900p, with maxPxAt() taking the far field to 18%.
-   */
+  /** Shutter angle and the per-pixel smear ceiling — i.e. the LENS, live: `strength`/`setMotionBlur` only control the radial vanishing-point term, the geometry velocity buffer blurs regardless, and they are separate quantities — how fast the camera is moving, and how long the shutter is open; THE CEILING IS NOT IN ABSOLUTE PIXELS, since `maxPixels` is a legacy hint divided by `LEGACY_PX_REF` into a fraction of frame height, which is what the shader clamps against, and a value below 1 is taken as that fraction directly. The reference maps the two hints engine.js sends — 13 px onboard, 5 px broadcast — onto 0.054 and 0.021 of frame height, i.e. ~49 px and ~19 px of NEAR-field ceiling at 900p, with maxPxAt() taking the far field to 18%. */
   setShutter(shutter: number, maxPixels?: number): void {
     const s = this.settings.motionBlur
     s.shutter = shutter

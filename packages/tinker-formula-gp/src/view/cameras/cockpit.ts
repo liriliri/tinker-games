@@ -1,6 +1,7 @@
 /** Cockpit interior — wheel, dash, mirrors and the visor aperture. */
 import * as THREE from 'three'
 import { clamp } from 'tinker-share/lib/math'
+import { isMesh, isPoints } from '../../lib/three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { carbonFibre } from 'tinker-share/textures/materials/carbonFibre'
 import { fabric } from 'tinker-share/textures/materials/fabric'
@@ -21,36 +22,18 @@ const _cq = new THREE.Quaternion()
 
 const _mirrorEuler = new THREE.Euler()
 
-// The thing that makes `cockpit` a cockpit view instead of a helmet-height
-// onboard: a wheel with a shift-light strip and a dash display, gloved hands
-// and forearms on the rim, two mirrors, and the helmet aperture across the
-// top of frame.
+// The cockpit prop: wheel with shift-light strip, dash display, gloved hands,
+// two mirrors and the helmet aperture across the top of frame.
 //
-// WHY IT LIVES IN THE CAMERA MODULE
-//   None of it exists on the shared chassis geometry — `car/chassis.js` caches
-//   ONE body geometry for all twenty cars, and a wheel that rotates with the
-//   driver's steering input plus a canvas display that has to show the player's
-//   own telemetry cannot be part of a shared, merged, static bucket. It is
-//   also only ever seen by one car from one camera, so paying for it on twenty
-//   would be absurd. It is therefore a camera-mode prop.
+// WHY IT LIVES IN THE CAMERA MODULE: `car/chassis.js` caches ONE body geometry
+// for all twenty cars, and a steering wheel plus a canvas display of the
+// player's own telemetry cannot be part of a shared, merged, static bucket.
 //
-// EVERYTHING IS AUTHORED AGAINST `MOUNTS.cockpitEye`
-//   The eye is at (0, 0.800, -0.232) and the near plane is 0.25 m, which is
-//   a tight envelope: the rim top sits 8 cm below the eyeline at 46 cm range
-//   and the mirrors are pushed forward to z -0.70 so they fall inside the
-//   horizontal half-FOV instead of 20 deg outside it. Move the eye and
-//   re-check all four: rim top, grips, mirror azimuth, screen legibility.
+// AUTHORED AGAINST `MOUNTS.cockpitEye` (0, 0.800, -0.232), near plane 0.25 m.
+// Move the eye and re-check rim top, grips, mirror azimuth, screen legibility.
 //
-// THE MIRRORS ARE A CHEAT AND ARE MEANT TO BE
-//   Real F1 mirrors sit at x ±0.574 (`chassis.buildMirrors`), which from the
-//   driver's eye is 67 deg off-axis — outside any sane lens. Every racing game
-//   pulls them inboard for the cockpit view; these are at ±0.42 on their own
-//   stalks and are only ever visible in `cockpit`, so the exterior silhouette
-//   is untouched.
-// Mirror head, car-local, and the yaw of its glass inboard of straight back.
-// Placed so its azimuth from the eye is 31 deg — inside the 41 deg horizontal
-// half-FOV of the cockpit lens even with the helmet turned 8 deg into a
-// corner, which is what decides this number, not the styling.
+// THE MIRRORS ARE A CHEAT: real ones sit at x ±0.574, 67 deg off-axis, so these
+// are pulled inboard to ±0.42, glass yawed 31 deg from the eye.
 const MIRROR_X = 0.345,
   MIRROR_Y = 0.658,
   MIRROR_Z = -0.815
@@ -58,54 +41,28 @@ const MIRROR_YAW = 0.55
 
 // THE MIRRORS ARE A REAL RENDER OF THE REAL WORLD.
 //
-// ONE PASS FOR BOTH MIRRORS. A rear-view mirror's own reflection vector is
-// useless here: the glass is cheated 23 cm inboard of where a real one sits,
-// so reflecting the eye off it aims 33 deg the WRONG side of straight back,
-// into the driver's own airbox. What a mirror is for is "what is behind me on
-// my side", so the pass is one rearward camera whose left and right halves
-// are each mirror's window: `MIRROR_RT_W x MIRROR_RT_H` at a horizontal
-// half-angle of 37.6 deg, so each half spans straight-back to 37.6 deg
-// outboard, and the glass UVs (see `_mirrorGlassGeometry`) pick the half and
-// flip it — a mirror image is laterally inverted with respect to a camera
-// pointing the other way.
+// ONE PASS FOR BOTH MIRRORS. The glass is cheated 23 cm inboard, so reflecting
+// the eye off it aims 33 deg the WRONG side of straight back; the pass is one
+// rearward camera whose halves are each mirror's window, at a 37.6 deg
+// horizontal half-angle, and the glass UVs pick the half and flip it.
 //
-// COST. 288 x 112 is 32 k pixels, 2 % of a 1080p frame, and the pass runs
-// every OTHER frame and only while the cockpit solver owns the screen.
-//
-// EXPOSURE. The target is HalfFloat and NoColorSpace, i.e. it holds
-// scene-linear radiance, and it is bound as an EMISSIVE map at `MIRROR_GAIN`.
-// The mirror pixel therefore emits the radiance the world behind it actually
-// has and goes through the frame's single exposure/tonemap like everything
-// else. There is no second exposure path here and there must not be.
+// COST. 288 x 112 is 2 % of a 1080p frame and runs every OTHER frame. EXPOSURE
+// is HalfFloat / NoColorSpace bound as an EMISSIVE map at `MIRROR_GAIN`: one
+// exposure path only, never a second.
 const MIRROR_RT_W = 288,
   MIRROR_RT_H = 112
 const MIRROR_FOV = 33.3 // vertical deg; 2*atan(0.769) horizontal
-// Reflectance of a real convex mirror. Measured off the live target at `cockpit`
-// (tools/_mirror.mjs): sky band 0.85-1.0, treeline 0.16-0.35, tarmac 0.08-0.10 of
-// scene radiance. At 0.52 the road half of the glass sat at sRGB ~60 and read as
-// a dead panel; 0.64 puts it at ~72 with the sky band at ~150 against a real sky
-// of ~205, which is the loss a wing mirror actually has, and leaves the brightest
-// texel three stops under the 1.25 bloom threshold.
+// Reflectance of a real convex mirror, measured off the live target at
+// `cockpit` (tools/_mirror.mjs): sky band 0.85-1.0, tarmac 0.08-0.10 of scene
+// radiance; 0.52 read as a dead panel, 0.64 is ~72 sRGB.
 const MIRROR_GAIN = 0.64
 /** Car-local mount: just clear of the tail, so no bodywork blocks the lens. */
 const MIRROR_CAM = new THREE.Vector3(0, 0.94, 3.05)
 const MIRROR_CAM_PITCH = -0.06 // rad; puts the horizon at ~0.44 of the glass
 
-// The eye every number in this class is authored against. The furniture hangs
-// off `seat`, which `setEye()` translates by (eye - AUTHOR_EYE), so the driver's
-// eye height is free to move for reasons that have nothing to do with the
-// cockpit — how much road clears the nose, how the halo bands the frame — while
-// the wheel, the hands and the mirrors keep the framing they were tuned for.
-// Author to THIS point, never to the live mount.
+// The eye every number in this class is authored against. `setEye()` translates
+// the furniture by (eye - AUTHOR_EYE), so the eye can move without moving it.
 const AUTHOR_EYE = new THREE.Vector3(0, 0.8, -0.232)
-
-function isMesh(o: THREE.Object3D): o is THREE.Mesh {
-  return (o as THREE.Mesh).isMesh === true
-}
-
-function isPoints(o: THREE.Object3D): o is THREE.Points {
-  return (o as THREE.Points).isPoints === true
-}
 
 interface CockpitMaterials {
   carbon: THREE.MeshStandardMaterial
@@ -153,17 +110,13 @@ export class CockpitInterior {
     this.group.name = 'CockpitInterior'
     this.group.matrixAutoUpdate = false
 
-    // Everything car-local hangs off here — see AUTHOR_EYE.
     this.seat = new THREE.Group()
     this.seat.matrixAutoUpdate = false
     this.group.add(this.seat)
 
     // --- materials ----------------------------------------------------------
-    // The weave tiles at 0.25 m; every part here is 2–18 cm, so the repeat is
-    // deliberately just above 1 (a 5 mm tow smeared over a 12 cm boss is the
-    // "carbon reads as rubber hose" failure `chassis.js` warns about). `aoMap` is
-    // dropped: three samples it from `uv1`, and merged primitive geometry has no
-    // second channel, so it would multiply everything by the texel at (0,0).
+    // The weave tiles at 0.25 m and every part here is 2–18 cm, so the repeat
+    // is just above 1. `aoMap` is dropped: three samples it from `uv1`.
     const weave = setRepeat(
       cloneMaps(
         carbonFibre.create({
@@ -193,26 +146,18 @@ export class CockpitInterior {
       roughness: 0.94,
       metalness: 0.0,
     })
-    // The gloves have to READ against the tub, which is black carbon: a black
-    // glove on a black wheel in a black cockpit is a hole in the frame.
-    // 0x363c47 metered sRGB 141/145/157 against a tub at 39 — as bright as the
-    // sky. 0x272b34 lands at ~100, still 2.5x the tub (the separation that number
-    // exists for) and inside the value range a nomex glove occupies.
+    // The gloves have to READ against the black carbon tub: 0x272b34 lands at
+    // ~100 sRGB, still 2.5x the tub at 39.
     //
-    // THE SOFT GOODS NEED A SURFACE, NOT JUST A VALUE. Flat colours on smooth
-    // primitives shade like modelling clay at cockpit range, so the glove, sleeve
-    // and cuff take `fabric.create()`'s normal + roughness; the albedo stays the
-    // calibrated value. `aoMap` is dropped for the uv1 reason above.
+    // THE SOFT GOODS NEED A SURFACE, NOT JUST A VALUE: flat colours shade like
+    // modelling clay at cockpit range, so glove, sleeve and cuff take
+    // `fabric.create()`'s normal + roughness.
     //
-    // A KNIT CELL IS 2 mm WHEREVER IT LANDS. The tile is 45 cells per UV unit, so
-    // the repeat is set from each part's UV SPAN, not by eye: a glove spans 6–9 cm
-    // (repeat 1 -> 1.7 mm) but the forearm capsule spans 31 cm round and 36 cm
-    // long, and at repeat 1 that is an 8 mm cell — a gingham tablecloth, not
-    // nomex (shots/_ck-hand2.png). Hence two map sets off one bake.
-    //
-    // ROUGHNESS MAPS MULTIPLY. The `fabric` roughness channel averages ~0.86, so
-    // each scalar below is pre-divided by that average; the MEAN roughness is
-    // unchanged and only the variation is new.
+    // A KNIT CELL IS 2 mm WHEREVER IT LANDS: 45 cells per UV unit, so the
+    // repeat comes from each part's UV SPAN (a glove spans 6–9 cm, the forearm
+    // capsule would be an 8 mm cell). ROUGHNESS MAPS MULTIPLY: the `fabric`
+    // roughness channel averages ~0.86, so each scalar is pre-divided by that
+    // average.
     const knitBase = fabric.create({ size: 512, key: 'camera/cockpit-knit' })
     const knitFine = knitBase // repeat 1
     const knitCoarse = setRepeat(cloneMaps(knitBase), 3.6, 4.2) // sleeve/cuff
@@ -233,65 +178,49 @@ export class CockpitInterior {
       metalness: 0.0,
       ...soft(knitCoarse, 0.38),
     })
-    // The one lighter value in the lower third: a glove, a forearm and a black
-    // wheel rim at the same tone merge into one grey mass, and the cuff is what
-    // says "this is a hand holding something". Mid grey, NOT white — 0x596273
-    // still metered as the brightest object below the horizon once the knit lifted
-    // its highlights; 0x4b5361 keeps the separation from the sleeve (0x22262e).
+    // The one lighter value in the lower third: 0x4b5361 separates from the
+    // sleeve.
     this.mats.cuff = new THREE.MeshStandardMaterial({
       color: 0x4b5361,
       roughness: 0.77,
       metalness: 0.0,
       ...soft(knitCoarse, 0.42),
     })
-    // Mirror glass. A pure metal reflecting `scene.environment` is the obvious
-    // implementation and it is WRONG: measured on shots/c1-cockpit.png, both
-    // mirrors came back (7,11,22) and (16,18,24) — flat black rectangles. The
-    // reflected ray off a rear-view mirror leaves the eye, bounces off a plane
-    // yawed 32 deg from straight-back and exits just BELOW the horizon, so a
-    // sky-only IBL returns its darkest band, and the one thing a mirror must
-    // never be is a hole.
+    // Mirror glass. A pure metal reflecting `scene.environment` is WRONG:
+    // measured on shots/c1-cockpit.png both mirrors came back (7,11,22) and
+    // (16,18,24) — flat black rectangles, because the reflected ray exits just
+    // BELOW the horizon and a sky-only IBL returns its darkest band.
     //
-    // IT IS EMISSIVE, NOT ALBEDO. A reflection is not a diffuse surface: run the
-    // same image through `map` and the sun lands on the glass and multiplies it,
-    // washing both mirrors to flat white cards in direct light. As emissive it
-    // holds its value whatever the sun is doing.
-    //
-    // The painted image is now only the FALLBACK, for a headless or pre-renderer
-    // frame: `_ensureMirrorRT()` swaps in the live pass the moment the renderer is
-    // reachable, and it is laid out in the same two half-windows as the target so
-    // one set of glass UVs serves both.
+    // IT IS EMISSIVE, NOT ALBEDO: as `map` the sun washes both mirrors to
+    // white.
     this.mirrorTex = _canvasTexture(_mirrorCanvas(MIRROR_RT_W, MIRROR_RT_H))
     this.mats.mirror = new THREE.MeshStandardMaterial({
       color: 0x05070b,
       roughness: 0.14,
       metalness: 0.0,
       envMapIntensity: 0.7,
-      // 0.62 metered the mirror's sky band at sRGB 134 against a real sky of
-      // 205; 0.82 puts it at ~160, which is the ratio a wing mirror actually
-      // returns, and is still an order of magnitude under the bloom threshold.
+      // 0.62 metered the sky band at sRGB 134 against a real sky of 205; 0.82
+      // puts it at ~160, the ratio a wing mirror actually returns.
       emissive: 0xffffff,
       emissiveMap: this.mirrorTex,
       emissiveIntensity: 0.82,
     })
-    /** Live switch for the mirror pass — A/B, and a low-spec off ramp. */
     this.mirror = true
     this.mirrorRT = undefined // undefined = not tried yet, null = no renderer
     this.mirrorCam = null
     this._mirrorTick = 0
     this._mirrorHide = null
 
-    // Emissive canvases. `emissiveIntensity` is deliberately just under the
-    // bloom threshold (1.25 linear) so the dash glows without smearing.
+    // Emissive canvases: `emissiveIntensity` sits just under the bloom
+    // threshold (1.25 linear) so the dash glows without smearing.
     this.ledCanvas = _canvas(256, 16)
     this.ledTex = _canvasTexture(this.ledCanvas)
     this.mats.led = new THREE.MeshStandardMaterial({
       color: 0x05060a,
       roughness: 0.35,
       metalness: 0,
-      // The LEDs are the one thing here that is MEANT to break the bloom threshold
-      // (1.25 linear): a lit shift light is a 5 mm point source, and a 5 mm point
-      // source that does not glow reads as a painted sticker.
+      // The LEDs are the one thing here MEANT to break the bloom threshold: a 5
+      // mm point source that does not glow reads as a sticker.
       emissive: 0xffffff,
       emissiveMap: this.ledTex,
       emissiveIntensity: 2.1,
@@ -306,16 +235,12 @@ export class CockpitInterior {
       emissiveMap: this.screenTex,
       emissiveIntensity: 1.05,
     })
-    // three reads `alphaMap` from its GREEN channel, not from alpha, so the mask
-    // is painted into RGB and the texture must stay linear.
+    // three reads `alphaMap` from its GREEN channel, so the mask is painted
+    // into RGB and the texture must stay linear.
     this.visorTex = _canvasTexture(_visorCanvas(256))
     this.visorTex.colorSpace = THREE.NoColorSpace
-    // A HELMET INTERIOR IS NOT A HOLE. `color: 0x04040a` flat made the aperture a
-    // dead slab. The shell 3 cm from the eye is out of focus and unlit from the
-    // front, but its lower lip catches the same skylight the road does, so the
-    // tone ramps from near-black under the brow to a soft grey right at the
-    // opening. That ramp is `_visorLidCanvas`; painting it as an sRGB MAP rather
-    // than raising `color` keeps the top of the band as black as it was.
+    // A HELMET INTERIOR IS NOT A HOLE: flat `color: 0x04040a` made the aperture
+    // a dead slab; the lower lip catches the same skylight the road does.
     this.visorLidTex = _canvasTexture(_visorLidCanvas(128))
     this.mats.visor = new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -327,16 +252,12 @@ export class CockpitInterior {
     })
 
     // --- steering wheel -----------------------------------------------------
-    // The hub sits ABOVE the dash bulkhead (`chassis.js` puts its top at y 0.565
-    // and `setEye` lifts this whole rig with the seat) so the display is not
-    // occluded by it, and 0.40 m from the eye — the rim then subtends 38 deg of
-    // an 82 deg horizontal frame, which is the F1 24 proportion.
+    // The hub sits ABOVE the dash bulkhead (`chassis.js` puts its top at y
+    // 0.565) so the display is not occluded, and 0.40 m from the eye: the rim
+    // subtends 38 deg of an 82 deg horizontal frame.
     //
-    // THE HEIGHT IS A FRAMING NUMBER, and it is a NARROW window. Measured on the
-    // `cockpit` shot as fractions of frame height (rim top / hub / knuckles), at
-    // hub y 0.593 the rim sits in the bottom third with both gloves in frame and
-    // the road above; 25 mm of wheel is 0.06 of frame height at this range, so
-    // this is not a number to nudge by eye.
+    // THE HEIGHT IS A FRAMING NUMBER and a NARROW window: 25 mm of wheel is
+    // 0.06 of frame height at this range.
     const HUB = new THREE.Vector3(0, 0.601, -0.628)
     const TILT = 0.42 // rad; the top of the rim leans away
     this.RX = 0.14
@@ -351,12 +272,8 @@ export class CockpitInterior {
     this.wheel.add(new THREE.Mesh(this._gripGeometry(), this.mats.suede))
     this.wheel.add(new THREE.Mesh(this._gloveGeometry(), this.mats.glove))
 
-    // Both panels stand PROUD of the plate they sit on — flush is coplanar, and
-    // coplanar with a depth-tested emissive plane is a flickering mess — but only
-    // just. At 4.5 mm the LED strip parallaxed off its own bezel and you could
-    // see the tub through the gap at the left-hand end. 1.6 mm is still 4
-    // depth-buffer decades clear at 0.44 m and reads as seated. `_hubGeometry`
-    // carries the matching bezels.
+    // Both panels stand PROUD of the plate — flush is coplanar, and coplanar
+    // with a depth-tested emissive plane is a flickering mess.
     const led = new THREE.Mesh(
       new THREE.PlaneGeometry(0.162, 0.0135),
       this.mats.led,
@@ -364,8 +281,8 @@ export class CockpitInterior {
     led.position.set(0, 0.0955, 0.0176)
     this.wheel.add(led)
 
-    // The screen is nearly the whole boss face, the way a 2022+ wheel is: the old
-    // 112 x 62 mm panel left the top half of the boss as a dead black slab.
+    // The screen is nearly the whole boss face: the old 112 x 62 mm panel left
+    // the top half of the boss as a dead black slab.
     const screen = new THREE.Mesh(
       new THREE.PlaneGeometry(0.118, 0.07),
       this.mats.screen,
@@ -373,9 +290,8 @@ export class CockpitInterior {
     screen.position.set(0, 0.018, 0.0215)
     this.wheel.add(screen)
 
-    // Elbow pivots roughly where the chassis' own upper arms end. Each arm is a
-    // fixed-length capsule AIMED at its grip every frame, so the hands stay on the
-    // rim through full lock instead of the wheel spinning inside them.
+    // Each arm is a fixed-length capsule AIMED at its grip every frame, so the
+    // hands stay on the rim through full lock.
     this.arms = []
     this.grips = []
     for (const side of [-1, 1]) {
@@ -387,8 +303,8 @@ export class CockpitInterior {
       cap.translate(0, 0, -len * 0.5)
       const m = new THREE.Mesh(cap, this.mats.suit)
       g.add(m)
-      // A cuff at the wrist end. Without it the forearm and the glove are one
-      // continuous grey sausage, which is exactly how the review read it.
+      // A cuff at the wrist end: without it the forearm and the glove are one
+      // continuous grey sausage.
       const cuff = new THREE.CylinderGeometry(0.052, 0.048, 0.028, 12, 1, true)
       cuff.rotateX(Math.PI / 2)
       cuff.translate(0, 0, -len + 0.048)
@@ -408,13 +324,13 @@ export class CockpitInterior {
     this.seat.add(this.mirrorGlass)
 
     // --- visor / helmet aperture -------------------------------------------
-    // Eye-fixed, not car-fixed: it is part of the driver's helmet, so it must
-    // ride the head-lag spring and the shake with the lens, not with the tub.
+    // Eye-fixed, not car-fixed: it must ride the head-lag spring and the shake
+    // with the lens, not with the tub.
     this.visor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.mats.visor)
     this.visor.name = 'CockpitVisor'
     this.visor.frustumCulled = false
-    // After the particles (20) and the rain (30): the helmet shell is the last
-    // thing between the driver and the world, so nothing may draw over it.
+    // After the particles (20) and the rain (30): nothing may draw over the
+    // shell.
     this.visor.renderOrder = 60
     this.visor.matrixAutoUpdate = false
 
@@ -432,8 +348,6 @@ export class CockpitInterior {
     this._screenKey = ''
     this._screenT = 0
   }
-
-  // geometry
 
   /** Rim outline: a superellipse, so the wheel is an F1 butterfly, not a hoop. */
   _rimPath(n = 40, inset = 0): THREE.Vector3[] {
@@ -453,8 +367,7 @@ export class CockpitInterior {
   /** Hub boss, two spokes out to the rim, and the top plate that carries the LEDs. */
   _hubGeometry(): THREE.BufferGeometry {
     const parts: THREE.BufferGeometry[] = []
-    // The boss is the display BEZEL: it has to be bigger than the screen on all
-    // four sides or the panel floats. 5 mm of frame each side, 8 mm top/bottom.
+    // The boss is the display BEZEL: 5 mm of frame each side, 8 mm top/bottom.
     const boss = new THREE.BoxGeometry(0.128, 0.104, 0.03)
     boss.translate(0, 0.014, 0.001)
     parts.push(boss)
@@ -466,7 +379,6 @@ export class CockpitInterior {
       const spoke = new THREE.BoxGeometry(0.07, 0.04, 0.021)
       spoke.translate(side * 0.086, -0.004, 0.0)
       parts.push(spoke)
-      // Shift paddle behind the rim.
       const pad = new THREE.BoxGeometry(0.014, 0.052, 0.01)
       pad.rotateY(side * 0.28)
       pad.translate(side * 0.104, -0.03, -0.03)
@@ -478,8 +390,8 @@ export class CockpitInterior {
         parts.push(b)
       }
     }
-    // The LED bezel. Wider and taller than the strip it carries, so the strip is
-    // let INTO it rather than laid on top of it.
+    // The LED bezel: wider and taller than the strip it carries, so the strip
+    // is let INTO it rather than laid on top.
     const yoke = new THREE.BoxGeometry(0.182, 0.038, 0.026)
     yoke.translate(0, 0.0955, 0.0035)
     parts.push(yoke)
@@ -498,14 +410,10 @@ export class CockpitInterior {
     return mergeGeometries(parts)
   }
 
-  // Gloved hands wrapped round the handles — children of the wheel, so they turn
-  // with it.
+  // Gloved hands wrapped round the handles — children of the wheel.
   //
-  // A HAND IS READ FROM ITS GAPS. A scaled sphere with the fingers buried in it
-  // silhouettes as one smooth lump at cockpit range, so the palm is smaller than
-  // the finger span, the four fingers stand PROUD of it on the far side of the
-  // rim with a 6 mm gap between each, and the knuckle line is a separate ridge —
-  // the shape has five hard edges in it instead of none.
+  // A HAND IS READ FROM ITS GAPS: the palm is smaller than the finger span, the
+  // four fingers stand PROUD of it with a 6 mm gap, and the knuckle is a ridge.
   _gloveGeometry(): THREE.BufferGeometry {
     const parts: THREE.BufferGeometry[] = []
     for (const side of [-1, 1]) {
@@ -513,7 +421,6 @@ export class CockpitInterior {
       palm.scale(1.05, 1.42, 0.92)
       palm.translate(side * (this.RX + 0.007), -0.002, 0.019)
       parts.push(palm)
-      // Knuckle ridge, just proud of the palm.
       const knuck = new THREE.CapsuleGeometry(0.0125, 0.052, 4, 8)
       knuck.rotateX(Math.PI / 2)
       knuck.rotateZ(0.1 * side)
@@ -543,11 +450,8 @@ export class CockpitInterior {
 
   // Mirror stalks + housings, pulled inboard and forward — see the class note.
   //
-  // THE STALK RUNS UNDER THE GLASS, NEVER ACROSS IT. An arm from the tub rim to
-  // the CENTRE of the housing is 20 cm nearer the eye than the glass, so it
-  // projects bigger than the mirror it carries and cuts the reflection in half
-  // (shots/_cx-mirrorR.png). It is now 14 x 22 mm and lands on the
-  // bottom-inboard corner.
+  // THE STALK RUNS UNDER THE GLASS, NEVER ACROSS IT: an arm to the CENTRE of
+  // the housing is 20 cm nearer the eye (shots/_cx-mirrorR.png).
   _mirrorShellGeometry(): THREE.BufferGeometry {
     const parts: THREE.BufferGeometry[] = []
     for (const side of [-1, 1]) {
@@ -567,7 +471,7 @@ export class CockpitInterior {
       stalk.translate((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5)
       parts.push(stalk)
       // A bezel, not a block: the housing may not be thicker than the glass is
-      // wide or it silhouettes as a brick with a picture on it.
+      // wide.
       const shell = new THREE.BoxGeometry(0.086, 0.068, 0.018)
       shell.rotateY(-side * MIRROR_YAW)
       shell.translate(
@@ -580,29 +484,24 @@ export class CockpitInterior {
     return mergeGeometries(parts)
   }
 
-  // The glass has to FACE THE DRIVER, or the reflection is on the far side of an
-  // opaque box. `chassis.buildMirrorGlass()` rotates its plane by PI, i.e. it
-  // points its normal down the road — from the cockpit you see the back of it.
-  // Here the normal is yawed `MIRROR_YAW` inboard of straight-back, which is a
-  // real mirror's compromise: enough toward the eye to read, enough outboard to
-  // be showing something other than the airbox.
+  // The glass has to FACE THE DRIVER: `chassis.buildMirrorGlass()` rotates its
+  // plane by PI, so from the cockpit you see the back of it. Here the normal is
+  // yawed `MIRROR_YAW` inboard of straight-back.
   _mirrorGlassGeometry(): THREE.BufferGeometry {
     const parts: THREE.BufferGeometry[] = []
     for (const side of [-1, 1]) {
       const g = new THREE.PlaneGeometry(0.074, 0.058)
-      // Pick this mirror's window out of the shared rear pass and FLIP it.
-      // A rearward camera's own right hand is the car's left, so its right half
-      // (u 0.5..1) holds the back-LEFT world. The left mirror therefore reads
-      // u' = 1 - u/2 (its outboard edge takes the widest left angle) and the
-      // right mirror u' = 0.5 - u/2. Both run backwards, which is the lateral
-      // inversion that makes a mirror a mirror instead of a rear-facing screen.
+      // Pick this mirror's window out of the shared rear pass and FLIP it. A
+      // rearward camera's own right hand is the car's left, so its right half
+      // (u 0.5..1) holds the back-LEFT world: the left mirror reads u' = 1 -
+      // u/2, the right u' = 0.5 - u/2 — both run backwards.
       const uv = g.attributes.uv
       const base = side < 0 ? 1.0 : 0.5
       for (let i = 0; i < uv.count; i++) uv.setX(i, base - uv.getX(i) * 0.5)
       uv.needsUpdate = true
       g.rotateY(-side * MIRROR_YAW)
-      // 8 mm proud along the glass normal — 5 mm clear of the bezel face, which
-      // is enough to beat the depth test and not enough to read as a slab.
+      // 8 mm proud along the glass normal: 5 mm clear of the bezel face beats
+      // the depth test without reading as a slab.
       g.translate(
         MIRROR_X * side - side * Math.sin(MIRROR_YAW) * 0.008,
         MIRROR_Y,
@@ -613,11 +512,8 @@ export class CockpitInterior {
     return mergeGeometries(parts)
   }
 
-  // mirror pass
-
-  // Build the mirror target the first time a renderer is reachable. Returns null
-  // for ever if there is none (a headless unit test), and the painted fallback
-  // stays bound — the cockpit must never come up with two black holes in it.
+  // Build the mirror target the first time a renderer is reachable; null for
+  // ever if there is none, and the painted fallback stays bound.
   _ensureMirrorRT(): THREE.WebGLRenderTarget | null {
     if (this.mirrorRT !== undefined) return this.mirrorRT
     const r = assets.renderer
@@ -633,8 +529,8 @@ export class CockpitInterior {
       generateMipmaps: false,
       depthBuffer: true,
     })
-    // Scene-linear radiance. NOT sRGB: this is a radiance buffer that the one
-    // exposure path downstream will tonemap, not an authored image.
+    // Scene-linear radiance, NOT sRGB: a radiance buffer the one exposure path
+    // downstream will tonemap, not an authored image.
     rt.texture.colorSpace = THREE.NoColorSpace
     rt.texture.wrapS = rt.texture.wrapT = THREE.ClampToEdgeWrapping
     this.mirrorRT = rt
@@ -650,15 +546,13 @@ export class CockpitInterior {
     return rt
   }
 
-  // One rearward pass into the shared target. `scene` is the live scene, and the
-  // car's rigid transform places the lens.
+  // One rearward pass into the shared target; the car's rigid transform places
+  // the lens.
   //
-  // WHAT IS HIDDEN AND WHY. The interior itself (so the glass cannot see its own
-  // stalks) and every `Points` cloud in the scene: `fx/particles.js` sizes its
-  // sprites with `uPixelScale = viewportHeight / 2 tan(fov/2)`, a uniform set for
-  // the MAIN viewport, so at 112 px tall every spark would draw eight times too
-  // big. That is a viewport-scale defect, not a layer exclusion — everything with
-  // a world-space size renders exactly as it does in the main frame.
+  // WHAT IS HIDDEN AND WHY: the interior itself (so the glass cannot see its
+  // own stalks) and every `Points` cloud — `fx/particles.js` sizes its sprites
+  // with `uPixelScale = viewportHeight / 2 tan(fov/2)`, a MAIN-viewport
+  // uniform, so at 112 px tall every spark would draw eight times too big.
   renderMirror(
     scene: THREE.Object3D,
     position: THREE.Vector3,
@@ -678,9 +572,8 @@ export class CockpitInterior {
     cam.quaternion.copy(quaternion).multiply(_cq)
     cam.updateMatrixWorld(true)
 
-    // Re-walk every ~10 s of cockpit time: weather states build their own pools
-    // late, and a sprite cloud that appears after the first walk would otherwise
-    // never be excluded.
+    // Re-walk every ~10 s of cockpit time: weather states build their pools
+    // late.
     if (!this._mirrorHide || this._mirrorTick % 600 === 0) {
       this._mirrorHide = []
       const hide = this._mirrorHide
@@ -697,8 +590,8 @@ export class CockpitInterior {
 
     const prevRT = r.getRenderTarget()
     const prevAuto = r.shadowMap.autoUpdate
-    // Reuse the frame's own cascade instead of re-rendering four shadow maps for
-    // 32 k pixels. This is the single biggest reason the pass is nearly free.
+    // Reuse the frame's own cascade instead of re-rendering four shadow maps
+    // for 32 k pixels — the single biggest reason the pass is nearly free.
     r.shadowMap.autoUpdate = false
     r.setRenderTarget(rt)
     r.render(scene, cam)
@@ -710,11 +603,7 @@ export class CockpitInterior {
     for (let i = 0; i < hidden.length; i++) hidden[i].visible = true
   }
 
-  // runtime
-
-  // Ride the live eye mount. Everything in here was authored against
-  // `AUTHOR_EYE`; this keeps the wheel, the hands and the mirrors at the frame
-  // fractions they were tuned for whatever seat height the rig is using.
+  // Ride the live eye mount: everything here was authored against `AUTHOR_EYE`.
   setEye(eye: THREE.Vector3): void {
     const p = this.seat.position
     if (
@@ -735,8 +624,8 @@ export class CockpitInterior {
     this.group.updateMatrixWorld(true)
   }
 
-  // Steering, shift lights and the dash screen. `steerNorm` is the -1..1 control
-  // value; 1.55 rad of wheel for full lock is about what an F1 rack gives.
+  // Steering, shift lights and the dash screen. 1.55 rad of wheel for full lock
+  // is about what an F1 rack gives.
   update(
     dt: number,
     telemetry: CameraTelemetry | null | undefined,
@@ -788,9 +677,8 @@ export class CockpitInterior {
     }
   }
 
-  // Fit the helmet aperture to the live lens. Sized from the ACTUAL fov and
-  // aspect every frame, so it cuts the same fraction of frame height whatever
-  // the speed-coupled FOV is doing.
+  // Fit the helmet aperture to the live lens: sized from the ACTUAL fov and
+  // aspect, so it cuts the same fraction of frame height.
   poseVisor(camera: THREE.PerspectiveCamera, amount: number): void {
     const m = this.mats.visor
     this.visor.visible = amount > 0.01
@@ -831,8 +719,6 @@ export class CockpitInterior {
   }
 }
 
-// canvases
-
 function _canvas(w: number, h: number): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = w
@@ -851,12 +737,9 @@ function _canvasTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
 
 // 15-LED shift strip: green, red, then the blue "shift NOW" pair.
 //
-// AN UNLIT LED IS NEUTRAL. Painting the dark segments in their own hue (dark
-// red, dark blue) tells the viewer the colour of a light that is switched off,
-// which no real dashboard does: a dead LED is a grey lens over a black
-// cavity. They are now 0x1a1a1a with a hairline of the live hue at the very
-// bottom of the lens, which is the amount of tint an unlit coloured diffuser
-// actually shows.
+// AN UNLIT LED IS NEUTRAL: painting the dark segments in their own hue tells
+// the viewer the colour of a light that is switched off. They are 0x1a1a1a with
+// a hairline of the live hue at the lens bottom.
 function _paintLeds(canvas: HTMLCanvasElement, lit: number): void {
   const g = canvas.getContext('2d')!
   const W = canvas.width,
@@ -871,11 +754,8 @@ function _paintLeds(canvas: HTMLCanvasElement, lit: number): void {
     const on = i < lit
     const hue = i < 5 ? '#2bff6a' : i < 11 ? '#ff2f22' : '#5fa8ff'
     const x = pad + i * cell
-    // 0x33, not 0x1a, for one measured reason: this canvas is an sRGB EMISSIVE
-    // map at intensity 2.1 and nothing else lights it, so 0x1a lands at 0.010
-    // linear x 2.1 = 0.022 — black. 0x33 is 0.033 x 2.1 = 0.070, which is the
-    // value a grey lens over a dead LED actually returns, and still 30x under the
-    // lit segment.
+    // 0x33, not 0x1a: an sRGB EMISSIVE map at intensity 2.1, so 0x1a lands at
+    // 0.022 linear — black. 0x33 is 0.070.
     g.fillStyle = on ? hue : '#333336'
     g.fillRect(x + 0.8, 3, cell - 1.6, H - 6)
   }
@@ -883,11 +763,9 @@ function _paintLeds(canvas: HTMLCanvasElement, lit: number): void {
 
 // The wheel display: rpm bar, gear, speed, ERS, tyre temperature, DRS.
 //
-// IT HAS TO FILL ITS OWN BEZEL. The layout is now three bands over the full
-// 336 x 200: rpm across the top, the two numbers the driver actually reads in
-// the middle at maximum size, and a status strip along the bottom. Every value
-// comes from `vehicle.telemetry`; nothing here is invented, because a readout
-// that does not move is a sticker.
+// IT HAS TO FILL ITS OWN BEZEL: three bands over the full 336 x 200 — rpm
+// across the top, the two numbers the driver reads in the middle, a status
+// strip below.
 function _paintDash(
   canvas: HTMLCanvasElement,
   tm: CameraTelemetry | null | undefined,
@@ -963,8 +841,8 @@ function _paintDash(
     g.fillStyle = '#7c8798'
     g.fillText('TYRE', W - 62, 168)
     g.font = '700 22px ui-monospace, Menlo, monospace'
-    // Cold blue -> working white -> overheating amber, the way a real strategy
-    // display colours it. 90-110 C is the window for a slick.
+    // Cold blue -> working white -> overheating amber; 90-110 C is the window
+    // for a slick.
     g.fillStyle = t < 88 ? '#6fa8ff' : t > 112 ? '#ffb03a' : '#e8eef8'
     g.fillText(`${Math.round(t)}°`, W - 12, 167)
   }
@@ -983,20 +861,19 @@ function _paintDash(
   g.fillText('DRS', 186, 168)
 }
 
-// What the mirror shows: sky over a road that recedes to a vanishing point, a
-// barrier line, and one car back there. Painted rather than rendered — an 8 cm
-// mirror at 0.6 m is 40 px on a 900p frame, and a second render pass for 40 px
-// would be the most expensive pixels in the game.
+// What the mirror shows: sky over a road to a vanishing point, a barrier line
+// and one car back there. Painted rather than rendered — an 8 cm mirror at 0.6
+// m is 40 px on a 900p frame.
 //
-// KEEP IT DIM. It is a value against black carbon, not a light source: the sky
-// band tops out at sRGB 170 (the real sky in frame is ~205) because a mirror
-// loses light, and nothing in here may approach the bloom threshold.
+// KEEP IT DIM: it is a value against black carbon, not a light source. The sky
+// band tops out at sRGB 170 against a real sky of ~205, because a mirror loses
+// light.
 function _mirrorCanvas(fullW: number, h: number): HTMLCanvasElement {
   const half = _mirrorHalfCanvas(Math.round(fullW / 2), h)
   const c = _canvas(fullW, h)
   const g = c.getContext('2d')!
   // Same two-window layout as the live target, so one set of glass UVs serves
-  // both paths. The painted scene is symmetric enough that the flip is moot.
+  // both.
   g.drawImage(half, 0, 0)
   g.drawImage(half, Math.round(fullW / 2), 0)
   return c
@@ -1012,8 +889,8 @@ function _mirrorHalfCanvas(w: number, h: number): HTMLCanvasElement {
   sky.addColorStop(1, '#aab9cb')
   g.fillStyle = sky
   g.fillRect(0, 0, w, hz)
-  // Road: a trapezoid narrowing to the vanishing point, with the verge either
-  // side. The taper is what makes it read as distance rather than as a stripe.
+  // Road: a trapezoid narrowing to the vanishing point. The taper is what makes
+  // it read as distance rather than as a stripe.
   const road = g.createLinearGradient(0, hz, 0, h)
   road.addColorStop(0, '#5a5d64')
   road.addColorStop(1, '#3a3c42')
@@ -1027,8 +904,8 @@ function _mirrorHalfCanvas(w: number, h: number): HTMLCanvasElement {
   g.lineTo(w * -0.18, h)
   g.closePath()
   g.fill()
-  // Edge lines. Two converging whites are what makes 90 px of grey read as a
-  // road going away from you rather than as a grey wedge.
+  // Edge lines: two converging whites make 90 px of grey read as a road going
+  // away.
   g.strokeStyle = '#c8ccd2'
   g.lineWidth = Math.max(1, w * 0.012)
   g.beginPath()
@@ -1037,14 +914,12 @@ function _mirrorHalfCanvas(w: number, h: number): HTMLCanvasElement {
   g.moveTo(w * 0.605, hz + 1)
   g.lineTo(w * 1.1, h)
   g.stroke()
-  // Barrier / hoarding band on the horizon.
   g.fillStyle = '#7c8391'
   g.fillRect(0, hz - h * 0.055, w, h * 0.055)
   g.fillStyle = '#2f3238'
   g.fillRect(0, hz - h * 0.012, w, h * 0.012)
-  // A car, mid-distance, slightly off the centreline. Read from the top down:
-  // two black tyres with ROAD between them, a body, a lit engine cover line and
-  // the rain light. A single dark rectangle is a smudge, not a car.
+  // A car, mid-distance, off the centreline: two black tyres with ROAD between
+  // them, a body, a lit engine cover line and the rain light.
   const cx = w * 0.6,
     cy = hz + h * 0.3,
     cw = w * 0.3,
@@ -1069,12 +944,8 @@ function _mirrorHalfCanvas(w: number, h: number): HTMLCanvasElement {
   return c
 }
 
-// TONE of the helmet shell inside the aperture — an sRGB `map`, paired with the
-// alpha mask below. Black at the crown, ramping to a soft grey along the lip,
-// with the temples kept darker than the centre so the opening reads as a curved
-// shell and not as a gradient wipe. The values are deliberately low: multiplied
-// by an alpha that is already falling away, the lip peaks around L=26 in the
-// final frame, which is a shadowed dark-grey shell, not a lit one.
+// TONE of the helmet shell inside the aperture — an sRGB `map` paired with the
+// alpha mask below. Black at the crown, ramping to a soft grey along the lip.
 function _visorLidCanvas(size: number): HTMLCanvasElement {
   const c = _canvas(size, size)
   const g = c.getContext('2d')!
@@ -1083,7 +954,7 @@ function _visorLidCanvas(size: number): HTMLCanvasElement {
   for (let y = 0; y < size; y++) {
     const up = 1 - y / (size - 1)
     // 1 at the crown, 0 at the lip: the shell turns away from the sky as it
-    // climbs, so the skylight it catches falls off the same way.
+    // climbs.
     const lit = clamp((0.995 - up) / 0.11, 0, 1)
     for (let x = 0; x < size; x++) {
       const lat = Math.abs(x / (size - 1) - 0.5) * 2
@@ -1100,9 +971,9 @@ function _visorLidCanvas(size: number): HTMLCanvasElement {
 }
 
 /**
- * Helmet aperture mask. Alpha 1 = opaque helmet, 0 = the driver's view. Only the
- * TOP edge and the upper corners are cut: a full aperture turns the shot into a
- * letterbox, and the bottom of frame already has the wheel in it.
+ * Helmet aperture mask. Alpha 1 = opaque helmet, 0 = the driver's view. Only
+ * the TOP edge and the upper corners are cut: a full aperture letterboxes the
+ * shot.
  */
 function _visorCanvas(size: number): HTMLCanvasElement {
   const c = _canvas(size, size)
@@ -1110,18 +981,15 @@ function _visorCanvas(size: number): HTMLCanvasElement {
   const img = g.createImageData(size, size)
   const d = img.data
   for (let y = 0; y < size; y++) {
-    // v = 0 at the TOP of the plane in UV space (PlaneGeometry uv y = 1 at top),
-    // so build against `up` = 1 at the frame top.
+    // v = 0 at the TOP of the plane in UV space, so build against `up` = 1 at
+    // top.
     const up = 1 - y / (size - 1)
     for (let x = 0; x < size; x++) {
       const u = x / (size - 1)
       const lat = Math.abs(u - 0.5) * 2 // 0 centre, 1 edge
-      // Brow line: level in the middle, dropping toward the temples. Deliberately
-      // shallow — a hard corner wedge on top reads as a windscreen header rail, not
-      // as the edge of a helmet. 0.905/0.085 put the fully-opaque line at up 0.990
-      // and the clear line at 0.905, i.e. a band across the top 9.5 % of frame with
-      // a 7.6 % ramp under it. Raising the brow 1.3 % of frame height and tightening
-      // the ramp gives the same helmet read out of a shallower band.
+      // Brow line: level in the middle, dropping toward the temples.
+      // Deliberately shallow — a hard corner wedge reads as a windscreen header
+      // rail, not a helmet. 0.905/0.085 put the opaque line at up 0.990.
       const brow = 0.918 - lat * lat * 0.075
       let a = clamp((up - brow) / 0.072, 0, 1)
       // A soft corner rounding, so the aperture is an opening and not a bar.

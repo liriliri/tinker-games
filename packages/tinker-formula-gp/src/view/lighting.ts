@@ -1,11 +1,4 @@
-/**
- * FORMULA GP — key light, cascaded shadows, IBL and exposure.
- *
- * Conventions other modules depend on: CSM replaces the `lights_pars_begin` /
- * `lights_fragment_begin` chunks globally, never per material;
- * `environmentIntensity` is a RATIO, `baseEnvironmentIntensity` the calibrated
- * absolute, `sunBoost` the key's share of the illuminance.
- */
+/** FORMULA GP — key light, cascaded shadows, IBL and exposure. CSM replaces the `lights_pars_begin` / `lights_fragment_begin` chunks globally, never per material; `environmentIntensity` is a RATIO, `baseEnvironmentIntensity` the calibrated absolute, `sunBoost` the key's share of the illuminance. */
 
 import * as THREE from 'three'
 import {
@@ -22,16 +15,15 @@ declare module 'three/addons/csm/CSMShader.js' {
 
 const CASCADES = 4
 
-/** View depth (metres) the cascade ladder spans. **Baked into the shader** as
- *  `CSM_SHADOW_FAR`, so the CPU-side splits MUST be normalised by this exact
- *  number. */
+/** View depth (metres) the cascade ladder spans. Baked into the shader as `CSM_SHADOW_FAR`, so the CPU-side splits MUST be normalised by it. */
 const CASCADE_FAR = 260
 
 /** Hard ceiling on the normal offset, metres — an F1 floor sits ~40 mm off the tarmac. */
 const MAX_NORMAL_BIAS = 0.05
 
-// Metres of light-space headroom in front of each cascade box, so a caster ABOVE
-// the box still throws its shadow into it (measured along the light axis).
+// Metres of light-space headroom in front of each cascade box, so a caster
+// ABOVE the box still throws its shadow into it (measured along the light
+// axis).
 const CASTER_HEADROOM = 150
 
 // `UniformsUtils.clone` assigns anything that is not a Color or Vector BY
@@ -42,7 +34,8 @@ let csmInstalled = false
 
 // `?csmdbg=1` selected cascade, `=2` shadow test, `=3` RAW shadow term, `=4`
 // shadow coordinate, `=5` shadow-map occupancy, `=6`/`=7` direct/indirect
-// diffuse, `=8` shadow factor, `=9` cross-fade weight. Mode 2 misleads; 3+ need `?fx=0`.
+// diffuse, `=8` shadow factor, `=9` cross-fade weight. Mode 2 misleads; 3+ need
+// `?fx=0`.
 const CSM_DEBUG = (() => {
   if (typeof location === 'undefined') return 0
   const v = new URLSearchParams(location.search).get('csmdbg')
@@ -121,7 +114,8 @@ function installCascadeShadows() {
 
     if (CSM_DEBUG >= 3) {
       // `apexCsmDbg` must exist for EVERY shader, lit or not — `common` is the
-      // only chunk they all include (it breaks the PMREM sky's MeshBasicMaterial).
+      // only chunk they all include (it breaks the PMREM sky's
+      // MeshBasicMaterial).
       THREE.ShaderChunk.common =
         'vec3 apexCsmDbg = vec3( 0.0 );\n' + THREE.ShaderChunk.common
       const src =
@@ -168,8 +162,9 @@ const FLOODLIGHT_COLOUR = new THREE.Color(1.0, 0.93, 0.8)
 // Hemispherical albedo of the world as the IBL sees it: half tarmac (0.07), half grass/gravel (0.16) — area-weighted mean ~0.11.
 const ENV_GROUND_ALBEDO = new THREE.Color(0.112, 0.116, 0.098)
 
-// The 0-8 deg band is barriers/hoardings/grandstands: VERTICAL, so ~half sky at a
-// grazing angle, but 3-4x the ground's albedo — brighter and warmer than the floor.
+// The 0-8 deg band is barriers/hoardings/grandstands: VERTICAL, so ~half sky at
+// a grazing angle, but 3-4x the ground's albedo — brighter and warmer than the
+// floor.
 const ENV_BAND_ALBEDO = new THREE.Color(0.2, 0.192, 0.176)
 const ENV_BAND_ELEVATION = 8 // degrees
 const ENV_GROUND_RADIUS = 900 // metres; inside the PMREM camera's 2000 m far plane
@@ -180,21 +175,13 @@ const ENV_BAND_SEGMENTS = 48
 // A vertical surface sees a bit over half the sky (the rest is ground, carried by the bounce term) — this converts hemispherical sky irradiance into the band's.
 const ENV_BAND_SKY_VIEW = 0.55
 
-/**
- * THE FLOOR IS RADIANCE, AND `environmentIntensity` IS APPLIED TO IT TWICE: the
- * floor's radiance already contains `PI * avgLum * environmentIntensity`, and
- * the PMREM multiplies by `scene.environmentIntensity` AGAIN — so the floor
- * scaled with env SQUARED while the sky scaled linearly. The sky term is
- * divided back out once, a single explicit gain sits in front of it, and the
- * gain is not 1 because the 900 m sphere stands in for a world much closer and
- * brighter than a 0.11-albedo plane at infinity.
- */
+/** `environmentIntensity` is applied to the floor TWICE — its radiance already contains `PI * avgLum * environmentIntensity` and the PMREM multiplies by `scene.environmentIntensity` AGAIN — so the sky term is divided back out once and this gain sits in front of it. The gain is not 1 because the 900 m sphere stands in for a world much closer and brighter than a 0.11-albedo plane at infinity. */
 const ENV_BOUNCE_GAIN = 3.5
 
-// Scene children the eclipse probe treats as occluders — ONLY the big opaque
-// architecture: `CatchFence`/`Hoarding` are thin alpha-tested sheets (a raycast
-// hits a hole), `Trees` are alpha-tested cards. `Terrain`/`SpectatorEstate`
-// came off on COST: a brute-force raycast took the probe from 40 ms to 2.1 s.
+// Occluders for the eclipse probe — ONLY the big opaque architecture:
+// `CatchFence`/`Hoarding` are alpha-tested sheets (a raycast hits a hole),
+// `Trees` are alpha-tested cards. `Terrain`/`SpectatorEstate` came off on COST:
+// a brute-force raycast took the probe from 40 ms to 2.1 s.
 const KEY_RESCUE_ROOTS = ['Grandstands', 'PitLane', 'Towers']
 
 const KEY_RESCUE_MIN_ELEVATION = 8
@@ -321,11 +308,11 @@ export class Lighting {
     // Resolution is the ONLY lever left on shadow sharpness once the ladder is
     // right: the texel-to-pixel ratio at a cascade's near edge is set by the
     // split ratio r = (far/near)^(1/N), ~2.9 here — 2.6-3.1 screen pixels per
-    // shadow texel at 2048. Doubling the three cascades covering 0-78 m takes
-    // that to ~1.4 px, the difference between a soft grey bruise and a contact
-    // shadow. The far cascade stays at 2048: at 78 m+ a car is 25 px tall.
-    // MEASURED COST on an M3 Max: 4096/4096/4096/2048 = 21.3 / 24.7 ms vs
-    // 2048 x4 = 20.7 / 24.1 ms — the upgrade is ~0.6-1.0 ms.
+    // shadow texel at 2048, ~1.4 px at 4096 over the 0-78 m the three near
+    // cascades cover (soft grey bruise vs contact shadow); the far cascade
+    // stays at 2048 because at 78 m+ a car is 25 px tall. MEASURED COST on an
+    // M3 Max: 4096/4096/4096/2048 = 21.3 / 24.7 ms vs 2048 x4 = 20.7 / 24.1 ms
+    // — the upgrade is ~0.6-1.0 ms.
     this.mapSizes = opts.mapSizes ?? [4096, 4096, 4096, 2048]
 
     this.cascadeLights = []
@@ -338,8 +325,9 @@ export class Lighting {
       l.shadow.camera.far = 4000
       l.shadow.bias = -0.00008
       l.shadow.normalBias = 0.02
-      // three 0.185 folds PCFSoft into PCF, so `radius` is the PCF kernel spread
-      // IN TEXELS over a 5-tap Vogel disk — over ~1.6 turns contact into bruise.
+      // three 0.185 folds PCFSoft into PCF, so `radius` is the PCF kernel
+      // spread IN TEXELS over a 5-tap Vogel disk — over ~1.6 turns contact into
+      // bruise.
       l.shadow.radius = [1.3, 1.2, 1.1, 1.0][i]
       l.shadow.autoUpdate = true
       l.target.position.set(0, 0, 0)
@@ -354,8 +342,8 @@ export class Lighting {
     scene.add(this.fill)
 
     // Night race floodlight banks: two cross-lit, non-shadowing directionals,
-    // added AFTER the cascades so three's uniform packing keeps the
-    // shadow-casting lights in the first four slots.
+    // added AFTER the cascades so three's uniform packing keeps the shadow
+    // casters in the first four slots.
     this.floodlights = []
     for (let i = 0; i < 2; i++) {
       const l = new THREE.DirectionalLight(0xfff2df, 0)
@@ -382,14 +370,12 @@ export class Lighting {
     this._envAge = 1e9
     this.envRefreshInterval = opts.envRefreshInterval ?? 3.0
     // THE SKY'S SHARE OF THE ILLUMINANCE — one decision with `sunBoost`.
-    // TWO FIELDS, ONE OWNER EACH. `baseEnvironmentIntensity` is the CALIBRATION
-    // — it pairs with `sunBoost` and nothing outside this file may write it.
-    // `environmentIntensity` is the LIVE value: `weather.js` scales it per
-    // preset (`envScale`, a RATIO, 1.00 for dry) via `setEnvironmentIntensity`,
-    // which takes an ABSOLUTE — so the calibration must never be written there.
-    //
-    // MEASURED over the nine capture shots, % of pixels below L=6:
-    //   env 1.70   front 2.49 %   wheel 18.10 %   hud 7.62 %   2 cells lost
+    // `baseEnvironmentIntensity` is the CALIBRATION and nothing outside this
+    // file may write it; `environmentIntensity` is the LIVE value, scaled by
+    // weather.js's per-preset `envScale` RATIO (1.00 for dry) via
+    // `setEnvironmentIntensity`, which takes an ABSOLUTE. MEASURED over the
+    // nine capture shots, % of pixels below L=6: env 1.70 front 2.49 % wheel
+    // 18.10 % hud 7.62 % 2 cells lost
     this.baseEnvironmentIntensity = opts.environmentIntensity ?? 1.7
     this.environmentIntensity = this.baseEnvironmentIntensity
 
@@ -404,11 +390,11 @@ export class Lighting {
     /** Last decision, for tools/_l5key.mjs. */
     this.keyRescueLog = null
 
-    // CALIBRATION. `exposureBias` is not a taste knob, it is the constant that
-    // makes the metered EV land on the tone map, so it is only meaningful
-    // against measured scene radiances. At 15:20 with the sky fixed: asphalt
-    // 0.06-0.24, white kerb paint 0.55, sunlit cumulus 0.3-2.8, sun disc 19;
-    // an 18% grey in that light is ~0.19 and the ACES fit wants ~0.21.
+    // CALIBRATION: `exposureBias` makes the metered EV land on the tone map, so
+    // it is only meaningful against measured scene radiances — at 15:20 with
+    // the sky fixed, asphalt 0.06-0.24, white kerb paint 0.55, sunlit cumulus
+    // 0.3-2.8, sun disc 19; an 18% grey in that light is ~0.19 and ACES wants
+    // ~0.21.
     this.exposureBias = opts.exposureBias ?? 4.85
     this.adaptation = opts.adaptation ?? 0.72 // 1 = full auto-exposure, 0 = fixed
     this.referenceEV = opts.referenceEV ?? 1.35 // metered EV100 of a clear noon
@@ -416,19 +402,14 @@ export class Lighting {
     this.exposureOverride = null
 
     // -- SUN / SKY RATIO ----------------------------------------------------
-    //
-    // The number that decides whether a shadow READS. Measured off `grid`:
-    // sunlit tarmac 0.078 display-linear, the same tarmac with the key at zero
-    // 0.026 — 3.0:1, so a perfect shadow could only ever be 1.6 stops down.
-    // The IBL is NOT what is wrong (`_skyBase` cannot change — weather.js
-    // round-trips through it), so the boost lives here.
-    //
-    // Swept as a PAIR (the sunlit level has to stay put) — `grid`
-    // direct:ambient by key-off difference, plus `chase` crushed-black share:
-    //     env 1.70  sun 5.10   5.8:1   chase L<6 = 4.86 %   <- shipped
-    //
-    // 5.1 with env 1.70 puts the 36-38 deg suns at 5.79 (grid) and 5.48
-    // (chase) — inside the window and inside the physics.
+    // The number that decides whether a shadow READS: measured off `grid`,
+    // sunlit tarmac 0.078 display-linear against 0.026 for the same tarmac with
+    // the key at zero — 3.0:1, so a perfect shadow could only ever be 1.6 stops
+    // down; the IBL is NOT what is wrong (`_skyBase` cannot change — weather.js
+    // round-trips through it), so the boost lives here. Swept as a PAIR (the
+    // sunlit level has to stay put): `env 1.70 sun 5.10` gives 5.8:1, chase L<6
+    // = 4.86 % <- shipped; the 36-38 deg suns then sit at 5.79 (grid) and 5.48
+    // (chase) — inside the window.
     this.sunBoost = opts.sunBoost ?? 5.1
 
     // -- aerial perspective -------------------------------------------------
@@ -486,14 +467,12 @@ export class Lighting {
     // The first cascade has to start at the camera or the car's own shadow
     // vanishes when the chase camera is close.
     cascadeBreaks[0] = 0
-    // The last cascade is the shader's catch-all (`|| i == CSM_CASCADES - 1`),
+    // The last cascade is the shader's catch-all (`|| i == CSM_CASCADES - 1`)
     // and its CSM_FADE ramp is derived from this edge. It must read 1.0.
     cascadeBreaks[CASCADES * 2 - 1] = 1
   }
 
-  /** Bounding sphere of the frustum slice [near, far], in camera space. The
-   *  radius depends only on the slice bounds and the lens — that rotational
-   *  invariance is what makes the cascade stable. */
+  /** Bounding sphere of the frustum slice [near, far], in camera space. The radius depends only on the slice bounds and the lens — that rotational invariance is what makes the cascade stable. */
   _sliceSphere(near: number, far: number, out: THREE.Vector3): number {
     const cam = this._camera!
     const tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov * 0.5))
@@ -546,7 +525,8 @@ export class Lighting {
     this.floodBoost = night * 3.1
 
     // At night the key stops being the sun: a floodlight bank sits high and to
-    // one side so the cars still throw the hard, short shadows a night race has.
+    // one side so the cars still throw the hard, short shadows a night race
+    // has.
     if (night > 0.5) {
       const az = THREE.MathUtils.degToRad(s.azimuth + 52)
       this.keyDirection
@@ -568,8 +548,7 @@ export class Lighting {
     )
     // The IBL already carries the sky; the hemisphere is only a bounce trim by
     // day, but at night it stands in for the stadium's own spill. The day term
-    // is halved because a HemisphereLight is the one term NOTHING can occlude —
-    // every unit of it is a unit a cast shadow can never remove.
+    // is halved because a HemisphereLight is the one term NOTHING can occlude.
     this.fill.intensity = 0.055 + 0.05 * i + night * 0.55
 
     for (const l of this.floodlights) l.intensity = night * 1.35
@@ -580,12 +559,7 @@ export class Lighting {
     return this
   }
 
-  /**
-   * `_skyBase` has to keep the literal shape `0.35 + 3.6 * sunIntensity()`:
-   * `weather.js` writes its own copy into `sun.intensity` and `update()`
-   * divides by `_skyBase` to recover the cloud scale, so `sunBoost` is applied
-   * on the way OUT and never folded into `_skyBase`.
-   */
+  /** `_skyBase` must keep the literal shape `0.35 + 3.6 * sunIntensity()`: `weather.js` writes its own copy into `sun.intensity` and `update()` divides by `_skyBase` to recover the cloud scale, so `sunBoost` is applied on the way OUT and never folded into `_skyBase`. */
   _applyKeyIntensity(): void {
     const key =
       this._skyBase * this._weatherScale * this.sunBoost + this.floodBoost
@@ -609,12 +583,7 @@ export class Lighting {
     )
   }
 
-  /**
-   * Fraction of a six-ray bundle from the shadow focus that circuit architecture
-   * blocks. Returns -1 while the world does not exist yet (boot), which is NOT
-   * the same as 0 and must never be cached as a decision. Two heights (0.45 m —
-   * a floor/diffuser, 1.05 m — the roll hoop) at three lateral offsets.
-   */
+  /** Fraction of a six-ray bundle from the shadow focus that circuit architecture blocks; returns -1 while the world does not exist yet (boot) — NOT the same as 0, and never cacheable as a decision — at heights 0.45 m (floor/diffuser) and 1.05 m (roll hoop), three lateral offsets. */
   _probeKeyOcclusion(dir: THREE.Vector3): number {
     if (!this._rescueRoots || !this._rescueRoots.length) {
       this._rescueRoots = KEY_RESCUE_ROOTS.map((n) =>
@@ -674,22 +643,7 @@ export class Lighting {
     return blocked / total
   }
 
-  /**
-   * THE KEY HAS TO REACH THE SUBJECT.
-   *
-   * `stageSun` in `core/engine.js` authors each shot's key as a bearing off the
-   * ROAD and cannot know what is BUILT beside it: at the start line the main
-   * grandstand stands ~10 m off a 13.4 m track and is ~15 m tall, so the
-   * authored bearing lays 19 m of roof shadow across the racing surface.
-   * Measured with `tools/_r5lt.mjs` (capture, re-render with the cascade lights
-   * at zero and difference): two tarmac patches in `grid` came back at
-   * direct:ambient 1.00 and 1.01. Not a weak key — no key.
-   *
-   * The rescue mirrors the authored bearing about the VIEW AXIS, then lifts the
-   * sun, then falls back to the authored bearing. It moves the SKY, not just
-   * the light, and is cached against the AUTHORED (elevation, azimuth) so it
-   * cannot flip while driving.
-   */
+  /** THE KEY HAS TO REACH THE SUBJECT: `stageSun` in `core/engine.js` authors each shot's key as a bearing off the ROAD and cannot know what is BUILT beside it — at the start line the main grandstand stands ~10 m off a 13.4 m track and is ~15 m tall, so the authored bearing lays 19 m of roof shadow across the racing surface; measured with `tools/_r5lt.mjs` (capture, re-render with the cascade lights at zero and difference), two tarmac patches in `grid` came back at direct:ambient 1.00 and 1.01, i.e. not a weak key — no key. The rescue mirrors the authored bearing about the VIEW AXIS, then lifts the sun, then falls back to the authored bearing; it moves the SKY, not just the light, and is cached against the AUTHORED (elevation, azimuth). */
   _rescueKey(): boolean {
     if (!this.keyRescue || !this._camera) return false
     const s = this.sky
@@ -720,7 +674,7 @@ export class Lighting {
       chosenBlocked: null,
       hits: this.keyProbeHits ?? null,
     }
-    if (f0 < 0) return false // world not built yet
+    if (f0 < 0) return false
     if (f0 < KEY_RESCUE_TRIGGER) {
       this._rescueCache.set(cacheKey, { el, az })
       return false
@@ -761,10 +715,7 @@ export class Lighting {
     return true
   }
 
-  /**
-   * Metered exposure. `luminance` is scene-referred (the sky shader's units),
-   * so EV100 is only meaningful up to the calibration in `exposureBias`.
-   */
+  /** Metered exposure. `luminance` is scene-referred (the sky shader's units), so EV100 is only meaningful up to the calibration in `exposureBias`. */
   _updateExposure(): void {
     if (this.exposureOverride !== null) {
       this.renderer.toneMappingExposure = this.exposureOverride
@@ -786,12 +737,7 @@ export class Lighting {
     // Reflected luminance off an 18% grey Lambertian ground.
     const sceneLuminance = (0.18 * (direct + ambient)) / Math.PI
 
-    /**
-     * THE NUMBER FINDING 2 IS ABOUT, in SCENE-REFERRED units — direct against
-     * sky+bounce irradiance on a horizontal surface, exactly what a cast shadow
-     * removes. Do not tune it off the framebuffer: the ACES shoulder compresses a
-     * sunlit road far harder than the shadow beside it.
-     */
+    /** THE NUMBER FINDING 2 IS ABOUT, in SCENE-REFERRED units — direct against sky+bounce irradiance on a horizontal surface, exactly what a cast shadow removes. Do not tune it off the framebuffer: the ACES shoulder compresses a sunlit road far harder than the shadow beside it. */
     this.keyAmbientRatio = direct / Math.max(ambient, 1e-6)
 
     const ev100 = Math.log2((Math.max(sceneLuminance, 1e-5) * 100) / 12.5)
@@ -809,17 +755,7 @@ export class Lighting {
     )
   }
 
-  /**
-   * THE IBL NEEDS A FLOOR. `pmrem.fromScene` renders a cube from the origin of
-   * `envScene`, so with only the sky mesh in there every face — including the
-   * one pointing at the tarmac — comes back full sky radiance: surfaces are lit
-   * from below as hard as from above. No horizon in the reflection is the
-   * single biggest tell against a real broadcast frame.
-   *
-   * So: a hemispherical floor plus a low band standing in for the barriers,
-   * hoardings, garages and grandstands. Both are unlit `MeshBasicMaterial` —
-   * they ARE radiance, not albedo.
-   */
+  /** THE IBL NEEDS A FLOOR: `pmrem.fromScene` renders a cube from the origin of `envScene`, so with only the sky mesh in there every face — including the one pointing at the tarmac — comes back full sky radiance, surfaces lit from below as hard as from above, and no horizon in the reflection is the single biggest tell against a real broadcast frame. So: a hemispherical floor plus a low band standing in for the barriers, hoardings, garages and grandstands, both unlit `MeshBasicMaterial` — they ARE radiance, not albedo. */
   _buildEnvGround(): void {
     const R = ENV_GROUND_RADIUS
     const mk = (
@@ -872,23 +808,7 @@ export class Lighting {
     this._updateEnvGround()
   }
 
-  /**
-   * Re-tint the IBL floor from the current lighting. The floor is a Lambertian
-   * patch of the world, so its radiance is `albedo * E / PI` where `E` is the
-   * irradiance landing on it: the key at its own elevation, the sky's
-   * hemispherical irradiance (`PI * averageLuminance`) and the hemisphere fill
-   * — the same numbers the exposure meter uses, so the floor never drifts out
-   * of step with the frame it is lighting.
-   *
-   * Divided by `environmentIntensity` once — see ENV_BOUNCE_GAIN. Measured on
-   * `chase` as the share of pixels under sRGB L=6 with the sky's share cut to
-   * buy shadow contrast: gain 1.0 = 4.9 %, 3.0 = 2.1 %. The shipping pair
-   * `sun 5.1 env 1.70 bounce 3.5` lands at chase L<6 4.86 % / clip 3.58 %.
-   *
-   * THE HORIZON BAND IS NOT ONE COLOUR: a grid photograph has a warm wall down
-   * one side and a cool one down the other, and that split is most of the
-   * ambient SHAPE on a car shot from behind — a flat band is a light box.
-   */
+  /** Re-tint the IBL floor from the current lighting: the floor is a Lambertian patch of the world, so its radiance is `albedo * E / PI` where `E` is the irradiance landing on it — the key at its own elevation, the sky's hemispherical irradiance (`PI * averageLuminance`) and the hemisphere fill, the same numbers the exposure meter uses; divided by `environmentIntensity` once (see ENV_BOUNCE_GAIN), measured on `chase` as the share of pixels under sRGB L=6: gain 1.0 = 4.9 %, 3.0 = 2.1 %, and the shipping pair `sun 5.1 env 1.70 bounce 3.5` lands at chase L<6 4.86 % / clip 3.58 %. THE HORIZON BAND IS NOT ONE COLOUR: a grid photograph has a warm wall down one side and a cool one down the other, and that split is most of the ambient SHAPE on a car shot from behind — a flat band is a light box. */
   _updateEnvGround(): void {
     if (!this.envGround) return
     const s = this.sky
@@ -899,8 +819,8 @@ export class Lighting {
 
     // E, spectrally: the key carries the sun/floodlight colour, the ambient the
     // sky's. (`THREE.Color` has no addScaledVector.) `inv` folds in the 1/PI of
-    // a Lambertian, the division that undoes the second application of
-    // `environmentIntensity`, and the measured gain.
+    // a Lambertian, the undo of the second `environmentIntensity`, and the
+    // gain.
     const k = this.sun.color,
       a = s.skyColour(_envSky)
     const inv = this.bounceGain / (Math.PI * env)
@@ -966,10 +886,9 @@ export class Lighting {
     // Before anything reads `keyDirection`: the shot's authored bearing may put the sun behind a grandstand. Cached against the authored sun.
     this._rescueKey()
 
-    // weather.js writes `sun.intensity` directly with its own copy of the
-    // `0.35 + 3.6 * sunIntensity()` formula times a cloud-cover scale. Read it
-    // back AS A SCALE, so the night floodlight bank survives and rain dimming
-    // still works.
+    // weather.js writes `sun.intensity` with its own copy of the `0.35 + 3.6 *
+    // sunIntensity()` formula times a cloud-cover scale; read it back AS A
+    // SCALE so the night floodlight bank survives.
     if (Math.abs(this.sun.intensity - this._lastApplied) > 1e-6) {
       this._weatherScale = THREE.MathUtils.clamp(
         this.sun.intensity / Math.max(this._skyBase, 1e-4),
@@ -990,21 +909,7 @@ export class Lighting {
       this.refreshEnvironment()
   }
 
-  /**
-   * SHADOW-CASTING FACE POLICY — the other half of the missing contact shadow.
-   *
-   * `WebGLShadowMap` renders casters with `shadowSide[material.side]`, which for
-   * a FrontSide material is **BackSide**. That costs two things this game
-   * cannot afford: a tyre resting on tarmac has its BOTTOM written, coincident
-   * with the ground it stands on, so any bias declares the ground unoccluded
-   * and a wheel never gets a contact patch; and thin single-sided aero has no
-   * back face toward the sun, so it is culled out of the map entirely and casts
-   * NOTHING — the missing "dark wedge under the floor".
-   *
-   * `DoubleSide` writes the nearest surface along the light ray — what a shadow
-   * map is supposed to contain. The acne it re-exposes is what the normal
-   * offset above is for.
-   */
+  /** SHADOW-CASTING FACE POLICY — the other half of the missing contact shadow: `WebGLShadowMap` renders casters with `shadowSide[material.side]`, which for a FrontSide material is **BackSide**, and that costs two things — a tyre resting on tarmac has its BOTTOM written, coincident with the ground, so any bias declares the ground unoccluded and a wheel never gets a contact patch, and thin single-sided aero has no back face toward the sun, so it is culled from the map and casts NOTHING, the missing "dark wedge under the floor". `DoubleSide` writes the nearest surface along the light ray; the acne it re-exposes is what the normal offset above is for. */
   _applyShadowSide(): void {
     this._shadowSideAge = (this._shadowSideAge ?? 1e9) + 1
     if (this._shadowSideAge < 45) return
@@ -1041,10 +946,10 @@ export class Lighting {
       1400,
     )
 
-    // Slope proxy for the depth bias. The dominant receiver is the ground, and
-    // a horizontal plane lit from elevation e has a shadow-map depth gradient
-    // of cot(e) metres per metre. three's `getShadow` has no ddx/ddy of depth,
-    // so the light's elevation is a good stand-in. Capped at 4.
+    // Slope proxy for the depth bias: a horizontal plane lit from elevation e
+    // has a shadow-map depth gradient of cot(e) metres per metre, and three's
+    // `getShadow` has no ddx/ddy of depth, so the elevation stands in. Capped
+    // at 4.
     const slope = Math.min(
       4.0,
       Math.sqrt(Math.max(0, 1 - dir.y * dir.y)) / Math.max(dir.y, 0.15),
@@ -1067,7 +972,7 @@ export class Lighting {
       }
 
       // NO per-cascade offset along the view vector beyond the slice sphere's
-      // own centre: an offset moves the box out from under the depth band the
+      // centre: an offset moves the box out from under the depth band the
       // shader selects it for. A tighter cascade comes from a shorter ladder.
 
       const texel = (radius * 2) / light.shadow.mapSize.x
@@ -1093,16 +998,16 @@ export class Lighting {
         c.top = radius
         c.bottom = -radius
         // Ortho depth is linear and the map is a native 24-bit DepthTexture, so
-        // this range is bias sanity, not precision: `shadow.bias` is normalised
-        // depth and is divided by it below.
+        // this range is bias sanity, not precision — `shadow.bias` is
+        // normalised depth and is divided by it below.
         c.near = 1
         c.far = far
         c.updateProjectionMatrix()
       }
 
       // Acne scales with the world size of a texel, so the normal offset has to
-      // — but only up to where it slides contact shadows off their patches.
-      // Past MAX_NORMAL_BIAS the depth bias carries it.
+      // follow — but only up to where it slides contact shadows off their
+      // patches; past MAX_NORMAL_BIAS the depth bias carries it.
       light.shadow.normalBias = Math.min(
         MAX_NORMAL_BIAS,
         Math.max(0.006, texel),
@@ -1116,7 +1021,7 @@ export class Lighting {
       if (this._camera) {
         // Test the focus against the cascade's actual ORTHO BOX, not the slice
         // sphere — the box spans `back +- radius` along the light axis, so a
-        // sphere test reports a miss for a subject inside the frustum.
+        // sphere test misses a subject inside the frustum.
         _tmpFocus.subVectors(this._focus, _centre)
         const slack = Math.max(
           Math.abs(_tmpFocus.dot(_right)) - radius,
@@ -1127,8 +1032,8 @@ export class Lighting {
       }
     }
 
-    // Debug assert: the shadow focus must lie INSIDE some cascade's box, or the
-    // subject is shadowed by nothing. (A cascade is not CENTRED on the focus.)
+    // Debug assert: the shadow focus must lie INSIDE some cascade's box or the
+    // subject is shadowed by nothing (a cascade is not CENTRED on the focus).
     if (bestFocusSlack > 0) {
       this._focusMissAge = (this._focusMissAge ?? 0) + 1
       if (this._focusMissAge % 120 === 1) {
@@ -1176,12 +1081,7 @@ export class Lighting {
     this.scene.environmentIntensity = v
   }
 
-  /**
-   * Weather's handle on the sky's share of the illuminance: a RATIO against the
-   * calibrated baseline, which is what `weather.js`'s per-preset `envScale`
-   * numbers (0.96 dry-ish .. 1.22 storm) have always meant. Use this rather
-   * than `setEnvironmentIntensity`, which takes an absolute.
-   */
+  /** Weather's handle on the sky's share of the illuminance: a RATIO against the calibrated baseline, which is what `weather.js`'s per-preset `envScale` numbers (0.96 dry-ish .. 1.22 storm) have always meant; prefer this over `setEnvironmentIntensity`, which takes an absolute. */
   setEnvironmentScale(k: number): void {
     this.setEnvironmentIntensity(this.baseEnvironmentIntensity * k)
   }

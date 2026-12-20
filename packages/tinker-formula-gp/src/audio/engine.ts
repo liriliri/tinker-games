@@ -1,26 +1,4 @@
-/**
- * FORMULA GP — WebAudio sound engine. Everything is synthesised; there are no
- * sample files and no network fetches.
- *
- * MODELLED: engine (firing-order spectrum + asymmetric soft clipper), turbo and
- *   MGU-H, overrun, rev limiter, gearbox, tyres, surfaces, aero, opponent
- *   voices, reverb and the master chain.
- *
- * Browsers block audio until a user gesture, so nothing is constructed until
- * `resume()` succeeds. Every method is safe to call before then — which is what
- * makes headless capture silent and error free.
- *
- * PUBLIC API
- *   new EngineAudio({ volume, enabled, context, voices })
- *   await audio.resume()                  call from a click/keydown
- *   audio.attachPlayer(vehicle)
- *   audio.attachWorld({ camera, rig, field, circuit, environment, weather })
- *   audio.update(dt)
- *   audio.setMasterVolume(0..1) / audio.setMix(name) / audio.setSpace(name, amt)
- *   audio.playShift(dir) / playLockup(x) / playKerb(x) / playGravel(x) / playImpact(x)
- *   audio.spectrum() / audio.levels() / audio.dispose()
- *   MIX_MODES, SPACES, makeImpulseResponse(ctx, opts)
- */
+/** FORMULA GP — WebAudio sound engine: everything is synthesised, there are no sample files and no network fetches; MODELLED: engine (firing-order spectrum + asymmetric soft clipper), turbo and MGU-H, overrun, rev limiter, gearbox, tyres, surfaces, aero, opponent voices, reverb and the master chain; and since browsers block audio until a user gesture, nothing is constructed until `resume()` succeeds, while every method is safe to call before then — which is what makes headless capture silent and error free. */
 
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { rngFor, type Rng } from 'tinker-share/textures/share/noise'
@@ -47,10 +25,7 @@ interface MixProfile {
   width: number
 }
 
-/**
- * Per-mix layer trims. `tone` is the master air-absorption low-pass in Hz;
- * `opponents` scales the whole spatial bus. Crossfaded, never switched.
- */
+/** Per-mix layer trims: `tone` is the master air-absorption low-pass in Hz, `opponents` scales the whole spatial bus, and the two are crossfaded, never switched. */
 const MIX_MODES: Record<string, MixProfile> = {
   onboard: {
     engine: 1.0,
@@ -359,12 +334,7 @@ interface ImpulseResponseOptions {
   seed?: string
 }
 
-/**
- * Analytic spectrum of an exhaust pulse train: one-sided exponential blasts of
- * decay length `width` fired at `angles` degrees of a 720 deg cycle. Even
- * firing kills every harmonic that is not a multiple of six — the firing order
- * falls out of the maths.
- */
+/** Analytic spectrum of an exhaust pulse train: one-sided exponential blasts of decay length `width` fired at `angles` degrees of a 720 deg cycle. Even firing kills every harmonic that is not a multiple of six — the firing order falls out of the maths. */
 function firingWave(
   ctx: BaseAudioContext,
   {
