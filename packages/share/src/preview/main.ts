@@ -1,12 +1,13 @@
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js'
-import { inspector } from './inspector'
+import { Inspector } from './inspector'
 import { models, type Model } from './models'
 import { reefLights } from '../models/environments/reef/lights'
 import { shaderPreviews, type Preview } from './shaders'
 import { materials, studioEnvironment } from './materials'
-import { library, type Catalog } from './library'
+import { createThumbnail, Library, type Catalog } from './library'
+import { pressed, PreviewUI } from './previewUI'
 import './style.css'
 
 const params = new URLSearchParams(location.search)
@@ -25,9 +26,8 @@ const yaw = numeric('yaw')
 const elevation = numeric('elevation')
 const zoom = numeric('zoom') ?? 1
 const time = numeric('time')
-document.body.classList.toggle('clean', clean)
-
-const canvas = document.querySelector<HTMLCanvasElement>('#view')!
+const ui = new PreviewUI(document.getElementById('preview')!, clean)
+const { canvas } = ui
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
 const camera = new T.PerspectiveCamera(36, 1, 0.01, 500)
 const controls = new OrbitControls(camera, canvas)
@@ -64,11 +64,7 @@ function makeEntry(model: Model, catalog: Catalog) {
   }
   let users = 0
   let loading: ReturnType<typeof create> | undefined
-  const thumbnail = document.createElement('canvas')
-  thumbnail.width = 100
-  thumbnail.height = 72
-  const button = document.createElement('button')
-  button.append(thumbnail, model.name)
+  const { button, thumbnail } = createThumbnail(model.name)
   return {
     ...model,
     catalog,
@@ -115,50 +111,21 @@ let dirty = true
 function invalidate() {
   dirty = true
 }
-const draw = inspector(scene, invalidate)
+const inspector = new Inspector(ui.inspector, scene, invalidate)
 controls.addEventListener('change', invalidate)
 canvas.addEventListener('webglcontextrestored', invalidate)
 const flight = new PointerLockControls(camera, canvas)
 const keys = new Set<string>()
-const narrow = matchMedia('(max-width:720px)')
-const nav = document.querySelector('nav')!
-const panel = document.querySelector('aside')!
-const button = (id: string) =>
-  document.querySelector<HTMLButtonElement>('#' + id)!
-const play = button('play'),
-  rotate = button('rotate'),
-  person = button('person'),
-  inspect = button('inspect')
-const pressed = (element: HTMLButtonElement, value: boolean) =>
-  element.setAttribute('aria-pressed', String(value))
-const original = button('original')
-original.onclick = () => {
+const play = ui.button('play')
+const rotate = ui.button('rotate')
+const person = ui.button('person')
+const original = ui.button('original')
+ui.listen('click', '#original', () => {
   pressed(original, original.getAttribute('aria-pressed') !== 'true')
   invalidate()
-}
+})
 let playing = flag('play') ?? (time === undefined || time < 0)
 let span = 1
-for (const icon of document.querySelectorAll('svg'))
-  icon.setAttribute('viewBox', '0 0 24 24')
-function layout() {
-  nav.hidden = narrow.matches
-  if (narrow.matches) closePanel()
-}
-function closePanel() {
-  panel.hidden = true
-  pressed(inspect, false)
-}
-narrow.onchange = layout
-layout()
-button('library').onclick = () => {
-  closePanel()
-  nav.hidden = !nav.hidden
-}
-inspect.onclick = () => {
-  if (narrow.matches) nav.hidden = true
-  panel.hidden = !panel.hidden
-  pressed(inspect, !panel.hidden)
-}
 
 function mount(entry: Loaded) {
   const sample = entry.catalog !== 'Models' && !entry.instance.render
@@ -235,7 +202,7 @@ async function select(item: Entry) {
   original.hidden = !entry.instance.render
   pressed(original, false)
   document.title = entry.name + ' - ' + entry.catalog.slice(0, -1) + ' Viewer'
-  if (narrow.matches) nav.hidden = true
+  ui.hideLibraryOnNarrowScreen()
   reset()
 }
 
@@ -262,7 +229,7 @@ function render(entry: Loaded, view: T.PerspectiveCamera) {
   const paint = () =>
     view === thumbnailCamera
       ? renderer.render(scene, view)
-      : draw(renderer, view)
+      : inspector.draw(renderer, view)
   const bypass =
     view !== thumbnailCamera && original.getAttribute('aria-pressed') === 'true'
   if (entry.instance.render && !bypass) entry.instance.render(renderer, paint)
@@ -343,7 +310,7 @@ const first =
   candidates.find(
     (item) => item.id === query || item.name.toLowerCase() === query,
   ) ?? candidates[0]
-library(nav, entries, first, select)
+new Library(ui.library, entries, first, select)
 select(first)
 new ResizeObserver(resize).observe(canvas)
 
@@ -351,11 +318,11 @@ function setRotate(value: boolean) {
   controls.autoRotate = value
   pressed(rotate, value)
 }
-rotate.onclick = () => {
+ui.listen('click', '#rotate', () => {
   rotateOverride = !controls.autoRotate
   setRotate(rotateOverride)
   localStorage.setItem('autoRotate', String(controls.autoRotate))
-}
+})
 function setPlaying(value: boolean) {
   playing = value
   play.classList.toggle('alternate', !playing)
@@ -363,7 +330,7 @@ function setPlaying(value: boolean) {
   pressed(play, playing)
 }
 setPlaying(playing)
-play.onclick = () => setPlaying(!playing)
+ui.listen('click', '#play', () => setPlaying(!playing))
 function setFlight(active: boolean) {
   if (active) setRotate(false)
   else if (!controls.enabled) {
@@ -381,7 +348,7 @@ function setFlight(active: boolean) {
     ? 'Orbit view'
     : 'First person (click view to lock mouse)'
 }
-person.onclick = () => {
+ui.listen('click', '#person', () => {
   const active = controls.enabled
   setFlight(active)
   localStorage.setItem('viewMode', active ? 'firstPerson' : 'orbit')
@@ -389,7 +356,7 @@ person.onclick = () => {
     rotateOverride = false
     localStorage.setItem('autoRotate', 'false')
   }
-}
+})
 const useOrbit =
   clean ||
   rotateOverride !== undefined ||
@@ -397,13 +364,9 @@ const useOrbit =
   elevation !== undefined ||
   zoom !== 1
 setFlight(!useOrbit && localStorage.getItem('viewMode') === 'firstPerson')
-canvas.onclick = () => {
-  if (narrow.matches) {
-    nav.hidden = true
-    closePanel()
-  }
+ui.listen('click', '#view', () => {
   if (!controls.enabled) flight.lock()
-}
+})
 window.onkeydown = (e) => {
   if (!(e.target instanceof HTMLInputElement)) keys.add(e.code)
 }
@@ -420,11 +383,12 @@ function move(dt: number) {
     (held('KeyS', 'ArrowDown') - held('KeyW', 'ArrowUp')) * distance,
   )
 }
-button('reset').onclick = reset
-button('fullscreen').onclick = () =>
+ui.listen('click', '#reset', reset)
+ui.listen('click', '#fullscreen', () =>
   document.fullscreenElement
     ? document.exitFullscreen()
-    : document.documentElement.requestFullscreen()
+    : document.documentElement.requestFullscreen(),
+)
 const clock = new T.Clock()
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05)

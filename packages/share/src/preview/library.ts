@@ -1,3 +1,4 @@
+import Component from 'licia/Component'
 import type { Model } from './models'
 
 export type Catalog = 'Models' | 'Materials' | 'Shaders'
@@ -26,79 +27,118 @@ function branch(parent: HTMLElement, label: string) {
   }
 }
 
-export function library<T extends Item>(
-  nav: HTMLElement,
-  entries: T[],
-  initial: T,
-  select: (item: T) => void,
-) {
-  const input = nav.querySelector('input')!
-  const empty = nav.querySelector('p')!
-  function groups(
-    parent: HTMLElement,
-    items: Item[],
-    key: 'category' | 'group',
+export class Library<T extends Item> extends Component {
+  constructor(
+    nav: HTMLElement,
+    entries: T[],
+    initial: T,
+    select: (item: T) => void,
   ) {
-    const buckets = new Map<string, Item[]>()
-    for (const item of items) {
-      const label = item[key]
-      if (!buckets.has(label)) buckets.set(label, [])
-      buckets.get(label)!.push(item)
-    }
-    for (const [label, items] of buckets) {
-      const node = branch(parent, label)
-      if (key === 'category') groups(node.details, items, 'group')
-      else node.details.append(...items.map((item) => item.button))
-      branches.push({ ...node, items })
-    }
-  }
-  const branches: (ReturnType<typeof branch> & { items: Item[] })[] = []
-  const tabs = nav.querySelectorAll<HTMLButtonElement>('#catalog button')
-  let current = initial
-  function switchTo() {
-    tabs.forEach((tab) =>
-      tab.setAttribute(
-        'aria-pressed',
-        String(tab.textContent === current.catalog),
-      ),
-    )
-    const label = current.catalog.toLowerCase()
-    input.placeholder = 'Search ' + label
-    input.setAttribute('aria-label', input.placeholder)
-    empty.textContent = 'No matching ' + label
-    input.value = ''
-    filter()
-    current.button.scrollIntoView({ block: 'nearest' })
-  }
-  for (const tab of tabs) {
-    const items = entries.filter((item) => item.catalog === tab.textContent)
-    groups(nav, items, tab.textContent === 'Models' ? 'category' : 'group')
-    let last = items.includes(initial) ? initial : items[0]
-    tab.onclick = () => {
-      if (items.includes(current)) return
-      current = last
-      switchTo()
-      select(last)
-    }
-    for (const item of items)
-      item.button.onclick = () => {
-        current = last = item
-        select(item)
+    super(nav)
+    this.setHtml(`
+      <header>
+        <div id="catalog" role="group" aria-label="Asset type">
+          <button aria-pressed="true">Models</button>
+          <button aria-pressed="false">Materials</button>
+          <button aria-pressed="false">Shaders</button>
+        </div>
+        <input
+          type="search"
+          placeholder="Search models"
+          aria-label="Search models"
+        />
+      </header>
+      <p role="status" hidden>No matching models</p>
+    `)
+    const input = this.find('input').get(0) as HTMLInputElement
+    const empty = this.find('[role=status]').get(0) as HTMLElement
+    const actions = new Map<HTMLButtonElement, () => void>()
+    function groups(
+      parent: HTMLElement,
+      items: Item[],
+      key: 'category' | 'group',
+    ) {
+      const buckets = new Map<string, Item[]>()
+      for (const item of items) {
+        const label = item[key]
+        if (!buckets.has(label)) buckets.set(label, [])
+        buckets.get(label)!.push(item)
       }
-  }
-  function filter() {
-    const terms = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean)
-    for (const entry of entries)
-      entry.button.hidden =
-        entry.catalog !== current.catalog ||
-        !terms.every((term) => entry.search.includes(term))
-    for (const branch of branches)
-      branch.filter(
-        branch.items.filter((item) => !item.button.hidden).length,
-        !!terms.length,
+      for (const [label, items] of buckets) {
+        const node = branch(parent, label)
+        if (key === 'category') groups(node.details, items, 'group')
+        else node.details.append(...items.map((item) => item.button))
+        branches.push({ ...node, items })
+      }
+    }
+    const branches: (ReturnType<typeof branch> & { items: Item[] })[] = []
+    const tabs = nav.querySelectorAll<HTMLButtonElement>('#catalog button')
+    let current = initial
+    function switchTo() {
+      tabs.forEach((tab) =>
+        tab.setAttribute(
+          'aria-pressed',
+          String(tab.textContent === current.catalog),
+        ),
       )
-    empty.hidden = entries.some((item) => !item.button.hidden)
+      const label = current.catalog.toLowerCase()
+      input.placeholder = 'Search ' + label
+      input.setAttribute('aria-label', input.placeholder)
+      empty.textContent = 'No matching ' + label
+      input.value = ''
+      filter()
+      current.button.scrollIntoView({ block: 'nearest' })
+    }
+    for (const tab of tabs) {
+      const items = entries.filter((item) => item.catalog === tab.textContent)
+      groups(nav, items, tab.textContent === 'Models' ? 'category' : 'group')
+      let last = items.includes(initial) ? initial : items[0]
+      actions.set(tab, () => {
+        if (items.includes(current)) return
+        current = last
+        switchTo()
+        select(last)
+      })
+      for (const item of items)
+        actions.set(item.button, () => {
+          current = last = item
+          select(item)
+        })
+    }
+    function filter() {
+      const terms = input.value
+        .toLowerCase()
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+      for (const entry of entries)
+        entry.button.hidden =
+          entry.catalog !== current.catalog ||
+          !terms.every((term) => entry.search.includes(term))
+      for (const branch of branches)
+        branch.filter(
+          branch.items.filter((item) => !item.button.hidden).length,
+          !!terms.length,
+        )
+      empty.hidden = entries.some((item) => !item.button.hidden)
+    }
+    this.listen(
+      'click',
+      'button',
+      (event: { curTarget: HTMLButtonElement }) => {
+        actions.get(event.curTarget)?.()
+      },
+    )
+    this.listen('input', 'input', filter)
+    switchTo()
   }
-  input.oninput = filter
-  switchTo()
+}
+
+export function createThumbnail(name: string) {
+  const thumbnail = document.createElement('canvas')
+  thumbnail.width = 100
+  thumbnail.height = 72
+  const button = document.createElement('button')
+  button.append(thumbnail, name)
+  return { button, thumbnail }
 }

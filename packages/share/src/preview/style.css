@@ -15,8 +15,6 @@
 }
 body {
   margin: 0;
-  display: flex;
-  height: 100dvh;
   overflow: hidden;
   background: var(--window);
   color: var(--ink);
@@ -26,6 +24,10 @@ body {
     'Segoe UI',
     sans-serif;
   user-select: none;
+}
+#preview {
+  display: flex;
+  height: 100dvh;
 }
 nav,
 aside {
@@ -156,11 +158,11 @@ main {
   background: radial-gradient(var(--dot) 1px, transparent 1px) 0 0/14px 14px
     var(--well);
 }
-body.clean nav,
-body.clean [role='toolbar'] {
+#preview.clean nav,
+#preview.clean [role='toolbar'] {
   display: none;
 }
-body.clean main {
+#preview.clean main {
   background: #f1f4f8;
 }
 #view {
