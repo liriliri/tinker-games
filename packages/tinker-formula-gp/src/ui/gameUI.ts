@@ -1,5 +1,6 @@
 import Component from 'licia/Component'
 import { t } from 'tinker-share/lib/i18n'
+import { randomEntryIndex } from '../game/car/teams'
 import { DEFAULT_QUALITY } from '../game/rendering/quality'
 import type { RaceSession } from '../game/session'
 import type { FrontEndConfig } from '../game/types'
@@ -214,7 +215,12 @@ export class GameUI extends Component {
     const { session, config, menuActions } = this
     const createPanel = {
       title: () => new MainMenu(el, session, config, menuActions),
-      setup: () => new RaceSetup(el, session, config, menuActions),
+      setup: () => {
+        // There is no car picker: the player's seat is drawn afresh every
+        // time the setup screen opens.
+        config.driver = randomEntryIndex()
+        return new RaceSetup(el, session, config, menuActions)
+      },
       pause: () => new PauseMenu(el, session, menuActions),
       settings: () => new SettingsMenu(el, config, menuActions),
       results: () => new RaceResults(el, session, menuActions),
@@ -238,7 +244,7 @@ export class GameUI extends Component {
   }
 
   private _set(group: string, value: string, el: HTMLElement): void {
-    const numeric = ['driver', 'livery', 'laps', 'gridSlot']
+    const numeric = ['livery', 'laps', 'gridSlot']
     const config = this.config as unknown as Record<
       string,
       string | number | boolean
@@ -249,7 +255,7 @@ export class GameUI extends Component {
         ? value === '1'
         : value
     const container = el.closest('[data-group]')!
-    for (const o of container.querySelectorAll('.opt,.card'))
+    for (const o of container.querySelectorAll('.opt'))
       o.classList.remove('on')
     el.classList.add('on')
     this._applyLive(group)

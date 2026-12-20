@@ -454,71 +454,6 @@ canvas {
   box-shadow: 0 0 7px currentColor;
 }
 
-#formula-frontend .cars {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
-  max-height: 250px;
-  overflow-y: auto;
-  padding-right: 4px;
-  scrollbar-width: thin;
-}
-#formula-frontend .card {
-  position: relative;
-  padding: 9px 10px 9px 13px;
-  cursor: pointer;
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.05),
-    rgba(255, 255, 255, 0.012)
-  );
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  transition: all 0.14s ease;
-  overflow: hidden;
-}
-#formula-frontend .card:before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-  background: var(--c);
-}
-#formula-frontend .card:hover {
-  background: rgba(255, 255, 255, 0.1);
-}
-#formula-frontend .card.on {
-  border-color: var(--c);
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--c) 42%, transparent),
-    rgba(255, 255, 255, 0.02)
-  );
-  box-shadow: 0 0 20px -6px var(--c);
-}
-#formula-frontend .card .nm {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 1.4px;
-}
-#formula-frontend .card .tm {
-  font-size: 9px;
-  letter-spacing: 1.5px;
-  color: rgba(223, 233, 243, 0.46);
-  margin-top: 2px;
-}
-#formula-frontend .card .no {
-  position: absolute;
-  right: 9px;
-  top: 6px;
-  font-family: var(--formula-num-font);
-  font-size: 22px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.2);
-  transform: skewX(-11deg);
-}
-
 #formula-frontend .foot {
   display: flex;
   align-items: center;
@@ -564,9 +499,6 @@ canvas {
   #formula-frontend .sheet .row {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
-  }
-  #formula-frontend .sheet .cars {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr));
   }
   #formula-frontend .start-hint {
     display: none;

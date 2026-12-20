@@ -13,7 +13,7 @@ export class RaceSetup extends MenuPanel {
     actions: MenuActions,
   ) {
     const c = config
-    const grid = fullGrid()
+    const entry = fullGrid()[c.driver]
     super(
       container,
       `
@@ -22,18 +22,10 @@ export class RaceSetup extends MenuPanel {
         <div class="head"><h2>${t('raceSetup')}</h2>
           <div class="sub">${t(WEEKEND_FORMATS[c.format]?.labelKey ?? 'quickRace')}</div></div>
         <div class="body">
-          <div class="row top"><div class="lab">${t('driverAndCar')}</div>
-            <div class="cars" data-group="driver">
-              ${grid
-                .map(
-                  (g) => `
-                <div class="card${g.index === c.driver ? ' on' : ''}" style="--c:${g.team.primary}" data-set="${g.index}">
-                  <div class="nm">${g.driver.code}</div>
-                  <div class="tm">${g.team.short} · ${g.team.name.toUpperCase()}</div>
-                  <div class="no num">${g.driver.number}</div>
-                </div>`,
-                )
-                .join('')}
+          <div class="row"><div class="lab">${t('driverAndCar')}</div>
+            <div class="opts">
+              <div class="opt on" style="cursor:default"><span class="sw" style="color:${entry.team.primary};background:currentColor"></span>${entry.team.model.name.toUpperCase()}</div>
+              <div class="opt" style="opacity:.35;cursor:default">${entry.team.name.toUpperCase()} · ${entry.driver.code} #${entry.driver.number}</div>
             </div></div>
 
           <div class="row"><div class="lab">${t('livery')}</div>

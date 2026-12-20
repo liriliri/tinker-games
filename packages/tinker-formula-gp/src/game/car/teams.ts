@@ -197,6 +197,18 @@ export function fullGrid(): GridEntry[] {
   return out
 }
 
+/** The player is handed a seat rather than picking one. The CHASSIS is drawn FIRST, so all four cars come up equally often: drawing uniformly over the twenty entries would hand the two chassis that run three teams a 30% share of the draw instead of 25%. */
+export function randomEntryIndex(random: () => number = Math.random): number {
+  const chassis = [...new Set(TEAMS.map((team) => team.model))]
+  const model = chassis[Math.floor(random() * chassis.length)]
+  const runners = TEAMS.filter((team) => team.model === model)
+  const team = runners[Math.floor(random() * runners.length)]
+  const driver = team.drivers[Math.floor(random() * team.drivers.length)]
+  return fullGrid().findIndex(
+    (entry) => entry.team === team && entry.driver === driver,
+  )
+}
+
 /** Alternate paint is scoped to the player model. Timing and team identity stay unchanged. */
 export function withLivery(entry: GridEntry, choice: number): GridEntry {
   if (!choice) return entry
