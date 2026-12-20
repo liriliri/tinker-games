@@ -37,6 +37,11 @@ body {
   user-select: none;
 }
 
+#game {
+  width: 100%;
+  height: 100%;
+}
+
 canvas {
   display: block;
   /* The CSS size owns the layout; the renderer only picks the buffer
@@ -47,8 +52,8 @@ canvas {
   touch-action: none;
 }
 
-/* Fullscreen menu: hide the 3D stage so no empty battlefield peeks through. */
-body.is-menu canvas#stage {
+/* Keep the stage hidden in the menu and while a battlefield is loading. */
+body.is-stage-hidden #game > #stage {
   visibility: hidden;
 }
 
@@ -211,7 +216,7 @@ body.is-menu canvas#stage {
   font-family: var(--font);
 }
 
-body.is-menu .overlay {
+.overlay.is-menu {
   background: var(--menu-bg);
   align-items: stretch;
   justify-content: center;
@@ -505,7 +510,7 @@ body.is-menu .overlay {
 }
 
 /* Dim the frozen battlefield instead of covering it with an opaque sheet. */
-body:not(.is-menu) .overlay {
+.overlay:not(.is-menu) {
   background: rgba(4, 6, 10, 0.72);
 }
 

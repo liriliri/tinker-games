@@ -15,7 +15,7 @@ import trim from 'licia/trim'
 import { AudioManager } from '../lib/audio'
 import { t } from 'tinker-share/lib/i18n'
 import { GameInput } from '../lib/input'
-import { Hud } from '../ui/hud'
+import type { GameUI } from '../ui/gameUI'
 import { StatisticsAnimator, type StatisticsInput } from '../ui/statistics'
 import { BotBrain, type AiContext } from './ai'
 import {
@@ -120,7 +120,7 @@ export class Game {
   private readonly scene: BattleScene
   private readonly input: GameInput
   private readonly audio: AudioManager
-  private readonly hud: Hud
+  private readonly ui: GameUI
   private readonly statsAnimator = new StatisticsAnimator()
 
   private phase: Phase = 'menu'
@@ -155,20 +155,20 @@ export class Game {
   private gameOverReason: GameOverReason = 'dead'
   private gameOverShown = false
 
-  constructor() {
-    const canvas = document.getElementById('stage') as HTMLCanvasElement
+  constructor(canvas: HTMLCanvasElement, ui: GameUI) {
     this.scene = new BattleScene(canvas)
     this.input = new GameInput()
     this.audio = new AudioManager()
-    this.hud = new Hud({
-      onStart: (count, stageIndex) => this.startGame(count, stageIndex),
-      onRestart: () => this.startGame(this.playerCount, this.startStageIndex),
-      onMenu: () => this.toMenu(),
-      onResume: () => this.resume(),
-    })
-    this.input.setInputModeListener((touch) => this.hud.setTouchControls(touch))
+    this.ui = ui
+    ui.on('start', (count: 1 | 2, stageIndex: number) =>
+      this.startGame(count, stageIndex),
+    )
+    ui.on('restart', () => this.startGame(this.playerCount, this.startStageIndex))
+    ui.on('menu', () => this.toMenu())
+    ui.on('resume', () => this.resume())
+    this.input.setInputModeListener((touch) => this.ui.setTouchControls(touch))
 
-    this.hud.showMenu()
+    this.ui.showMenu()
   }
 
   start() {
@@ -231,17 +231,17 @@ export class Game {
         lifeBonusMilestones: 0,
       })
     }
-    this.hud.setPlayerCount(playerCount)
+    this.ui.battleHud.setPlayerCount(playerCount)
     this.input.createTouchControls()
     this.input.setEnabled(true)
     this.scene.setViewZoom(1)
 
     // Curtain first — keep the canvas hidden until terrain exists under it.
-    this.hud.hideHud()
-    this.hud.hideOverlay({ revealCanvas: false })
+    this.ui.battleHud.hide()
+    this.ui.hideOverlay({ revealCanvas: false })
     if (this.endless) this.loadEndlessStage()
     else this.loadStage(campaignIndexFromSelect(select))
-    this.hud.revealCanvas()
+    this.ui.revealCanvas()
   }
 
   private toMenu() {
@@ -252,9 +252,9 @@ export class Game {
     this.scene.hideStatistics()
     this.teardownStage()
     this.scene.setViewZoom(1)
-    this.hud.hideHud()
-    this.hud.hideCurtain()
-    this.hud.showMenu()
+    this.ui.battleHud.hide()
+    this.ui.hideCurtain()
+    this.ui.showMenu()
   }
 
   private beginStatistics(input: StatisticsInput) {
@@ -300,7 +300,7 @@ export class Game {
 
   private beginStageLoad(stage: StageDefinition, displayStage: number) {
     // Cover first so teardown / rebuild never flash an empty deck.
-    this.hud.showCurtain(`${t('stage')} ${padStage(displayStage)}`, {
+    this.ui.showCurtain(`${t('stage')} ${padStage(displayStage)}`, {
       instant: true,
     })
     this.teardownStage()
@@ -327,8 +327,8 @@ export class Game {
 
     // Reference fills the field up to the concurrent bot cap at stage start.
     this.pendingSpawns = clamp(this.remainingBots.length, 0, this.maxBotCount())
-    this.hud.setStage(padStage(displayStage))
-    this.hud.setEnemyCount(this.remainingBots.length)
+    this.ui.battleHud.setStage(padStage(displayStage))
+    this.ui.battleHud.setEnemyCount(this.remainingBots.length)
 
     this.phase = 'stage-intro'
     this.phaseTimer = STAGE_INTRO_DURATION
@@ -338,22 +338,22 @@ export class Game {
 
   private beginStage() {
     this.phase = 'playing'
-    this.hud.showHud()
-    this.hud.setEnemyCount(this.remainingBots.length)
-    this.hud.hideCurtain()
+    this.ui.battleHud.show()
+    this.ui.battleHud.setEnemyCount(this.remainingBots.length)
+    this.ui.hideCurtain()
   }
 
   private resume() {
     if (this.phase !== 'paused') return
     this.phase = 'playing'
-    this.hud.hideOverlay()
+    this.ui.hideOverlay()
     this.audio.play('pause')
   }
 
   private pause() {
     if (this.phase !== 'playing') return
     this.phase = 'paused'
-    this.hud.showPause()
+    this.ui.showPause()
     this.audio.stopLoop('tank_move')
     this.audio.play('pause')
   }
@@ -382,7 +382,7 @@ export class Game {
   private update(dt: number) {
     switch (this.phase) {
       case 'menu':
-        this.hud.updateMenu()
+        this.ui.updateMenu()
         break
       case 'stage-intro':
         this.phaseTimer -= dt
@@ -408,11 +408,11 @@ export class Game {
         this.phaseTimer -= dt
         if (this.phaseTimer <= 0) this.showGameOver()
         // Drive the game-over sheet once it is on screen.
-        this.hud.updateMenu()
+        this.ui.updateMenu()
         break
       case 'paused':
         // Keep polling so the pause sheet can be driven by a gamepad.
-        this.hud.updateMenu()
+        this.ui.updateMenu()
         break
       default:
         break
@@ -699,7 +699,7 @@ export class Game {
     this.botBrains.set(tank.id, new BotBrain(tank))
     this.scene.addTank(tank)
     this.pendingSpawns = Math.max(0, this.pendingSpawns - 1)
-    this.hud.setEnemyCount(this.remainingBots.length + this.countAliveBots())
+    this.ui.battleHud.setEnemyCount(this.remainingBots.length + this.countAliveBots())
   }
 
   private clearAllPowerUps() {
@@ -1191,7 +1191,7 @@ export class Game {
       if (this.remainingBots.length > 0) {
         this.pendingSpawns += 1
       }
-      this.hud.setEnemyCount(this.remainingBots.length + this.countAliveBots())
+      this.ui.battleHud.setEnemyCount(this.remainingBots.length + this.countAliveBots())
 
       const player =
         creditedPlayer ??
@@ -1431,7 +1431,7 @@ export class Game {
       this.killTank(tank, null, 'grenade', player)
     }
     this.audio.play('explosion_2')
-    this.hud.setEnemyCount(this.remainingBots.length + this.countAliveBots())
+    this.ui.battleHud.setEnemyCount(this.remainingBots.length + this.countAliveBots())
   }
 
   // ------------------------------------------------------------------- shovel
@@ -1581,7 +1581,7 @@ export class Game {
   }
 
   private updatePlayerHud(player: PlayerState) {
-    this.hud.setPlayerStats(player.index, {
+    this.ui.battleHud.setPlayerStats(player.index, {
       lives: player.lives,
       score: player.score,
     })
@@ -1591,7 +1591,7 @@ export class Game {
 
   private checkStageEnd() {
     const botsLeft = this.remainingBots.length + this.countAliveBots()
-    this.hud.setEnemyCount(botsLeft)
+    this.ui.battleHud.setEnemyCount(botsLeft)
 
     const spawningBot = this.tanks.some(
       (tank) => tank.side === 'bot' && tank.alive && tank.spawnProgress < 1,
@@ -1648,8 +1648,8 @@ export class Game {
     const stageLabel = this.endless
       ? padStage(0)
       : padStage(this.stageIndex + 1)
-    this.hud.hideHud()
-    this.hud.hideOverlay({ revealCanvas: true })
+    this.ui.battleHud.hide()
+    this.ui.hideOverlay({ revealCanvas: true })
     this.beginStatistics({
       stageLabel,
       players: this.players.map((player) => ({
@@ -1684,21 +1684,21 @@ export class Game {
     this.scene.hideStatistics()
     if (this.endless) {
       this.endlessRound += 1
-      this.hud.hideOverlay({ revealCanvas: false })
-      this.hud.hideHud()
+      this.ui.hideOverlay({ revealCanvas: false })
+      this.ui.battleHud.hide()
       this.loadEndlessStage()
-      this.hud.revealCanvas()
+      this.ui.revealCanvas()
       return
     }
     if (this.stageIndex + 1 >= STAGES.length) {
-      this.hud.hideOverlay()
+      this.ui.hideOverlay()
       this.endGame('victory')
       return
     }
-    this.hud.hideOverlay({ revealCanvas: false })
-    this.hud.hideHud()
+    this.ui.hideOverlay({ revealCanvas: false })
+    this.ui.battleHud.hide()
     this.loadStage(this.stageIndex + 1)
-    this.hud.revealCanvas()
+    this.ui.revealCanvas()
   }
 
   private endGame(reason: GameOverReason) {
@@ -1716,7 +1716,7 @@ export class Game {
     this.gameOverShown = true
     this.input.setEnabled(false)
     const total = sum(...pluck(this.players, 'score'))
-    this.hud.showGameOver(this.gameOverReason, total)
+    this.ui.showGameOver(this.gameOverReason, total)
   }
 }
 

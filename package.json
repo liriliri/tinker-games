@@ -16,7 +16,7 @@
     "@types/howler": "^2.2.13",
     "@types/three": "^0.185.4",
     "howler": "^2.2.4",
-    "licia": "^1.48.1",
+    "licia": "^1.50.2",
     "phaser": "^3.88.2",
     "planck": "^1.4.2",
     "prettier": "^3.8.1",

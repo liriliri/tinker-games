@@ -309,6 +309,11 @@ export class MenuRuins {
     this.raf = 0
   }
 
+  destroy() {
+    this.stop()
+    window.removeEventListener('resize', this.onResize)
+  }
+
   private layout() {
     const parent = this.canvas.parentElement
     if (!parent) return
