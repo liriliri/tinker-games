@@ -60,7 +60,6 @@ export interface SetModeOptions {
 export interface CameraRigOptions {
   circuit?: CameraCircuit | null
   topSpeed?: number
-  replaySeconds?: number
 }
 
 /** Chase framing / spring tunables (all live). */
@@ -116,26 +115,3 @@ export interface TvCamera {
   minFov: number
   maxFov: number
 }
-
-/** Telemetry stored with a replay sample. */
-interface ReplayTelemetry {
-  gLat: number
-  gLong: number
-  trackS: number
-  onTrack: boolean
-}
-
-/** Sample returned by `ReplayBuffer.sample(t)`. */
-export interface ReplaySample {
-  position: THREE.Vector3
-  quaternion: THREE.Quaternion
-  speed: number
-  telemetry: ReplayTelemetry
-}
-
-export interface ReplayBufferOptions {
-  seconds?: number
-  hz?: number
-}
-
-// --------------------------------------------------------------------------

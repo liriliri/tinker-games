@@ -143,13 +143,6 @@ interface WeatherConditions {
   drying: boolean
 }
 
-interface WeatherSurfaceProbe {
-  water: number
-  aquaplane: number
-  grip: number
-  drag: number
-}
-
 interface WeatherSetStateOptions {
   immediate?: boolean
   transition?: number
@@ -1577,11 +1570,6 @@ export class Weather {
     return lerp(a, b, fs)
   }
 
-  /** 1 = bone dry, 0 = standing water. */
-  drynessAt(s: number, lateral = 0): number {
-    return clamp(1 - this.waterDepthAt(s, lateral) * 1.35, 0, 1)
-  }
-
   /** Longitudinal/lateral grip multiplier, 1 = dry. The shape matters more than the numbers: a damp but rubbered-in line is only slightly slower than dry, the transition off the line is sharp (what makes a wet race), and standing water is a cliff. */
   gripAt(s: number, lateral = 0): number {
     if (!this.circuit) return 1 - this.wetness * 0.35
@@ -1590,30 +1578,6 @@ export class Weather {
     const film = smoothstep(0.0, 0.28, w)
     const deep = smoothstep(0.3, 0.85, w)
     return clamp(1 - film * 0.2 - deep * 0.24, 0.5, 1)
-  }
-
-  /** Aquaplaning risk 0..1. Horne's relation puts the onset at roughly 9*sqrt(tyre pressure in psi) knots on a smooth surface; an F1 wet at ~22 psi lands near 42 knots (~22 m/s) in genuinely standing water. Depth moves it. */
-  aquaplaneRisk(s: number, lateral = 0, speed = 0): number {
-    const w = this.waterDepthAt(s, lateral)
-    const depth = smoothstep(0.34, 0.95, w)
-    if (depth <= 0) return 0
-    const onset = lerp(96, 30, depth) // m/s at which the film wins
-    return clamp((speed - onset * 0.62) / (onset * 0.55), 0, 1) * depth
-  }
-
-  /** Full surface probe. `Vehicle.surfaceProbe` only reads `grip` and `drag` today; the rest is there for whoever wires aquaplaning into the tyre model. */
-  probe(s: number, lateral = 0, speed = 0): WeatherSurfaceProbe {
-    const water = this.waterDepthAt(s, lateral)
-    const aqua = this.aquaplaneRisk(s, lateral, speed)
-    return {
-      water,
-      aquaplane: aqua,
-      // Aquaplaning is a collapse, not a slide: the contact patch leaves the
-      // road entirely, so it multiplies on top of the wet grip loss.
-      grip: this.gripAt(s, lateral) * (1 - aqua * 0.72),
-      // Water resistance: roughly quadratic in speed, linear in depth.
-      drag: water * water * 0.55 + water * 0.1,
-    }
   }
 
   // ===== Per-frame =====

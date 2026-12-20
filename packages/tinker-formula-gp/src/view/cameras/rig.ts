@@ -13,7 +13,6 @@ import type {
   SetModeOptions,
   TvCamera,
 } from './types'
-import { ReplayBuffer } from './replay'
 import { CockpitInterior } from './cockpit'
 
 const _fwd = new THREE.Vector3()
@@ -306,7 +305,6 @@ export class CameraRig {
   fov: number
   roll: number
   focusDistance: number
-  shake: number
   time: number
   rng: Rng
   needsSnap: boolean
@@ -354,19 +352,7 @@ export class CameraRig {
   tvHoldMin: number
   tvHoldMax: number
 
-  private _replay?: ReplayBuffer
-  get replay() {
-    return (this._replay ??= new ReplayBuffer())
-  }
-  clearReplay() {
-    this._replay?.clear()
-    this.replaying = false
-  }
   lookBack = false
-  recording: boolean
-  replaying: boolean
-  _replayTime: number
-  _replayRate: number
 
   _sampleOut: CameraCircuitSample | null = null
   declare _live: FollowTarget
@@ -377,7 +363,7 @@ export class CameraRig {
 
   constructor(
     camera: THREE.PerspectiveCamera,
-    { circuit, topSpeed = 95, replaySeconds = 24 }: CameraRigOptions = {},
+    { circuit, topSpeed = 95 }: CameraRigOptions = {},
   ) {
     this.camera = camera
     this.circuit = circuit ?? null
@@ -395,7 +381,6 @@ export class CameraRig {
     this.fov = 62
     this.roll = 0
     this.focusDistance = 10
-    this.shake = 0
     this.time = 0
     this.rng = makeRng(hashSeed('camera'))
     this.needsSnap = true
@@ -476,13 +461,6 @@ export class CameraRig {
     this._activeTv = 0
     this.tvHoldMin = 2.1
     this.tvHoldMax = 9.0
-
-    if (replaySeconds > 0)
-      this._replay = new ReplayBuffer({ seconds: replaySeconds })
-    this.recording = replaySeconds > 0
-    this.replaying = false
-    this._replayTime = 0
-    this._replayRate = 1
   }
 
   follow(target: FollowTarget): this {
@@ -530,65 +508,6 @@ export class CameraRig {
     this._blend = 1
     this._blendRate = 0
     for (const s of this._states.values()) s.ready = false
-    return this
-  }
-
-  /** 0..1 impulse — kerb strike, lockup, contact, gear shift. */
-  addShake(a: number): this {
-    this.shake = Math.min(1.6, this.shake + a)
-    return this
-  }
-
-  setBaseFov(f: number): this {
-    this.baseFov = f
-    return this
-  }
-
-  // Play the ring buffer back from `offset` seconds ago via a synthetic
-  // follow-target. RECORDING KEEPS RUNNING while a replay plays back, or the
-  // *next* replay would have nothing but the frames since the last one.
-  startReplay({
-    offset = 10,
-    rate = 0.6,
-    mode = null,
-  }: { offset?: number; rate?: number; mode?: string | null } = {}): boolean {
-    if (this.replay.count < 4) return false
-    this._replayTime = Math.max(this.replay.oldest, this.replay.newest - offset)
-    this._replayRate = rate
-    this.replaying = true
-    if (mode) this.setMode(mode, { instant: true })
-    else this.snap()
-    return true
-  }
-
-  /** 0..1 — how far through the recorded window the playhead is. */
-  get replayProgress(): number {
-    const d = this.replay.duration
-    if (!this.replaying || d <= 0) return 0
-    return clamp((this._replayTime - this.replay.oldest) / d, 0, 1)
-  }
-
-  /** Jump the playhead. `t` is seconds before the newest recorded sample. */
-  seekReplay(secondsAgo: number): this {
-    this._replayTime = clamp(
-      this.replay.newest - secondsAgo,
-      this.replay.oldest,
-      this.replay.newest,
-    )
-    this.snap()
-    return this
-  }
-
-  setReplayRate(r: number): this {
-    this._replayRate = r
-    return this
-  }
-
-  stopReplay(): this {
-    if (!this.replaying) return this
-    this.replaying = false
-    this.recording = true
-    this.snap()
     return this
   }
 
@@ -759,19 +678,8 @@ export class CameraRig {
   update(dt: number): void {
     let t = this.target
     if (!t) return
-    dt = Math.min(Math.max(dt, 1e-4), 0.1)
+    dt = clamp(dt, 1e-4, 0.1)
     this.time += dt
-
-    // Record the LIVE state even while replaying — see startReplay().
-    if (this.recording) this.replay.push(dt, t)
-    if (this.replaying) {
-      this._replayTime += dt * this._replayRate
-      if (this._replayTime > this.replay.newest)
-        this._replayTime = this.replay.newest
-      if (this._replayTime < this.replay.oldest)
-        this._replayTime = this.replay.oldest
-      t = this.replay.sample(this._replayTime)
-    }
     this._live = t
 
     this._carFrame(t)
@@ -906,7 +814,6 @@ export class CameraRig {
       clamp(excite, 0, 1.2),
       1 - Math.exp(-dt * 9),
     )
-    this.shake *= Math.exp(-dt * 5.2)
   }
 
   _solve(
@@ -1511,16 +1418,9 @@ export class CameraRig {
     this.focusDistance = p.focus
 
     // ---- shake -------------------------------------------------------------
-    // Two independent channels: `shake` is discrete impact energy, `roadShake`
-    // continuous surface excitation, on different frequencies so they never
-    // beat.
     const sc = p.shakeScale
-    const impact = this.shake * sc
     const road = this.roadShake * sc
     const T = this.time
-    const ix = fbm1(T * 21.0) * impact
-    const iy = fbm1(T * 18.3 + 7.7) * impact
-    const iz = fbm1(T * 15.1 + 3.1) * impact
     const rx = (fbm1(T * 9.3 + 41.0) * 0.7 + fbm1(T * 27.7) * 0.3) * road
     const ry = (fbm1(T * 11.7 + 63.0) * 0.7 + fbm1(T * 31.3) * 0.3) * road
 
@@ -1533,14 +1433,13 @@ export class CameraRig {
     this.camera.position.copy(this.position)
     this.camera.quaternion.copy(_q)
     // Positional shake in the camera's own frame keeps it readable at any FOV.
-    this.camera.translateX((ix * 0.9 + rx * 0.5) * posAmp)
-    this.camera.translateY((iy * 0.9 + ry * 0.5) * posAmp)
-    this.camera.translateZ(iz * posAmp * 0.5)
+    this.camera.translateX(rx * 0.5 * posAmp)
+    this.camera.translateY(ry * 0.5 * posAmp)
 
     this.roll = lerp(this.roll, p.roll, 1 - Math.exp(-dt * 9))
-    this.camera.rotateX((iy * 1.1 + ry) * rotAmp)
-    this.camera.rotateY((ix * 1.1 + rx) * rotAmp)
-    this.camera.rotateZ(this.roll + (iz * 0.6 + rx * 0.4) * rotAmp * 1.4)
+    this.camera.rotateX(ry * rotAmp)
+    this.camera.rotateY(rx * rotAmp)
+    this.camera.rotateZ(this.roll + rx * 0.4 * rotAmp * 1.4)
 
     if (Math.abs(this.camera.fov - this.fov) > 0.005) {
       this.camera.fov = this.fov

@@ -5,7 +5,6 @@ import { t } from 'tinker-share/lib/i18n'
 import { formatLapTime } from '../ui/hud'
 import { TEAMS, fullGrid } from '../car/teams'
 import { WEATHER_STATES } from '../view/weather'
-import { getFormulaEngine } from './types'
 import type {
   ClassificationRow,
   FrontEndConfig,
@@ -209,8 +208,6 @@ export class RaceFrontEnd {
   declare sel: number
   declare hidden: boolean
   declare forceOff: boolean
-  declare forceOn: boolean
-  declare headless: boolean
   declare config: FrontEndConfig
   declare _root: HTMLDivElement | null
   private resultsTimer?: number
@@ -235,13 +232,7 @@ export class RaceFrontEnd {
         ? new URLSearchParams(location.search)
         : new URLSearchParams()
     this.forceOff = q.get('ui') === '0'
-    this.forceOn = q.get('ui') === '1'
-    // A capture harness drives the page headless: never let the shell into a shot.
-    this.headless =
-      typeof navigator !== 'undefined' && navigator.webdriver === true
-    if (this.forceOff || (this.headless && !this.forceOn)) {
-      this.hidden = true
-    }
+    if (this.forceOff) this.hidden = true
 
     this.config = {
       format: 'quick',
@@ -309,7 +300,7 @@ export class RaceFrontEnd {
   }
 
   onEngineReady() {
-    const eng = getFormulaEngine()
+    const eng = this.session.engine
     if (!eng || this.engine) return
     this.engine = eng
     this.config.laps = this.session.totalLaps
@@ -652,9 +643,9 @@ export class RaceFrontEnd {
               ${rows
                 .map(
                   (r) => `
-                <tr class="${r.index === s.playerIndex ? 'me' : ''}${r.retired || r.out ? ' gone' : ''}${!r.retired && r.position! <= 3 ? ' podium' : ''}">
+                <tr class="${r.index === s.playerIndex ? 'me' : ''}${r.out ? ' gone' : ''}${r.position! <= 3 ? ' podium' : ''}">
                   <td class="c"><span style="background:${r.colour};color:${r.colour}"></span></td>
-                  <td class="p">${r.retired ? '—' : r.position}</td>
+                  <td class="p">${r.position}</td>
                   <td style="font-weight:700;letter-spacing:1.2px">${r.code}<span style="color:rgba(223,233,243,.42);font-weight:600;letter-spacing:.6px"> ${r.name}</span>${r.penalty ? `<span style="color:#ff9a17;font-size:10px;letter-spacing:1.4px"> +${r.penalty}s</span>` : ''}</td>
                   <td style="color:rgba(223,233,243,.55);font-size:11px;letter-spacing:1.1px">${r.team.toUpperCase()}</td>
                   <td class="t">${r.timeText}</td>

@@ -1,12 +1,11 @@
 import { swirlNormal } from 'tinker-share/textures/masks/swirlNormal'
 import { debris } from 'tinker-share/textures/sprites/debris'
 import { smokePuff } from 'tinker-share/textures/sprites/smokePuff'
-/** Particle emission: smoke, spray, sparks, marbles and contact debris. */
+/** Particle emission: smoke, spray, sparks and marbles. */
 import * as THREE from 'three'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/textures/share/noise'
 import { clamp } from 'tinker-share/lib/math'
 import type {
-  CarbonShardsOptions,
   DebrisOptions,
   DustOptions,
   HeatHazeOptions,
@@ -857,42 +856,6 @@ export class Particles {
       floor: o.floor,
       drag: 0.5,
     })
-  }
-
-  emitCarbonShards(
-    pos: THREE.Vector3,
-    vel: THREE.Vector3,
-    amount: number,
-    o: CarbonShardsOptions = {},
-  ): void {
-    const n = this._count(amount)
-    const floor = o.floor ?? pos.y
-    for (let i = 0; i < n; i++) {
-      _sp.set(
-        this._j(pos.x, 0.35),
-        pos.y + 0.2 + this.rng() * 0.4,
-        this._j(pos.z, 0.35),
-      )
-      _sv.set(this._j(vel.x, 8), 1.5 + this.rng() * 5.5, this._j(vel.z, 8))
-      this.debris.spawn(_sp, _sv, {
-        size: 0.055 + this.rng() * 0.075,
-        grow: 0,
-        lifetime: 2.6 + this.rng() * 2.2,
-        colour: [0.055, 0.058, 0.065],
-        alpha: 1,
-        seed: 0.75 + this.rng() * 0.25,
-        drag: 1.15,
-        gravity: -9.5,
-        floor,
-      })
-    }
-  }
-
-  emitContact(pos: THREE.Vector3, vel: THREE.Vector3, severity = 1): void {
-    const s = clamp(severity, 0, 1)
-    this.emitCarbonShards(pos, vel, 6 + s * 22)
-    this.emitSparks(pos, vel, 14 + s * 50, { spread: 9 })
-    this.emitDust(pos, vel, 4 + s * 12, { surface: 'track', density: 0.8 })
   }
 
   emitHeatHaze(

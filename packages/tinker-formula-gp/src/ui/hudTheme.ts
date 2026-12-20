@@ -1,3 +1,5 @@
+import isFinite from 'licia/isFinite'
+import isNum from 'licia/isNum'
 import { lerp } from 'tinker-share/lib/math'
 /** HUD typography, palette and the small maths the widgets share. */
 
@@ -91,4 +93,4 @@ export const approach = (
 
 /** Narrowing guard that keeps the original `isFinite` semantics for numbers. */
 export const isFiniteNumber = (v: unknown): v is number =>
-  typeof v === 'number' && isFinite(v)
+  isNum(v) && isFinite(v)

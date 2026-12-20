@@ -4,10 +4,8 @@
  * (edge-triggered actions live in `actions`).
  * Keyboard input is ramped so it behaves like an analog axis; a gamepad axis
  * bypasses the ramp and is used raw (deadzone + gamma curve).
- * Deterministic capture: `setVirtual(partial)` overrides the state entirely,
- * which is how `__FORMULA__.capture()` poses the car without touching
- * hardware.
  */
+import clamp from 'licia/clamp'
 
 /** Normalised control state produced by `Input.update()`. */
 interface ControlState {
@@ -60,7 +58,6 @@ export class Input {
   target: EventTarget
   keys: Set<string>
   enabled: boolean
-  virtual: ControlState | null
 
   steerRate: number
   steerReturn: number
@@ -87,7 +84,6 @@ export class Input {
     this.target = target
     this.keys = new Set<string>()
     this.enabled = true
-    this.virtual = null
 
     this.steerRate = opts.steerRate ?? 3.4 // units/s toward the key target
     this.steerReturn = opts.steerReturn ?? 6.0
@@ -160,11 +156,6 @@ export class Input {
     if (l) for (const cb of l) cb()
   }
 
-  /** Force the control state (capture, replays, AI-driven player car). Pass `null` to hand control back to the hardware. */
-  setVirtual(partial: Partial<ControlState> | null): void {
-    this.virtual = partial ? { ...this.state, ...partial } : null
-  }
-
   _readGamepad(): Gamepad | null {
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return null
     const pads = navigator.getGamepads()
@@ -183,17 +174,6 @@ export class Input {
 
   update(dt: number): ControlState {
     const s = this.state
-
-    if (this.virtual) {
-      Object.assign(s, this.virtual)
-      for (const k of this._actions) {
-        this.actions[k] = false
-      }
-      // Drop latched taps too, or a key pressed during a capture fires the
-      // instant the game hands control back to the hardware.
-      this._tapped.clear()
-      return s
-    }
 
     const pad = this._readGamepad()
     s.gamepad = !!pad
@@ -238,9 +218,9 @@ export class Input {
       s.lookBack = this.isDown('look')
     }
 
-    s.steer = Math.max(-1, Math.min(1, s.steer))
-    s.throttle = Math.max(0, Math.min(1, s.throttle))
-    s.brake = Math.max(0, Math.min(1, s.brake))
+    s.steer = clamp(s.steer, -1, 1)
+    s.throttle = clamp(s.throttle, 0, 1)
+    s.brake = clamp(s.brake, 0, 1)
 
     this.actions.shiftUp = this.actions.shiftUp || this._pressed('shiftUp')
     this.actions.shiftDown =

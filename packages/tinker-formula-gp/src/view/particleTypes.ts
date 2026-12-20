@@ -69,10 +69,6 @@ export interface MarblesOptions {
   floor?: number
 }
 
-export interface CarbonShardsOptions {
-  floor?: number
-}
-
 export interface HeatHazeOptions {
   jitter?: number
   rise?: number

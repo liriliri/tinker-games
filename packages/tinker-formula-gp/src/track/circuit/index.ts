@@ -22,7 +22,6 @@
  * PUBLIC API — see CONTRACT.md §3.
  */
 import * as THREE from 'three'
-import { clamp } from 'tinker-share/lib/math'
 import { TRACK_WIDTH } from './layout'
 import type {
   CircuitOptions,
@@ -39,36 +38,6 @@ import { circuitRacingPart } from './racing'
 import { circuitSurfacePart } from './surface'
 import { circuitKerbsPart } from './kerbs'
 import { circuitQueryPart } from './query'
-// ---------------------------------------------------------------------------
-// Staging the field
-// ---------------------------------------------------------------------------
-
-/** The slice of a circuit the lane helper needs. */
-interface LaneCircuit {
-  halfWidth: number
-  racingLineOffset(s: number): number
-}
-
-/**
- * A lateral offset that keeps a car inside the white line; `side` is +1 for
- * the right of the racing line, -1 for the left.
- *
- * KEEP THE FIELD ON THE ROAD. A fixed +-1.6 m offset puts a car on the kerb
- * wherever the line runs near the edge (the line reaches +-5 m on a 7.6 m
- * half-width), which is where every capture stages them.
- */
-export function laneOffset(
-  circuit: LaneCircuit,
-  at: number,
-  side: number,
-): number {
-  const line = circuit.racingLineOffset(at)
-  const room = Math.max(0, circuit.halfWidth - 1.5)
-  const off =
-    side * 1.7 * (Math.abs(line) > room * 0.55 ? -Math.sign(line) * side : 1)
-  return clamp(line + off, -room, room)
-}
-// ---------------------------------------------------------------------------
 
 export class Circuit {
   halfWidth: number

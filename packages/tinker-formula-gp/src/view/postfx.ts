@@ -1051,12 +1051,6 @@ export class PostFX {
     this.compositeMat.uniforms.uSunScreen.value.set(u, v, visibility)
   }
 
-  /** Replace the grade LUT (Data3DTexture, cube of any size). */
-  setLUT(tex: THREE.Data3DTexture): void {
-    this.compositeMat.uniforms.uLut.value = tex
-    this.compositeMat.uniforms.uLutSize.value = tex.image.width
-  }
-
   /** Drop the temporal history (camera cuts, teleports, shot changes). */
   resetHistory(): void {
     this.historyValid = false

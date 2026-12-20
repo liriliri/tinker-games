@@ -1,4 +1,4 @@
-/** FORMULA GP — WebAudio sound engine: everything is synthesised, there are no sample files and no network fetches; MODELLED: engine (firing-order spectrum + asymmetric soft clipper), turbo and MGU-H, overrun, rev limiter, gearbox, tyres, surfaces, aero, opponent voices, reverb and the master chain; and since browsers block audio until a user gesture, nothing is constructed until `resume()` succeeds, while every method is safe to call before then — which is what makes headless capture silent and error free. */
+/** FORMULA GP — WebAudio sound engine: everything is synthesised, there are no sample files and no network fetches; MODELLED: engine (firing-order spectrum + asymmetric soft clipper), turbo and MGU-H, overrun, rev limiter, gearbox, tyres, surfaces, aero, opponent voices, reverb and the master chain; and since browsers block audio until a user gesture, nothing is constructed until `resume()` succeeds, while every method is safe to call before then. */
 
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { rngFor, type Rng } from 'tinker-share/textures/share/noise'
@@ -715,7 +715,6 @@ export class EngineAudio {
   declare master: GainNode
   declare softClip: WaveShaperNode
   declare comp: DynamicsCompressorNode
-  declare analyser: AnalyserNode
   declare airLP: BiquadFilterNode
   declare mixBus: GainNode
   declare reverbSend: GainNode
@@ -976,16 +975,11 @@ export class EngineAudio {
     this.comp.release.value = 0.22
     this.comp.connect(this.softClip)
 
-    this.analyser = ctx.createAnalyser()
-    this.analyser.fftSize = 2048
-    this.analyser.smoothingTimeConstant = 0.6
-    this.analyser.connect(this.comp)
-
     this.airLP = ctx.createBiquadFilter()
     this.airLP.type = 'lowpass'
     this.airLP.frequency.value = 12000
     this.airLP.Q.value = 0.5
-    this.airLP.connect(this.analyser)
+    this.airLP.connect(this.comp)
 
     this.mixBus = ctx.createGain()
     this.mixBus.gain.value = 1
@@ -1590,15 +1584,6 @@ export class EngineAudio {
     }
   }
 
-  playLockup(intensity = 1): void {
-    this._burst({
-      freq: 1550,
-      Q: 1.3,
-      gain: 0.2 * clamp(intensity, 0, 1),
-      decay: 0.22,
-    })
-  }
-
   playKerb(intensity = 1): void {
     const i = clamp(intensity, 0, 1)
     this._thump({ freq: 62, gain: 0.3 * i, decay: 0.11 })
@@ -1612,12 +1597,6 @@ export class EngineAudio {
       gain: 0.14 * clamp(intensity, 0, 1),
       decay: 0.09,
     })
-  }
-
-  playImpact(intensity = 1): void {
-    const i = clamp(intensity, 0, 1)
-    this._thump({ freq: 48, gain: 0.42 * i, decay: 0.22 })
-    this._burst({ freq: 1400, Q: 0.6, gain: 0.3 * i, decay: 0.16 })
   }
 
   // -- per-frame update ----------------------------------------------------
@@ -2159,37 +2138,6 @@ export class EngineAudio {
     }
     const enclosed = clamp(1 - near / 34, 0, 1)
     this.setSpace(enclosed > 0.55 ? 'stands' : 'open', 0.35 + enclosed * 0.9)
-  }
-
-  // -- diagnostics ---------------------------------------------------------
-
-  spectrum(): { data: Float32Array; binHz: number } | null {
-    if (!this.analyser) return null
-    const a = new Float32Array(this.analyser.frequencyBinCount)
-    this.analyser.getFloatFrequencyData(a)
-    return { data: a, binHz: this.ctx!.sampleRate / this.analyser.fftSize }
-  }
-
-  levels(): {
-    ready: boolean
-    mix: string
-    space: string
-    boost: number
-    rpmNorm: number
-    load: number
-    activeVoices: number
-    occluders: number
-  } {
-    return {
-      ready: this.ready,
-      mix: this.mix,
-      space: this.space,
-      boost: this._boost,
-      rpmNorm: this._rpmN ?? 0,
-      load: this._load ?? 0,
-      activeVoices: this.voices?.filter((v) => v.car).length ?? 0,
-      occluders: this._occBoxes.length,
-    }
   }
 
   dispose(): void {

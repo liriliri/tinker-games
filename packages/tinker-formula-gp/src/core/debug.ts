@@ -49,10 +49,9 @@ export function applyDebugFlags(engine: Engine): void {
   for (const name of ['ao', 'dof', 'bloom', 'smaa', 'look', 'preGrade']) {
     if (q.has(name)) engine.postfx.enable(name, q.get(name) !== '0')
   }
-  // `?env=<float>` — documented as "IBL intensity", but a no-op for any
-  // capture: `weather.update()` recomputes the live value from
-  // `baseEnvironmentIntensity` every frame and threw the override away before
-  // the first rendered frame. Set the BASE so the flag survives.
+  // `?env=<float>` — documented as "IBL intensity", but a no-op unless the
+  // BASE is set: `weather.update()` recomputes the live value from
+  // `baseEnvironmentIntensity` every frame.
   if (q.has('env')) {
     engine.lighting.baseEnvironmentIntensity = num('env', 1)
     engine.lighting.setEnvironmentIntensity(num('env', 1))
@@ -74,19 +73,10 @@ export function applyDebugFlags(engine: Engine): void {
   // `?lod=0` — every car at full detail, no off-frustum culling. The A/B switch
   // the draw-call numbers in the CarLOD header were measured with.
   if (q.get('lod') === '0') engine.lodEnabled = false
-  // `?weather=heavyRain` — pins the weather state for the live game AND for
-  // every capture shot (see `capture()`), so the wet look can be reviewed.
+  // `?weather=heavyRain` — pins the weather state so the wet look can be
+  // reviewed without waiting for a transition.
   if (q.has('weather')) {
-    engine._weatherFlag = q.get('weather')
-    engine.weather.setState(engine._weatherFlag ?? 'dry', { immediate: true })
-  }
-  // `?sunover=el,side,skew[,hour]` — override the key-light bearing a capture
-  // shot authors through `stageSun`. `-` keeps the authored field.
-  if (q.has('sunover')) {
-    const f = (q.get('sunover') as string).split(',')
-    engine._sunOverride = [0, 1, 2, 3].map((i) =>
-      f[i] === undefined || f[i] === '-' ? null : parseFloat(f[i]),
-    )
+    engine.weather.setState(q.get('weather') ?? 'dry', { immediate: true })
   }
 }
 

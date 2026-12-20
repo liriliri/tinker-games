@@ -10,6 +10,7 @@ import {
   mapsToMaterial,
   setRepeat,
 } from 'tinker-share/textures/share/surface'
+import isFn from 'licia/isFn'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 
 import { UP, VERGE } from './layout'
@@ -282,7 +283,7 @@ export const circuitSurfacePart = {
         const sm = this.samples[(iA + r) % n]
         const s = (iA + r) * this.step
         const centre = latAt(r / span, sm)
-        const ink = typeof rgb === 'function' ? rgb(r / span, sm, centre) : rgb
+        const ink = isFn(rgb) ? rgb(r / span, sm, centre) : rgb
         for (const side of [-0.5, 0.5]) {
           const lat = centre + side * width
           tmp.copy(sm.position).addScaledVector(sm.right, lat)

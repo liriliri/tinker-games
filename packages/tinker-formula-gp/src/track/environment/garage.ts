@@ -1,5 +1,6 @@
 /** Procedural canvas textures for the pit garages and their signage. */
 import * as THREE from 'three'
+import lpad from 'licia/lpad'
 import { clamp } from 'tinker-share/lib/math'
 import { TEAMS } from '../../car/teams'
 import { _col } from './common'
@@ -51,7 +52,7 @@ export function garageSignTexture() {
         ctx.textAlign = 'right'
         ctx.fillStyle = 'rgba(244,246,248,0.72)'
         ctx.fillText(
-          `BAY ${String(i + 1).padStart(2, '0')}`,
+          `BAY ${lpad(String(i + 1), 2, '0')}`,
           W - RH * 0.3,
           y + RH * 0.5,
         )

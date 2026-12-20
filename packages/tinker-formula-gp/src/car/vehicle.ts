@@ -867,13 +867,6 @@ export class Vehicle {
     Object.assign(this.cfg.assists, a)
   }
 
-  setSetup(s: Partial<VehicleConfig>): void {
-    Object.assign(this.cfg, s)
-    this._deriveGeometry()
-    this._mfLat = calibrateMF(this.cfg.pacejka)
-    this._mfLong = calibrateMF(this.cfg.pacejka)
-  }
-
   get speed(): number {
     return Math.hypot(this.u, this.v)
   }

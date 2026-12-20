@@ -1168,8 +1168,6 @@ interface OpponentFieldOptions {
   entries: GridEntry[]
   playerIndex?: number
   detail?: DetailLevel
-  /** Never read — the compound spread is fixed. */
-  compounds?: boolean
 }
 
 export class OpponentField {

@@ -1,15 +1,10 @@
 import { sceneryRule, compactGeometry } from '../track/sceneryLod'
 import { DEFAULT_QUALITY, QUALITY, type QualityTier } from '../view/quality'
-import { snapState, restoreState, type SimSnapshot } from './snapshot'
 import { applyDebugFlags } from './debug'
 /**
- * FORMULA GP — engine core. Owns the renderer, scene, fixed-timestep sim loop
- * and
- * the `window.__FORMULA__` capture contract (`ready`, `pause()`, `resume()`,
- * `renderFrame(i)`, `capture(shot, frame)`, `settle()`); shots: chase, cockpit,
- * tv, beauty, wide, grid, wheel, front, hud. `debug.ts`'s obcaudit patch must
- * be
- * installed on `THREE.Material.prototype` before any material is built.
+ * FORMULA GP — engine core. Owns the renderer, scene and fixed-timestep sim
+ * loop. `debug.ts`'s obcaudit patch must be installed on
+ * `THREE.Material.prototype` before any material is built.
  */
 
 import * as THREE from 'three'
@@ -19,7 +14,6 @@ import {
   type CarModel,
   type WheelSet,
 } from 'tinker-share/models/vehicles/formula1'
-import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
 import { Input } from './input'
 import { Sky } from '../view/sky'
 import { Lighting } from '../view/lighting'
@@ -31,7 +25,7 @@ import { OpponentField, AIDriver, type OpponentCar } from '../car/opponents'
 
 import { fullGrid, withLivery } from '../car/teams'
 
-import { CameraRig } from '../view/cameras'
+import { CameraRig } from '../view/cameras/rig'
 import type { FollowTarget } from '../view/cameras/types'
 
 import { HUD } from '../ui/hud'
@@ -43,16 +37,13 @@ import type { ParticleCar } from '../view/particleTypes'
 import { EngineAudio } from '../audio/engine'
 import { Weather } from '../view/weather'
 import { RaceSession } from '../game/session'
-import type {
-  RaceSnapshot as SessionRaceSnapshot,
-  RaceCar,
-} from '../game/types'
+import type { RaceSnapshot as SessionRaceSnapshot } from '../game/types'
 
 import { applyWakes } from '../car/vehicle'
 import { clamp } from 'tinker-share/lib/math'
 import { isInstancedMesh, isMesh } from '../lib/three'
 
-export const FIXED_DT = 1 / 60
+const FIXED_DT = 1 / 60
 
 /** Module-level scratch — nothing on the per-frame path may allocate. */
 const _camVel = new THREE.Vector3()
@@ -712,36 +703,9 @@ interface EngineStats {
   castersGated: number
 }
 
-/** The `window.__FORMULA__` capture contract, as `tools/shot.mjs` expects. */
-interface FormulaCaptureAPI {
-  ready: boolean
-  version: string
-  engine: Engine
-  /** The three namespace the engine was built against: a dynamic import pulls in a different module instance, so diagnostic tools get different classes. */
-  THREE: typeof THREE
-  pause(): void
-  resume(): void
-  renderFrame(i: number): void
-  capture(shot: string, frameIndex?: number): Promise<boolean>
-  settle(): Promise<void>
-  stats(): EngineStats
-}
-
-declare global {
-  interface Window {
-    __FORMULA__?: FormulaCaptureAPI
-  }
-}
-
 /** `fx/particles.ts` reads `sampleIndex`/`curvatureAt` off the circuit, which `physics/vehicle.ts` does not model; the runtime object is the full Circuit. */
 function asParticleCar(c: OpponentCar): ParticleCar {
   return c as unknown as ParticleCar
-}
-
-interface ShotCamera {
-  position: THREE.Vector3
-  lookAt: THREE.Vector3
-  fov: number
 }
 
 export class Engine {
@@ -753,10 +717,7 @@ export class Engine {
   simTime: number
   frame: number
   lastTime: number
-  captureShot: string | null
-  /** True while a capture drives the player car through the autopilot. */
-  captureAutoDrive: boolean
-  /** True once `init()` has finished and the capture contract is live. */
+  /** True once `init()` has finished. */
   ready: boolean
 
   stats: EngineStats
@@ -802,21 +763,14 @@ export class Engine {
 
   /** Static world meshes with a cached world-space shadow sphere. */
   _worldChunks: WorldChunk[]
-  _simBaseline: SimSnapshot | null
   _autoDriver: AIDriver | null
   _autopilot: boolean
   /** Latched by the first manual shift. */
   _manualGearbox: boolean
-  _staticCam: ShotCamera | null
-  /** `?weather=` override, pinned for the live game and every capture. */
-  _weatherFlag: string | null
-  /** `?sunover=el,side,skew[,hour]` override, applied per staged shot. */
-  _sunOverride: (number | null)[] | null
   /** `?fogk=` extinction scale. */
   _fogK: number | undefined
   /** `?fogh=` aerosol scale height. */
   _fogH: number | undefined
-  _api: FormulaCaptureAPI | null
   /** The resize listener, so `dispose()` can remove it. */
   _onResize: () => void
   _raf: number | null
@@ -830,8 +784,6 @@ export class Engine {
     this.simTime = 0
     this.frame = 0
     this.lastTime = 0
-    this.captureShot = null
-    this.captureAutoDrive = false
     this.ready = false
 
     this.stats = {
@@ -855,16 +807,11 @@ export class Engine {
 
     this.fog = null
     this._worldChunks = []
-    this._simBaseline = null
     this._autoDriver = null
     this._autopilot = false
     this._manualGearbox = false
-    this._staticCam = null
-    this._weatherFlag = null
-    this._sunOverride = null
     this._fogK = undefined
     this._fogH = undefined
-    this._api = null
     this._raf = null
     this._onResize = () => this.resize()
   }
@@ -961,8 +908,6 @@ export class Engine {
     this.input = new Input(window)
     this.rig = new CameraRig(this.camera, {
       circuit: this.circuit,
-      replaySeconds:
-        new URLSearchParams(location.search).get('replay') === '1' ? 24 : 0,
     })
     this._target = {
       position: this.player.model.group.position,
@@ -1018,13 +963,10 @@ export class Engine {
 
     this.session = new RaceSession({
       circuit: this.circuit,
-      // `game/race.ts` models the car's config as an open bag (`[key: string]:
-      // unknown`) so
-      // race control can read and write the fuel and wear knobs;
-      // `physics/vehicle.ts` is closed.
-      cars: this.field.cars as unknown as RaceCar[],
+      cars: this.field.cars,
       totalLaps: this.opts.laps ?? 12,
       playerIndex: 0,
+      engine: this,
     })
     this.session.beginSession('race', { lights: true, formation: false })
 
@@ -1038,7 +980,6 @@ export class Engine {
     applyDebugFlags(this)
 
     this._bindEvents()
-    this._installCaptureAPI()
     this.session._bindEngine()
 
     this.field.syncModels()
@@ -1046,69 +987,8 @@ export class Engine {
     this.rig.update(FIXED_DT)
     await this.settle()
 
-    // The world is pristine exactly here: built, staged, and not yet stepped by
-    // a single wall-clock frame. Bank it, so `capture()` can always come back.
-    this._simBaseline = this._snapshotSim()
-
     this.ready = true
-    if (this._api) this._api.ready = true
     return this
-  }
-
-  /** Bank every piece of mutable simulation state a restage cannot reach. See the DETERMINISTIC CAPTURE block above. */
-  _snapshotSim(): SimSnapshot {
-    const cars = this.field.cars.map((c) => ({
-      vehicle: snapState(c.vehicle),
-      ai: c.ai ? snapState(c.ai) : null,
-      record: snapState({
-        distance: c.distance,
-        lastS: c.lastS,
-        lap: c.lap,
-        position: c.position,
-        inPit: c.inPit,
-        compound: c.compound,
-      }),
-    }))
-    return {
-      cars,
-      field: snapState({
-        time: this.field.time,
-        drsEnabled: this.field.drsEnabled,
-      }),
-      // Race control owns fuel load and tyre wear and writes both into
-      // `vehicle.cfg` — a
-      // capture starting on lap 4's fuel is a different car. Snapshotting it is
-      // cheap.
-      session: snapState(this.session, 3),
-      weather: snapState(this.weather, 2),
-    }
-  }
-
-  /** Put the sim back to the state banked at the end of `init()` and re-seed every PRNG stream the drivers own, so a capture is a pure function of its shot name again. */
-  _restoreSim(): void {
-    const snap = this._simBaseline
-    if (!snap) return
-    this.field.setActive(this.field.cars.map((c) => c.index))
-    this.field.cars.forEach((c, i) => {
-      const s = snap.cars[i]
-      if (!s) return
-      restoreState(c.vehicle, s.vehicle)
-      if (c.ai && s.ai) restoreState(c.ai, s.ai)
-      restoreState(c, s.record)
-      // `AIDriver.rng` is a closure over a counter, so it cannot be snapshotted
-      // — it has to
-      // be replaced; the stream only has to be the SAME every time, not the one
-      // `opponents.js` built.
-      if (c.ai) c.ai.rng = makeRng(hashSeed(`capture:ai:${c.index}`))
-    })
-    restoreState(this.field, snap.field)
-    restoreState(this.session, snap.session, 3)
-    restoreState(this.weather, snap.weather, 2)
-    // Cheapest fix for the engine's own driver: throw it away — it is rebuilt
-    // next step from a fixed seed, by construction the same stream.
-    this._autoDriver = null
-    this._autopilot = true
-    this._manualGearbox = false
   }
 
   configureGrid(driver: number, livery: number) {
@@ -1158,7 +1038,6 @@ export class Engine {
     this._manualGearbox = false
     this._autopilot = false
     this._camCut = true
-    this.rig.clearReplay()
   }
 
   _bindEvents(): void {
@@ -1240,8 +1119,8 @@ export class Engine {
 
     // The session positions the field throughout formation and owns the grid
     // until lights out; keep polling input so held pedals work on release.
-    const staged = !this.captureShot && this.session.staging
-    if (!staged && (!this.captureShot || this.captureAutoDrive)) {
+    const staged = this.session.staging
+    if (!staged) {
       const s = this.input.state
       const humanActive =
         Math.abs(s.steer) > 0.02 ||
@@ -1292,7 +1171,7 @@ export class Engine {
     this.stats.simMs = performance.now() - t0
   }
 
-  /** Attract-mode driver for the player car. The same AI the opponents use, so the game always shows a convincing lap with no input — and so the capture shots are reproducible. */
+  /** Attract-mode driver for the player car. The same AI the opponents use, so the game always shows a convincing lap with no input. */
   _driveAutopilot(dt: number): void {
     if (!this._autoDriver) {
       this._autoDriver = new AIDriver({
@@ -1320,7 +1199,7 @@ export class Engine {
     // the camera
     // FRUSTUM, so metering them before `rig.update()` has moved the camera fits
     // them to last frame's view — ~1.5 m behind the car at racing pace.
-    const rear = !this.frozen && !this.captureShot && this.input.state.lookBack
+    const rear = !this.frozen && this.input.state.lookBack
     if (this.rig.lookBack !== rear) this._camCut = true
     this.rig.lookBack = rear
     this._target.speed = THREE.MathUtils.lerp(
@@ -1329,34 +1208,23 @@ export class Engine {
       alpha,
     )
     this.rig.update(dt)
-    // A staged static shot owns the camera outright, so it has to be applied
-    // HERE, before
-    // anything reads the camera back: the cascades, sun flare, DOF focus and
-    // motion-blur vanishing point are all camera-derived.
-    if (this._staticCam) this._applyShotCamera()
 
     // LONG LENS => SHALLOW DEPTH OF FIELD, and for `tv` that is not a garnish:
     // a world-feed
     // corner camera is a 60-100x box lens wide open, so the catch fence and
     // skyline are outside the depth of field.
-    if (!this.captureShot) {
-      const longLens = this.rig.mode === 'tv'
-      const dof = this.postfx.settings.dof
-      if (dof.enabled !== longLens) {
-        dof.enabled = longLens
-        dof.aperture = 0.0009
-        dof.maxblur = 0.007
-      }
+    const longLens = this.rig.mode === 'tv'
+    const dof = this.postfx.settings.dof
+    if (dof.enabled !== longLens) {
+      dof.enabled = longLens
+      dof.aperture = 0.0009
+      dof.maxblur = 0.007
     }
     // `rig.focusDistance` is the live subject distance; a rig-driven DOF shot
     // must track it
     // or the subject drifts out of focus, and `postfx.render` re-derives the
     // CoC every frame.
-    if (
-      this.postfx.settings.dof.enabled &&
-      !this._staticCam &&
-      this.rig.focusDistance > 0.1
-    ) {
+    if (this.postfx.settings.dof.enabled && this.rig.focusDistance > 0.1) {
       this.postfx.settings.dof.focus = this.rig.focusDistance
     }
 
@@ -1594,7 +1462,6 @@ export class Engine {
       }
       const interpolate =
         !this.frozen &&
-        !this.captureShot &&
         this.session.phase !== 'grid' &&
         this.session.phase !== 'countdown'
       this.updateVisuals(dt, interpolate ? this.accumulator / FIXED_DT : 1)
@@ -1610,42 +1477,8 @@ export class Engine {
     this._raf = null
   }
 
-  /** Stop the simulation loop — an alias for `pause()`. The engine has exactly one running state: both names mean "the rAF loop is dead". */
-  stop(): void {
-    this.pause()
-  }
-
   get fps(): number {
     return this.stats.fps
-  }
-
-  _installCaptureAPI(): void {
-    const api: FormulaCaptureAPI = {
-      ready: false,
-      version: 'formula-gp-1',
-      engine: this,
-      // The three namespace the engine itself was built against — see
-      // `FormulaCaptureAPI.THREE`.
-      THREE,
-      pause: () => this.pause(),
-      resume: () => this.start(),
-      renderFrame: (i) => this.renderFrame(i),
-      capture: (shot, i) => this.capture(shot, i),
-      settle: () => this.settle(),
-      stats: () => this.stats,
-    }
-    this._api = api
-    window.__FORMULA__ = api
-  }
-
-  renderFrame(i: number): void {
-    if (!this.frozen) this.step(FIXED_DT)
-    // `updateVisuals` applies `_staticCam` itself (see the note there), so the
-    // whole camera-derived chain agrees with the camera we are about to render.
-    this.updateVisuals(FIXED_DT)
-    this.render(FIXED_DT)
-    this.frame++
-    void i
   }
 
   /** Await pending PMREM work and force shader compilation. */
@@ -1663,33 +1496,11 @@ export class Engine {
     await new Promise((r) => setTimeout(r, 0))
   }
 
-  async capture(shot: string, frameIndex = 0) {
-    const { capture } = await import('./capture')
-    return capture.call(this, shot, frameIndex)
-  }
-
-  _applyShotCamera(_frameIndex = 0): void {
-    if (!this._staticCam) return
-    const { position, lookAt, fov } = this._staticCam
-    this.camera.position.copy(position)
-    this.camera.up.set(0, 1, 0)
-    this.camera.lookAt(lookAt)
-    if (this.camera.fov !== fov) {
-      this.camera.fov = fov
-      this.camera.updateProjectionMatrix()
-    }
-    this.rig.position.copy(position)
-    this.rig.lookAt.copy(lookAt)
-  }
-
   dispose(): void {
     if (this.lifetime.signal.aborted) return
     this.pause()
-    this._simBaseline = null
     this.ready = false
-    if (this._api) this._api.ready = false
     this.lifetime.abort()
-    if (window.__FORMULA__ === this._api) delete window.__FORMULA__
     if (window.FORMULA_ENGINE === this) delete window.FORMULA_ENGINE
     this.session.dispose()
     this.rig.dispose()

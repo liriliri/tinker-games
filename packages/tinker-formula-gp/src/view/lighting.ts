@@ -498,19 +498,6 @@ export class Lighting {
     return radius
   }
 
-  setCascade(radius: number, distance?: number): this {
-    // Interpreted as "the near cascade should cover `radius` metres"; the rest
-    // of the split scheme scales with it. Clamped to CASCADE_FAR (compiled in).
-    this.cascadeFar = THREE.MathUtils.clamp(radius * 10, 90, CASCADE_FAR)
-    if (distance) this.cascadeDistance = distance
-    this._computeSplits()
-    return this
-  }
-
-  setShadowFocus(v: THREE.Vector3): void {
-    this._focus.copy(v)
-  }
-
   syncToSky(): this {
     const s = this.sky
     const i = s.sunIntensity()

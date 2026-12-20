@@ -37,7 +37,7 @@ export interface WeekendFormat {
   sessions: string[]
 }
 
-export interface RaceCircuitDrsZone {
+interface RaceCircuitDrsZone {
   detectS: number
   startS?: number
   endS?: number
@@ -77,7 +77,6 @@ interface VehicleConfigLike {
   _baseWear?: number | null
   wheelRadius?: number
   redline?: number
-  [key: string]: unknown
 }
 
 interface VehicleControlsLike {
@@ -104,7 +103,7 @@ interface VehicleAssistOverrides {
   stability: number
 }
 
-export interface RaceVehicle {
+interface RaceVehicle {
   position: THREE.Vector3
   quaternion: THREE.Quaternion
   yaw: number
@@ -273,20 +272,12 @@ export interface RaceEngine {
   environment: RaceEnvironment | null
   weather: WeatherLike | null
   circuit: RaceCircuit
-  captureShot?: string | null
   _autoDriver?: { launched?: boolean; launchTimer?: number } | null
   frozen?: boolean
   rig: RigLike
   hud?: HudLike | null
   audio?: AudioLike | null
   player?: RaceCar | null
-}
-
-export function getFormulaEngine(): RaceEngine | null {
-  return typeof window !== 'undefined'
-    ? ((window as unknown as { __FORMULA__?: { engine?: RaceEngine | null } })
-        .__FORMULA__?.engine ?? null)
-    : null
 }
 
 export interface RaceSessionOptions {
@@ -371,19 +362,6 @@ export interface Incident {
   by?: number
 }
 
-export interface SafetyCarState {
-  active: boolean
-  phase: string
-  timer: number
-  lapsLeft: number
-}
-
-export interface VscState {
-  active: boolean
-  timer: number
-  ending?: number
-}
-
 export interface MarshalBinding {
   mesh: MarshalMesh
   cell: MarshalCell
@@ -459,7 +437,6 @@ export interface RaceCarState {
   warnings: number
   offTrackTimer: number
   blue: boolean
-  retired: boolean
   out: boolean
   finished: boolean
   finishTime: number
@@ -486,7 +463,6 @@ export interface RaceCarState {
   speedFlag?: boolean
   pitTime?: number
   drsDetectGap?: number
-  retireReason?: string
 }
 
 export interface FastestLap {
@@ -509,7 +485,6 @@ export interface ClassificationRow {
   best: number
   elapsed: number
   penalty: number
-  retired: boolean
   out: boolean
   stops: number
   compound: TyreCompound
@@ -537,7 +512,6 @@ export interface StandingSnapshot {
   pit: boolean
   drs: boolean
   blue: boolean
-  retired: boolean
   out: boolean
   penalty: number
 }
@@ -579,8 +553,6 @@ export interface RaceSnapshot {
   pitting: boolean
   pitPhase: string | null
   pitLimiter: boolean
-  safetyCar: boolean
-  vsc: boolean
   classification: ClassificationRow[] | null
   standings: StandingSnapshot[]
 }

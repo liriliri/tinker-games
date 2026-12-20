@@ -44,8 +44,6 @@ Play directly in [browser](https://tinker.liriliri.io/games/formula-gp/), or ins
 
 Use the arrow keys and `Enter` in the main and pause menus. Click options in Setup or Settings. Settings offers four graphics quality levels. English and Simplified Chinese follow the system language.
 
-For development, open the game with `?replay=1` to record a rolling 24-second camera replay buffer.
-
 ## Credits
 
 TypeScript rewrite of [jolbol1/apex-gp](https://github.com/jolbol1/apex-gp): the algorithms, constants and shaders are kept identical, with types and the TINKER plugin configuration added. Upstream is ISC licensed - Copyright (c) 2026 jolbol1 and contributors.
@@ -86,6 +84,6 @@ used across folders stays in `tinker-share`.
 
 ## Debug
 
-- `?ui=1` - skip the title screen and open race setup directly
+- `?ui=0` - hide the title and menus
 - `?obcaudit=1` - print the `onBeforeCompile` single-slot audit
 - `Tab` (hold) - show the debug HUD (fps, draw calls, triangles, sim and render time)

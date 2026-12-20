@@ -916,53 +916,6 @@ function installAerialPerspective(): void {
 
 installAerialPerspective()
 
-// -- Time-of-day presets --
-
-/** A complete look: clock time, air clarity, cloud state and an exposure trim in stops on top of the metered EV100. */
-interface TimeOfDayPreset {
-  hour: number
-  turbidity: number
-  coverage: number
-  density: number
-  ev: number
-}
-
-const TIME_OF_DAY: Record<string, TimeOfDayPreset> = {
-  dawn: { hour: 5.9, turbidity: 3.4, coverage: 0.42, density: 1.0, ev: -0.15 },
-  sunrise: { hour: 6.8, turbidity: 3.8, coverage: 0.4, density: 1.0, ev: -0.1 },
-  morning: {
-    hour: 9.4,
-    turbidity: 2.8,
-    coverage: 0.34,
-    density: 0.95,
-    ev: 0.0,
-  },
-  noon: { hour: 12.5, turbidity: 2.4, coverage: 0.28, density: 0.9, ev: 0.0 },
-  afternoon: {
-    hour: 15.2,
-    turbidity: 2.7,
-    coverage: 0.34,
-    density: 0.95,
-    ev: 0.0,
-  },
-  golden: {
-    hour: 17.7,
-    turbidity: 3.4,
-    coverage: 0.4,
-    density: 1.05,
-    ev: 0.15,
-  },
-  sunset: {
-    hour: 19.1,
-    turbidity: 4.2,
-    coverage: 0.44,
-    density: 1.1,
-    ev: 0.35,
-  },
-  dusk: { hour: 20.1, turbidity: 3.6, coverage: 0.4, density: 1.0, ev: 0.5 },
-  night: { hour: 22.0, turbidity: 2.6, coverage: 0.3, density: 0.85, ev: 0.6 },
-}
-
 // Solar geometry for a mid-latitude summer afternoon: 10.4 -> high morning,
 // 15.2 -> 36 degrees, 17.6 -> golden hour, 19.4 -> below the horizon.
 const LATITUDE = THREE.MathUtils.degToRad(45)
@@ -1085,7 +1038,6 @@ export class Sky {
   time: number
   northOffset: number
   timeOfDay: number
-  preset: string
   turbidity: number
   /** Cached radiance probes, refreshed whenever the sky changes. */
   zenithRadiance: THREE.Color
@@ -1241,7 +1193,6 @@ export class Sky {
     this.time = 0
     this.northOffset = opts.northOffset ?? 118
     this.timeOfDay = 15.2
-    this.preset = 'afternoon'
     this.turbidity = 2.7
 
     /** Cached radiance probes, refreshed whenever the sky changes. */
@@ -1297,17 +1248,6 @@ export class Sky {
 
     this.setSun(THREE.MathUtils.radToDeg(el), az + this.northOffset)
     return this
-  }
-
-  /** Apply a named look from `TIME_OF_DAY`. Returns the preset so the caller can read `ev` (exposure compensation in stops) if it wants to. */
-  setPreset(name: string): TimeOfDayPreset | null {
-    const p = TIME_OF_DAY[name]
-    if (!p) return null
-    this.preset = name
-    this.setTimeOfDay(p.hour)
-    this.setClouds({ coverage: p.coverage, density: p.density })
-    this.exposureCompensation = p.ev
-    return p
   }
 
   /** Cloud layer controls; `weather/weather.js` drives these. */

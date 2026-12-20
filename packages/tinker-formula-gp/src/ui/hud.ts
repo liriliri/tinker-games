@@ -1,3 +1,6 @@
+import isFinite from 'licia/isFinite'
+import isStr from 'licia/isStr'
+import lpad from 'licia/lpad'
 import { t } from 'tinker-share/lib/i18n'
 import type { StandingSnapshot as Standing } from '../game/types'
 import { clamp, lerp } from 'tinker-share/lib/math'
@@ -220,7 +223,7 @@ export class HUD {
       tr = cut.tr || 0,
       br = cut.br || 0,
       bl = cut.bl || 0
-    const R = Math.max(0, Math.min(r, w / 2, h / 2))
+    const R = clamp(r, 0, Math.min(w / 2, h / 2))
     p.moveTo(x + Math.max(tl, R), y)
     if (tr) {
       p.lineTo(x + w - tr, y)
@@ -966,8 +969,8 @@ export class HUD {
     const rX = barX + 462
     const rW = barW - (rX - barX) - 22
     // DRS is disabled the moment the race is not green, so the pill must go
-    // dark under a yellow / SC / VSC even while the entitlement is latched. It
-    // reads the RESOLVED flag passed in from `render()`, not `race.flag`.
+    // dark under a yellow even while the entitlement is latched. It reads the
+    // RESOLVED flag passed in from `render()`, not `race.flag`.
     const racing = flag === 'green'
     const drsActive = !!tel.drs && racing
     const drsAvail = !!tel.drsAvailable && racing
@@ -1960,25 +1963,17 @@ export class HUD {
       const flagCol =
         flag === 'yellow' || flag === 'double'
           ? C.yellow
-          : flag === 'red'
-            ? C.red
-            : flag === 'sc' || flag === 'vsc'
-              ? C.amber
-              : flag === 'blue'
-                ? '#4aa3ff'
-                : C.slate
+          : flag === 'blue'
+            ? '#4aa3ff'
+            : C.slate
       item = {
         title:
           banner ??
-          (flag === 'sc'
-            ? 'safetyCar'
-            : flag === 'vsc'
-              ? 'virtualSafetyCar'
-              : flag === 'red'
-                ? 'flagRed'
-                : flag === 'blue'
-                  ? 'flagBlue'
-                  : 'flagYellow'),
+          (flag === 'blue'
+            ? 'flagBlue'
+            : flag === 'double'
+              ? 'flagDoubleYellow'
+              : 'flagYellow'),
         value: '',
         sub: race.message?.text ?? '',
         colour: flagCol,
@@ -2111,12 +2106,7 @@ export class HUD {
     }
 
     if (flag && flag !== 'green') {
-      const col =
-        flag === 'yellow' || flag === 'double'
-          ? C.yellow
-          : flag === 'red'
-            ? C.red
-            : C.amber
+      const col = flag === 'yellow' || flag === 'double' ? C.yellow : C.amber
       const g = c.createLinearGradient(0, 0, 0, this.uh)
       g.addColorStop(0, hexA(col, 0.14))
       g.addColorStop(0.35, hexA(col, 0.0))
@@ -2210,7 +2200,7 @@ function parseTime(text: string | undefined): number {
 
 /** '#rrggbb' + alpha -> 'rgba()'. Falls back to the input for non-hex colours. */
 function hexA(hex: string, a: number): string {
-  if (typeof hex !== 'string' || hex[0] !== '#') return hex
+  if (!isStr(hex) || hex[0] !== '#') return hex
   let h = hex.slice(1)
   if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]
   const n = parseInt(h, 16)
@@ -2222,7 +2212,7 @@ export function formatLapTime(seconds: number): string {
   if (!isFinite(seconds) || seconds <= 0) return '--:--.---'
   const m = Math.floor(seconds / 60)
   const s = seconds - m * 60
-  return `${m}:${s < 10 ? '0' : ''}${s.toFixed(3)}`
+  return `${m}:${lpad(s.toFixed(3), 6, '0')}`
 }
 
 export function formatGap(seconds: number): string {

@@ -1,4 +1,6 @@
 /** Weekend format, points, tyre compounds and the pure helpers race control shares. */
+import isFinite from 'licia/isFinite'
+import lpad from 'licia/lpad'
 import { type TyreCompound } from 'tinker-share/models/vehicles/formula1'
 import type {
   DifficultyDef,
@@ -12,10 +14,6 @@ export const FASTEST_LAP_POINT = 1
 
 /** 80 km/h, the pit-lane limit. */
 export const PIT_SPEED_LIMIT = 80 / 3.6
-/** Safety-car delta pace and the VSC target, as a fraction of racing pace. */
-export const SC_SPEED = 27.0 // m/s ≈ 97 km/h behind the safety car
-export const SC_GAP = 22 // metres the field is bunched to
-export const VSC_PACE = 0.62 // fraction of the AI's normal target speed
 
 /** Tyre compounds as race control sees them: relative pace, a wear multiplier on the physics `tyreWearRate`, and how far they will go. */
 export const TYRES: Record<TyreCompound, TyreSpec> = {
@@ -224,7 +222,7 @@ export function formatClock(seconds: number): string {
   if (!isFinite(seconds) || seconds < 0) seconds = 0
   const m = Math.floor(seconds / 60)
   const s = Math.floor(seconds - m * 60)
-  return `${m}:${s < 10 ? '0' : ''}${s}`
+  return `${m}:${lpad(String(s), 2, '0')}`
 }
 
 /** A race distance, not a lap. `formatLapTime` has no hours field, so a full grand prix reads "63:12.480" instead of "1:03:12.480". */
@@ -233,6 +231,6 @@ export function formatRaceTime(seconds: number): string {
   const h = Math.floor(seconds / 3600)
   const m = Math.floor((seconds - h * 3600) / 60)
   const s = seconds - h * 3600 - m * 60
-  const mm = h > 0 && m < 10 ? `0${m}` : `${m}`
-  return `${h > 0 ? `${h}:` : ''}${mm}:${s < 10 ? '0' : ''}${s.toFixed(3)}`
+  const mm = h > 0 ? lpad(String(m), 2, '0') : `${m}`
+  return `${h > 0 ? `${h}:` : ''}${mm}:${lpad(s.toFixed(3), 6, '0')}`
 }
