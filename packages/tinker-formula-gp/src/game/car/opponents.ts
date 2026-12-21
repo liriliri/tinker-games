@@ -1520,6 +1520,11 @@ export class OpponentField {
   }
 
   syncModels(alpha = 1): void {
+    this.syncModelTransforms(alpha)
+    this.syncModelParts()
+  }
+
+  syncModelTransforms(alpha = 1): void {
     for (const c of this.activeCars) {
       const v = c.vehicle
       const m = c.model
@@ -1534,8 +1539,23 @@ export class OpponentField {
         v.quaternion,
         blend,
       )
-      m.setSteer(v.steerAngle(), v.controls.steer)
-      m.driver.setGear(v.gear)
+    }
+  }
+
+  syncModelParts(): void {
+    for (const c of this.activeCars) {
+      if (!c.model.group.visible) continue
+      const v = c.vehicle
+      const far = c.model.far
+      const m = far?.group.visible ? far : c.model
+      m.wheels.setCompound(c.compound)
+      const steer = v.steerAngle()
+      if (m === far) {
+        m.wheels.setSteer(steer)
+      } else {
+        m.setSteer(steer, v.controls.steer)
+        m.driver.setGear(v.gear)
+      }
       m.setWheelSpin(v.wheelSpin)
       m.setSuspension(v.suspension)
       m.setDRS(v.drsBlend)
@@ -1551,7 +1571,7 @@ export class OpponentField {
         0,
         1,
       )
-      m.materials.setBrakeHeat(heat)
+      m.setBrakeHeat(heat)
     }
   }
 

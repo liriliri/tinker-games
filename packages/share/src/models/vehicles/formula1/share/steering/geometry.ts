@@ -37,7 +37,7 @@ export function steeringGeometry(detail: DetailLevel) {
     r: number,
     d: number,
     color: number,
-    n = high ? 24 : low ? 5 : 10,
+    n = high ? 24 : low ? 4 : 16,
   ) => {
     parts.add(
       new T.CylinderGeometry(r, r, d, n)
@@ -91,16 +91,16 @@ export function steeringGeometry(detail: DetailLevel) {
       tube(
         grip.map(([a, b, c]) => [a * side, b, c]),
         0.017,
-        high ? 40 : low ? 6 : 12,
-        high ? 16 : low ? 5 : 8,
+        high ? 40 : low ? 5 : 24,
+        high ? 16 : low ? 4 : 12,
       ),
       0x24272e,
     )
     parts.add(
       new T.SphereGeometry(
         0.017,
-        high ? 12 : low ? 5 : 7,
-        high ? 8 : low ? 3 : 4,
+        high ? 12 : low ? 4 : 9,
+        high ? 8 : low ? 3 : 6,
       ).translate(side * 0.112, -0.087, 0.005),
       black,
     )
@@ -140,7 +140,7 @@ export function steeringGeometry(detail: DetailLevel) {
       [0.077, 0.012, 0xffc526],
     ]
     for (const [bx, by, color] of buttons) {
-      disk(side * bx, by, 0.026, 0.0105, 0.009, 0x090b10)
+      if (!low) disk(side * bx, by, 0.026, 0.0105, 0.009, 0x090b10)
       disk(side * bx, by, 0.032, 0.0078, 0.006, color)
     }
     if (!high) continue
@@ -176,7 +176,7 @@ export function steeringGeometry(detail: DetailLevel) {
   }
   for (let i = -1; i <= 1; i++) {
     const x = i * 0.044
-    disk(x, -0.044, 0.02, 0.018, 0.01, 0x101117)
+    if (!low) disk(x, -0.044, 0.02, 0.018, 0.01, 0x101117)
     disk(x, -0.044, 0.029, 0.014, 0.014, [0x1f85dd, 0xffb525, 0xe84743][i + 1])
     disk(x, -0.044, 0.037, 0.01, 0.002, black)
     parts.add(

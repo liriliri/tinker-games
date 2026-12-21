@@ -54,7 +54,7 @@ export function gloves(detail: DetailLevel) {
       [0.029, 0, 0.009, 0.011, 0.039],
       [0.029, 0, 0, 0.009, 0.035],
     ]
-    parts.add(sweep(side, palm, high ? 24 : low ? 6 : 10), leather)
+    parts.add(sweep(side, palm, high ? 24 : low ? 5 : 16), leather)
     const count = high ? 4 : 1
     for (let i = 0; i < count; i++) {
       const y = high ? 0.028 - i * 0.018 : 0
@@ -72,7 +72,7 @@ export function gloves(detail: DetailLevel) {
         [-0.024, y, -0.009 - shift, 0.007, w * 0.77],
         [-0.024, y, -0.005 - shift, 0.003, w * 0.4],
       ]
-      parts.add(sweep(side, finger, high ? 12 : low ? 5 : 8), suede)
+      parts.add(sweep(side, finger, high ? 12 : low ? 4 : 10), suede)
     }
     parts.add(
       sweep(
@@ -86,7 +86,7 @@ export function gloves(detail: DetailLevel) {
           [-0.029, 0.024, 0, 0.008, 0.01],
           [-0.028, 0.024, -0.004, 0.004, 0.006],
         ],
-        high ? 16 : low ? 5 : 8,
+        high ? 16 : low ? 4 : 10,
       ),
       leather,
     )

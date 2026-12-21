@@ -7,6 +7,7 @@ import { hashSeed, makeRng } from '../../../../../textures/share/noise'
 import { setEnvGain } from '../materials/environment'
 import {
   buildBandGeometry,
+  buildLowRimGeometry,
   buildMarbleGeometry,
   buildRimBarrelGeometry,
   buildRimFlangeGeometry,
@@ -175,13 +176,15 @@ export class WheelSet {
         spinGroup.add(nut)
       } else {
         const rim = new THREE.Mesh(
-          assets.geometry(geoKey(`rimLow/${hw}`), () =>
-            mergeGeometries([
-              buildRimBarrelGeometry(hw),
-              buildWheelCoverGeometry(hw),
-              buildWheelNutGeometry(hw),
-              buildRimFlangeGeometry(hw),
-            ]),
+          assets.geometry(geoKey(`rim/${detail}/${hw}`), () =>
+            detail === 'low'
+              ? buildLowRimGeometry(hw)
+              : mergeGeometries([
+                  buildRimBarrelGeometry(hw),
+                  buildWheelCoverGeometry(hw),
+                  buildWheelNutGeometry(hw),
+                  buildRimFlangeGeometry(hw),
+                ]),
           ),
           this.factory.cover(),
         )
@@ -192,40 +195,42 @@ export class WheelSet {
       const discMat = this.factory.disc()
       this.discMaterials.push(discMat)
       const disc = new THREE.Mesh(
-        assets.geometry(geoKey(`disc/${high ? 'hi' : 'lo'}`), () =>
-          buildBrakeDiscGeometry(high),
+        assets.geometry(geoKey(`disc/${detail}`), () =>
+          buildBrakeDiscGeometry(detail),
         ),
         discMat,
       )
       disc.scale.x = c.side
       spinGroup.add(disc)
 
-      const upright = new THREE.Mesh(
-        assets.geometry(geoKey(`upright/${c.front}`), () =>
-          buildUprightGeometry(c.front),
-        ),
-        materials.titanium,
-      )
-      upright.position.x = -c.side * 0.055
-      steerPivot.add(upright)
+      if (detail !== 'low') {
+        const upright = new THREE.Mesh(
+          assets.geometry(geoKey(`upright/${c.front}`), () =>
+            buildUprightGeometry(c.front),
+          ),
+          materials.titanium,
+        )
+        upright.position.x = -c.side * 0.055
+        steerPivot.add(upright)
 
-      const caliper = new THREE.Mesh(
-        assets.geometry(geoKey(`caliper/${c.side}`), () =>
-          buildCaliperGeometry(c.side),
-        ),
-        materials.caliper,
-      )
-      steerPivot.add(caliper)
+        const caliper = new THREE.Mesh(
+          assets.geometry(geoKey(`caliper/${c.side}`), () =>
+            buildCaliperGeometry(c.side),
+          ),
+          materials.caliper,
+        )
+        steerPivot.add(caliper)
 
-      const ductMat = this.factory.duct(c.side)
-      this.ductMaterials.push(ductMat)
-      const duct = new THREE.Mesh(
-        assets.geometry(geoKey(`duct/${c.side}/${c.front}/${high}`), () =>
-          buildBrakeDuctGeometry(c.side, c.front, high, hw),
-        ),
-        ductMat,
-      )
-      steerPivot.add(duct)
+        const ductMat = this.factory.duct(c.side)
+        this.ductMaterials.push(ductMat)
+        const duct = new THREE.Mesh(
+          assets.geometry(geoKey(`duct/${c.side}/${c.front}/${high}`), () =>
+            buildBrakeDuctGeometry(c.side, c.front, high, hw),
+          ),
+          ductMat,
+        )
+        steerPivot.add(duct)
+      }
 
       let marbles: THREE.InstancedMesh | null = null
       let blurPlane: THREE.Mesh | null = null

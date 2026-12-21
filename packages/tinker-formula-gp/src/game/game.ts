@@ -53,28 +53,15 @@ const _tmp = new THREE.Vector3()
 /** Camera modes bolted to the car: onboard treatment (long shutter, vanishing-point smear). */
 const ONBOARD_MODES = new Set(['chase', 'cockpit', 'halo', 'bumper'])
 
-// Tiers are RENDERED PIXELS subtended by the car, never metres, so the ladder
-// holds
-// at any resolution. The tyre and rim face are never dropped — the tyre is open
-// at
-// the hub, so hiding the rim would leave a visible hole.
+// Screen-size tiers are measured in CSS pixels so they work across viewports.
 const CAR_LOD_PX = [280, 160, 60]
+const LOW_CAR_TIER = 2
 /** Deadband on the tier boundaries — a car sitting on one must not flicker. */
 const CAR_LOD_HYST = 1.15
 /** Half the car's diagonal; the sphere the pixel size is measured from. */
 const CAR_LOD_RADIUS = 2.6
 /** Slack on the off-frustum cull: a hidden car casts no shadow, so the margin must exceed the furthest a shadow travels from its caster (5.7 m at 10 deg). */
 const CAR_LOD_MARGIN = 14
-
-const BODY_LOD: Record<string, number> = {
-  paint: 3,
-  carbonMatte: 3,
-  carbon: 3,
-  cockpitTrim: 2,
-  glass: 1,
-  darkMetal: 1,
-  exhaust: 1,
-}
 
 /** Coarsest tier at which each `body:*` bucket still CASTS. A shadow is a silhouette, so only the shells and the tyres carry it. */
 const BODY_SHADOW_LOD: Record<string, number> = {
@@ -96,7 +83,7 @@ interface LODEntry {
 }
 
 interface LODTable {
-  parts: LODEntry[]
+  closeParts: THREE.Object3D[]
   marbles: THREE.InstancedMesh[]
   casters: LODEntry[]
   set: WheelSet | null
@@ -126,42 +113,31 @@ class CarLOD {
   _table(model: CarModel): LODTable {
     const cached = this._tables.get(model)
     if (cached) return cached
-    const parts: LODEntry[] = []
+    const closeParts: THREE.Object3D[] = []
     const marbles: THREE.InstancedMesh[] = []
     const casters: LODEntry[] = []
-    const add = (
-      o: THREE.Object3D | null | undefined,
-      tier: number,
-      shadowTier = tier,
-    ): void => {
-      if (!o) return
-      parts.push({ obj: o, tier })
-      if (o.castShadow)
-        casters.push({ obj: o, tier: Math.min(tier, shadowTier) })
-    }
     const addCaster = (
       o: THREE.Object3D | null | undefined,
       shadowTier: number,
     ): void => {
       if (o && o.castShadow) casters.push({ obj: o, tier: shadowTier })
     }
+    const hideAtDistance = (obj: THREE.Object3D) => {
+      closeParts.push(obj)
+      addCaster(obj, 0)
+    }
 
     for (const child of model.near.children) {
       const n = child.name || ''
       if (n.startsWith('body:')) {
         const bucket = n.slice(5)
-        add(child, BODY_LOD[bucket] ?? 3, BODY_SHADOW_LOD[bucket] ?? 3)
-      } else if (n === 'teamDecals') add(child, 0)
-      else if (child === model.driver.root && model.detail !== 'high') {
-        add(model.driver.body, 0)
-        add(model.driver.helmet, 2)
+        addCaster(child, BODY_SHADOW_LOD[bucket] ?? 3)
       }
     }
 
     const set = model.wheels
     if (set && set.wheels) {
       for (const w of set.wheels) {
-        let seenBand = false
         for (const o of w.spinGroup.children) {
           if (!isMesh(o) && !isInstancedMesh(o)) continue
           if (o === w.marbles) {
@@ -173,28 +149,22 @@ class CarLOD {
             continue
           } // the tyre always draws
           if (o.material === w.discMat) {
-            add(o, 0)
+            hideAtDistance(o)
             continue
           }
-          if (!seenBand) {
-            seenBand = true
-            add(o, 1)
-            continue
-          } // sidewall band
-          // rim barrel / cover / nut — the wheel face, never dropped, but past
-          // tier 1 it sits inside the tyre's own shadow.
+          // The visible sidewall band and rim stay inside the tyre shadow.
           addCaster(o, 1)
         }
         for (const o of w.steerPivot.children) {
           if (!isMesh(o) || o === w.blurPlane) continue
-          add(o, 0) // upright, caliper, duct
+          hideAtDistance(o)
         }
       }
       // Suspension linkage: per-link aerofoils (high) or one merged mesh (low).
-      for (const o of set.group.children) if (isMesh(o)) add(o, 1, 0)
+      for (const o of set.group.children) if (isMesh(o)) addCaster(o, 0)
     }
 
-    const t: LODTable = { parts, marbles, casters, set }
+    const t: LODTable = { closeParts, marbles, casters, set }
     this._tables.set(model, t)
     return t
   }
@@ -228,7 +198,6 @@ class CarLOD {
       }
       group.visible = true
 
-      const table = this._table(model)
       let tier = 0
       if (enabled) {
         const dist = Math.max(1e-3, group.position.distanceTo(camera.position))
@@ -247,14 +216,13 @@ class CarLOD {
       }
       ;(model as CarModel & { __lodTier?: number }).__lodTier = tier
       this.tiers[tier]++
-      if (model.far) {
-        model.far.visible = tier >= 2
-        model.near.visible = !model.far.visible
-        if (model.far.visible) continue
-      }
-
-      const parts = table.parts
-      for (const p of parts) p.obj.visible = tier <= p.tier
+      const far = model.far
+      const showLow = far !== undefined && tier >= LOW_CAR_TIER
+      model.near.visible = !showLow
+      if (far) far.group.visible = showLow
+      const table = this._table(showLow ? far : model)
+      const showCloseParts = model.detail === 'high' || tier === 0
+      for (const part of table.closeParts) part.visible = showCloseParts
       const pickup = table.set ? table.set.pickup > 0.02 : false
       for (const m of table.marbles) m.visible = tier === 0 && pickup
 
@@ -268,16 +236,15 @@ class CarLOD {
     }
   }
 
-  /** Put every car back to full detail: `renderer.compile()` walks the scene with `traverseVisible`, so an LOD'd-out shader never gets compiled. */
+  /** Restore the near models before the warm-up render passes. */
   forceFull(cars: readonly OpponentCar[]): void {
     for (const car of cars) {
       const table = this._table(car.model)
       car.model.group.visible = true
       car.model.near.visible = true
-      if (car.model.far) car.model.far.visible = false
+      if (car.model.far) car.model.far.group.visible = false
       ;(car.model as CarModel & { __lodTier?: number }).__lodTier = 0
-      const parts = table.parts
-      for (const p of parts) p.obj.visible = true
+      for (const part of table.closeParts) part.visible = true
       const pickup = table.set ? table.set.pickup > 0.02 : false
       for (const m of table.marbles) m.visible = pickup
       const casters = table.casters
@@ -1166,7 +1133,7 @@ export class Engine {
   updateVisuals(dt: number, alpha = 1): void {
     const player = this.player.vehicle
 
-    this.field.syncModels(alpha)
+    this.field.syncModelTransforms(alpha)
     this.sky.update(dt)
     this.environment.update(dt)
     this.ui.update(dt)
@@ -1225,6 +1192,7 @@ export class Engine {
       this.renderer.domElement.height / this.renderer.getPixelRatio(),
       this.lodEnabled,
     )
+    this.field.syncModelParts()
 
     this._updateWorldLod()
 
@@ -1459,7 +1427,7 @@ export class Engine {
   /** Await pending PMREM work and force shader compilation. */
   async settle(): Promise<void> {
     this.lighting.refreshEnvironment()
-    // Full detail while compiling: `compile()` uses `traverseVisible`.
+    // Warm-up passes render the near models.
     this.carLod.forceFull(this.field.activeCars)
     try {
       await this.renderer.compileAsync(this.scene, this.camera)

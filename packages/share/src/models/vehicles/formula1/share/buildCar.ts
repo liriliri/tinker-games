@@ -1,4 +1,3 @@
-import { createDistantCar } from './distant'
 import { buildHalo } from './chassis/halo'
 import { assets } from './assets'
 import { mergeGeometries } from '../../../../lib/three/geometry'
@@ -188,7 +187,7 @@ export class CarModel {
   entry: CarEntry
   detail: DetailLevel
   readonly near: THREE.Group
-  readonly far?: THREE.Mesh
+  readonly far?: CarModel
   group: THREE.Group
   materials: CarMaterials
   bodyMeshes: THREE.Mesh[]
@@ -253,13 +252,19 @@ export class CarModel {
     })
 
     this.near = this.group
-    if (opts.distant) {
+    if (opts.distant && this.detail !== 'low') {
       this.group = new THREE.Group()
       this.group.name = this.near.name
       this.near.name = 'nearCar'
-      this.far = createDistantCar(entry.team)
-      this.far.visible = false
-      this.group.add(this.near, this.far)
+      this.far = new CarModel(entry, {
+        chassis: this.chassis,
+        liveryTexture: liveryTex,
+        detail: 'low',
+      })
+      this.far.group.name = 'lowCar'
+      this.far.group.visible = false
+      this.far.driver.root.visible = false
+      this.group.add(this.near, this.far.group)
     }
 
     this.anchors = {
@@ -306,6 +311,7 @@ export class CarModel {
   }
 
   dispose(): void {
+    this.far?.dispose()
     this.materials.dispose()
     this.wheels.dispose()
     this.driver.dispose()

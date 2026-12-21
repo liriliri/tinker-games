@@ -204,7 +204,7 @@ export interface OpponentField {
   cars: RaceCar[]
   profile?: ArrayLike<number> | null
   drsEnabled?: boolean
-  syncModels?(): void
+  syncModels(): void
 }
 
 interface MarshalCell {

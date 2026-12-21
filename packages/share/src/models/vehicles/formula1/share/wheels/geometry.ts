@@ -14,23 +14,21 @@ import {
 import * as THREE from 'three'
 import type { DetailLevel } from '../types'
 
-const TYRE_SEGMENTS = { high: 96, medium: 24, low: 16 }
+const TYRE_SEGMENTS = { high: 72, medium: 40, low: 12 }
 
 // Keep the original rings at the bead, color band, and tread edge.
-const LOW_PROFILE_RINGS = [
-  0, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 23, 24, 25, 28,
-]
+const LOW_PROFILE_RINGS = [0, 3, 4, 5, 6, 10, 14, 18, 22, 23, 24, 25, 28]
 
 export function buildTyreGeometry(
   halfWidth: number,
   detail: DetailLevel,
 ): THREE.BufferGeometry {
-  const high = detail === 'high'
-  const rings = high ? PROFILE : LOW_PROFILE_RINGS.map((i) => PROFILE[i])
+  const low = detail === 'low'
+  const rings = low ? LOW_PROFILE_RINGS.map((i) => PROFILE[i]) : PROFILE
   const pts = rings.map(([r, a]) => new THREE.Vector2(r, a * halfWidth))
   const g = new THREE.LatheGeometry(pts, TYRE_SEGMENTS[detail])
 
-  if (!high) {
+  if (low) {
     const uv = g.attributes.uv
     for (let i = 0; i < uv.count; i++) {
       uv.setY(i, LOW_PROFILE_RINGS[i % rings.length] / (PROFILE.length - 1))
@@ -232,6 +230,22 @@ export function buildRimBarrelGeometry(
   parts.push(buildBrakeBellGeometry())
 
   return mergeGeometries(parts)
+}
+
+export function buildLowRimGeometry(halfWidth: number): THREE.BufferGeometry {
+  const bead = -halfWidth * HALF_PROFILE[0][1]
+  const lip = coverPlaneX(halfWidth) + coverDish(COVER_OUTER) + 0.01
+  const profile = [
+    [0, -bead],
+    [RIM_RADIUS, -bead],
+    [RIM_RADIUS, bead],
+    [COVER_OUTER, lip],
+    [0.055, coverPlaneX(halfWidth) + coverDish(0.055) + 0.01],
+    [0, coverPlaneX(halfWidth) + coverDish(0) + 0.02],
+  ].map(([radius, offset]) => new THREE.Vector2(radius, offset))
+  return new THREE.LatheGeometry(profile, TYRE_SEGMENTS.low).rotateZ(
+    -Math.PI / 2,
+  )
 }
 
 export function buildRimFlangeGeometry(

@@ -3,20 +3,26 @@ import { loftSolid } from '../chassis/geometry'
 import { mergeGeometries } from '../../../../../lib/three/geometry'
 import { clamp, lerp } from '../../../../../lib/math'
 import { circlePoly } from './geometry'
+import type { DetailLevel } from '../types'
 
 export const DISC_RADIUS = 0.164
 export const DISC_BAND_IN = 0.615
 
-export function buildBrakeDiscGeometry(high: boolean): THREE.BufferGeometry {
+export function buildBrakeDiscGeometry(
+  detail: DetailLevel,
+): THREE.BufferGeometry {
   const rOuter = DISC_RADIUS,
     rInner = 0.098,
     thick = 0.032
   const parts = []
 
-  const shape = new THREE.Shape(circlePoly(rOuter, 84))
-  shape.holes.push(new THREE.Path(circlePoly(rInner, 40, 0, 0, true)))
+  const low = detail === 'low'
+  const shape = new THREE.Shape(circlePoly(rOuter, low ? 12 : 84))
+  shape.holes.push(
+    new THREE.Path(circlePoly(rInner, low ? 12 : 40, 0, 0, true)),
+  )
 
-  if (high) {
+  if (detail === 'high') {
     for (const [radius, count, phase] of [
       [0.1165, 40, 0],
       [0.144, 48, 0.5],

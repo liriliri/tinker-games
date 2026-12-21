@@ -162,7 +162,7 @@ export class GameUI extends Component {
         speed: 0,
       })
     })
-    e.field.syncModels!()
+    e.field.syncModels()
     e.rig.setMode('hero')
     // Nearly head-on to the pole car (a ≈ π/2 is dead ahead of the nose), at
     // wing height, on a long lens. Framed by eye: this puts the hero car in the

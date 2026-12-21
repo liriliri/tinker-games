@@ -26,7 +26,7 @@ export function torso(detail: DetailLevel) {
     detail === 'low'
       ? chest.filter((_, i) => i % 2 === 0 || i === chest.length - 1)
       : chest
-  return surface(rows, detail === 'high' ? 40 : detail === 'medium' ? 14 : 8)
+  return surface(rows, detail === 'high' ? 40 : detail === 'medium' ? 24 : 7)
 }
 export function harness() {
   const p = new PaintedParts()
@@ -155,7 +155,7 @@ export function sleeve(length: number, fore: boolean, detail: DetailLevel) {
       : profile
   const g = surface(
     rows.map(([t, r]) => [t * length, 0.86 * r, 0.81 * r, 0]),
-    detail === 'high' ? 24 : detail === 'medium' ? 9 : 6,
+    detail === 'high' ? 24 : detail === 'medium' ? 16 : 5,
   )
   const pos = g.attributes.position
   for (let i = 0; i < pos.count; i++) {

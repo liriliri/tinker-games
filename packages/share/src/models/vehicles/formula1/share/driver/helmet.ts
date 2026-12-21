@@ -74,8 +74,8 @@ function paint({ team, driver }: CarEntry, high: boolean) {
   )
 }
 function shield(detail: DetailLevel, border: number) {
-  const n = detail === 'high' ? 48 : detail === 'medium' ? 16 : 10
-  const rows = detail === 'low' ? 5 : 9
+  const n = detail === 'high' ? 48 : detail === 'medium' ? 30 : 8
+  const rows = detail === 'low' ? 4 : 9
   return loft(
     Array.from({ length: rows }, (_, i) =>
       Array.from({ length: n + 1 }, (_, j) => {
@@ -158,7 +158,7 @@ export function createHelmet(entry: CarEntry, detail: DetailLevel) {
   root.add(
     new T.Mesh(
       assets.geometry('shell/' + detail, () =>
-        surface(profile, high ? 64 : detail === 'medium' ? 20 : 12),
+        surface(profile, high ? 64 : detail === 'medium' ? 40 : 10),
       ),
       new T.MeshStandardMaterial({ map: paint(entry, high), roughness: 0.26 }),
     ),
