@@ -80,7 +80,7 @@ import {
   textureTransfers,
   closeTexturePixels,
   type TexturePixels,
-} from './textureTransfer'
+} from 'tinker-share/lib/three/textureTransfer'
 
 export type BakedTexture =
   | { kind: 'surface'; pixels: SurfacePixels }

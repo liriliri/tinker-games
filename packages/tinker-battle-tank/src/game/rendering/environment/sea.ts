@@ -1,3 +1,4 @@
+import type { SurfaceMaps } from 'tinker-share/textures/share/texture'
 import { sea } from 'tinker-share/shaders/water/sea'
 import * as THREE from 'three'
 import { createSeaFloats } from './floats'
@@ -98,6 +99,7 @@ function shoreDistance(quayHalf: number): number {
 }
 
 export function createSea(options: {
+  rockMaps: SurfaceMaps
   size: number
   quayHalf: number
   sunDirection: THREE.Vector3
@@ -254,6 +256,7 @@ export function createSea(options: {
 
   // Beach rubble — aquarium-style shapes, procedural stone maps.
   const rocks = createBeachRocks({
+    maps: options.rockMaps,
     quayHalf,
     beachWidth: BEACH_WIDTH,
     islandDist: (x, z) => islandDist(x, z, quayHalf),

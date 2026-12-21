@@ -77,6 +77,10 @@ export class PreviewUI extends Component {
     this.listen('click', '#library', () => {
       this.closeInspector()
       this.library.hidden = !this.library.hidden
+      if (!this.library.hidden)
+        this.library
+          .querySelector('[aria-current="true"]')
+          ?.scrollIntoView({ block: 'nearest' })
     })
     this.listen('click', '#inspect', () => {
       this.hideLibraryOnNarrowScreen()

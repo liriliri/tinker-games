@@ -1,6 +1,5 @@
 import { river } from 'tinker-share/shaders/water/river'
 import * as THREE from 'three'
-import { rock } from 'tinker-share/textures/terrain/rock'
 import type { SurfaceMaps } from 'tinker-share/textures/share/texture'
 import { createConcreteMaterial } from './concrete'
 
@@ -26,8 +25,7 @@ export function createRiverCurbGeometry(
 }
 
 /** Lighter than the wet concrete deck so the rim reads. */
-export function createRiverCurbMaterial() {
-  const maps = rock.create({ size: 256 })
+export function createRiverCurbMaterial(maps: SurfaceMaps) {
   maps.map.repeat.set(2.2, 2.2)
   maps.roughnessMap.repeat.copy(maps.map.repeat)
   maps.normalMap.repeat.copy(maps.map.repeat)

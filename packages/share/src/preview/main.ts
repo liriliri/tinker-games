@@ -108,6 +108,9 @@ const entries = [
 ]
 type Entry = (typeof entries)[number]
 type Loaded = NonNullable<Awaited<ReturnType<Entry['load']>>>
+function selectionHash(item: Entry) {
+  return `#${item.catalog.toLowerCase()}/${encodeURIComponent(item.id)}`
+}
 let selected: Loaded | undefined
 let requested: Entry
 let dirty = true
@@ -310,17 +313,30 @@ function renderThumbnail() {
 const byButton = new Map<Element, Entry>(
   entries.map((entry) => [entry.button, entry]),
 )
-// Load at most one visible surface or effect per frame.
+// Leave room in the worker queue for an asset the user selects.
 const queued = new Set<Entry>()
+let bakingThumbnail = false
+async function loadThumbnail(item: Entry) {
+  const loaded = await item.load()
+  if (!loaded) return
+  if (item.button.getClientRects().length) pending.add(loaded)
+  else {
+    loaded.release()
+    observer.observe(item.button)
+  }
+}
 function bakeNext() {
   const item = queued.values().next().value
   if (!item) return
   queued.delete(item)
-  if (item.button.getClientRects().length)
-    item.load().then((loaded) => {
-      if (loaded) pending.add(loaded)
-    })
-  else observer.observe(item.button)
+  if (!item.button.getClientRects().length) {
+    observer.observe(item.button)
+    return
+  }
+  bakingThumbnail = true
+  void loadThumbnail(item).finally(() => {
+    bakingThumbnail = false
+  })
 }
 const observer = new IntersectionObserver((changes) => {
   for (const change of changes) {
@@ -331,9 +347,7 @@ const observer = new IntersectionObserver((changes) => {
       queued.add(entry)
       continue
     }
-    entry.load().then((loaded) => {
-      if (loaded) pending.add(loaded)
-    })
+    void loadThumbnail(entry)
   }
 })
 for (const entry of entries) observer.observe(entry.button)
@@ -348,11 +362,18 @@ const query = params
   ?.trim()
   .toLowerCase()
 const candidates = entries.filter((item) => item.catalog === catalog)
+const restored = entries.find((item) => selectionHash(item) === location.hash)
 const first =
+  restored ??
   candidates.find(
     (item) => item.id === query || item.name.toLowerCase() === query,
-  ) ?? candidates[0]
-new Library(ui.library, entries, first, select)
+  ) ??
+  candidates[0]
+new Library(ui.library, entries, first, (item) => {
+  const hash = selectionHash(item)
+  if (location.hash !== hash) history.replaceState(history.state, '', hash)
+  void select(item)
+})
 select(first)
 new ResizeObserver(resize).observe(canvas)
 
@@ -443,7 +464,7 @@ renderer.setAnimationLoop(() => {
     move(dt)
     invalidate()
   }
-  if (queued.size && !pending.size) bakeNext()
+  if (queued.size && !pending.size && !bakingThumbnail) bakeNext()
   if (!dirty && !pending.size) return
   if (pending.size) renderThumbnail()
   if (selected) render(selected, camera)

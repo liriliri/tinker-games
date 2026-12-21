@@ -1,8 +1,4 @@
-import { crater } from 'tinker-share/textures/decals/crater'
-import { pouredConcrete } from 'tinker-share/textures/materials/pouredConcrete'
-import { slab } from 'tinker-share/textures/materials/slab'
-import { steel } from 'tinker-share/textures/materials/steel'
-import { brick } from 'tinker-share/textures/materials/brick'
+import type { BattleTextures } from './textures'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import each from 'licia/each'
@@ -77,7 +73,6 @@ import {
 import type { TankLevel } from '../tanks'
 import { spawnTank, PLAYER_PAINT } from './models/tanks'
 import type { SnowMaps } from './models/snow'
-import type { SurfaceMaps } from 'tinker-share/textures/share/texture'
 
 /** Camera tilt away from a perfect top-down view, in radians. */
 const CAMERA_TILT = (20 * Math.PI) / 180
@@ -199,13 +194,12 @@ export class BattleScene {
     new THREE.Vector3(11, 13, 7),
     FIELD_SIZE,
   )
-  private readonly treeFoliage = createTreeMaterial()
+  private readonly treeFoliage: ReturnType<typeof createTreeMaterial>
+  private readonly textures: Omit<BattleTextures, 'wetGround'>
   private sunPosition = new THREE.Vector3(11, 13, 7)
   private wetGround?: WetGroundSystem
   private sea?: SeaSystem
-  private arenaConcrete?: SurfaceMaps
   private snowMaps?: SnowMaps
-  private craterMaps?: SurfaceMaps
   private craterGeometry?: THREE.PlaneGeometry
   /** Island plateau height — all battlefield props sit on this. */
   private groundY = 0
@@ -248,7 +242,12 @@ export class BattleScene {
   private windowMisses = 0
   private windowTime = 0
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    { wetGround, ...textures }: BattleTextures,
+  ) {
+    this.textures = textures
+    this.treeFoliage = createTreeMaterial(textures.foliage)
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     // Tone mapping happens in OutputPass after the saltline-style grade.
@@ -266,7 +265,7 @@ export class BattleScene {
     this.camera.lookAt(0, 0, 0)
 
     this.setupLights()
-    this.buildGround()
+    this.buildGround(wetGround)
 
     // Beauty (linear) → saltline grade, which also tone maps and encodes
     // sRGB — one full-screen pass instead of two.
@@ -335,16 +334,16 @@ export class BattleScene {
     this.scene.add(rim)
   }
 
-  private buildGround() {
+  private buildGround(wetGround: BattleTextures['wetGround']) {
     // Saltline-style sea beyond the concrete quay; wet puddles only on the arena.
-    const concrete = pouredConcrete.create({ size: 512 })
-    this.arenaConcrete = concrete
-    this.wetGround = createWetGroundSystem(FIELD_SIZE)
+    const concrete = this.textures.concrete
+    this.wetGround = createWetGroundSystem(FIELD_SIZE, wetGround)
 
     // Outer face of the concrete border ring.
     const quayHalf = HALF_FIELD + 0.55
     this.sea = createSea({
       size: SEA_SIZE,
+      rockMaps: this.textures.stone,
       quayHalf,
       sunDirection: this.sunPosition,
     })
@@ -394,8 +393,7 @@ export class BattleScene {
     const center = HALF_FIELD + thick / 2
     const longLen = FIELD_SIZE + thick * 2
     const shortLen = FIELD_SIZE
-    const slabMaps = slab.create({ size: 512 })
-    const mat = createSlabMaterial(slabMaps)
+    const mat = createSlabMaterial(this.textures.border)
 
     // Same as ironfrontier: wall mesh centred near y=0 so ~half is buried.
     const wallY = islandY - 0.05 * s
@@ -469,7 +467,7 @@ export class BattleScene {
     this.disposeTerrain()
     this.cacheBrickRects(field)
 
-    const brickMaterial = createBrickMaterial(brick.create({ size: 128 }))
+    const brickMaterial = createBrickMaterial(this.textures.walls)
     this.brickMesh = new THREE.InstancedMesh(
       createBrickGeometry(),
       brickMaterial,
@@ -501,7 +499,7 @@ export class BattleScene {
       this.brickMesh.instanceColor.needsUpdate = true
     this.scene.add(this.brickMesh)
 
-    const steelMaterial = createSteelMaterial(steel.create({ size: 128 }))
+    const steelMaterial = createSteelMaterial(this.textures.steelWalls)
     this.steelMesh = new THREE.InstancedMesh(
       createSteelGeometry(),
       steelMaterial,
@@ -533,8 +531,7 @@ export class BattleScene {
 
     // River trough: concrete underlay (seals holes) + curb on the rim.
     // Do NOT apply wetConcrete — that shader discards river UVs and would erase the trough.
-    const bedMaps = this.arenaConcrete ?? pouredConcrete.create({ size: 512 })
-    const floorMaterial = createRiverFloorMaterial(bedMaps)
+    const floorMaterial = createRiverFloorMaterial(this.textures.concrete)
 
     // Keep the bed above the sand plateau so dunes never show through holes.
     const underlayY = Math.max(
@@ -554,7 +551,7 @@ export class BattleScene {
     const maxWalls = FIELD_BLOCKS * FIELD_BLOCKS * 4
     this.riverWallMesh = new THREE.InstancedMesh(
       createRiverCurbGeometry(),
-      createRiverCurbMaterial(),
+      createRiverCurbMaterial(this.textures.curb),
       maxWalls,
     )
     this.riverWallMesh.receiveShadow = true
@@ -848,12 +845,17 @@ export class BattleScene {
   }
 
   private ensureBrickDebris() {
-    if (!this.brickDebris) this.brickDebris = new BrickDebrisSystem(this.scene)
+    if (!this.brickDebris)
+      this.brickDebris = new BrickDebrisSystem(this.scene, this.textures.debris)
     return this.brickDebris
   }
 
   private ensureExplosionFx() {
-    if (!this.explosionFx) this.explosionFx = new ExplosionSystem(this.scene)
+    if (!this.explosionFx)
+      this.explosionFx = new ExplosionSystem(
+        this.scene,
+        this.textures.fragments,
+      )
     return this.explosionFx
   }
 
@@ -1292,13 +1294,12 @@ export class BattleScene {
    * `x`/`y` are cell centres. Fades out over several seconds.
    */
   spawnCrater(x: number, y: number, scale = 1) {
-    if (!this.craterMaps) this.craterMaps = crater.create({ size: 256 })
     if (!this.craterGeometry) {
       this.craterGeometry = new THREE.PlaneGeometry(CRATER_SIZE, CRATER_SIZE)
       this.craterGeometry.rotateX(-Math.PI / 2)
     }
 
-    const material = createCraterMaterial(this.craterMaps)
+    const material = createCraterMaterial(this.textures.scar)
     const mesh = new THREE.Mesh(this.craterGeometry, material)
     const world = cellToWorld(x, y)
     // Sit just above the arena slab to avoid z-fighting.

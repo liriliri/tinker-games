@@ -1,3 +1,4 @@
+import type { BattleTextures } from './rendering/textures'
 import clamp from 'licia/clamp'
 import contain from 'licia/contain'
 import each from 'licia/each'
@@ -155,8 +156,8 @@ export class Game {
   private gameOverReason: GameOverReason = 'dead'
   private gameOverShown = false
 
-  constructor(canvas: HTMLCanvasElement, ui: GameUI) {
-    this.scene = new BattleScene(canvas)
+  constructor(canvas: HTMLCanvasElement, ui: GameUI, textures: BattleTextures) {
+    this.scene = new BattleScene(canvas, textures)
     this.input = new GameInput()
     this.audio = new AudioManager()
     this.ui = ui

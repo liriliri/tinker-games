@@ -1,3 +1,4 @@
+import { preloadBattleTextures } from './game/rendering/textures'
 import { Game } from './game/game'
 import { preloadEagleModel } from './game/rendering/models'
 import { GameUI } from './ui/gameUI'
@@ -10,7 +11,12 @@ import './ui/style.css'
 registerI18n({ 'en-US': enUS, 'zh-CN': zhCN })
 
 async function init() {
-  await Promise.all([initLanguage(), preloadMenuAssets(), preloadEagleModel()])
+  const [textures] = await Promise.all([
+    preloadBattleTextures(),
+    initLanguage(),
+    preloadMenuAssets(),
+    preloadEagleModel(),
+  ])
 
   const root = document.getElementById('game') as HTMLElement
   const canvas = document.createElement('canvas')
@@ -19,7 +25,7 @@ async function init() {
   root.append(canvas, uiContainer)
 
   const ui = new GameUI(uiContainer)
-  const game = new Game(canvas, ui)
+  const game = new Game(canvas, ui, textures)
   game.start()
 
   if (import.meta.env.DEV) {

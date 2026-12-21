@@ -3,17 +3,29 @@ import textures from './textures'
 import * as THREE from 'three'
 import { makeRng, hashSeed } from '../share/noise'
 import { makeCanvas, ctx2d, type Canvas2D } from '../share/canvas'
-/**
- * Large-scale asphalt "story" mask, mapped in WORLD XZ so it never lines up
- * with the track's own UVs.
- *   R = tar snakes (crack-sealant lines)   G = resurfacing patches   B = tone
- * 48 m of world per tile.
- */
+
+function wrap(
+  size: number,
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+  draw: (dx: number, dy: number) => void,
+) {
+  for (let dy = -size; dy <= size; dy += size) {
+    if (bottom + dy <= 0 || top + dy >= size) continue
+    for (let dx = -size; dx <= size; dx += size) {
+      if (right + dx <= 0 || left + dx >= size) continue
+      draw(dx, dy)
+    }
+  }
+}
+
+// Tile in world XZ. R = crack seal, G = patches, B = tone.
 export const DETAIL_WORLD_SIZE = 48
 
 function create(): THREE.CanvasTexture<Canvas2D> {
-  // 2048 over 48 m = 23 mm per pixel, which is the coarsest tile that can hold
-  // a 50 mm crack seal without filtering it into a 20 cm smudge.
+  // About 23 mm per pixel to resolve narrow crack seals.
   const S = 2048
   const cv = makeCanvas(S, S)
   const g = ctx2d(cv)
@@ -22,103 +34,115 @@ function create(): THREE.CanvasTexture<Canvas2D> {
   const PX = S / DETAIL_WORLD_SIZE // pixels per metre
   const m = (metres: number): number => metres * PX
 
-  g.fillStyle = '#000060'
-  g.fillRect(0, 0, S, S)
+  // B — the smallest tone radius is still 35 px at quarter resolution.
+  // Wrap before upsampling, including the border sampled by interpolation.
+  const toneScale = 4
+  const toneSize = S / toneScale
+  const tone = makeCanvas(toneSize + 2, toneSize + 2)
+  const toneCtx = ctx2d(tone)
+  toneCtx.fillStyle = '#000060'
+  toneCtx.fillRect(0, 0, tone.width, tone.height)
+  toneCtx.globalCompositeOperation = 'lighter'
+  for (let i = 0; i < 70; i++) {
+    const x = rng() * toneSize
+    const y = rng() * toneSize
+    const r = rng.range(m(3.3), m(14)) / toneScale
+    const a = rng.range(0.05, 0.3)
+    wrap(toneSize, x - r - 1, y - r - 1, x + r + 1, y + r + 1, (dx, dy) => {
+      const cx = x + dx + 1
+      const cy = y + dy + 1
+      const grd = toneCtx.createRadialGradient(cx, cy, 0, cx, cy, r)
+      grd.addColorStop(0, `rgba(0,0,255,${a})`)
+      grd.addColorStop(1, 'rgba(0,0,255,0)')
+      toneCtx.fillStyle = grd
+      toneCtx.fillRect(cx - r, cy - r, r * 2, r * 2)
+    })
+  }
+  g.drawImage(
+    tone,
+    -toneScale,
+    -toneScale,
+    tone.width * toneScale,
+    tone.height * toneScale,
+  )
   g.globalCompositeOperation = 'lighter'
 
-  // Draw every element nine times so the tile wraps seamlessly.
-  const wrap = (fn: () => void): void => {
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        g.save()
-        g.translate(dx * S, dy * S)
-        fn()
-        g.restore()
-      }
+  // G — blur each repair once on a bounded scratch canvas, then copy its
+  // pixels across the tile edges. Keep full resolution for the soft edges.
+  const patch = makeCanvas(1, 1)
+  const patchCtx = ctx2d(patch)
+  const repairs = [
+    {
+      count: 20,
+      width: [7, 24],
+      height: [4, 12],
+      angle: 0.5,
+      alpha: [0.45, 0.95],
+      feather: 0.14,
+    },
+    {
+      count: 34,
+      width: [0.8, 3.4],
+      height: [0.6, 2.6],
+      angle: 0.6,
+      alpha: [0.55, 1],
+      feather: 0.05,
+    },
+  ] as const
+  for (const {
+    count,
+    width: [minW, maxW],
+    height: [minH, maxH],
+    angle,
+    alpha,
+    feather,
+  } of repairs) {
+    const blur = Math.round(m(feather))
+    const pad = blur * 3 + 2
+    const maxSide = Math.ceil(m(Math.hypot(maxW, maxH))) + pad * 2 + 2
+    patch.width = patch.height = maxSide
+    for (let i = 0; i < count; i++) {
+      const x = rng() * S
+      const y = rng() * S
+      const w = rng.range(m(minW), m(maxW))
+      const h = rng.range(m(minH), m(maxH))
+      const rot = rng.range(-angle, angle)
+      const a = rng.range(alpha[0], alpha[1])
+      const cos = Math.cos(rot)
+      const sin = Math.abs(Math.sin(rot))
+      const rx = (w * cos + h * sin) / 2 + pad
+      const ry = (w * sin + h * cos) / 2 + pad
+      const left = Math.floor(x - rx)
+      const top = Math.floor(y - ry)
+      const right = Math.ceil(x + rx)
+      const bottom = Math.ceil(y + ry)
+      const width = right - left
+      const height = bottom - top
+      patchCtx.clearRect(0, 0, width, height)
+      patchCtx.save()
+      patchCtx.translate(x - left, y - top)
+      patchCtx.rotate(rot)
+      if ('filter' in patchCtx) patchCtx.filter = `blur(${blur}px)`
+      patchCtx.fillStyle = `rgba(0,255,0,${a})`
+      patchCtx.fillRect(-w / 2, -h / 2, w, h)
+      patchCtx.restore()
+      wrap(S, left, top, right, bottom, (dx, dy) => {
+        g.drawImage(
+          patch,
+          0,
+          0,
+          width,
+          height,
+          left + dx,
+          top + dy,
+          width,
+          height,
+        )
+      })
     }
   }
 
-  // B — smooth macro tone drift.
-  for (let i = 0; i < 70; i++) {
-    const x = rng() * S,
-      y = rng() * S,
-      r = rng.range(m(3.3), m(14))
-    const a = rng.range(0.05, 0.3)
-    wrap(() => {
-      const grd = g.createRadialGradient(x, y, 0, x, y, r)
-      grd.addColorStop(0, `rgba(0,0,255,${a})`)
-      grd.addColorStop(1, 'rgba(0,0,255,0)')
-      g.fillStyle = grd
-      g.fillRect(x - r, y - r, r * 2, r * 2)
-    })
-  }
-
-  // G — resurfaced patches: soft-edged slabs at shallow angles, plus a family
-  // of small dug-out repairs. 16 big slabs alone put roughly one patch per 140
-  // square metres, which from an establishing shot is one event per half a
-  // kilometre of road — nothing to look at. A used circuit carries both scales.
-  try {
-    g.filter = `blur(${Math.round(m(0.14))}px)`
-  } catch {
-    /* older canvas */
-  }
-  for (let i = 0; i < 20; i++) {
-    const x = rng() * S,
-      y = rng() * S
-    const w = rng.range(m(7), m(24)),
-      h = rng.range(m(4), m(12))
-    const rot = rng.range(-0.5, 0.5)
-    const a = rng.range(0.45, 0.95)
-    wrap(() => {
-      g.save()
-      g.translate(x, y)
-      g.rotate(rot)
-      g.fillStyle = `rgba(0,255,0,${a})`
-      g.fillRect(-w / 2, -h / 2, w, h)
-      g.restore()
-    })
-  }
-  try {
-    g.filter = `blur(${Math.round(m(0.05))}px)`
-  } catch {
-    /* older canvas */
-  }
-  for (let i = 0; i < 34; i++) {
-    const x = rng() * S,
-      y = rng() * S
-    const w = rng.range(m(0.8), m(3.4)),
-      h = rng.range(m(0.6), m(2.6))
-    const rot = rng.range(-0.6, 0.6)
-    const a = rng.range(0.55, 1.0)
-    wrap(() => {
-      g.save()
-      g.translate(x, y)
-      g.rotate(rot)
-      g.fillStyle = `rgba(0,255,0,${a})`
-      g.fillRect(-w / 2, -h / 2, w, h)
-      g.restore()
-    })
-  }
-  try {
-    g.filter = 'none'
-  } catch {
-    /* ignore */
-  }
-
-  // R — CRACK SEAL. A crack in a bound layer is a nearly straight fracture: it
-  // propagates along the stress field, not at random. The old walk turned up to
-  // 48 deg per SEGMENT (~20-45 deg per metre) and drew 5-8 cm-wide loops and
-  // figure-eights, which is what made the tarmac look doodled on in biro.
-  // Cap the turn at 5 deg/m and run the cracks long and straight.
-  //
-  // WIDTH IS THE SEALANT BAND, NOT THE CRACK. A 40-90 mm line is 2-4 px on this
-  // tile and about a fifth of a pixel from an establishing camera: it mips into
-  // nothing, which is why r3's tarmac had no seam network left at wide and tv
-  // range at all. Overband crack sealing lays a 100-200 mm band of bitumen over
-  // the fracture and that is what you actually see from a helicopter. Each run
-  // is drawn twice — a wide, weak weathering halo that survives to any mip, and
-  // the sharp band inside it — and branches off the trunk the way a reflective
-  // crack network really propagates.
+  // R — limit turns to 5° per metre. A wider halo keeps seals visible in distant mips.
   g.lineCap = 'round'
   g.lineJoin = 'round'
   const MAX_TURN_PER_M = (5 * Math.PI) / 180
@@ -169,16 +193,28 @@ function create(): THREE.CanvasTexture<Canvas2D> {
     r: { path: Array<[number, number]>; lw: number; a: number },
     widthScale: number,
     alphaScale: number,
-  ): void =>
-    wrap(() => {
-      g.strokeStyle = `rgba(255,0,0,${Math.min(1, r.a * alphaScale)})`
-      g.lineWidth = r.lw * widthScale
+  ): void => {
+    g.strokeStyle = `rgba(255,0,0,${Math.min(1, r.a * alphaScale)})`
+    g.lineWidth = r.lw * widthScale
+    let left = Infinity
+    let right = -Infinity
+    let top = Infinity
+    let bottom = -Infinity
+    for (const [x, y] of r.path) {
+      left = Math.min(left, x)
+      right = Math.max(right, x)
+      top = Math.min(top, y)
+      bottom = Math.max(bottom, y)
+    }
+    const pad = g.lineWidth / 2 + 1
+    wrap(S, left - pad, top - pad, right + pad, bottom + pad, (dx, dy) => {
       g.beginPath()
-      g.moveTo(r.path[0][0], r.path[0][1])
+      g.moveTo(r.path[0][0] + dx, r.path[0][1] + dy)
       for (let k = 1; k < r.path.length; k++)
-        g.lineTo(r.path[k][0], r.path[k][1])
+        g.lineTo(r.path[k][0] + dx, r.path[k][1] + dy)
       g.stroke()
     })
+  }
   for (const r of runs) stroke(r, 2.9, 0.26) // weathering halo
   for (const r of runs) stroke(r, 1.0, 1.0) // sealant band
 

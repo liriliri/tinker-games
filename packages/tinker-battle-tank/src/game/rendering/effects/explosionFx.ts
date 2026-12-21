@@ -1,5 +1,5 @@
 import { explosion } from 'tinker-share/shaders/effects/explosion'
-import { steel } from 'tinker-share/textures/materials/steel'
+import { steel, type SteelMaps } from 'tinker-share/textures/materials/steel'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import random from 'licia/random'
@@ -269,7 +269,6 @@ export class ExplosionSystem {
   private readonly add: SoftParticles
   private readonly metalPieces: MetalPiece[] = []
   private readonly emberPieces: EmberPiece[] = []
-  private readonly metalMaps = steel.create({ size: 64 })
   private readonly metalMesh: THREE.InstancedMesh
   private readonly emberMesh: THREE.InstancedMesh
   private readonly lights: LightSlot[] = []
@@ -285,14 +284,17 @@ export class ExplosionSystem {
   private readonly lookTarget = new THREE.Vector3()
   private readonly up = new THREE.Vector3(0, 1, 0)
 
-  constructor(private readonly scene: THREE.Scene) {
+  constructor(
+    private readonly scene: THREE.Scene,
+    private readonly metalMaps: SteelMaps,
+  ) {
     this.alpha = new SoftParticles(MAX_ALPHA, false)
     this.add = new SoftParticles(MAX_ADD, true)
     this.scene.add(this.alpha.mesh, this.add.mesh)
 
     const geo = new THREE.BoxGeometry(1, 0.35, 1)
     geo.setAttribute('uv2', geo.attributes.uv.clone())
-    const material = createSteelMaterial(this.metalMaps)
+    const material = createSteelMaterial(metalMaps)
     this.metalMesh = new THREE.InstancedMesh(geo, material, MAX_METAL)
     this.metalMesh.castShadow = true
     this.metalMesh.receiveShadow = true

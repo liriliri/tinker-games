@@ -9,10 +9,9 @@ import {
   MAX_SNOW_RUTS,
   type SnowRutUniforms,
 } from 'tinker-share/shaders/surfaces/snow'
-import { wetness } from 'tinker-share/textures/masks/wetness'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
-import random from 'licia/random'
+import { bakeWetGround } from '../textures'
 import { TRACK_HALF_WIDTH_REF } from '../models/tanks'
 
 const SNOW_RUT_LIFE = 2.4
@@ -77,10 +76,12 @@ export interface WetGroundSystem {
  * Wet mask covers the playfield once (world XZ ∈ [-half, half] → UV 0..1).
  * Only the arena slab should use the wet shader — apron outside steel stays dry.
  */
-export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
-  let maskBundle = wetness.create({ size: 256, seed: random(0, 1e9) })
-  let maskData = maskBundle.data
-  let maskSize = maskBundle.size
+export function createWetGroundSystem(
+  fieldSize: number,
+  initialMask: Awaited<ReturnType<typeof bakeWetGround>>,
+): WetGroundSystem {
+  let maskBundle = initialMask
+  let revision = 0
   // Map field world XZ so ±halfField → UV 0..1.
   const maskScale = 1 / fieldSize
   const ripples = Array.from(
@@ -107,7 +108,7 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
   const uniforms: WetUniforms = {
     uTime: { value: 0 },
     uWetG: { value: 1 },
-    uMask: { value: maskBundle.texture },
+    uMask: { value: maskBundle.result.texture },
     uMaskScale: { value: maskScale },
     uRiverMask: { value: riverMask.texture },
     uRiverCut: { value: 0 },
@@ -147,6 +148,7 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
   >()
 
   const sampleHeight = (worldX: number, worldZ: number) => {
+    const { data: maskData, size: maskSize } = maskBundle.result
     let u = worldX * maskScale + 0.5
     let v = worldZ * maskScale + 0.5
     u = ((u % 1) + 1) % 1
@@ -270,13 +272,19 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
     snowRutUniforms,
     hideMeshes: [],
     reshuffle() {
-      const prev = maskBundle
-      maskBundle = wetness.create({ size: 256, seed: random(0, 1e9) })
-      maskData = maskBundle.data
-      maskSize = maskBundle.size
-      uniforms.uMask.value = maskBundle.texture
-      wetness.dispose(prev)
       clearMarks()
+      const requested = ++revision
+      void bakeWetGround()
+        .then((baked) => {
+          if (requested !== revision) {
+            baked.dispose()
+            return
+          }
+          maskBundle.dispose()
+          maskBundle = baked
+          uniforms.uMask.value = baked.result.texture
+        })
+        .catch((error) => console.warn('Wet ground texture failed', error))
     },
     setSnowCells(snows) {
       snowCells = snows
@@ -473,7 +481,8 @@ export function createWetGroundSystem(fieldSize: number): WetGroundSystem {
       }
     },
     dispose() {
-      wetness.dispose(maskBundle)
+      revision++
+      maskBundle.dispose()
       riverMask.texture.dispose()
     },
   }

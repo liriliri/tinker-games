@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { bakeTexture } from '../lib/three/bakeTexture'
 import { textures } from '../textures/catalog'
 import { mapsToMaterial } from '../textures/share/surface'
 import type { TextureInfo, TextureResult } from '../textures/types'
@@ -74,7 +75,9 @@ export function materials(environment: () => T.Texture): Model[] {
         preview: { elevation: info.type === 'surface' ? 0.18 : 0 },
         async create() {
           const definition = await info.load()
-          const result = definition.create({ size: info.preview?.size })
+          const { result, dispose } = await bakeTexture(definition, {
+            size: info.preview?.size,
+          })
           const root = previewMesh(info, result, environment)
           return {
             root,
@@ -83,7 +86,7 @@ export function materials(environment: () => T.Texture): Model[] {
             dispose() {
               root.geometry.dispose()
               root.material.dispose()
-              definition.dispose(result)
+              dispose()
             },
           }
         },

@@ -19,6 +19,8 @@
     "./lib/i18n": "./src/lib/i18n.ts",
     "./lib/math": "./src/lib/math.ts",
     "./lib/scale": "./src/lib/scale.ts",
+    "./lib/three/bakeTexture": "./src/lib/three/bakeTexture.ts",
+    "./lib/three/textureTransfer": "./src/lib/three/textureTransfer.ts",
     "./lib/three/geometry": "./src/lib/three/geometry.ts",
     "./lib/three/shadow": "./src/lib/three/shadow.ts",
     "./models/*": "./src/models/*/index.ts",

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { canvas2d, type Canvas2D } from 'tinker-share/textures/share/canvas'
+import { canvas2d, type Canvas2D } from '../../textures/share/canvas'
 
 interface DataImage {
   data: Uint8Array

@@ -11,8 +11,7 @@ function branch(parent: HTMLElement, label: string) {
   summary.append(label, count)
   details.append(summary)
   parent.append(details)
-  details.open = true
-  let expanded = true
+  let expanded = false
   let filtering = false
   return {
     details,
@@ -130,6 +129,11 @@ export class Library<T extends Item> extends Component {
       },
     )
     this.listen('input', 'input', filter)
+    let group = initial.button.closest('details')
+    while (group) {
+      group.open = true
+      group = group.parentElement?.closest('details') ?? null
+    }
     switchTo()
   }
 }

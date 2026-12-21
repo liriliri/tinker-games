@@ -1,4 +1,4 @@
-import { rock } from 'tinker-share/textures/terrain/rock'
+import type { SurfaceMaps } from 'tinker-share/textures/share/texture'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import each from 'licia/each'
@@ -62,15 +62,22 @@ interface BeachRocks {
 
 /** Scatter irregular stones on the sand between the quay and open water. */
 export function createBeachRocks(options: {
+  maps: SurfaceMaps
   quayHalf: number
   beachWidth: number
   islandDist: (x: number, z: number) => number
   islandHeight: (x: number, z: number) => number
   count?: number
 }): BeachRocks {
-  const { quayHalf, beachWidth, islandDist, islandHeight, count = 9 } = options
+  const {
+    maps,
+    quayHalf,
+    beachWidth,
+    islandDist,
+    islandHeight,
+    count = 9,
+  } = options
 
-  const maps = rock.create({ size: 256 })
   maps.map.repeat.set(1.4, 1.4)
   maps.roughnessMap.repeat.copy(maps.map.repeat)
   maps.normalMap.repeat.copy(maps.map.repeat)

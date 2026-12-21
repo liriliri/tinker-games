@@ -1,4 +1,4 @@
-import { brick } from 'tinker-share/textures/materials/brick'
+import { brick, type BrickMaps } from 'tinker-share/textures/materials/brick'
 import * as THREE from 'three'
 import random from 'licia/random'
 import type { Direction } from '../../types'
@@ -55,7 +55,6 @@ function directionKick(direction: Direction): { dx: number; dz: number } {
  */
 export class BrickDebrisSystem {
   private readonly mesh: THREE.InstancedMesh
-  private readonly maps = brick.create({ size: 64 })
   private readonly pieces: DebrisPiece[] = []
   private readonly matrix = new THREE.Matrix4()
   private readonly position = new THREE.Vector3()
@@ -65,10 +64,13 @@ export class BrickDebrisSystem {
   private readonly color = new THREE.Color()
   private groundY = 0
 
-  constructor(private readonly scene: THREE.Scene) {
+  constructor(
+    private readonly scene: THREE.Scene,
+    private readonly maps: BrickMaps,
+  ) {
     const geometry = new THREE.BoxGeometry(1, 1, 1)
     geometry.setAttribute('uv2', geometry.attributes.uv.clone())
-    const material = createBrickMaterial(this.maps)
+    const material = createBrickMaterial(maps)
     this.mesh = new THREE.InstancedMesh(geometry, material, MAX_DEBRIS)
     this.mesh.castShadow = true
     this.mesh.receiveShadow = true
