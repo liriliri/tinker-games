@@ -51,7 +51,7 @@ const _fwd = new THREE.Vector3()
 const _tmp = new THREE.Vector3()
 
 /** Camera modes bolted to the car: onboard treatment (long shutter, vanishing-point smear). */
-const ONBOARD_MODES = new Set(['chase', 'cockpit', 'halo', 'bumper'])
+const ONBOARD_MODES = new Set(['chase', 'highChase', 'cockpit', 'bumper'])
 
 // Screen-size tiers are measured in CSS pixels so they work across viewports.
 const CAR_LOD_PX = [280, 160, 60]
@@ -884,7 +884,6 @@ export class Engine {
       driver: this.player.model.driver.root,
     }
     this.rig.follow(this._target)
-    this.rig.setMode('chase')
 
     this.hud = this.ui.createHud({ circuit: this.circuit })
     this.hud.resize(width, height, Math.min(window.devicePixelRatio || 1, 2))
@@ -895,7 +894,7 @@ export class Engine {
     this.audio.attachPlayer(this.player.vehicle)
 
     // Audio needs the world to spatialise opponents, occlude behind stands and
-    // pick the cockpit/TV mix. Everything it reads is read-only.
+    // pick the camera mix. Everything it reads is read-only.
     this.audio.attachWorld({
       camera: this.camera,
       rig: this.rig,
@@ -914,7 +913,7 @@ export class Engine {
     })
     this.session._bindEngine()
     this.ui.attachSession(this.session)
-    this.session.beginSession('race', { lights: true, formation: false })
+    this.session.beginSession('race', { formation: false })
 
     this.postfx = new PostFX(this.renderer, this.scene, this.camera, {
       msaa: 0,
@@ -988,6 +987,7 @@ export class Engine {
     window.addEventListener('resize', this._onResize)
 
     this.input.on('camera', () => {
+      if (this.frozen) return
       this.rig.cycleMode()
       this._camCut = true
     })
@@ -1152,17 +1152,6 @@ export class Engine {
     )
     this.rig.update(dt)
 
-    // LONG LENS => SHALLOW DEPTH OF FIELD, and for `tv` that is not a garnish:
-    // a world-feed
-    // corner camera is a 60-100x box lens wide open, so the catch fence and
-    // skyline are outside the depth of field.
-    const longLens = this.rig.mode === 'tv'
-    const dof = this.postfx.settings.dof
-    if (dof.enabled !== longLens) {
-      dof.enabled = longLens
-      dof.aperture = 0.0009
-      dof.maxblur = 0.007
-    }
     // `rig.focusDistance` is the live subject distance; a rig-driven DOF shot
     // must track it
     // or the subject drifts out of focus, and `postfx.render` re-derives the
@@ -1198,7 +1187,7 @@ export class Engine {
 
     this.lighting.update(dt, player.position)
 
-    // A hard cut (tv tower change, restage, rig.snap) teleports the camera, and
+    // A hard cut (restage or rig.snap) teleports the camera, and
     // the TAA
     // history and motion-blur velocity buffer describe the OLD view — detect
     // the teleport from the camera's own displacement.
@@ -1255,24 +1244,9 @@ export class Engine {
     )
 
     // MOTION BLUR FOLLOWS THE CAMERA, NOT THE CAR. The radial term in
-    // `postfx`'s motion
-    // pass smears the WHOLE frame away from a vanishing point; driving it off
-    // `player.speed` gave a static tower full-strength smear while the camera
-    // sat still.
-    // The cars' own streaks come from the velocity buffer. So measure the
-    // camera's
-    // forward ground speed: chase and cockpit get the full effect, tv/hero/wide
-    // none,
-    // and the vanishing point goes where the camera is going.
+    // Drive radial blur from the camera's forward speed. The velocity buffer
+    // handles the cars' own motion.
     const along = Math.max(0, _camVel.dot(fwd))
-    // SHUTTER ANGLE BELONGS TO THE LENS, NOT TO THE CAR. A long lens panning
-    // with a car
-    // at 100 m/s moves the ENTIRE background across the frame, so at a 0.42
-    // shutter and a
-    // 14 px ceiling the `tv` and `wide` frames came out uniformly smeared. A
-    // real
-    // world-feed camera runs about 1/500 s: the pan is crisp, only the wheels
-    // streak.
     const onboard = ONBOARD_MODES.has(this.rig.mode)
     // SHUTTER CALIBRATION. 0.42 / 13 px put a ~49 px near-field ceiling on a
     // 900-line

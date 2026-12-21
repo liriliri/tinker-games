@@ -40,6 +40,7 @@ export class GameUI extends Component {
       this.engine?.audio?.setMasterVolume?.(volume)
     },
   }
+  private drivingCamera = 'chase'
   private _attractT: number | null = null
   private _settingsFrom: Screen | null = null
 
@@ -96,15 +97,13 @@ export class GameUI extends Component {
     this.hidden = new URLSearchParams(location.search).get('ui') === '0'
 
     this.config = {
-      format: 'quick',
+      sessionType: 'race',
       driver: 0,
       livery: 0,
       difficulty: 'pro',
       laps: session.totalLaps,
-      gridSlot: 0, // 0 = whatever the seeded qualifying gave you
-      camera: 'chase',
+      gridSlot: 0, // 0 = use the seeded starting grid
       hud: true,
-      glass: true,
       volume: 0.7,
       assists: true,
       quality: DEFAULT_QUALITY,
@@ -138,7 +137,7 @@ export class GameUI extends Component {
     if (
       this.visible &&
       this._attractT != null &&
-      this.engine?.rig.mode === 'hero'
+      this.engine?.rig.mode === 'menu'
     ) {
       this._attractT += dt
       this.engine.rig.orbitAngle =
@@ -146,7 +145,7 @@ export class GameUI extends Component {
     }
   }
 
-  /** Attract mode: the sim is frozen on a formed-up grid and the hero rig makes a slow three-quarter orbit of the player car, so the menu sits over a live render. */
+  /** Freeze the grid and frame the player car behind the menu. */
   private _enterAttract() {
     const e = this.engine
     if (!e) return
@@ -163,23 +162,9 @@ export class GameUI extends Component {
       })
     })
     e.field.syncModels()
-    e.rig.setMode('hero')
-    // Nearly head-on to the pole car (a ≈ π/2 is dead ahead of the nose), at
-    // wing height, on a long lens. Framed by eye: this puts the hero car in the
-    // right two thirds with the second column of the grid receding diagonally
-    // away behind the menu, and leaves the left column clean for the menu.
-    e.rig.orbitAngleTrim = 0.3
+    if (e.rig.mode !== 'menu') this.drivingCamera = e.rig.mode
+    e.rig.setMode('menu')
     e.rig.orbitAngle = ATTRACT_ANGLE
-    e.rig.orbitRadius = 11.5
-    e.rig.orbitHeight = 1.55
-    e.rig.orbitDolly = 0.25
-    // `orbitLead` shifts the subject the OPPOSITE way to what its name suggests
-    // from this angle: negative pushes the car right, off the menu.
-    e.rig.orbitLead = -0.28
-    e.rig.orbitFov = 29
-    // The rig's own drift accumulates without bound, which would rotate this
-    // composition right round inside a minute. The sway below owns the angle.
-    e.rig.orbitSpeed = 0
     this._attractT = 0
     e.rig.snap()
     e.rig.update(1 / 60)
@@ -189,11 +174,12 @@ export class GameUI extends Component {
   private _leaveAttract() {
     const e = this.engine
     if (!e) return
+    this._attractT = null
     e.input.reset()
     e.frozen = false
     this.session.paused = false
     e.hud?.setVisible?.(this.config.hud)
-    e.rig?.setMode?.(this.config.camera)
+    if (e.rig.mode === 'menu') e.rig.setMode(this.drivingCamera, true)
     e.audio?.resume?.()
   }
 
@@ -251,7 +237,7 @@ export class GameUI extends Component {
     >
     config[group] = numeric.includes(group)
       ? parseInt(value, 10)
-      : group === 'hud' || group === 'glass' || group === 'assists'
+      : group === 'hud' || group === 'assists'
         ? value === '1'
         : value
     const container = el.closest('[data-group]')!
@@ -267,20 +253,11 @@ export class GameUI extends Component {
     const c = this.config
     if (!e) return
     switch (group) {
-      case 'difficulty':
-        this.session.setDifficulty(c.difficulty)
-        break
-      case 'camera':
-        e.rig?.setMode?.(c.camera)
-        break
       case 'hud':
         e.hud?.setVisible?.(c.hud && !this.visible)
         break
-      case 'glass':
-        e.hud?.setGlass?.(c.glass)
-        break
       case 'assists':
-        this.session.setDifficulty(c.difficulty, c.assists)
+        this.session.setAssists(c.assists)
         break
       case 'quality':
         e.setQuality(c.quality)
@@ -294,12 +271,10 @@ export class GameUI extends Component {
   }
 
   private _act(action: string): void {
-    const s = this.session
     switch (action) {
       case 'quick':
-      case 'grandPrix':
       case 'timeTrial':
-        this.config.format = action
+        this.config.sessionType = action === 'quick' ? 'race' : 'timeTrial'
         this.show('setup')
         break
       case 'settings':
@@ -322,11 +297,6 @@ export class GameUI extends Component {
       case 'restart':
         this._startSession()
         break
-      case 'next':
-        s.advanceWeekend()
-        this.hide()
-        this._flashIntro(s.def.labelKey)
-        break
       default:
         break
     }
@@ -336,29 +306,13 @@ export class GameUI extends Component {
     const s = this.session
     const c = this.config
     const e = this.engine
-    s.totalLaps = c.laps
     e?.configureGrid(c.driver, c.livery)
     s.setDifficulty(c.difficulty, c.assists)
-    if (e) {
-      e.hud?.setVisible?.(c.hud)
-      e.hud?.setGlass?.(c.glass)
-      e.rig?.setMode?.(c.camera)
-      // Hand the hero rig its own defaults back after attract mode borrowed it.
-      if (e.rig) {
-        e.rig.orbitSpeed = 0.22
-        e.rig.orbitAngleTrim = 0.42
-        e.rig.orbitRadius = 9.4
-        e.rig.orbitHeight = 0.66
-        e.rig.orbitDolly = 1
-        e.rig.orbitLead = 0.06
-        e.rig.orbitFov = 33
-      }
-      this._attractT = null
-      e.audio?.setMasterVolume?.(c.volume)
-      e.audio?.resume?.()
-    }
-    s.playerSlot = c.gridSlot > 0 ? c.gridSlot : null
-    s.beginWeekend(c.format, { laps: c.laps, playerSlot: s.playerSlot })
+    e?.audio?.setMasterVolume?.(c.volume)
+    s.beginSession(c.sessionType, {
+      laps: c.laps,
+      playerSlot: c.gridSlot > 0 ? c.gridSlot : null,
+    })
     this.hide()
     this._flashIntro(s.def.labelKey)
   }

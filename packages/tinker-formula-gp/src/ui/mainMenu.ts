@@ -13,10 +13,9 @@ export class MainMenu extends MenuPanel {
   ) {
     const c = session.circuit
     const items = [
-      ['1', 'quickRace', `${config.laps} ${t('laps')}`, 'quick'],
-      ['2', 'raceWeekend', t('weekendSchedule'), 'grandPrix'],
-      ['3', 'timeTrial', t('solo'), 'timeTrial'],
-      ['4', 'settings', '', 'settings'],
+      ['quickRace', `${config.laps} ${t('laps')}`, 'quick'],
+      ['timeTrial', t('solo'), 'timeTrial'],
+      ['settings', '', 'settings'],
     ]
     super(
       container,
@@ -27,9 +26,9 @@ export class MainMenu extends MenuPanel {
       <div class="menu">
         ${items
           .map(
-            ([k, title, d, act], i) => `
+            ([title, d, act], i) => `
           <div class="item${i === 0 ? ' sel' : ''}" data-act="${act}">
-            <span class="k num">${k}</span><span class="t">${t(title)}</span><span class="d">${d}</span>
+            <span class="t">${t(title)}</span><span class="d">${d}</span>
           </div>`,
           )
           .join('')}

@@ -51,11 +51,6 @@ export interface FollowTarget {
   telemetry?: CameraTelemetry | null
 }
 
-export interface SetModeOptions {
-  instant?: boolean
-  transition?: number
-}
-
 /** Constructor options for `CameraRig`. */
 export interface CameraRigOptions {
   circuit?: CameraCircuit | null
@@ -96,22 +91,6 @@ export interface CockpitTunables {
 /** Per-rig copies of the car-local mount points. */
 export interface CameraMounts {
   cockpitEye: THREE.Vector3
-  haloCam: THREE.Vector3
-  tcam: THREE.Vector3
   bumper: THREE.Vector3
   chaseFocus: THREE.Vector3
-}
-
-/** One entry in the generated world-feed camera plan. */
-export interface TvCamera {
-  s: number
-  aimS: number
-  position: THREE.Vector3
-  side: number
-  kind: 'apron' | 'tower' | 'straight'
-  lead: number
-  trail: number
-  seed: number
-  minFov: number
-  maxFov: number
 }

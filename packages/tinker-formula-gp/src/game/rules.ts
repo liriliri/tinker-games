@@ -1,4 +1,4 @@
-/** Weekend format, points, tyre compounds and the pure helpers race control shares. */
+/** Session rules, points, tyre compounds and the pure helpers race control shares. */
 import isFinite from 'licia/isFinite'
 import lpad from 'licia/lpad'
 import { type TyreCompound } from 'tinker-share/models/vehicles/formula1'
@@ -6,7 +6,7 @@ import type {
   DifficultyDef,
   SessionDef,
   TyreSpec,
-  WeekendFormat,
+  SessionType,
 } from './types'
 
 export const POINTS: number[] = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]
@@ -81,87 +81,18 @@ export const DIFFICULTIES: Record<string, DifficultyDef> = {
   },
 }
 
-/** Session definitions. `minutes` is wall-clock length; qualifying knockouts eliminate `drop` cars from the back of the timesheet when the clock expires. */
-export const SESSION_DEFS: Record<string, SessionDef> = {
-  practice: {
-    key: 'practice',
-    labelKey: 'sessionFreePractice',
-    short: 'FP',
-    timed: true,
-    minutes: 6,
-    drop: 0,
-    flyingStart: true,
-  },
-  q1: {
-    key: 'q1',
-    labelKey: 'sessionQualifying1',
-    short: 'Q1',
-    timed: true,
-    minutes: 5,
-    drop: 5,
-    flyingStart: true,
-  },
-  q2: {
-    key: 'q2',
-    labelKey: 'sessionQualifying2',
-    short: 'Q2',
-    timed: true,
-    minutes: 4,
-    drop: 5,
-    flyingStart: true,
-  },
-  q3: {
-    key: 'q3',
-    labelKey: 'sessionQualifying3',
-    short: 'Q3',
-    timed: true,
-    minutes: 3.5,
-    drop: 0,
-    flyingStart: true,
-  },
+export const SESSION_DEFS: Record<SessionType, SessionDef> = {
   race: {
-    key: 'race',
     labelKey: 'sessionGrandPrix',
-    short: 'RACE',
     timed: false,
     minutes: 0,
-    drop: 0,
-    flyingStart: false,
   },
   timeTrial: {
-    key: 'timeTrial',
     labelKey: 'timeTrial',
-    short: 'TT',
     timed: true,
     minutes: 10,
-    drop: 0,
-    flyingStart: true,
     solo: true,
   },
-}
-
-/** The camera modes the setup screen offers, with their message keys. */
-export const CAMERA_OPTIONS = [
-  { id: 'chase', labelKey: 'cameraChase' },
-  { id: 'cockpit', labelKey: 'cameraCockpit' },
-  { id: 'halo', labelKey: 'cameraHalo' },
-  { id: 'bumper', labelKey: 'cameraBumper' },
-  { id: 'tv', labelKey: 'cameraTv' },
-  { id: 'hero', labelKey: 'cameraHero' },
-  { id: 'wide', labelKey: 'cameraWide' },
-]
-
-export const WEEKEND_FORMATS: Record<string, WeekendFormat> = {
-  quick: { labelKey: 'quickRace', sessions: ['race'] },
-  grandPrix: {
-    labelKey: 'raceWeekend',
-    sessions: ['practice', 'q1', 'q2', 'q3', 'race'],
-  },
-  sprint: {
-    labelKey: 'sprintWeekend',
-    sessions: ['practice', 'q1', 'q2', 'q3', 'race'],
-  },
-  timeTrial: { labelKey: 'timeTrial', sessions: ['timeTrial'] },
 }
 
 /** Marshal-flag atlas cells, as painted by `environment.js#flagTexture`. */
@@ -199,13 +130,6 @@ export function forwardDelta(a: number, b: number, L: number) {
 export function formatDelta(d: number): string {
   if (!isFinite(d)) return ''
   return `${d >= 0 ? '+' : '-'}${Math.abs(d).toFixed(3)}`
-}
-
-export function formatClock(seconds: number): string {
-  if (!isFinite(seconds) || seconds < 0) seconds = 0
-  const m = Math.floor(seconds / 60)
-  const s = Math.floor(seconds - m * 60)
-  return `${m}:${lpad(String(s), 2, '0')}`
 }
 
 /** A race distance, not a lap. `formatLapTime` has no hours field, so a full grand prix reads "63:12.480" instead of "1:03:12.480". */

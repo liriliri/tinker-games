@@ -54,7 +54,7 @@ export class HUD {
   ctx: CanvasRenderingContext2D
 
   visible = true
-  glassOn: boolean
+  private readonly supportsGlass: boolean
   w = 0
   h = 0
   dpr = 1
@@ -114,9 +114,10 @@ export class HUD {
     this.ctx = ctx
 
     this.visible = true
-    this.glassOn = !!(
+    this.supportsGlass = !!(
       typeof CSS !== 'undefined' &&
-      CSS.supports?.('backdrop-filter', 'blur(4px)')
+      (CSS.supports('backdrop-filter', 'blur(4px)') ||
+        CSS.supports('-webkit-backdrop-filter', 'blur(4px)'))
     )
     this.w = 0
     this.h = 0
@@ -161,12 +162,6 @@ export class HUD {
       this._toasts.length = 0
       this._slotOpen = 0
     }
-  }
-
-  /** Frosted backdrop panels. Cheap on desktop GPUs; switchable for low-end. */
-  setGlass(on: boolean): void {
-    this.glassOn = !!on
-    if (!on) for (const g of this._glassPool.values()) g.style.display = 'none'
   }
 
   resize(
@@ -314,7 +309,7 @@ export class HUD {
     blur = PANEL_BLUR,
     r = 0,
   ): void {
-    if (!this.glassOn) return
+    if (!this.supportsGlass) return
     let el = this._glassPool.get(id)
     if (!el) {
       el = document.createElement('div')

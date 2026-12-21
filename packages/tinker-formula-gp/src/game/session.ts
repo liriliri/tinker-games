@@ -1,5 +1,5 @@
 import { t, tf } from 'tinker-share/lib/i18n'
-/** Race control — the authoritative session state for one weekend. */
+/** Race control — the authoritative session state for one session. */
 import * as THREE from 'three'
 import { formatLapTime, formatGap } from '../ui/hud'
 import type { CarDot } from '../ui/hudTypes'
@@ -26,6 +26,7 @@ import type {
   RaceSnapshot,
   ReferenceLap,
   SessionDef,
+  SessionType,
   StrategyPlan,
   StrategyStop,
 } from './types'
@@ -43,8 +44,6 @@ import {
   TRACK_LIMIT_HOLD,
   TRACK_LIMIT_MARGIN,
   TYRES,
-  WEEKEND_FORMATS,
-  formatClock,
   formatDelta,
   formatRaceTime,
   forwardDelta,
@@ -85,18 +84,10 @@ export class RaceSession {
   declare raceStart: number
   declare leaderFinishTime: number
 
-  declare format: string
-  declare weekend: string[]
-  declare weekendIndex: number
-  declare sessionType: string
+  declare sessionType: SessionType
   declare def: SessionDef
   declare sessionRemaining: number
-  declare eliminated: Set<number>
   declare gridOrder: number[]
-  declare gridTimes?: number[]
-  declare playerSlot?: number | null
-  declare qualifyingResult?: ClassificationRow[] | null
-  declare championship?: Map<number, number>
 
   declare sectorFlags: string[]
   declare incidents: Incident[]
@@ -131,8 +122,6 @@ export class RaceSession {
     field = null,
     environment = null,
     engine = null,
-    sessionType = 'race',
-    format = 'quick',
     difficulty = 'pro',
     seed = 7,
     onClassified,
@@ -163,13 +152,9 @@ export class RaceSession {
     this.raceStart = 0
     this.leaderFinishTime = Infinity
 
-    this.format = WEEKEND_FORMATS[format] ? format : 'quick'
-    this.weekend = [...WEEKEND_FORMATS[this.format].sessions]
-    this.weekendIndex = 0
-    this.sessionType = sessionType
-    this.def = SESSION_DEFS[sessionType] ?? SESSION_DEFS.race
+    this.sessionType = 'race'
+    this.def = SESSION_DEFS.race
     this.sessionRemaining = this.def.minutes * 60
-    this.eliminated = new Set() // driver indices knocked out of qualifying
     this.gridOrder = cars.map((_, i) => i)
 
     this.sectorFlags = ['green', 'green', 'green']
@@ -264,7 +249,7 @@ export class RaceSession {
       warnings: 0,
       offTrackTimer: 0,
       blue: false,
-      out: false, // eliminated from qualifying / in the garage
+      out: false, // in the garage
       finished: false,
       finishTime: Infinity,
       jumpStart: false,
@@ -272,7 +257,6 @@ export class RaceSession {
       parkLat: 0,
       startProgress: 0,
       grid: i + 1,
-      points: 0,
       _L: L,
     }
   }
@@ -359,40 +343,14 @@ export class RaceSession {
     return false
   }
 
-  beginWeekend(
-    format: string = this.format,
-    opts: BeginSessionOptions = {},
-  ): this {
-    this.format = WEEKEND_FORMATS[format] ? format : 'quick'
-    this.weekend = [...WEEKEND_FORMATS[this.format].sessions]
-    this.weekendIndex = 0
-    this.eliminated.clear()
-    this.qualifyingResult = null
-    this.championship = new Map()
-    for (const st of this.state) st.points = 0
-    return this.beginSession(this.weekend[0], opts)
-  }
-
-  advanceWeekend(opts: BeginSessionOptions = {}): boolean {
-    if (this.weekendIndex >= this.weekend.length - 1) return false
-    this.weekendIndex++
-    return this.beginSession(this.weekend[this.weekendIndex], opts) && true
-  }
-
-  get nextSessionType(): string | null {
-    return this.weekendIndex < this.weekend.length - 1
-      ? this.weekend[this.weekendIndex + 1]
-      : null
-  }
-
-  /** Arm a session. Qualifying and practice roll out on a flying lap; the race stages the grid and formation lap. */
-  beginSession(type: string, opts: BeginSessionOptions = {}): this {
+  /** Arm a session. Time trials roll out on a flying lap; the race stages the grid and formation lap. */
+  beginSession(type: SessionType, opts: BeginSessionOptions = {}): this {
     this._bindEngine()
-    const def = SESSION_DEFS[type] ?? SESSION_DEFS.race
+    const def = SESSION_DEFS[type]
     this.sessionType = type
     this.def = def
     this.sessionTime = 0
-    this.sessionRemaining = (opts.minutes ?? def.minutes) * 60
+    this.sessionRemaining = def.minutes * 60
     this.classification = null
     this.fastestLap = null
     this.bestLapOverall = Infinity
@@ -407,16 +365,11 @@ export class RaceSession {
     this._restorePace()
     if (opts.laps) this.totalLaps = opts.laps
 
-    // Everyone who was knocked out of qualifying is back in for the race.
-    if (type === 'race' || type === 'practice') this.eliminated.clear()
-
-    // Reset per-driver state but keep identity and championship points.
     this.state.forEach((st, i) => {
       const fresh = this._makeState(this.cars[i], i)
-      fresh.points = st.points
       fresh.grid = st.grid
       Object.assign(st, fresh)
-      st.out = def.solo ? i !== this.playerIndex : this.eliminated.has(i)
+      st.out = !!def.solo && i !== this.playerIndex
       const car = this.cars[i]
       car.inPit = false
       car.vehicle.drsActive = car.vehicle.drsAvailable = false
@@ -425,22 +378,20 @@ export class RaceSession {
 
     this._syncActive()
     if (type === 'race') this._stageGrid(opts)
-    else this._stageFlying(opts)
+    else this._stageFlying()
 
     this._syncStrategy()
     this._rank()
     return this
   }
 
-  /** A grid nobody qualified for. Ordering by pace reproduces the entry list, teams in pairs; `QUALI_SPREAD` scales the deficit to a qualifying one (~2 s pole to P20), and `playerSlot` (1-based) forces the player into a slot afterwards. */
-  seedGrid({
-    scatter = 0.2,
-    playerSlot = null,
-  }: { scatter?: number; playerSlot?: number | null } = {}): this {
+  /** Seed the grid by estimated pace, then apply the optional 1-based player slot. */
+  private seedGrid(playerSlot: number | null): void {
     const ref = this._reference()
     const lap = ref?.lap ?? 68
-    const QUALI_SPREAD = 1.15
-    const rng = makeRng(hashSeed(`grid:${this.format}:${this.cars.length}`))
+    const scatter = 0.2
+    const PACE_SPREAD = 1.15
+    const rng = makeRng(hashSeed(`grid:quick:${this.cars.length}`))
     const paceOf = (index: number): number =>
       this.cars[index].ai?.persona?.paceScale ?? NaN
     const paces = this.cars
@@ -461,7 +412,7 @@ export class RaceSession {
     const rows = this.state.map((st) => {
       const pace = isFinite(paceOf(st.index)) ? paceOf(st.index) : playerPace
       const t =
-        (1 / clamp(pace, 0.5, 1) - 1) * lap * QUALI_SPREAD +
+        (1 / clamp(pace, 0.5, 1) - 1) * lap * PACE_SPREAD +
         (rng() - 0.5) * 2 * scatter
       return { index: st.index, t }
     })
@@ -474,14 +425,6 @@ export class RaceSession {
       order.splice(want, 0, this.playerIndex)
     }
     this.gridOrder = order
-    // The timesheet that would have produced this grid, pole-relative. A forced
-    // player's own entry is fiction, so it is NaN.
-    const t0 = rows[0].t
-    const byIndex = new Map(rows.map((r) => [r.index, r.t - t0]))
-    this.gridTimes = order.map((i) =>
-      playerSlot != null && i === this.playerIndex ? NaN : byIndex.get(i)!,
-    )
-    return this
   }
 
   get staging(): boolean {
@@ -522,11 +465,7 @@ export class RaceSession {
   }
 
   _stageGrid(opts: BeginSessionOptions = {}): void {
-    // No qualifying result (quick race, or a restart before Saturday) — invent
-    // a believable one.
-    if (opts.seedGrid !== false && !this.qualifyingResult) {
-      this.seedGrid({ playerSlot: opts.playerSlot ?? this.playerSlot ?? null })
-    }
+    this.seedGrid(opts.playerSlot ?? null)
     const order = this.gridOrder
     this._placeOnGrid()
 
@@ -535,7 +474,7 @@ export class RaceSession {
     this.formationLaps = opts.formation === false ? 0 : 1
     const runIn = Math.min(
       this.circuit.length - 40,
-      opts.formationMetres ?? 1150,
+      1150,
     )
     this._formation = {
       t: 0,
@@ -570,7 +509,7 @@ export class RaceSession {
     }
   }
 
-  _stageFlying(_opts: BeginSessionOptions = {}): void {
+  _stageFlying(): void {
     const c = this.circuit
     const n = this.cars.length
     this.cars.forEach((car, i) => {
@@ -617,7 +556,6 @@ export class RaceSession {
 
   assistsEnabled = true
   setDifficulty(key: string, assists = this.assistsEnabled): this {
-    this.assistsEnabled = assists
     const d = DIFFICULTIES[key] ?? DIFFICULTIES.pro
     this.difficulty = DIFFICULTIES[key] ? key : 'pro'
     for (const c of this.cars) {
@@ -633,6 +571,12 @@ export class RaceSession {
         c.ai.persona.brakeConfidence = clamp(0.8 + s * 0.155, 0.72, 0.965)
       }
     }
+    return this.setAssists(assists)
+  }
+
+  setAssists(assists: boolean): this {
+    this.assistsEnabled = assists
+    const d = DIFFICULTIES[this.difficulty]
     const player = this.cars[this.playerIndex]?.vehicle
     player?.setAssists?.({
       traction: assists ? d.assists.tc : 0,
@@ -1033,7 +977,7 @@ export class RaceSession {
     }
   }
 
-  /** All four wheels beyond the white line for more than `TRACK_LIMIT_HOLD` seconds is a violation: practice and qualifying delete the lap, the race gives three warnings then five seconds per further offence. */
+  /** All four wheels beyond the white line for more than `TRACK_LIMIT_HOLD` seconds is a violation: time trials invalidate the lap, the race gives three warnings then five seconds per further offence. */
   _trackLimits(car: RaceCar, st: RaceCarState, dt: number): void {
     if (st.pit || st.out || this.phase === 'formation') {
       st.offTrackTimer = 0
@@ -1106,9 +1050,6 @@ export class RaceSession {
     // the class ahead on the road.
     if (this.sessionType === 'race' && this.phase === 'green') {
       this._updateBlueFlags()
-    } else if (this.sessionType !== 'race') {
-      // In practice / qualifying a car on a flying lap gets blue-flagged past.
-      this._updateBlueFlags(true)
     }
 
     if (this.phase === 'finished' || this.phase === 'classified')
@@ -1118,16 +1059,13 @@ export class RaceSession {
     else this.flag = 'green'
   }
 
-  /** Blue flags. In the race, a car at least one lap up within ~1.5 s gets flagged; in practice and qualifying, whoever is not on a hot lap when one arrives behind them does. */
-  _updateBlueFlags(quali = false) {
+  /** Flag cars about to be lapped. */
+  _updateBlueFlags() {
     const L = this.circuit.length
     const list = this.standings
     for (const st of list) st.blue = false
 
     const live = list.filter((s) => !s.out && !s.pit)
-    const hot = (s: RaceCarState): boolean =>
-      this.cars[s.index].vehicle.speed > 42 && s.lapValid && s.timingArmed
-
     for (const slow of live) {
       const vSlow = this.cars[slow.index].vehicle
       for (const fast of live) {
@@ -1142,12 +1080,7 @@ export class RaceSession {
         if (behind > 110 || behind < 0.5) continue
         const closingTime = behind / Math.max(22, vSlow.speed)
         if (closingTime > 1.6) continue
-        if (quali) {
-          if (hot(fast) && !hot(slow)) {
-            slow.blue = true
-            break
-          }
-        } else if (fast.progress - slow.progress >= L * 0.98) {
+        if (fast.progress - slow.progress >= L * 0.98) {
           slow.blue = true
           break
         }
@@ -1636,7 +1569,7 @@ export class RaceSession {
     return this.classification
   }
 
-  /** Official classification. Race: laps completed then finishing time, penalties added to elapsed time. Qualifying / practice: by best lap. */
+  /** Official classification. Race: laps completed then finishing time, penalties added to elapsed time. Time trial: by best lap. */
   classify(): ClassificationRow[] {
     const race = this.sessionType === 'race'
     const rows: ClassificationRow[] = (
@@ -1674,10 +1607,6 @@ export class RaceSession {
           ? -1
           : 1
       })
-    } else {
-      rows.sort((a, b) =>
-        a.best === b.best ? a.index - b.index : a.best - b.best,
-      )
     }
 
     const leader = rows[0]
@@ -1718,30 +1647,7 @@ export class RaceSession {
         fl.fastest = true
       } else if (fl) fl.fastest = true
     }
-    for (const r of rows) this.state[r.index].points += r.points!
-
-    if (this.sessionType.startsWith('q')) this._applyQualifyingResult(rows)
-    else if (race) this.gridOrder = rows.map((r) => r.index)
     return rows
-  }
-
-  /** Qualifying knockout: the slowest `drop` cars are eliminated and take the back rows; the rest go through. */
-  _applyQualifyingResult(rows: ClassificationRow[]): void {
-    const live = rows.filter((r) => !this.eliminated.has(r.index))
-    const drop = this.def.drop
-    const knocked = drop > 0 ? live.slice(live.length - drop) : []
-    for (const r of knocked) this.eliminated.add(r.index)
-    // Grid: survivors in this session's order, then eliminated groups in
-    // knock-out order.
-    const survivors = live
-      .filter((r) => !this.eliminated.has(r.index))
-      .map((r) => r.index)
-    const knockedNow = knocked.map((r) => r.index)
-    const previouslyOut = this.gridOrder.filter(
-      (i) => this.eliminated.has(i) && !knockedNow.includes(i),
-    )
-    this.gridOrder = [...survivors, ...knockedNow, ...previouslyOut]
-    this.qualifyingResult = rows
   }
 
   _updateSessionClock(dt: number): void {
@@ -1984,11 +1890,7 @@ export class RaceSession {
     }
     return {
       phase: this.phase,
-      sessionType: this.sessionType,
       sessionLabel: this.def.labelKey,
-      sessionShort: this.def.short,
-      sessionTimeText: this.def.timed ? formatClock(this.sessionRemaining) : '',
-      sessionRemaining: this.sessionRemaining,
       lap: clamp(st.lapsDone + 1, 1, this.totalLaps),
       lapsDone: st.lapsDone,
       totalLaps: this.totalLaps,

@@ -52,19 +52,6 @@ const MIX_MODES: Record<string, MixProfile> = {
     tone: 12000,
     width: 0.75,
   },
-  tv: {
-    engine: 0.62,
-    intake: 0.45,
-    turbo: 0.6,
-    gearbox: 0.3,
-    tyre: 0.85,
-    surface: 0.45,
-    wind: 0.12,
-    opponents: 1.0,
-    reverb: 0.95,
-    tone: 6200,
-    width: 1.0,
-  },
   external: {
     engine: 0.78,
     intake: 0.6,
@@ -82,11 +69,9 @@ const MIX_MODES: Record<string, MixProfile> = {
 
 const MODE_TO_MIX: Record<string, string> = {
   cockpit: 'onboard',
-  halo: 'onboard',
+  highChase: 'chase',
   chase: 'chase',
-  tv: 'tv',
-  hero: 'external',
-  wide: 'external',
+  menu: 'external',
 }
 
 type EarlyTap = readonly [number, number]

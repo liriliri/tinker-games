@@ -6,11 +6,11 @@ Race a 20-car grid at full speed - DRS, ERS, tyre wear and live weather, with ev
 
 ## Highlights
 
-- **Three ways to race** - Quick Race, a five-session Race Weekend (FP / Q1 / Q2 / Q3 / GP) or a solo Time Trial
+- **Two ways to race** - Quick Race with a full grid or a solo Time Trial
 - **20 cars, 10 teams** - every car carries its own procedurally painted livery, race number and helmet
 - **Real race mechanics** - DRS, ERS deployment, gearbox, brake temperatures, fuel burn, tyre wear and pit stops under an 80 km/h limiter
 - **Weather that changes the race** - dry, light cloud, overcast, light rain, heavy rain or drying, with the grip following the track
-- **Seven cameras** - chase, cockpit, halo, bumper, TV, hero and wide, with post-processing and synthesised audio
+- **Camera views** - high chase, chase, cockpit and bumper, with post-processing and synthesised audio
 - **Nothing to download** - cars, liveries, circuit, sky and audio are all built in code
 
 ## Installation
@@ -20,7 +20,7 @@ Play directly in [browser](https://tinker.liriliri.io/games/formula-gp/), or ins
 ## How to Play
 
 1. Open the **Formula GP** plugin in TINKER
-2. Pick **Quick Race** for a single race, **Race Weekend** for the full championship, or **Time Trial** to run alone
+2. Pick **Quick Race** for a full-grid race or **Time Trial** to run alone
 3. Choose your driver and livery, then set the weather, difficulty and race distance
 4. Steer with `A` / `D` or the arrow keys; throttle and brake with `W` / `S`
 5. Shift up with `E` and down with `Q`; open DRS with `F` and deploy ERS with `R`

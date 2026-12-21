@@ -1,5 +1,4 @@
 import { t } from 'tinker-share/lib/i18n'
-import { SESSION_DEFS } from '../game/rules'
 import { formatLapTime } from './hud'
 import type { RaceSession } from '../game/session'
 import { MenuPanel, type MenuActions } from './menuPanel'
@@ -13,7 +12,6 @@ export class RaceResults extends MenuPanel {
     const s = session
     const rows = s.classification ?? s.classify()
     const race = s.sessionType === 'race'
-    const nextType = s.nextSessionType
     const fl = s.fastestLap
     super(
       container,
@@ -51,11 +49,7 @@ export class RaceResults extends MenuPanel {
           <div class="btn" data-act="title">${t('mainMenu')}</div>
           <div class="spacer"></div>
           ${fl ? `<div class="lab" style="margin-right:16px">${t('fastestLap')} <span class="num purple" style="font-size:15px">${formatLapTime(fl.time)}</span> ${fl.code}</div>` : ''}
-          ${
-            nextType
-              ? `<div class="btn go" data-act="next">${t('continueTo')} ${SESSION_DEFS[nextType].short}</div>`
-              : `<div class="btn go" data-act="setup">${t('newSession')}</div>`
-          }
+          <div class="btn go" data-act="setup">${t('newSession')}</div>
         </div>
       </div>`,
       actions,

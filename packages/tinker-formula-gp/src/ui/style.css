@@ -316,12 +316,6 @@ canvas {
     border-color 0.16s ease,
     transform 0.16s ease;
 }
-#formula-frontend .item .k {
-  font-family: var(--formula-num-font);
-  font-size: 15px;
-  color: rgba(223, 233, 243, 0.34);
-  width: 22px;
-}
 #formula-frontend .item .t {
   font-size: 15.5px;
   font-weight: 700;

@@ -21,20 +21,13 @@ export interface DifficultyDef {
   wear: number
 }
 
+export type SessionType = 'race' | 'timeTrial'
+
 export interface SessionDef {
-  key: string
   labelKey: string
-  short: string
   timed: boolean
   minutes: number
-  drop: number
-  flyingStart: boolean
   solo?: boolean
-}
-
-export interface WeekendFormat {
-  labelKey: string
-  sessions: string[]
 }
 
 interface RaceCircuitDrsZone {
@@ -224,7 +217,6 @@ export interface RaceEnvironment {
 
 interface HudLike {
   setVisible?(visible: boolean): void
-  setGlass?(on: boolean): void
 }
 
 interface AudioLike {
@@ -235,14 +227,7 @@ interface AudioLike {
 interface RigLike {
   mode: string
   orbitAngle: number
-  orbitAngleTrim: number
-  orbitRadius: number
-  orbitHeight: number
-  orbitDolly: number
-  orbitLead: number
-  orbitFov: number
-  orbitSpeed: number
-  setMode(mode: string, opts?: unknown): unknown
+  setMode(mode: string, instant?: boolean): unknown
   snap(): void
   update(dt: number): void
 }
@@ -277,8 +262,6 @@ export interface RaceSessionOptions {
   field?: OpponentField | null
   environment?: RaceEnvironment | null
   engine?: RaceEngine | null
-  sessionType?: string
-  format?: string
   difficulty?: string
   seed?: number
   onClassified?: () => void
@@ -286,12 +269,8 @@ export interface RaceSessionOptions {
 
 export interface BeginSessionOptions {
   laps?: number
-  minutes?: number
   formation?: boolean
-  formationMetres?: number
   playerSlot?: number | null
-  seedGrid?: boolean
-  lights?: boolean
 }
 
 interface TraceRing {
@@ -433,7 +412,6 @@ export interface RaceCarState {
   parkLat: number
   startProgress: number
   grid: number
-  points: number
   _L: number
 
   lastLapRaw?: number
@@ -506,11 +484,7 @@ export interface StandingSnapshot {
 
 export interface RaceSnapshot {
   phase: string
-  sessionType: string
   sessionLabel: string
-  sessionShort: string
-  sessionTimeText: string
-  sessionRemaining: number
   lap: number
   lapsDone: number
   totalLaps: number
@@ -545,15 +519,13 @@ export interface RaceSnapshot {
 }
 
 export interface FrontEndConfig {
-  format: string
+  sessionType: SessionType
   driver: number
   livery: number
   difficulty: string
   laps: number
   gridSlot: number
-  camera: string
   hud: boolean
-  glass: boolean
   volume: number
   assists: boolean
   quality: QualityTier

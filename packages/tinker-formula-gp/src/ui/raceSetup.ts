@@ -1,6 +1,6 @@
 import { t } from 'tinker-share/lib/i18n'
 import { fullGrid } from '../game/car/teams'
-import { DIFFICULTIES, WEEKEND_FORMATS } from '../game/rules'
+import { DIFFICULTIES } from '../game/rules'
 import type { RaceSession } from '../game/session'
 import type { FrontEndConfig } from '../game/types'
 import { MenuPanel, renderOption, type MenuActions } from './menuPanel'
@@ -20,7 +20,7 @@ export class RaceSetup extends MenuPanel {
       <div class="panel sheet">
         <div class="rule"></div>
         <div class="head"><h2>${t('raceSetup')}</h2>
-          <div class="sub">${t(WEEKEND_FORMATS[c.format]?.labelKey ?? 'quickRace')}</div></div>
+          <div class="sub">${t(c.sessionType === 'race' ? 'quickRace' : 'timeTrial')}</div></div>
         <div class="body">
           <div class="row"><div class="lab">${t('driverAndCar')}</div>
             <div class="opts">
@@ -57,7 +57,7 @@ export class RaceSetup extends MenuPanel {
             <div class="opts" data-group="gridSlot">
               ${(
                 [
-                  [0, 'asQualified'],
+                  [0, 'autoGrid'],
                   [1, 'pole'],
                   [5, 'gridP5'],
                   [10, 'gridP10'],
