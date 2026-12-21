@@ -80,7 +80,19 @@ export interface GantryOptions {
 
 /** Start-line gantry. The clear span is the only dimension that varies with the circuit, so it is an option rather than a separate model. */
 export const startGantry = propDefinition<GantryOptions>(models.startGantry, {
-  geometryKey: (o) => `env/gantry-${o.span ?? DEFAULT_GANTRY_SPAN}`,
+  parameters: {
+    span: {
+      label: 'Clear span (m)',
+      initial: DEFAULT_GANTRY_SPAN,
+      min: 5,
+      max: 60,
+      step: 0.1,
+    },
+  },
+  geometryKey: (o) =>
+    (o.span ?? DEFAULT_GANTRY_SPAN) === DEFAULT_GANTRY_SPAN
+      ? `env/gantry-${DEFAULT_GANTRY_SPAN}`
+      : undefined,
   materialKey: 'env/gantryMat',
   build: (o) => startGantryGeometry(o.span ?? DEFAULT_GANTRY_SPAN),
   surface: startGantryMaterial,

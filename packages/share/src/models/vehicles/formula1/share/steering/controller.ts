@@ -49,9 +49,7 @@ export function createSteering(detail: DetailLevel) {
     roughness: 0.47,
   })
   const root = new T.Mesh(
-    assets.geometry('controls/body/' + detail, () =>
-      steeringGeometry(detail === 'high'),
-    ),
+    assets.geometry('controls/body/' + detail, () => steeringGeometry(detail)),
     material,
   )
   root.name = 'steeringWheel'

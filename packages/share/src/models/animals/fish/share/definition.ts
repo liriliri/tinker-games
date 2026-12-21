@@ -12,10 +12,26 @@ import type { FishOptions, Profile } from './types'
  * own without pulling in the rest of the family.
  */
 export function fishDefinition(info: ModelInfo, profile: Profile) {
+  const lengthDefault = 1
+  const hueDefault = 0
   return defineModel({
     ...info,
     ready: Promise.resolve(),
-    create({ origin = 'center', length = 1, hue = 0 }: FishOptions = {}) {
+    parameters: {
+      length: {
+        label: 'Length (m)',
+        initial: lengthDefault,
+        min: 0.1,
+        max: 10,
+        step: 0.1,
+      },
+      hue: { label: 'Hue (°)', initial: hueDefault, min: 0, max: 360, step: 1 },
+    },
+    create({
+      origin = 'center',
+      length = lengthDefault,
+      hue = hueDefault,
+    }: FishOptions = {}) {
       const { body, swim, face } = buildFishRig(profile)
       const colors =
         hue % 360

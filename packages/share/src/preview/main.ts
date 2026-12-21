@@ -2,7 +2,8 @@ import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js'
 import { Inspector } from './inspector'
-import { models, type Model } from './models'
+import { modelParameterPanel } from './modelParameters'
+import { models, type Model, type ModelOptions } from './models'
 import { reefLights } from '../models/environments/reef/lights'
 import { shaderPreviews, type Preview } from './shaders'
 import { materials, studioEnvironment } from './materials'
@@ -44,8 +45,9 @@ const stage = new T.Group()
 scene.add(stage)
 
 function makeEntry(model: Model, catalog: Catalog) {
-  async function create() {
-    const instance: Preview = await model.create()
+  async function create(options?: ModelOptions) {
+    const instance: Preview & Awaited<ReturnType<Model['create']>> =
+      await model.create(options)
     const { root } = instance
     // Morph bounds include the full tail bend. Measure the initial pose once
     // in model space so neither swimming nor preview yaw shifts the pivot.
@@ -68,6 +70,7 @@ function makeEntry(model: Model, catalog: Catalog) {
   return {
     ...model,
     catalog,
+    create,
     async load() {
       users++
       try {
@@ -112,6 +115,8 @@ function invalidate() {
   dirty = true
 }
 const inspector = new Inspector(ui.inspector, scene, invalidate)
+let parameterPanel: ReturnType<typeof modelParameterPanel>
+let parameterRevision = 0
 controls.addEventListener('change', invalidate)
 canvas.addEventListener('webglcontextrestored', invalidate)
 const flight = new PointerLockControls(camera, canvas)
@@ -184,6 +189,17 @@ async function select(item: Entry) {
   selected?.release()
   selected?.button.removeAttribute('aria-current')
   selected = entry
+  parameterRevision++
+  parameterPanel?.destroy()
+  parameterPanel =
+    !clean && entry.catalog === 'Models'
+      ? modelParameterPanel(
+          ui.parameterHost,
+          entry.instance.parameters,
+          (options) => applyModelOptions(item, options),
+        )
+      : undefined
+  ui.parameterHost.hidden = !parameterPanel
   // Keep atlases, decals and masks facing forward by default.
   const flat = entry.catalog === 'Materials' && entry.instance.size.z === 0
   setRotate(
@@ -204,6 +220,32 @@ async function select(item: Entry) {
   document.title = entry.name + ' - ' + entry.catalog.slice(0, -1) + ' Viewer'
   ui.hideLibraryOnNarrowScreen()
   reset()
+}
+
+async function applyModelOptions(item: Entry, options: ModelOptions) {
+  const previous = selected
+  if (!previous || requested !== item || previous.button !== item.button) return
+  const revision = ++parameterRevision
+  try {
+    const instance = await item.create(options)
+    if (
+      revision !== parameterRevision ||
+      selected !== previous ||
+      requested !== item
+    ) {
+      instance.dispose()
+      return
+    }
+    const animation = Object.values(previous.instance.animations)[0]
+    if (animation) instance.update?.(animation.time)
+    selected = { ...previous, instance, release: () => instance.dispose() }
+    span = instance.size.length()
+    mount(selected)
+    previous.release()
+    invalidate()
+  } catch (error) {
+    console.error('Failed to apply model parameters', error)
+  }
 }
 
 function resize() {

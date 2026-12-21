@@ -1,3 +1,4 @@
+import type { DetailLevel } from '../types'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { PaintedParts, tube } from '../parts'
@@ -25,7 +26,9 @@ function plate(points: number[][], depth: number, bevel: number) {
   })
 }
 
-export function steeringGeometry(high: boolean) {
+export function steeringGeometry(detail: DetailLevel) {
+  const high = detail === 'high'
+  const low = detail === 'low'
   const parts = new PaintedParts()
   const disk = (
     x: number,
@@ -34,7 +37,7 @@ export function steeringGeometry(high: boolean) {
     r: number,
     d: number,
     color: number,
-    n = high ? 24 : 10,
+    n = high ? 24 : low ? 5 : 10,
   ) => {
     parts.add(
       new T.CylinderGeometry(r, r, d, n)
@@ -88,17 +91,17 @@ export function steeringGeometry(high: boolean) {
       tube(
         grip.map(([a, b, c]) => [a * side, b, c]),
         0.017,
-        high ? 40 : 12,
-        high ? 16 : 8,
+        high ? 40 : low ? 6 : 12,
+        high ? 16 : low ? 5 : 8,
       ),
       0x24272e,
     )
     parts.add(
-      new T.SphereGeometry(0.017, high ? 12 : 7, high ? 8 : 4).translate(
-        side * 0.112,
-        -0.087,
-        0.005,
-      ),
+      new T.SphereGeometry(
+        0.017,
+        high ? 12 : low ? 5 : 7,
+        high ? 8 : low ? 3 : 4,
+      ).translate(side * 0.112, -0.087, 0.005),
       black,
     )
     parts.add(

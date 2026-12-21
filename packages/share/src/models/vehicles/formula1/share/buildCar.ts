@@ -40,7 +40,6 @@ import {
   DETAIL,
   TRACK_FRONT,
   TRACK_REAR,
-  detailOf,
 } from './chassis/spec'
 import { createCarMaterials } from './materials/createMaterials'
 import type { CarMaterials } from './materials/types'
@@ -68,10 +67,9 @@ function buildChassisGeometry(
   detail: DetailLevel,
   kit: FormulaKit,
 ): ChassisGeometry {
-  const level = DETAIL[detail] ? detail : 'low'
-  const cacheKey = `car/chassis/${kit.id}/${level}`
+  const cacheKey = `car/chassis/${kit.id}/${detail}`
   const bake = () => {
-    const D = bodySpec(detailOf(level), kit)
+    const D = bodySpec(DETAIL[detail], kit)
     const buckets = new Map<ChassisBucketName, THREE.BufferGeometry[]>()
     const add = (mat: ChassisBucketName, geo: THREE.BufferGeometry): void => {
       if (!buckets.has(mat)) buckets.set(mat, [])
@@ -206,9 +204,9 @@ export class CarModel {
     this.entry = entry
     this.chassis = opts.chassis
     this.detail =
-      opts.detail !== undefined && DETAIL[opts.detail] !== undefined
+      opts.detail !== undefined && Object.hasOwn(DETAIL, opts.detail)
         ? (opts.detail as DetailLevel)
-        : 'low'
+        : 'medium'
     this.group = new THREE.Group()
     this.group.name = `Car:${entry.team.id}:${entry.driver.code}`
 

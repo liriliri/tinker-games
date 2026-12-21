@@ -152,7 +152,7 @@ class CarLOD {
         const bucket = n.slice(5)
         add(child, BODY_LOD[bucket] ?? 3, BODY_SHADOW_LOD[bucket] ?? 3)
       } else if (n === 'teamDecals') add(child, 0)
-      else if (child === model.driver.root && model.detail === 'low') {
+      else if (child === model.driver.root && model.detail !== 'high') {
         add(model.driver.body, 0)
         add(model.driver.helmet, 2)
       }
@@ -982,7 +982,7 @@ export class Engine {
       const paint = i === 0 ? withLivery(entry, livery) : entry
       const model = entry.team.model.createCar(
         paint,
-        i === 0 ? 'high' : 'low',
+        i === 0 ? 'high' : 'medium',
         entry.seat,
         i !== 0,
       )

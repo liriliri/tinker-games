@@ -2,6 +2,7 @@ import { buildLiveryTexture } from './livery/texture'
 import { createInstance, defineModel } from '../../../defineModel'
 import type { ModelInfo, ModelInstance } from '../../../types'
 import { createCarModel, type CarModel } from './buildCar'
+import { DEFAULT_DETAIL, DETAIL_PARAMETERS } from './types'
 import type {
   Formula1Options,
   CarEntry,
@@ -46,13 +47,14 @@ export function formula1Definition(info: ModelInfo, kit: FormulaKit) {
 
   return defineModel({
     ...info,
+    parameters: DETAIL_PARAMETERS,
     createCar,
     create(options: Formula1Options = {}): Formula1Instance {
       const team = options.team ?? showcase
       const driver = options.driver ?? team.drivers[0]
       const car = createCar(
         { team, driver },
-        options.detail ?? 'high',
+        options.detail ?? DEFAULT_DETAIL,
         options.seat,
       )
       const instance = createInstance(car.group, {
@@ -64,8 +66,7 @@ export function formula1Definition(info: ModelInfo, kit: FormulaKit) {
             car.setSteer(Math.sin(time * 1.25) * 0.22)
           },
         },
-        owned: (mesh) =>
-          Array.isArray(mesh.material) ? mesh.material : [mesh.material],
+        owned: () => [car],
       })
       return { ...instance, car }
     },

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { loftSolid } from '../chassis/geometry'
 import { PaintedParts, tube } from '../parts'
 import { GRIP_X, GRIP_Z } from '../steering/geometry'
+import type { DetailLevel } from '../types'
 
 const leather = 0x263242
 const suede = 0x374352
@@ -38,7 +39,9 @@ function sweep(side: number, rows: Section[], n: number) {
   return loftSolid(rings, { closed: true })
 }
 
-export function gloves(high: boolean) {
+export function gloves(detail: DetailLevel) {
+  const high = detail === 'high'
+  const low = detail === 'low'
   const parts = new PaintedParts()
   for (const side of [-1, 1]) {
     const wrist = wristPoint(side)
@@ -51,7 +54,7 @@ export function gloves(high: boolean) {
       [0.029, 0, 0.009, 0.011, 0.039],
       [0.029, 0, 0, 0.009, 0.035],
     ]
-    parts.add(sweep(side, palm, high ? 24 : 10), leather)
+    parts.add(sweep(side, palm, high ? 24 : low ? 6 : 10), leather)
     const count = high ? 4 : 1
     for (let i = 0; i < count; i++) {
       const y = high ? 0.028 - i * 0.018 : 0
@@ -69,7 +72,7 @@ export function gloves(high: boolean) {
         [-0.024, y, -0.009 - shift, 0.007, w * 0.77],
         [-0.024, y, -0.005 - shift, 0.003, w * 0.4],
       ]
-      parts.add(sweep(side, finger, high ? 12 : 8), suede)
+      parts.add(sweep(side, finger, high ? 12 : low ? 5 : 8), suede)
     }
     parts.add(
       sweep(
@@ -83,7 +86,7 @@ export function gloves(high: boolean) {
           [-0.029, 0.024, 0, 0.008, 0.01],
           [-0.028, 0.024, -0.004, 0.004, 0.006],
         ],
-        high ? 16 : 8,
+        high ? 16 : low ? 5 : 8,
       ),
       leather,
     )

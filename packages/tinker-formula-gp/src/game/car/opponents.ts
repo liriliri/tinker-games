@@ -1185,7 +1185,7 @@ export class OpponentField {
     scene,
     entries,
     playerIndex = 0,
-    detail = 'low',
+    detail = 'medium',
   }: OpponentFieldOptions) {
     this.circuit = circuit
     this.scene = scene

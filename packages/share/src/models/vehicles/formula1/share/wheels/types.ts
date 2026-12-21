@@ -1,3 +1,4 @@
+import type { DetailLevel } from '../types'
 import type { Canvas2D } from '../../../../../textures/share/canvas'
 import type { tyreDeformation } from '../../../../../shaders/effects/tyreDeformation'
 import * as THREE from 'three'
@@ -26,7 +27,7 @@ export interface WheelOptions {
   frontTrack: number
   rearTrack: number
   chassis?: WheelChassis
-  detail?: string
+  detail?: DetailLevel
 }
 
 export interface WheelLink {

@@ -8,6 +8,7 @@ export class PreviewUI extends Component {
   readonly canvas: HTMLCanvasElement
   readonly library: HTMLElement
   readonly inspector: HTMLElement
+  readonly parameterHost: HTMLElement
   private readonly narrow = matchMedia('(max-width:720px)')
 
   constructor(container: HTMLElement, clean: boolean) {
@@ -17,6 +18,7 @@ export class PreviewUI extends Component {
     <nav aria-label="Asset library"></nav>
     <main>
       <canvas id="view" aria-label="3D preview"></canvas>
+      <div id="model-parameters" role="region" aria-label="Model parameters" hidden></div>
       <div role="toolbar" aria-label="Viewer controls">
         <button id="library" title="Asset library">
           <svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 4v16" /></svg>
@@ -71,6 +73,7 @@ export class PreviewUI extends Component {
     this.canvas = this.find('#view').get(0) as HTMLCanvasElement
     this.library = this.find('nav').get(0) as HTMLElement
     this.inspector = this.find('aside').get(0) as HTMLElement
+    this.parameterHost = this.find('#model-parameters').get(0) as HTMLElement
     this.listen('click', '#library', () => {
       this.closeInspector()
       this.library.hidden = !this.library.hidden

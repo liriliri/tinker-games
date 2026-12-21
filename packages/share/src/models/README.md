@@ -87,6 +87,12 @@ The package maps `tinker-share/models/<category>/<family>` to each family's
 `index.ts`. Import the family directly. Game-specific identifiers, palettes
 and progression rules belong in the consuming game.
 
+Declare optional `parameters` on a model definition to expose its constructor
+options in the viewer. Each key matches an option accepted by `create`. Numeric
+controls use `initial`, `min`, `max`, and `step`. Select controls use `choices`
+to map display labels to option values, with the initial label in `initial`.
+Use the same defaults in the controls and the constructor.
+
 ## Adding a family
 
 1. Add a directory such as `nature/tree/`. Its `models.ts` default export is a

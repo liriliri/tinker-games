@@ -1,3 +1,5 @@
+import type { DetailLevel } from '../types'
+
 export const AXLE_FRONT_Z = -1.62
 export const AXLE_REAR_Z = 1.98
 export const TRACK_FRONT = 1.62 // distance between front hub centres
@@ -24,7 +26,7 @@ export interface DetailSpec {
   strakes: number
 }
 
-export const DETAIL: Record<string, DetailSpec> = {
+export const DETAIL: Record<DetailLevel, DetailSpec> = {
   high: {
     ring: 48,
     wingN: 13,
@@ -35,7 +37,7 @@ export const DETAIL: Record<string, DetailSpec> = {
     fences: 4,
     strakes: 3,
   },
-  low: {
+  medium: {
     ring: 14,
     wingN: 4,
     wingSteps: 7,
@@ -45,5 +47,14 @@ export const DETAIL: Record<string, DetailSpec> = {
     fences: 2,
     strakes: 0,
   },
+  low: {
+    ring: 10,
+    wingN: 3,
+    wingSteps: 5,
+    arc: 16,
+    radial: 4,
+    extras: false,
+    fences: 1,
+    strakes: 0,
+  },
 }
-export const detailOf = (name: string): DetailSpec => DETAIL[name] ?? DETAIL.low

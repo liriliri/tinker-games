@@ -23,7 +23,15 @@ export interface ModelInfo {
   preview?: { yaw?: number; elevation?: number }
 }
 
+export type ModelParameter = { label: string } & (
+  | { initial: number; min: number; max: number; step: number }
+  | { initial: string; choices: Record<string, string | number> }
+)
+
+export type ModelParameters = Record<string, ModelParameter>
+
 export interface ModelDefinition<Options = void> extends ModelInfo {
   ready?: Promise<void>
+  parameters?: ModelParameters
   create(options?: Options): ModelInstance
 }

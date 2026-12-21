@@ -35,5 +35,9 @@
     "./models/environments/city/*": "./src/models/environments/city/*.ts",
     "./models/environments/vegetation/*": "./src/models/environments/vegetation/*.ts",
     "./models/share/*": "./src/models/share/*.ts"
+  },
+  "devDependencies": {
+    "luna-color-picker": "^0.1.0",
+    "luna-param-panel": "^0.1.0"
   }
 }

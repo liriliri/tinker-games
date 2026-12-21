@@ -11,19 +11,19 @@ const upperLength = 0.222,
   foreLength = 0.218
 function arm(
   side: number,
-  high: boolean,
+  detail: DetailLevel,
   suit: THREE.Material,
   group: THREE.Group,
 ) {
   const upper = new THREE.Mesh(
-    assets.geometry('driver/upper/' + high, () =>
-      sleeve(upperLength, false, high),
+    assets.geometry('driver/upper/' + detail, () =>
+      sleeve(upperLength, false, detail),
     ),
     suit,
   )
   const fore = new THREE.Mesh(
-    assets.geometry('driver/fore/' + high, () =>
-      sleeve(foreLength, true, high),
+    assets.geometry('driver/fore/' + detail, () =>
+      sleeve(foreLength, true, detail),
     ),
     suit,
   )
@@ -72,7 +72,7 @@ export function createRacer(entry: CarEntry, detail: DetailLevel) {
   const root = new THREE.Group(),
     body = new THREE.Group()
   root.name = 'driver'
-  const helmet = createHelmet(entry, high)
+  const helmet = createHelmet(entry, detail)
   root.add(body, helmet)
   const fabric = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -84,7 +84,7 @@ export function createRacer(entry: CarEntry, detail: DetailLevel) {
     roughness: 0.8,
   })
   const hands = new THREE.Mesh(
-    assets.geometry('gloves/' + detail, () => gloves(high)),
+    assets.geometry('gloves/' + detail, () => gloves(detail)),
     fabric,
   )
   hands.name = 'gloves'
@@ -96,7 +96,7 @@ export function createRacer(entry: CarEntry, detail: DetailLevel) {
   body.add(hands, trunk)
   trunk.add(
     new THREE.Mesh(
-      assets.geometry('driver/suit/' + detail, () => torso(high)),
+      assets.geometry('driver/suit/' + detail, () => torso(detail)),
       suit,
     ),
   )
@@ -108,8 +108,8 @@ export function createRacer(entry: CarEntry, detail: DetailLevel) {
     map: sleeveMap(entry.team.primary),
     roughness: 0.83,
   })
-  const left = arm(-1, high, sleeves, body),
-    right = arm(1, high, sleeves, body)
+  const left = arm(-1, detail, sleeves, body),
+    right = arm(1, detail, sleeves, body)
   let last = NaN
   function steer(input: number) {
     if (last === input) return

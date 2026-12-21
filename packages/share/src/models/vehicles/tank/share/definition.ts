@@ -14,6 +14,15 @@ export function tankDefinition(info: ModelInfo, kit: TankKitSpec) {
   return defineModel({
     ...info,
     palette: kit.palette,
+    parameters: {
+      hullLength: {
+        label: 'Hull length (m)',
+        initial: length,
+        min: 1,
+        max: 15,
+        step: 0.01,
+      },
+    },
     trackHalfWidth: (hullLength = length) =>
       (tankTrackHalfWidth(kit) * hullLength) / TARGET_SPAN,
     create({ palette, hullLength = length }: TankOptions = {}) {

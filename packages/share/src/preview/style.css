@@ -159,6 +159,7 @@ main {
     var(--well);
 }
 #preview.clean nav,
+#preview.clean aside,
 #preview.clean [role='toolbar'] {
   display: none;
 }
@@ -186,6 +187,16 @@ aside,
 aside {
   padding-bottom: 12px;
   border-left: 1px solid var(--line);
+}
+#model-parameters {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 68px);
+  overflow: auto;
+  color-scheme: dark;
+  z-index: 1;
 }
 [role='toolbar'] {
   position: absolute;

@@ -31,6 +31,13 @@ export const reefGarden = defineModel({
 
 export const fishSchool = defineModel({
   ...models.fishSchool,
+  parameters: {
+    direction: {
+      label: 'Direction',
+      initial: 'Forward',
+      choices: { Forward: 1, Reverse: -1 },
+    },
+  },
   create({
     view,
     direction = 1,

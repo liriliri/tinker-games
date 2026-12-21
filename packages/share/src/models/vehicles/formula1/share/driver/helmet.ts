@@ -3,7 +3,7 @@ import { loft } from '../../../../../lib/three/geometry'
 import { canvas2d, canvasTexture } from '../../../../../textures/share/canvas'
 import { assets } from '../assets'
 import { PaintedParts, tube } from '../parts'
-import type { CarEntry } from '../types'
+import type { CarEntry, DetailLevel } from '../types'
 import { surface, type Profile } from './profile'
 
 const shell: Profile = [
@@ -73,12 +73,13 @@ function paint({ team, driver }: CarEntry, high: boolean) {
     },
   )
 }
-function shield(high: boolean, border: number) {
-  const n = high ? 48 : 16
+function shield(detail: DetailLevel, border: number) {
+  const n = detail === 'high' ? 48 : detail === 'medium' ? 16 : 10
+  const rows = detail === 'low' ? 5 : 9
   return loft(
-    Array.from({ length: 9 }, (_, i) =>
+    Array.from({ length: rows }, (_, i) =>
       Array.from({ length: n + 1 }, (_, j) => {
-        const v = i / 4 - 1,
+        const v = (i * 2) / (rows - 1) - 1,
           u = 1 - (j * 2) / n
         const a = u * (1.54 - 0.14 * v ** 4 + border * 4)
         const y = 0.005 + 0.006 * u * u + v * (0.044 - 0.019 * u ** 4 + border)
@@ -131,7 +132,9 @@ function hardware() {
   }
   return parts.finish()
 }
-export function createHelmet(entry: CarEntry, high: boolean) {
+export function createHelmet(entry: CarEntry, detail: DetailLevel) {
+  const high = detail === 'high'
+  const profile = detail === 'low' ? shell.filter((_, i) => i % 2 === 0) : shell
   const root = new T.Group()
   root.name = 'helmet'
   root.position.set(0, 0.674, -0.159)
@@ -154,16 +157,18 @@ export function createHelmet(entry: CarEntry, high: boolean) {
   })
   root.add(
     new T.Mesh(
-      assets.geometry('shell/' + high, () => surface(shell, high ? 64 : 20)),
+      assets.geometry('shell/' + detail, () =>
+        surface(profile, high ? 64 : detail === 'medium' ? 20 : 12),
+      ),
       new T.MeshStandardMaterial({ map: paint(entry, high), roughness: 0.26 }),
     ),
     new T.Mesh(
-      assets.geometry('shield/' + high, () => shield(high, 0.004)),
+      assets.geometry('shield/' + detail, () => shield(detail, 0.004)),
       new T.MeshStandardMaterial({ color: 0x090b10 }),
     ),
     new T.Mesh(
-      assets.geometry('glass/' + high, () =>
-        shield(high, 0).scale(1.027, 1, 1.027),
+      assets.geometry('glass/' + detail, () =>
+        shield(detail, 0).scale(1.027, 1, 1.027),
       ),
       new T.MeshStandardMaterial({
         map: glass,

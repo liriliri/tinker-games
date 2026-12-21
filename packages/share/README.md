@@ -265,6 +265,10 @@ Open a specific model with `/?model=shark&rotate=false`. For a still image
 without the viewer UI, use
 `/?model=shark&rotate=false&play=false&yaw=-90&zoom=1.2&clean=true`.
 
+A floating parameters panel appears when the selected model declares editable
+`parameters`. Changes apply to the selected preview when you finish editing a
+control. Selecting an asset starts with its defaults.
+
 | Parameter   | Effect                                                                                                     |
 | ----------- | ---------------------------------------------------------------------------------------------------------- |
 | `model`     | Catalog ID or display name, case insensitive. Unknown values select the first model.                       |

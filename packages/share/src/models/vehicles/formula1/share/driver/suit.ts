@@ -3,6 +3,7 @@ import { canvas2d, canvasTexture } from '../../../../../textures/share/canvas'
 import { assets } from '../assets'
 import { PaintedParts, tube } from '../parts'
 import { surface, type Profile } from './profile'
+import type { DetailLevel } from '../types'
 
 const navy = 0x161e2d,
   orange = 0xd9431e
@@ -20,8 +21,12 @@ const chest: Profile = [
   [0.618, 0.12, 0.079, -0.13],
   [0.646, 0.089, 0.072, -0.14],
 ]
-export function torso(high: boolean) {
-  return surface(chest, high ? 40 : 14)
+export function torso(detail: DetailLevel) {
+  const rows =
+    detail === 'low'
+      ? chest.filter((_, i) => i % 2 === 0 || i === chest.length - 1)
+      : chest
+  return surface(rows, detail === 'high' ? 40 : detail === 'medium' ? 14 : 8)
 }
 export function harness() {
   const p = new PaintedParts()
@@ -102,7 +107,7 @@ export function harness() {
   )
   return p.finish()
 }
-export function sleeve(length: number, fore: boolean, high: boolean) {
+export function sleeve(length: number, fore: boolean, detail: DetailLevel) {
   const profile = fore
     ? [
         [-0.62, 0.014],
@@ -144,9 +149,13 @@ export function sleeve(length: number, fore: boolean, high: boolean) {
         [0.57, 0.041],
         [0.62, 0.015],
       ]
+  const rows =
+    detail === 'low'
+      ? profile.filter((_, i) => i % 3 === 0 || i === profile.length - 1)
+      : profile
   const g = surface(
-    profile.map(([t, r]) => [t * length, 0.86 * r, 0.81 * r, 0]),
-    high ? 24 : 9,
+    rows.map(([t, r]) => [t * length, 0.86 * r, 0.81 * r, 0]),
+    detail === 'high' ? 24 : detail === 'medium' ? 9 : 6,
   )
   const pos = g.attributes.position
   for (let i = 0; i < pos.count; i++) {

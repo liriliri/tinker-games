@@ -10,8 +10,9 @@ import type { ModelDefinition, ModelInfo } from '../types'
 import { assets } from './assets'
 
 export interface PropSpec<O = void> {
-  /** Registry key for the cached geometry. May depend on the options. */
-  geometryKey: string | ((options: O) => string)
+  parameters?: ModelDefinition<O>['parameters']
+  /** Registry key for shared geometry. Return undefined for instance ownership. */
+  geometryKey: string | ((options: O) => string | undefined)
   /** Registry key for the cached material. May depend on the options. */
   materialKey: string | ((options: O) => string)
   build: (options: O) => BufferGeometry
@@ -41,13 +42,19 @@ export function propDefinition<O = void>(
 ): ModelDefinition<O> {
   return defineModel({
     ...info,
+    parameters: spec.parameters,
     create(options?: O) {
       const o = (options ?? {}) as O
-      let geometry = assets.geometry(keyOf(spec.geometryKey, o), () =>
-        spec.build(o),
-      )
+      const key =
+        typeof spec.geometryKey === 'string'
+          ? spec.geometryKey
+          : spec.geometryKey(o)
+      let geometry =
+        key === undefined
+          ? spec.build(o)
+          : assets.geometry(key, () => spec.build(o))
       if (spec.tint) {
-        geometry = geometry.clone()
+        if (key !== undefined) geometry = geometry.clone()
         const c = new Color(spec.tint.colour)
         const count = geometry.attributes.position.count
         const colours = new Float32Array(count * 3)
@@ -67,9 +74,10 @@ export function propDefinition<O = void>(
       )
       mesh.castShadow = true
       mesh.receiveShadow = true
-      // Geometry and material live in the shared registry, so an instance
-      // owns nothing: the registry disposes them with the rest of the scene.
-      return createInstance(mesh, { origin: 'ground', owned: () => [] })
+      return createInstance(mesh, {
+        origin: 'ground',
+        owned: () => (key === undefined || spec.tint ? [geometry] : []),
+      })
     },
   })
 }

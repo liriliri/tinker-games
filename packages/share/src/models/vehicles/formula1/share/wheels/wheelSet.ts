@@ -1,3 +1,4 @@
+import type { DetailLevel } from '../types'
 import { WheelMaterialFactory } from './materials'
 import { assets } from '../assets'
 import { mergeGeometries } from '../../../../../lib/three/geometry'
@@ -54,9 +55,9 @@ import {
   orientLink,
 } from './suspension'
 
-function tyreGeometry(halfWidth: number, side: number) {
-  const key = `wheels/tyre/${halfWidth}/slick`
-  const base = assets.geometry(key, () => buildTyreGeometry(halfWidth))
+function tyreGeometry(halfWidth: number, side: number, detail: DetailLevel) {
+  const key = `wheels/tyre/${halfWidth}/slick/${detail}`
+  const base = assets.geometry(key, () => buildTyreGeometry(halfWidth, detail))
   return side > 0 ? base : assets.geometry(`${key}/m`, () => mirrorU(base))
 }
 
@@ -90,13 +91,13 @@ export class WheelSet {
     this.steerAngle = 0
     this.blur = 0
     this.pickup = 0.3
-    this.high = (opts.detail ?? 'high') === 'high'
+    const detail = opts.detail ?? 'high'
+    this.high = detail === 'high'
 
     const high = this.high
     const maps = tyreMaps(this.compound)
 
     const geoKey = (n: string): string => `wheels/${n}`
-    const marbleGeo = assets.geometry(geoKey('marble'), buildMarbleGeometry)
 
     this.tyreMaterials = []
     this.discMaterials = []
@@ -122,7 +123,7 @@ export class WheelSet {
 
       const { tyreMat, deformation } = this.factory.makeTyre(maps, hw)
       this.tyreMaterials.push(tyreMat)
-      const tyre = new THREE.Mesh(tyreGeometry(hw, c.side), tyreMat)
+      const tyre = new THREE.Mesh(tyreGeometry(hw, c.side, detail), tyreMat)
       tyre.scale.x = c.side // v = 1 (the lettered bead) always faces out
       tyre.castShadow = true
       tyre.receiveShadow = true
@@ -130,7 +131,9 @@ export class WheelSet {
 
       const bandMat = this.factory.band(this.compound)
       const band = new THREE.Mesh(
-        assets.geometry(geoKey(`band/${hw}`), () => buildBandGeometry(hw)),
+        assets.geometry(geoKey(`band/${hw}/${detail}`), () =>
+          buildBandGeometry(hw, detail),
+        ),
         bandMat,
       )
       band.scale.x = c.side
@@ -229,7 +232,7 @@ export class WheelSet {
       if (high) {
         const MARBLES = 34
         marbles = new THREE.InstancedMesh(
-          marbleGeo,
+          assets.geometry(geoKey('marble'), buildMarbleGeometry),
           this.factory.marble(),
           MARBLES,
         )

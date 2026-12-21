@@ -12,11 +12,30 @@ import {
   profileAtV,
 } from './tyre'
 import * as THREE from 'three'
+import type { DetailLevel } from '../types'
 
-export function buildTyreGeometry(halfWidth: number): THREE.BufferGeometry {
-  const pts = PROFILE.map(([r, a]) => new THREE.Vector2(r, a * halfWidth))
-  const g = new THREE.LatheGeometry(pts, 96)
+const TYRE_SEGMENTS = { high: 96, medium: 24, low: 16 }
 
+// Keep the original rings at the bead, color band, and tread edge.
+const LOW_PROFILE_RINGS = [
+  0, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 23, 24, 25, 28,
+]
+
+export function buildTyreGeometry(
+  halfWidth: number,
+  detail: DetailLevel,
+): THREE.BufferGeometry {
+  const high = detail === 'high'
+  const rings = high ? PROFILE : LOW_PROFILE_RINGS.map((i) => PROFILE[i])
+  const pts = rings.map(([r, a]) => new THREE.Vector2(r, a * halfWidth))
+  const g = new THREE.LatheGeometry(pts, TYRE_SEGMENTS[detail])
+
+  if (!high) {
+    const uv = g.attributes.uv
+    for (let i = 0; i < uv.count; i++) {
+      uv.setY(i, LOW_PROFILE_RINGS[i % rings.length] / (PROFILE.length - 1))
+    }
+  }
   g.rotateZ(-Math.PI / 2)
   g.computeVertexNormals()
   return g
@@ -30,11 +49,18 @@ export function mirrorU(geo: THREE.BufferGeometry): THREE.BufferGeometry {
   return g
 }
 
-export function buildBandGeometry(halfWidth: number): THREE.BufferGeometry {
+export function buildBandGeometry(
+  halfWidth: number,
+  detail: DetailLevel,
+): THREE.BufferGeometry {
+  const high = detail === 'high'
   const pts = []
-  const N = 7
-  for (let i = 0; i < N; i++) {
-    const v = lerp(V_BAND_A - 0.004, V_BAND_B + 0.004, i / (N - 1))
+  const start = V_BAND_A - 0.004
+  const end = V_BAND_B + 0.004
+  const samples = high
+    ? Array.from({ length: 7 }, (_, i) => lerp(start, end, i / 6))
+    : [start, 23 / (PROFILE.length - 1), end]
+  for (const v of samples) {
     const [r, aF] = profileAtV(v)
     const [r1, aF1] = profileAtV(Math.min(1, v + 0.01))
     const [r0, aF0] = profileAtV(Math.max(0, v - 0.01))
@@ -45,7 +71,7 @@ export function buildBandGeometry(halfWidth: number): THREE.BufferGeometry {
       na = -dr / len
     pts.push(new THREE.Vector2(r + nr * 0.0018, aF * halfWidth + na * 0.0018))
   }
-  const g = new THREE.LatheGeometry(pts, 96)
+  const g = new THREE.LatheGeometry(pts, TYRE_SEGMENTS[detail])
   g.rotateZ(-Math.PI / 2)
   g.computeVertexNormals()
   return g

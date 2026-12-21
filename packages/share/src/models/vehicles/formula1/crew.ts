@@ -4,7 +4,11 @@ import models from './models'
 import { createRacer } from './share/driver'
 import { createSteering } from './share/steering/controller'
 import { steeringAngle } from './share/steering/geometry'
-import type { Formula1Options } from './share/types'
+import {
+  DEFAULT_DETAIL,
+  DETAIL_PARAMETERS,
+  type Formula1Options,
+} from './share/types'
 
 function preview(
   root: Object3D,
@@ -26,6 +30,7 @@ function preview(
 
 export const raceDriver = defineModel({
   ...models.raceDriver,
+  parameters: DETAIL_PARAMETERS,
   create(options: Formula1Options = {}) {
     const team = options.team ?? {
       id: 'race',
@@ -44,7 +49,7 @@ export const raceDriver = defineModel({
         driver: options.driver ??
           team.drivers[0] ?? { name: 'Driver', code: 'RAC', number: 27 },
       },
-      options.detail ?? 'high',
+      options.detail ?? DEFAULT_DETAIL,
     )
     const instance = preview(
       driver.root,
@@ -56,8 +61,11 @@ export const raceDriver = defineModel({
 })
 export const steeringWheel = defineModel({
   ...models.steeringWheel,
+  parameters: DETAIL_PARAMETERS,
   create(options: Pick<Formula1Options, 'detail'> = {}) {
-    const { root: wheel, setGear } = createSteering(options.detail ?? 'high')
+    const { root: wheel, setGear } = createSteering(
+      options.detail ?? DEFAULT_DETAIL,
+    )
     const instance = preview(
       new Group().add(wheel),
       { steeringWheel: wheel },
