@@ -11,6 +11,7 @@ import type {
   ClassificationRow,
   FastestLap,
   FormationState,
+  FrontEndConfig,
   Incident,
   InstancedMarshalMesh,
   MarshalBinding,
@@ -341,6 +342,15 @@ export class RaceSession {
         return true
     }
     return false
+  }
+
+  beginConfiguredSession(config: FrontEndConfig): void {
+    this.setDifficulty(config.difficulty, config.assists)
+    this.engine?.audio?.setMasterVolume?.(config.volume)
+    this.beginSession(config.sessionType, {
+      laps: config.laps,
+      playerSlot: config.gridSlot || null,
+    })
   }
 
   /** Arm a session. Time trials roll out on a flying lap; the race stages the grid and formation lap. */

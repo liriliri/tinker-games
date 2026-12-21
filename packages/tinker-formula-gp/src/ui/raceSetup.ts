@@ -1,14 +1,14 @@
 import { t } from 'tinker-share/lib/i18n'
 import { fullGrid } from '../game/car/teams'
 import { DIFFICULTIES } from '../game/rules'
-import type { RaceSession } from '../game/session'
+import type { Circuit } from '../game/rendering/track/circuit'
 import type { FrontEndConfig } from '../game/types'
 import { MenuPanel, renderOption, type MenuActions } from './menuPanel'
 
 export class RaceSetup extends MenuPanel {
   constructor(
     container: HTMLElement,
-    session: RaceSession,
+    circuit: Circuit,
     config: FrontEndConfig,
     actions: MenuActions,
   ) {
@@ -36,7 +36,7 @@ export class RaceSetup extends MenuPanel {
           <div class="row"><div class="lab">${t('circuit')}</div>
             <div class="opts">
               <div class="opt on" style="cursor:default">${t('circuitName')}</div>
-              <div class="opt" style="opacity:.35;cursor:default">${(session.circuit.length / 1000).toFixed(3)} KM · ${session.circuit.corners?.length ?? 16} ${t('corners')} · ${session.circuit.drsZones.length} DRS</div>
+              <div class="opt" style="opacity:.35;cursor:default">${(circuit.length / 1000).toFixed(3)} KM · ${circuit.corners?.length ?? 16} ${t('corners')} · ${circuit.drsZones.length} DRS</div>
             </div></div>
 
           <div class="row"><div class="lab">${t('difficulty')}</div>

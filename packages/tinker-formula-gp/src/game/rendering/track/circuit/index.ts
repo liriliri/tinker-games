@@ -73,12 +73,17 @@ export class Circuit {
 
   // -- construction ---------------------------------------------------------
 
+  prepareLayout(): void {
+    if (this.samples.length) return
+    this._buildPath()
+    this._findDrsZones()
+  }
+
   build(): THREE.Group {
     if (this._built) return this.group
-    this._buildPath()
+    this.prepareLayout()
     this._computeRacingLine()
     this._computeSpeedProfile()
-    this._findDrsZones()
     this.group.add(this._buildRoad())
     this.group.add(this._buildKerbs())
     this.group.add(this._buildLines())

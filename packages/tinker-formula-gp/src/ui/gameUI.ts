@@ -1,3 +1,4 @@
+import type { Circuit } from '../game/rendering/track/circuit'
 import Component from 'licia/Component'
 import { t } from 'tinker-share/lib/i18n'
 import { randomEntryIndex } from '../game/car/teams'
@@ -6,7 +7,7 @@ import type { RaceSession } from '../game/session'
 import type { FrontEndConfig } from '../game/types'
 import { HUD } from './hud'
 import type { HUDAttach } from './hudTypes'
-import { MainMenu } from './mainMenu'
+import { MainMenu, wordmark } from './mainMenu'
 import type { MenuActions, MenuPanel } from './menuPanel'
 import { PauseMenu } from './pauseMenu'
 import { RaceResults } from './raceResults'
@@ -15,12 +16,6 @@ import { SettingsMenu } from './settingsMenu'
 
 type Screen = 'title' | 'setup' | 'pause' | 'settings' | 'results'
 
-const ATTRACT_ANGLE = 1.3
-/** Bounded sway around it: alive, but never wanders out of composition. */
-const ATTRACT_SWAY = 0.085
-const ATTRACT_RATE = 0.085
-
-/** The game shell: title, setup, pause, settings and results. It drives the engine through the documented public API only — `engine.frozen`, `rig.setMode`, `hud.setVisible`, `audio.setMasterVolume` — so it stays valid as those modules evolve. */
 export class GameUI extends Component {
   private session!: RaceSession
   private screen: Screen | null = null
@@ -40,27 +35,50 @@ export class GameUI extends Component {
       this.engine?.audio?.setMasterVolume?.(volume)
     },
   }
-  private drivingCamera = 'chase'
-  private _attractT: number | null = null
+  private menuCircuit!: Circuit
+  private createRace!: (config: FrontEndConfig) => Promise<void>
+  private showPreview!: (visible: boolean) => void
   private _settingsFrom: Screen | null = null
 
   private loading: HTMLDivElement | null = null
   private loadingTimer?: number
+  private starting = false
 
   constructor(container: HTMLElement) {
     super(container)
     this.setHtml(`
-      <div id="formula-loading" class="formula-loading">
-        <div class="formula-loading-title">FORMULA GP</div>
-        <div class="formula-loading-message">${t('buildingCircuit')}</div>
-      </div>
       <div id="formula-frontend" class="hidden">
         <div class="scrim"></div>
       </div>
     `)
-    this.loading = this.find('#formula-loading').get(0) as HTMLDivElement
     this.menuRoot = this.find('#formula-frontend').get(0) as HTMLDivElement
     this.scrim = this.find('.scrim').get(0) as HTMLDivElement
+  }
+
+  async showLoading(message?: string): Promise<void> {
+    clearTimeout(this.loadingTimer)
+    this.loading?.remove()
+    this.container.insertAdjacentHTML(
+      'beforeend',
+      `
+      <div id="formula-loading" class="formula-loading${message ? ' formula-loading-race' : ''}">
+        ${wordmark}
+        ${
+          message
+            ? `
+          <div class="formula-loading-track" aria-hidden="true"></div>
+          <div class="formula-loading-message" role="status">${t(message)}</div>
+        `
+            : ''
+        }
+      </div>
+    `,
+    )
+    this.loading = this.find('#formula-loading').get(0) as HTMLDivElement
+    // Let the browser paint the overlay before starting synchronous work.
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    })
   }
 
   hideLoading(): void {
@@ -89,19 +107,29 @@ export class GameUI extends Component {
   }
 
   private get engine() {
-    return this.session.engine
+    return this.session?.engine
   }
 
   attachSession(session: RaceSession): void {
     this.session = session
-    this.hidden = new URLSearchParams(location.search).get('ui') === '0'
+  }
 
+  openMenu(
+    circuit: Circuit,
+    laps: number,
+    createRace: (config: FrontEndConfig) => Promise<void>,
+    showPreview: (visible: boolean) => void,
+  ): void {
+    this.menuCircuit = circuit
+    this.createRace = createRace
+    this.showPreview = showPreview
+    this.hidden = false
     this.config = {
       sessionType: 'race',
       driver: 0,
       livery: 0,
       difficulty: 'pro',
-      laps: session.totalLaps,
+      laps,
       gridSlot: 0, // 0 = use the seeded starting grid
       hud: true,
       volume: 0.7,
@@ -109,10 +137,8 @@ export class GameUI extends Component {
       quality: DEFAULT_QUALITY,
     }
 
-    if (!this.hidden) {
-      window.addEventListener('keydown', this.onKeyDown)
-      this.show('title')
-    }
+    window.addEventListener('keydown', this.onKeyDown)
+    this.show('title')
   }
 
   destroy(): void {
@@ -133,54 +159,15 @@ export class GameUI extends Component {
     this.activePanel = null
   }
 
-  update(dt: number) {
-    if (
-      this.visible &&
-      this._attractT != null &&
-      this.engine?.rig.mode === 'menu'
-    ) {
-      this._attractT += dt
-      this.engine.rig.orbitAngle =
-        ATTRACT_ANGLE + Math.sin(this._attractT * ATTRACT_RATE) * ATTRACT_SWAY
-    }
-  }
-
-  /** Freeze the grid and frame the player car behind the menu. */
-  private _enterAttract() {
-    const e = this.engine
-    if (!e) return
-    e.field.setActive(this.session.cars.map((car) => car.index))
-    e.frozen = true
-    this.session.paused = true
-    e.hud?.setVisible?.(false)
-    this.session.gridOrder.forEach((carIndex, slot) => {
-      const s = e.circuit.gridSlot(slot)
-      e.field.cars[carIndex].vehicle.reset({
-        s: s.s,
-        lateral: s.lateral,
-        speed: 0,
-      })
-    })
-    e.field.syncModels()
-    if (e.rig.mode !== 'menu') this.drivingCamera = e.rig.mode
-    e.rig.setMode('menu')
-    e.rig.orbitAngle = ATTRACT_ANGLE
-    this._attractT = 0
-    e.rig.snap()
-    e.rig.update(1 / 60)
-    e.environment?.setStartLights?.(0)
-  }
-
-  private _leaveAttract() {
-    const e = this.engine
-    if (!e) return
-    this._attractT = null
-    e.input.reset()
-    e.frozen = false
+  private resumeRace(): void {
+    const engine = this.engine
+    if (!engine) return
+    engine.input.reset()
+    engine.frozen = false
     this.session.paused = false
-    e.hud?.setVisible?.(this.config.hud)
-    if (e.rig.mode === 'menu') e.rig.setMode(this.drivingCamera, true)
-    e.audio?.resume?.()
+    engine.hud?.setVisible?.(this.config.hud)
+    void engine.audio?.resume?.()
+    this.showPreview(false)
   }
 
   private show(name: Screen | null): void {
@@ -190,7 +177,7 @@ export class GameUI extends Component {
     this.clearPanel()
     if (!name) {
       root.classList.add('hidden')
-      this._leaveAttract()
+      this.resumeRace()
       return
     }
     root.classList.remove('hidden')
@@ -200,12 +187,12 @@ export class GameUI extends Component {
     root.appendChild(el)
     const { session, config, menuActions } = this
     const createPanel = {
-      title: () => new MainMenu(el, session, config, menuActions),
+      title: () => new MainMenu(el, this.menuCircuit, config, menuActions),
       setup: () => {
         // There is no car picker: the player's seat is drawn afresh every
         // time the setup screen opens.
         config.driver = randomEntryIndex()
-        return new RaceSetup(el, session, config, menuActions)
+        return new RaceSetup(el, this.menuCircuit, config, menuActions)
       },
       pause: () => new PauseMenu(el, session, menuActions),
       settings: () => new SettingsMenu(el, config, menuActions),
@@ -216,12 +203,13 @@ export class GameUI extends Component {
       el.classList.remove('off')
       requestAnimationFrame(() => el.classList.add('on'))
     })
-    if (name === 'title' || name === 'setup') this._enterAttract()
-    else if (name === 'pause' || name === 'settings') {
-      if (this.engine) {
-        this.engine.frozen = true
-        this.session.paused = true
-      }
+    if (name === 'title' || name === 'setup') {
+      this.engine?.hud?.setVisible?.(false)
+      this.showPreview(true)
+    }
+    if (this.engine && name !== 'results') {
+      this.engine.frozen = true
+      this.session.paused = true
     }
   }
 
@@ -241,8 +229,7 @@ export class GameUI extends Component {
         ? value === '1'
         : value
     const container = el.closest('[data-group]')!
-    for (const o of container.querySelectorAll('.opt'))
-      o.classList.remove('on')
+    for (const o of container.querySelectorAll('.opt')) o.classList.remove('on')
     el.classList.add('on')
     this._applyLive(group)
   }
@@ -271,6 +258,7 @@ export class GameUI extends Component {
   }
 
   private _act(action: string): void {
+    if (this.starting) return
     switch (action) {
       case 'quick':
       case 'timeTrial':
@@ -295,26 +283,34 @@ export class GameUI extends Component {
         break
       case 'start':
       case 'restart':
-        this._startSession()
+        void this._startSession()
         break
       default:
         break
     }
   }
 
-  private _startSession(): void {
-    const s = this.session
+  private async _startSession(): Promise<void> {
     const c = this.config
-    const e = this.engine
-    e?.configureGrid(c.driver, c.livery)
-    s.setDifficulty(c.difficulty, c.assists)
-    e?.audio?.setMasterVolume?.(c.volume)
-    s.beginSession(c.sessionType, {
-      laps: c.laps,
-      playerSlot: c.gridSlot > 0 ? c.gridSlot : null,
-    })
-    this.hide()
-    this._flashIntro(s.def.labelKey)
+    this.starting = true
+    try {
+      const engine = this.engine
+      if (!engine) {
+        await this.showLoading('buildingCircuit')
+        await this.createRace(c)
+        this.hideLoading()
+      } else {
+        engine.configureGrid(c.driver, c.livery)
+        this.session.beginConfiguredSession(c)
+      }
+      this.hide()
+      this._flashIntro(this.session.def.labelKey)
+    } catch (error) {
+      this.showLoadError(error)
+      console.error(error)
+    } finally {
+      this.starting = false
+    }
   }
 
   private _flashIntro(text: string): void {
@@ -341,20 +337,21 @@ export class GameUI extends Component {
   }
 
   private _key(e: KeyboardEvent): void {
-    if (this.hidden || !this.engine) return
+    if (this.starting || this.hidden) return
     if (
       e.code === 'Escape' ||
       (e.code === 'KeyP' && (!this.visible || this.screen === 'pause'))
     ) {
       if (e.repeat) return
       e.preventDefault()
-      if (!this.visible) this.show('pause')
+      if (!this.visible && this.engine) this.show('pause')
       else if (this.screen === 'pause') this.hide()
       else if (this.screen === 'settings') this._act('back')
       else if (this.screen === 'setup') this.show('title')
       return
     }
     if (!this.visible) {
+      if (!this.engine) return
       if (e.code === 'KeyB') {
         this.session.requestPit()
       }

@@ -28,17 +28,21 @@ import * as THREE from 'three'
 export function createCarMaterials(
   team: Team,
   liveryMap: THREE.Texture | null | undefined,
+  { carbonWeave = true } = {},
 ): CarMaterials {
-  const weave = assets.get(
-    'mat:carbonWeave',
-    () => carbonTwill.create(),
-    carbonTwill.dispose,
-  )
+  const weave = carbonWeave
+    ? assets.get(
+        'mat:carbonWeave',
+        () => carbonTwill.create(),
+        carbonTwill.dispose,
+      )
+    : null
   const body = bodySurfaceMaps()
   const flake = flakeNormalMap() // body UV, ~60 mm tile
   const flakeMetric = flakeTiled('metric', 8, 8) // metric UV, ~50 mm tile
 
   const carbonTiling = (key: string, rx: number, ry: number) =>
+    weave &&
     assets.maps(`mat:weaveTiled:${key}`, () => {
       const t = {
         map: weave.map.clone(),
@@ -61,17 +65,25 @@ export function createCarMaterials(
     gloss: boolean,
   ): THREE.MeshPhysicalMaterial =>
     new THREE.MeshPhysicalMaterial({
-      map: maps.map,
-      normalMap: maps.normalMap,
-      normalScale: weave.normalScale.clone(),
-      aoMap: maps.ormMap,
-      roughnessMap: maps.ormMap,
-      metalnessMap: maps.ormMap,
-      roughness: 1,
-      metalness: 1,
-      color: 0xffffff,
-      anisotropy: gloss ? 0.95 : 0.82,
-      anisotropyMap: maps.anisotropyMap,
+      ...(maps && weave
+        ? {
+            map: maps.map,
+            normalMap: maps.normalMap,
+            normalScale: weave.normalScale.clone(),
+            aoMap: maps.ormMap,
+            roughnessMap: maps.ormMap,
+            metalnessMap: maps.ormMap,
+            roughness: 1,
+            metalness: 1,
+            color: 0xffffff,
+            anisotropy: gloss ? 0.95 : 0.82,
+            anisotropyMap: maps.anisotropyMap,
+          }
+        : {
+            color: 0x252832,
+            roughness: gloss ? 0.32 : 0.64,
+            metalness: 0.25,
+          }),
       clearcoat: gloss ? 1.0 : 0.8,
       clearcoatRoughness: gloss ? 0.055 : 0.12,
       clearcoatNormalMap: flakeMetric,
@@ -91,12 +103,14 @@ export function createCarMaterials(
     CARBON_MATTE_ENV[1],
     CARBON_MATTE_ENV[2],
   )
-  carbonMatte.color = new THREE.Color().setRGB(
-    0.365,
-    0.385,
-    0.425,
-    THREE.LinearSRGBColorSpace,
-  )
+  if (weave) {
+    carbonMatte.color = new THREE.Color().setRGB(
+      0.365,
+      0.385,
+      0.425,
+      THREE.LinearSRGBColorSpace,
+    )
+  }
 
   const paint = envResponse(
     new THREE.MeshPhysicalMaterial({
@@ -272,11 +286,11 @@ export function createCarMaterials(
 
   const brakeDuct = envResponse(
     new THREE.MeshPhysicalMaterial({
-      map: floorWeave.map,
-      normalMap: floorWeave.normalMap,
+      map: floorWeave?.map ?? null,
+      normalMap: floorWeave?.normalMap ?? null,
       normalScale: new THREE.Vector2(0.9, 0.9),
-      aoMap: floorWeave.ormMap,
-      roughnessMap: floorWeave.ormMap,
+      aoMap: floorWeave?.ormMap ?? null,
+      roughnessMap: floorWeave?.ormMap ?? null,
       roughness: 1,
       metalness: 0.08,
       color: 0x2e2f31,

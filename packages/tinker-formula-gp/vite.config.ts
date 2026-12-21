@@ -7,6 +7,7 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       output: {
+        onlyExplicitManualChunks: true,
         // Keep stable rendering code cacheable across changes to race logic.
         manualChunks(id) {
           if (id.includes('/three/build/three.core')) return 'three-core'

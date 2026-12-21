@@ -1,17 +1,19 @@
 import { t } from 'tinker-share/lib/i18n'
 import { TEAMS } from '../game/car/teams'
-import type { RaceSession } from '../game/session'
+import type { Circuit } from '../game/rendering/track/circuit'
 import type { FrontEndConfig } from '../game/types'
 import { MenuPanel, type MenuActions } from './menuPanel'
+
+export const wordmark = '<div class="wordmark"><b>FORMULA</b><i>GP</i></div>'
 
 export class MainMenu extends MenuPanel {
   constructor(
     container: HTMLElement,
-    session: RaceSession,
+    circuit: Circuit,
     config: FrontEndConfig,
     actions: MenuActions,
   ) {
-    const c = session.circuit
+    const c = circuit
     const items = [
       ['quickRace', `${config.laps} ${t('laps')}`, 'quick'],
       ['timeTrial', t('solo'), 'timeTrial'],
@@ -20,7 +22,7 @@ export class MainMenu extends MenuPanel {
     super(
       container,
       `
-      <div class="wordmark"><b>FORMULA</b><i>GP</i></div>
+      ${wordmark}
       <div class="tagline">${t('tagline')}</div>
       <div class="speedline"></div>
       <div class="menu">
@@ -38,8 +40,7 @@ export class MainMenu extends MenuPanel {
         <span class="dot"></span><b>${t('circuitName')}</b>
         <span>${(c.length / 1000).toFixed(3)} KM</span>
         <span>${c.drsZones.length} ${t('drsZones')}</span>
-        <span>${session.cars.length} ${t('cars')} · ${TEAMS.length} ${t('teams')}</span>
-        <span style="margin-left:auto">${t('techBadge')}</span>
+        <span>${TEAMS.length * 2} ${t('cars')} · ${TEAMS.length} ${t('teams')}</span>
       </div>`,
       actions,
     )

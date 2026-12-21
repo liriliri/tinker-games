@@ -1,3 +1,4 @@
+import type { FrontEndConfig } from './types'
 import {
   sceneryRule,
   sceneryLevels,
@@ -24,11 +25,14 @@ import { Sky } from './rendering/environment/sky'
 import { Lighting } from './rendering/lighting'
 import { PostFX } from './rendering/postfx'
 import { Circuit } from './rendering/track/circuit'
-import { Environment, type EnvironmentDetail } from './rendering/track/environment'
+import {
+  Environment,
+  type EnvironmentDetail,
+} from './rendering/track/environment'
 
 import { OpponentField, AIDriver, type OpponentCar } from './car/opponents'
 
-import { fullGrid, withLivery } from './car/teams'
+import { fullGrid, withLivery, type GridEntry } from './car/teams'
 
 import { CameraRig } from './rendering/cameras/rig'
 import type { FollowTarget } from './rendering/cameras/types'
@@ -784,7 +788,8 @@ export class Engine {
     this._onResize = () => this.resize()
   }
 
-  async init(): Promise<this> {
+  async init(config?: FrontEndConfig): Promise<this> {
+    if (config) this.quality = config.quality
     const width = this.container.clientWidth || window.innerWidth
     const height = this.container.clientHeight || window.innerHeight
 
@@ -839,12 +844,10 @@ export class Engine {
     this.scene.fog = this.fog
 
     this.circuit = new Circuit()
-    this.circuit.build()
-    this.scene.add(this.circuit.group)
-
     this.environment = new Environment(this.circuit, {
       detail: this.opts.detail ?? 'high',
     })
+    this.scene.add(this.circuit.build())
     const envGroup = this.environment.build()
     this.scene.add(envGroup)
 
@@ -864,11 +867,13 @@ export class Engine {
         console.info('[formula] chunked: ' + r.log.join(' '))
     }
 
-    this.entries = fullGrid()
+    this.entries = this.gridForDriver(config?.driver ?? 0)
+    this.selectedLivery = config?.livery ?? 0
     this.field = new OpponentField({
       circuit: this.circuit,
       scene: this.scene,
       entries: this.entries,
+      playerLivery: this.selectedLivery,
       playerIndex: 0,
     })
     this.player = this.field.player
@@ -913,8 +918,6 @@ export class Engine {
       onClassified: () => this.ui.onSessionEnd(),
     })
     this.session._bindEngine()
-    this.ui.attachSession(this.session)
-    this.session.beginSession('race', { formation: false })
 
     this.postfx = new PostFX(this.renderer, this.scene, this.camera, {
       msaa: 0,
@@ -923,6 +926,8 @@ export class Engine {
     // FX hook: soft-particle depth fade reads the GTAO G-buffer; heat haze
     // needs the renderer to blit the framebuffer.
     this.particles.attachRenderer(this.renderer, this.camera, this.postfx)
+    if (config) this.session.beginConfiguredSession(config)
+    else this.session.beginSession('race', { formation: false })
     applyDebugFlags(this)
 
     this._bindEvents()
@@ -932,13 +937,19 @@ export class Engine {
     this.rig.update(FIXED_DT)
     await this.settle()
 
+    this.ui.attachSession(this.session)
     this.ready = true
     return this
   }
 
-  configureGrid(driver: number, livery: number) {
+  private gridForDriver(driver: number): GridEntry[] {
     const grid = fullGrid()
     ;[grid[0], grid[driver]] = [grid[driver], grid[0]]
+    return grid
+  }
+
+  configureGrid(driver: number, livery: number) {
+    const grid = this.gridForDriver(driver)
     for (const [i, entry] of grid.entries()) {
       const car = this.field.cars[i]
       if (
@@ -1137,7 +1148,6 @@ export class Engine {
     this.field.syncModelTransforms(alpha)
     this.sky.update(dt)
     this.environment.update(dt)
-    this.ui.update(dt)
 
     // ORDER IS LOAD BEARING. `lighting.update()` fits its shadow cascades to
     // the camera
@@ -1223,8 +1233,7 @@ export class Engine {
     const sunUp = clamp(this.sky.sunDirection.y, 0, 1)
     if (this.fog) {
       this.fog.color.copy(this.sky.skyColour()).multiplyScalar(1.15)
-      this.fog.density =
-        (0.00038 + (1 - sunUp) * 0.00029) * (this._fogK ?? 1)
+      this.fog.density = (0.00038 + (1 - sunUp) * 0.00029) * (this._fogK ?? 1)
     }
     if (this._fogH) this.lighting.aerialHeightScale = this._fogH
 

@@ -16,6 +16,71 @@ canvas {
   height: 100%;
 }
 
+.formula-title-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(
+    ellipse at 76% 43%,
+    var(--title-light-glow, #263858),
+    #0c1222 47%,
+    #04060c 83%
+  );
+}
+.formula-title-backdrop::before,
+.formula-title-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: -25% -55%;
+  pointer-events: none;
+  background: linear-gradient(
+    168deg,
+    transparent 40%,
+    rgb(var(--title-light-primary, 65 110 249) / 0%) 42%,
+    rgb(var(--title-light-primary, 65 110 249) / 36%) 47.8%,
+    rgb(var(--title-light-primary, 65 110 249) / 82%) 48%,
+    rgb(var(--title-light-primary, 65 110 249) / 4%) 48.5%,
+    transparent 52%,
+    rgb(var(--title-light-secondary, 255 72 100) / 9%) 57%,
+    rgb(var(--title-light-secondary, 255 72 100) / 50%) 61%,
+    rgb(var(--title-light-secondary, 255 72 100) / 85%) 61.3%,
+    rgb(var(--title-light-secondary, 255 72 100) / 4%) 62%,
+    transparent 68%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 15%,
+    #000 53%,
+    transparent 86%
+  );
+  animation: formula-light-trails 8s ease-in-out infinite alternate;
+}
+.formula-title-backdrop::after {
+  rotate: -5deg;
+  opacity: 0.55;
+  animation-duration: 12s;
+  animation-direction: alternate-reverse;
+}
+.formula-title-backdrop canvas {
+  position: relative;
+  z-index: 1;
+}
+@keyframes formula-light-trails {
+  from {
+    transform: translate3d(-9%, -4%, 0);
+  }
+  to {
+    transform: translate3d(13%, 6%, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .formula-title-backdrop::before,
+  .formula-title-backdrop::after {
+    animation: none;
+  }
+}
+
 .formula-ui {
   position: absolute;
   inset: 0;
@@ -42,21 +107,59 @@ canvas {
 }
 .formula-loading.is-loaded {
   opacity: 0;
+  pointer-events: none;
 }
 .formula-loading.is-error {
   white-space: pre-wrap;
   color: #ff6b6b;
 }
-.formula-loading-title {
-  font:
-    800 34px/1 Helvetica,
-    Arial,
-    sans-serif;
-  letter-spacing: 10px;
-  margin-bottom: 14px;
+.formula-loading-race {
+  background:
+    radial-gradient(ellipse at 55% 43%, #19263a 0%, transparent 58%), #060912;
+}
+.formula-loading-race .wordmark {
+  margin-bottom: 24px;
+}
+.formula-loading-track {
+  position: relative;
+  width: min(48vw, 320px);
+  height: 2px;
+  overflow: hidden;
+  background: #30394c;
+  transform: skewX(-20deg);
+}
+.formula-loading-track::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 44%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #668cfa 55%,
+    #f9fbff 88%,
+    #ff4a63
+  );
+  will-change: transform;
+  animation: formula-loading-sweep 1.45s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 .formula-loading-message {
-  opacity: 0.55;
+  margin-top: 14px;
+  color: #aab4c7;
+}
+@keyframes formula-loading-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(228%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .formula-loading-track::after {
+    animation: none;
+    left: 28%;
+  }
 }
 
 :root {
@@ -185,10 +288,12 @@ canvas {
 }
 
 /* ── title ─────────────────────────────────────────────────────────────── */
-#formula-frontend .wordmark {
+.wordmark {
   display: flex;
   align-items: flex-end;
   gap: 14px;
+}
+#formula-frontend .wordmark {
   margin-bottom: 6px;
   animation: apx-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -202,27 +307,25 @@ canvas {
     transform: none;
   }
 }
-#formula-frontend .wordmark b {
+.wordmark b,
+.wordmark i {
   font-family: var(--formula-num-font);
-  font-size: 104px;
-  line-height: 0.84;
+  font-size: clamp(34px, 12vw, 104px);
+  line-height: 1.08;
   font-weight: 700;
-  letter-spacing: 8px;
   transform: skewX(-11deg);
+}
+.wordmark b {
+  letter-spacing: 8px;
   background: linear-gradient(180deg, #ffffff 8%, #c9d6e4 62%, #7d8fa3 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 6px 22px rgba(0, 0, 0, 0.7));
 }
-#formula-frontend .wordmark i {
-  font-family: var(--formula-num-font);
+.wordmark i {
   font-style: normal;
-  font-size: 104px;
-  line-height: 0.84;
-  font-weight: 700;
   letter-spacing: 6px;
-  transform: skewX(-11deg);
   color: #ff2f3b;
   text-shadow: 0 0 34px rgba(255, 47, 59, 0.55);
 }

@@ -28,7 +28,7 @@ const _basisR = new THREE.Vector3()
 
 const CAMERA_MODES = ['highChase', 'chase', 'cockpit', 'bumper'] as const
 
-type CameraMode = (typeof CAMERA_MODES)[number] | 'menu'
+type CameraMode = (typeof CAMERA_MODES)[number]
 
 const CAMERA_MODE_LOOKUP: readonly string[] = CAMERA_MODES
 
@@ -289,8 +289,6 @@ export class CameraRig {
   chase: ChaseTunables
   highChase: ChaseTunables
 
-  orbitAngle = 0
-
   transitionTime: number
   _blend: number
   _blendRate: number
@@ -411,7 +409,7 @@ export class CameraRig {
   }
 
   setMode(mode: string, instant = false): this {
-    if (mode !== 'menu' && !CAMERA_MODE_LOOKUP.includes(mode)) return this
+    if (!CAMERA_MODE_LOOKUP.includes(mode)) return this
     const next = mode as CameraMode
     if (next === this.mode) return this
     this.prevMode = this.mode
@@ -607,9 +605,6 @@ export class CameraRig {
         break
       case 'bumper':
         this._solveOnboard(st, t, dt, first, out, 'bumper')
-        break
-      case 'menu':
-        this._solveMenu(t, out)
         break
       default:
         this._solveChase(
@@ -890,48 +885,6 @@ export class CameraRig {
     // Onboards are bolted to the tub: the horizon banks with the chassis, and
     // the driver's neck takes a fraction of it back out (see `roll` above).
     out.up.copy(_carUp)
-  }
-
-  _solveMenu(t: FollowTarget, out: Pose): void {
-    const a = this.orbitAngle + 0.3
-
-    // A slow dolly: the radius and height breathe out of phase with the orbit,
-    // so the parallax reads even on a near-static shot.
-    const dolly = 0.25
-    const breathe = dolly * Math.sin(a * 0.63 + 0.4)
-    const r = 11.5 + breathe * 0.9
-    const h = 1.55 + Math.sin(a * 0.81 + 1.1) * 0.16 * dolly
-
-    // Orbit in the CAR's frame: a = 0 is the right flank, a = PI/2 is dead
-    // ahead.
-    _pos
-      .copy(t.position)
-      .addScaledVector(_right, Math.cos(a) * r)
-      .addScaledVector(_fwd, Math.sin(a) * r)
-    let gy = t.position.y
-    if (this.circuit && this.circuit.surfaceHeightAt) {
-      const y = this.circuit.surfaceHeightAt(_pos.x, _pos.z)
-      if (Number.isFinite(y)) gy = y
-    }
-    _pos.y = gy + h
-
-    // Aim ahead of the CoG so the car sits back from centre with running room
-    // in front of the nose; aiming above the airbox shoves it into the bottom
-    // third.
-    const lead = -0.28 * r
-    _look
-      .copy(t.position)
-      .addScaledVector(_fwd, 0.35 + lead * 0.55)
-      .addScaledVector(_right, -Math.sin(a) * lead * 0.9)
-    _look.y = t.position.y + 0.68
-
-    out.pos.copy(_pos)
-    out.look.copy(_look)
-    out.fov = 29
-    out.roll = 0
-    out.focus = _pos.distanceTo(t.position)
-    out.up.set(0, 1, 0)
-    out.shakeScale = 0
   }
 
   _fovStep(

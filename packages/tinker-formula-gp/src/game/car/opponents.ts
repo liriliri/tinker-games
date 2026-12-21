@@ -6,7 +6,7 @@ import type {
   CarModel,
   DetailLevel,
 } from 'tinker-share/models/vehicles/formula1'
-import type { GridEntry } from './teams'
+import { withLivery, type GridEntry } from './teams'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/textures/share/noise'
 import {
   Vehicle,
@@ -1167,6 +1167,7 @@ interface OpponentFieldOptions {
   scene: THREE.Object3D
   entries: GridEntry[]
   playerIndex?: number
+  playerLivery?: number
   detail?: DetailLevel
 }
 
@@ -1185,6 +1186,7 @@ export class OpponentField {
     scene,
     entries,
     playerIndex = 0,
+    playerLivery = 0,
     detail = 'medium',
   }: OpponentFieldOptions) {
     this.circuit = circuit
@@ -1206,8 +1208,9 @@ export class OpponentField {
       const slot = circuit.gridSlot(i)
       vehicle.reset({ s: slot.s, lateral: slot.lateral })
 
+      const paint = i === playerIndex ? withLivery(entry, playerLivery) : entry
       const model = entry.team.model.createCar(
-        entry,
+        paint,
         i === playerIndex ? 'high' : detail,
         entry.seat,
         i !== playerIndex,
@@ -1222,7 +1225,7 @@ export class OpponentField {
               circuit,
               profile: this.profile,
               line: this.line,
-              seed: i,
+              seed: entry.index,
               name: entry.driver.code,
               entry,
               gridIndex: i,

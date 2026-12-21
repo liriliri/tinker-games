@@ -1,0 +1,117 @@
+import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { fullGrid, randomEntryIndex, withLivery } from './car/teams'
+import { Circuit } from './rendering/track/circuit'
+
+const lightPalettes = [
+  ['65 110 249', '255 72 100', '#263858'],
+  ['42 222 216', '109 108 255', '#173d49'],
+  ['255 171 58', '233 53 147', '#49253b'],
+  ['169 113 255', '86 197 255', '#302c57'],
+  ['91 225 154', '255 159 75', '#243d39'],
+] as const
+
+/** A single display car over a CSS light-trail background. */
+export class TitleScene {
+  readonly circuit = new Circuit()
+  private readonly renderer: THREE.WebGLRenderer
+  private readonly scene = new THREE.Scene()
+  private readonly camera = new THREE.PerspectiveCamera(36, 1, 0.1, 40)
+  private readonly car: THREE.Group
+  private readonly reducedMotion = matchMedia(
+    '(prefers-reduced-motion: reduce)',
+  )
+  private frame: number | null = null
+  private lastRender = 0
+
+  private readonly animate = (now: number) => {
+    this.frame = requestAnimationFrame(this.animate)
+    const dt = now - this.lastRender
+    if (dt < 1000 / 30 - 1) return
+    this.lastRender = now
+    this.car.rotation.y += Math.min(dt / 1000, 0.1) * 0.12
+    this.renderer.render(this.scene, this.camera)
+  }
+
+  private readonly resize = () => {
+    const width = this.container.clientWidth || window.innerWidth
+    const height = this.container.clientHeight || window.innerHeight
+    this.camera.aspect = width / height
+    const portrait = width / height < 1
+    this.camera.position
+      .set(6, 3.15, 7.4)
+      .multiplyScalar(Math.max(1, 1.3 / this.camera.aspect))
+    this.camera.lookAt(0, 0.32, 0)
+    this.camera.setViewOffset(
+      width,
+      height,
+      portrait ? 0 : -width * 0.22,
+      portrait ? height * 0.23 : 0,
+      width,
+      height,
+    )
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25))
+    this.renderer.setSize(width, height, false)
+    this.renderer.render(this.scene, this.camera)
+  }
+
+  constructor(
+    private readonly container: HTMLElement,
+    canvas: HTMLCanvasElement,
+  ) {
+    const [primary, secondary, glow] =
+      lightPalettes[Math.floor(Math.random() * lightPalettes.length)]
+    container.style.setProperty('--title-light-primary', primary)
+    container.style.setProperty('--title-light-secondary', secondary)
+    container.style.setProperty('--title-light-glow', glow)
+
+    this.circuit.prepareLayout()
+    const entry = withLivery(
+      fullGrid()[randomEntryIndex()],
+      Math.floor(Math.random() * 3),
+    )
+    this.car = entry.team.model.createDisplayCar(entry, entry.seat)
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: true,
+    })
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    const studio = new RoomEnvironment()
+    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    this.scene.environment = pmrem.fromScene(studio, 0.04).texture
+    pmrem.dispose()
+    studio.dispose()
+    this.car.scale.setScalar(1.15)
+    this.car.rotation.y = 1.15
+    const key = new THREE.DirectionalLight(0xffeee6, 3.4)
+    key.position.set(4, 7, 5)
+    const rim = new THREE.DirectionalLight(0x81acff, 3)
+    rim.position.set(-4, 2, -3)
+    this.scene.add(
+      this.car,
+      key,
+      rim,
+      new THREE.HemisphereLight(0xd0dfff, 0x332335, 2),
+    )
+  }
+
+  setVisible(visible: boolean): void {
+    if (visible === !this.container.hidden) return
+    this.container.hidden = !visible
+    if (visible) {
+      window.addEventListener('resize', this.resize)
+      this.frame = requestAnimationFrame(() => {
+        this.frame = null
+        this.resize()
+        if (this.reducedMotion.matches) return
+        this.lastRender = performance.now()
+        this.frame = requestAnimationFrame(this.animate)
+      })
+    } else {
+      if (this.frame !== null) cancelAnimationFrame(this.frame)
+      this.frame = null
+      window.removeEventListener('resize', this.resize)
+    }
+  }
+}

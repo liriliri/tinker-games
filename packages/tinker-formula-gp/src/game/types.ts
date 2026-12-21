@@ -226,7 +226,6 @@ interface AudioLike {
 
 interface RigLike {
   mode: string
-  orbitAngle: number
   setMode(mode: string, instant?: boolean): unknown
   snap(): void
   update(dt: number): void

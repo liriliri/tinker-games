@@ -1,7 +1,7 @@
 import { buildLiveryTexture } from './livery/texture'
 import { createInstance, defineModel } from '../../../defineModel'
 import type { ModelInfo, ModelInstance } from '../../../types'
-import { createCarModel, type CarModel } from './buildCar'
+import { createCarModel, createDisplayCar, type CarModel } from './buildCar'
 import { DEFAULT_DETAIL, DETAIL_PARAMETERS } from './types'
 import type {
   Formula1Options,
@@ -49,6 +49,13 @@ export function formula1Definition(info: ModelInfo, kit: FormulaKit) {
     ...info,
     parameters: DETAIL_PARAMETERS,
     createCar,
+    createDisplayCar(entry: CarEntry, seat?: number) {
+      return createDisplayCar(
+        kit,
+        entry,
+        buildLiveryTexture(entry.team, entry.driver, seat),
+      )
+    },
     create(options: Formula1Options = {}): Formula1Instance {
       const team = options.team ?? showcase
       const driver = options.driver ?? team.drivers[0]

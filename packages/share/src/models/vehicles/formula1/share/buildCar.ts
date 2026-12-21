@@ -26,6 +26,8 @@ import {
 } from './chassis/body'
 import { buildCockpit } from './chassis/cockpit'
 import { createDriver } from './driver'
+import { createSteering } from './steering/controller'
+import { WHEEL_CENTER, WHEEL_TILT } from './steering/geometry'
 import {
   buildLouvres,
   buildMirrorGlass,
@@ -175,6 +177,72 @@ interface CarAnchors {
   frontWing: THREE.Vector3
 }
 
+function mountChassis(
+  root: THREE.Group,
+  entry: CarEntry,
+  detail: DetailLevel,
+  kit: FormulaKit,
+  materials: CarMaterials,
+) {
+  const { buckets, drsFlap } = buildChassisGeometry(detail, kit)
+  const bodyMeshes = []
+  for (const [name, geometry] of buckets) {
+    const mesh = new THREE.Mesh(geometry, materials[name] ?? materials.carbon)
+    mesh.castShadow = mesh.receiveShadow = name !== 'glass'
+    mesh.name = `body:${name}`
+    root.add(mesh)
+    bodyMeshes.push(mesh)
+  }
+  root.add(materials.decorate(entry))
+
+  const drsPivot = new THREE.Group()
+  drsPivot.position.copy(DRS_HINGE)
+  const flap = new THREE.Mesh(drsFlap, materials.carbon)
+  flap.castShadow = flap.receiveShadow = true
+  drsPivot.add(flap)
+  root.add(drsPivot)
+  return { bodyMeshes, drsPivot }
+}
+
+function mountWheels(
+  root: THREE.Group,
+  materials: CarMaterials,
+  detail: DetailLevel,
+) {
+  return buildWheelSet(materials, {
+    frontZ: AXLE_FRONT_Z,
+    rearZ: AXLE_REAR_Z,
+    frontTrack: TRACK_FRONT,
+    rearTrack: TRACK_REAR,
+    chassis: root,
+    detail,
+  })
+}
+
+const DRS_CLOSED_ANGLE = -0.62
+
+/** A high-detail car with the race materials and an empty cockpit. */
+export function createDisplayCar(
+  kit: FormulaKit,
+  entry: CarEntry,
+  livery: THREE.Texture,
+): THREE.Group {
+  const root = new THREE.Group()
+  const materials = createCarMaterials(entry.team, livery, {
+    carbonWeave: false,
+  })
+  const { drsPivot } = mountChassis(root, entry, 'high', kit, materials)
+  drsPivot.rotation.x = DRS_CLOSED_ANGLE
+
+  const { root: steeringWheel } = createSteering('high')
+  steeringWheel.position.copy(WHEEL_CENTER)
+  steeringWheel.rotation.x = WHEEL_TILT
+  root.add(steeringWheel)
+
+  mountWheels(root, materials, 'high')
+  return root
+}
+
 interface CarModelOptions {
   liveryTexture?: THREE.Texture | null
   chassis: FormulaKit
@@ -212,44 +280,22 @@ export class CarModel {
     const liveryTex = opts.liveryTexture ?? null
     this.materials = createCarMaterials(entry.team, liveryTex)
 
-    const { buckets, drsFlap } = buildChassisGeometry(this.detail, this.chassis)
-    this.bodyMeshes = []
-    for (const [matName, geo] of buckets) {
-      const mat =
-        (this.materials[matName] as THREE.Material | undefined) ??
-        this.materials.carbon
-      const m = new THREE.Mesh(geo, mat)
-
-      m.castShadow = matName !== 'glass'
-      m.receiveShadow = matName !== 'glass'
-      m.name = `body:${matName}`
-      this.group.add(m)
-      this.bodyMeshes.push(m)
-    }
-
-    if (this.materials.decorate) this.group.add(this.materials.decorate(entry))
-
-    this.driver = createDriver(entry, this.detail)
-    this.group.add(this.driver.root)
-    this.drsPivot = new THREE.Group()
-    this.drsPivot.position.copy(DRS_HINGE)
-    const flap = new THREE.Mesh(drsFlap, this.materials.carbon)
-    flap.castShadow = true
-    flap.receiveShadow = true
-    this.drsPivot.add(flap)
-    this.group.add(this.drsPivot)
-    this.drsClosedAngle = -0.62
+    const { bodyMeshes, drsPivot } = mountChassis(
+      this.group,
+      entry,
+      this.detail,
+      this.chassis,
+      this.materials,
+    )
+    this.bodyMeshes = bodyMeshes
+    this.drsPivot = drsPivot
+    this.drsClosedAngle = DRS_CLOSED_ANGLE
     this.drsOpenAngle = -0.04
     this.setDRS(0)
 
-    this.wheels = buildWheelSet(this.materials, {
-      frontZ: AXLE_FRONT_Z,
-      rearZ: AXLE_REAR_Z,
-      frontTrack: TRACK_FRONT,
-      rearTrack: TRACK_REAR,
-      chassis: this.group,
-      detail: this.detail,
-    })
+    this.driver = createDriver(entry, this.detail)
+    this.group.add(this.driver.root)
+    this.wheels = mountWheels(this.group, this.materials, this.detail)
 
     this.near = this.group
     if (opts.distant && this.detail !== 'low') {
