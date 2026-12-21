@@ -23,7 +23,7 @@ const rules: Record<string, SceneryRule> = {
   },
   Spectators: { cell: 180, shadow: 0, range: 620 },
   People: {
-    cell: 160,
+    cell: 32,
     shadow: 75,
     range: 350,
     detail: 90,
@@ -62,19 +62,61 @@ export function sceneryRule(mesh: THREE.Mesh): SceneryRule | undefined {
   return rules[name.split('-')[0]]
 }
 
-export function compactGeometry(mesh: THREE.Mesh, rule?: SceneryRule) {
-  const build = rule?.compact
-  if (!build) return
-  const base = assets.geometry('env/distant/' + mesh.name, () =>
-    build(mesh.name),
-  )
-  if (!mesh.name.startsWith('People-')) return base
-  // Each cell has its own per-instance colours and lighting.
+// Share vertex buffers across cells, but keep colours and lighting in instance order.
+function figureCell(
+  base: THREE.BufferGeometry,
+  instances: THREE.BufferGeometry,
+) {
   const geo = new THREE.BufferGeometry()
   geo.setIndex(base.index)
   for (const [name, a] of Object.entries(base.attributes))
     geo.setAttribute(name, a)
   for (const name of ['aKit', 'aSkin', 'aFill'])
-    geo.setAttribute(name, mesh.geometry.getAttribute(name))
+    geo.setAttribute(name, instances.getAttribute(name))
   return geo
+}
+
+export function sceneryLevels(mesh: THREE.Mesh, rule?: SceneryRule) {
+  const build = rule?.compact
+  if (!build || !rule.detail) return
+  const far = assets.geometry('env/distant/' + mesh.name, () =>
+    build(mesh.name),
+  )
+  const low = mesh.geometry
+  if (rule !== rules.People)
+    return { distances: [rule.detail], geometries: [low, far], level: 0 }
+  const pose = Number(mesh.name.split('-')[1])
+  function detailed(detail: 'high' | 'medium') {
+    const base = assets.geometry(`env/figure-${pose}/${detail}`, () =>
+      figureGeometry(pose, false, detail),
+    )
+    return figureCell(base, low)
+  }
+  return {
+    distances: [12, 35, rule.detail],
+    geometries: [
+      detailed('high'),
+      detailed('medium'),
+      low,
+      figureCell(far, low),
+    ],
+    level: 2,
+  }
+}
+
+export type SceneryLevels = NonNullable<ReturnType<typeof sceneryLevels>>
+
+// Cross multiple thresholds on camera cuts. Keep a dead band around each boundary.
+export function updateSceneryLevel(
+  mesh: THREE.Mesh,
+  lod: SceneryLevels,
+  distance: number,
+) {
+  const { distances, geometries } = lod
+  let level = lod.level
+  while (level < distances.length && distance > distances[level] * 1.1) level++
+  while (level > 0 && distance < distances[level - 1] * 0.9) level--
+  if (level === lod.level) return
+  lod.level = level
+  mesh.geometry = geometries[level]
 }

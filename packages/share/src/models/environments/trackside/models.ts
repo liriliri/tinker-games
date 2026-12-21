@@ -28,11 +28,10 @@ export default {
     id: 'grandstand-screen',
     name: 'Grandstand Screen',
   },
-  startGantry: { ...trackside, id: 'start-gantry', name: 'Start Gantry' },
-  startLightBar: {
+  startGantry: {
     ...trackside,
-    id: 'start-light-bar',
-    name: 'Start Light Bar',
+    id: 'start-gantry',
+    name: 'Start Gantry',
+    tags: [...trackside.tags, 'start light', 'light bar', 'traffic light'],
   },
-  startLight: { ...trackside, id: 'start-light', name: 'Start Light' },
 } satisfies Record<string, ModelInfo>

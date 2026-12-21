@@ -28,18 +28,7 @@ import {
 import { wheelGunGeometry } from 'tinker-share/models/environments/pitlane/wheelGun'
 import { pitKitMaterial } from 'tinker-share/models/environments/pitlane/share/materials'
 import { GARAGE } from 'tinker-share/models/environments/pitlane/share/garage'
-import {
-  startGantryGeometry,
-  startGantryMaterial,
-} from 'tinker-share/models/environments/trackside/startGantry'
-import {
-  startLightBarGeometry,
-  startLightBarMaterial,
-} from 'tinker-share/models/environments/trackside/startLightBar'
-import {
-  startLightGeometry,
-  startLightMaterial,
-} from 'tinker-share/models/environments/trackside/startLight'
+import { startGantry } from 'tinker-share/models/environments/trackside/startGantry'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
 import {
@@ -52,7 +41,6 @@ import { TEAMS } from '../../../car/teams'
 import {
   type EnvironmentCircuitSample,
   _col,
-  _fa,
   _fb,
   _m,
   _m2,
@@ -74,6 +62,21 @@ import {
   fitFont,
 } from '../environment/textures'
 import type { Environment } from '../environment'
+
+const pitStart = -420
+const laneLength = 640
+
+function pitSurfaceY(
+  env: Environment,
+  sm: EnvironmentCircuitSample,
+  lat: number,
+) {
+  const hw = env.circuit.halfWidth
+  return (
+    env._edgeY(sm, -(hw + 2.4)) + 0.03 - 0.012 * (Math.abs(lat) - (hw + 3.4))
+  )
+}
+
 export const pitlanePart = {
   _buildPitLane(this: Environment): THREE.Group {
     const c = this.circuit
@@ -81,13 +84,12 @@ export const pitlanePart = {
     group.name = 'PitLane'
     const hw = c.halfWidth
 
-    const sStart = c.wrapS(-420)
-    const laneLength = 640
+    const sStart = c.wrapS(pitStart)
     const steps = Math.ceil(laneLength / 5)
     const inner = -(hw + 3.4),
       outer = -(hw + 21.0)
-    const pitY = (sm: EnvironmentCircuitSample, lat: number): number =>
-      this._edgeY(sm, -(hw + 2.4)) + 0.03 - 0.012 * (Math.abs(lat) - (hw + 3.4))
+    const pitY = (sm: EnvironmentCircuitSample, lat: number) =>
+      pitSurfaceY(this, sm, lat)
 
     const cols = [outer, outer + 6, inner - 5.5, inner]
     const pos: number[] = [],
@@ -628,10 +630,6 @@ export const pitlanePart = {
     group.name = 'Gantries'
     const span = c.halfWidth * 2 + 22
 
-    const gantryGeo = assets.geometry(`env/gantry-${span}`, () =>
-      startGantryGeometry(span),
-    )
-    const gantryMat = assets.material('env/gantryMat', startGantryMaterial)
     const bannerW = span - 5,
       bannerH = 2.1
     const bannerMat = boardMaterial(
@@ -640,73 +638,39 @@ export const pitlanePart = {
       { panels: 8, aspect: bannerW / 8 / bannerH, seed: 88, height: 176 },
       { roughness: 0.5, side: THREE.DoubleSide, envMapIntensity: 0.9 },
     )
-    const bannerGeo = new THREE.PlaneGeometry(bannerW, bannerH)
-
-    const place = (
-      s: number,
-    ): {
-      sm: EnvironmentCircuitSample
-      q: THREE.Quaternion
-      base: THREE.Vector3
-    } => {
-      const sm = c.sampleAt(s)
-      const q = new THREE.Quaternion().setFromRotationMatrix(
-        _m2.makeBasis(_fa.copy(sm.right), UP, _fb.copy(sm.tangent).negate()),
-      )
-      const base = sm.position.clone()
-      base.y = this._edgeY(sm, 0) - 0.06
-      const m = new THREE.Mesh(gantryGeo, gantryMat)
-      m.position.copy(base)
-      m.quaternion.copy(q)
-      m.castShadow = true
-      group.add(m)
-      const b = new THREE.Mesh(bannerGeo, bannerMat)
-      b.position.copy(base).addScaledVector(UP, 11.3)
-      b.quaternion.copy(q)
-      group.add(b)
-      return { sm, q, base }
-    }
-
-    const sf = place(0)
-    for (const z of c.drsZones) place(z.startS)
-
-    const barGeo = assets.geometry('env/lightbar', startLightBarGeometry)
-    const barMat = assets.material('env/lightbarMat', startLightBarMaterial)
-    const bar = new THREE.Mesh(barGeo, barMat)
-    bar.position.copy(sf.base).addScaledVector(UP, 8.2)
-    bar.quaternion.copy(sf.q)
-    group.add(bar)
-
-    const lightGeo = assets.geometry('env/startlight', startLightGeometry)
-    // three folds `instanceColor` into `vColor`, and `vColor` only multiplies
-    // `diffuseColor` — `totalEmissiveRadiance` never sees it.
-    const lightMat = assets.material('env/startlight', startLightMaterial)
-    const lights = new THREE.InstancedMesh(lightGeo, lightMat, 10)
-    lights.instanceColor = new THREE.InstancedBufferAttribute(
-      new Float32Array(30),
-      3,
+    const bannerGeo = assets.geometry(
+      `env/gantryBanner-${span}`,
+      () => new THREE.PlaneGeometry(bannerW, bannerH),
     )
-    for (let i = 0; i < 10; i++) {
-      _v.copy(sf.base)
-        .addScaledVector(sf.sm.right, ((i % 5) - 2) * 1.8)
-        .addScaledVector(UP, 8.2 + (i < 5 ? 0.44 : -0.44))
-      _m.compose(_v, sf.q, _one)
-      lights.setMatrixAt(i, _m)
+    const place = (s: number, frameOnly: boolean) => {
+      const sm = c.sampleAt(s)
+      const y = this._edgeY(sm, 0) - 0.06
+      const inPit = c.wrapS(sm.s - pitStart) < laneLength
+      const gantry = startGantry.create({
+        span,
+        frameOnly,
+        // Keep the beam level while embedding each footing in its own surface.
+        footingY: (x) => {
+          const ground =
+            x < 0 && inPit ? pitSurfaceY(this, sm, x) : this._edgeY(sm, x)
+          return ground - y - 0.15
+        },
+      })
+      this.gantries.push(gantry)
+      if (gantry.setLights) this.setStartLights = gantry.setLights
+      const mount = gantry.root
+      mount.position.copy(sm.position)
+      mount.position.y = y
+      mount.quaternion.setFromRotationMatrix(
+        _m2.makeBasis(sm.right, UP, _fb.crossVectors(sm.right, UP)),
+      )
+      const banner = new THREE.Mesh(bannerGeo, bannerMat)
+      banner.position.y = 11.3
+      mount.add(banner)
+      group.add(mount)
     }
-    lights.instanceMatrix.needsUpdate = true
-    group.add(lights)
-    this.startLights = lights
-    this.setStartLights(2)
+    place(0, false)
+    for (const zone of c.drsZones) place(zone.startS, true)
     return group
-  },
-  setStartLights(this: Environment, n: number): void {
-    const inst = this.startLights
-    if (!inst || !inst.instanceColor) return
-    for (let i = 0; i < 10; i++) {
-      const on = i % 5 < n
-      _col.setRGB(on ? 1 : 0.055, on ? 0.09 : 0.014, on ? 0.05 : 0.014)
-      inst.setColorAt(i, _col)
-    }
-    inst.instanceColor.needsUpdate = true
   },
 }

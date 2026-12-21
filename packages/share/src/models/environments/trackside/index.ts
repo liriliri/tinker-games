@@ -26,13 +26,3 @@ export {
   startGantryMaterial,
 } from './startGantry'
 export type { GantryOptions } from './startGantry'
-export {
-  startLightBar,
-  startLightBarGeometry,
-  startLightBarMaterial,
-} from './startLightBar'
-export {
-  startLight,
-  startLightGeometry,
-  startLightMaterial,
-} from './startLight'

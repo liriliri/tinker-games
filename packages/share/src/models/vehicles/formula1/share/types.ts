@@ -1,3 +1,9 @@
+import type { DetailLevel } from '../../../share/detail'
+export {
+  type DetailLevel,
+  DEFAULT_DETAIL,
+  DETAIL_PARAMETERS,
+} from '../../../share/detail'
 import type { Ctx2D } from '../../../../textures/share/canvas'
 
 export type TeamStyle =
@@ -60,17 +66,6 @@ export interface GridEntry extends CarEntry {
   number: number
   index: number
   seat: number
-}
-
-export type DetailLevel = 'high' | 'medium' | 'low'
-
-export const DEFAULT_DETAIL: DetailLevel = 'high'
-export const DETAIL_PARAMETERS = {
-  detail: {
-    label: 'Detail',
-    initial: 'High',
-    choices: { High: DEFAULT_DETAIL, Medium: 'medium', Low: 'low' },
-  },
 }
 
 export interface Formula1Options {

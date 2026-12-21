@@ -45,7 +45,8 @@ export class Environment {
   barriers: THREE.Object3D[]
   animated: { value: number }[]
   crowd?: THREE.InstancedMesh
-  startLights?: THREE.InstancedMesh
+  readonly gantries: { dispose(): void }[] = []
+  setStartLights?: (count: number) => void
   corr!: CorridorData
   trackBox!: Bounds2D
   meanY!: number
@@ -99,6 +100,12 @@ export class Environment {
     this.group.add(this._buildDistantBuildings())
     this.group.add(this._buildPeople())
     return this.group
+  }
+
+  dispose(): void {
+    for (const gantry of this.gantries) gantry.dispose()
+    this.gantries.length = 0
+    this.setStartLights = undefined
   }
 
   update(dt: number): void {
@@ -167,7 +174,6 @@ interface EnvironmentParts {
   _buildPeople(): THREE.Group
   _buildPitLane(): THREE.Group
   _buildGantries(): THREE.Group
-  setStartLights(n: number): void
   _buildSignage(): THREE.Group
   _buildMarshalPosts(): THREE.Group
   _buildTowers(): THREE.Group

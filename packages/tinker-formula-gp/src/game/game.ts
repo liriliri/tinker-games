@@ -1,4 +1,9 @@
-import { sceneryRule, compactGeometry } from './rendering/track/sceneryLod'
+import {
+  sceneryRule,
+  sceneryLevels,
+  updateSceneryLevel,
+  type SceneryLevels,
+} from './rendering/track/sceneryLod'
 import { DEFAULT_QUALITY, QUALITY, type QualityTier } from './rendering/quality'
 import { applyDebugFlags } from '../lib/debug'
 /**
@@ -283,9 +288,7 @@ interface NumericArray {
 interface WorldChunk {
   mesh: THREE.Mesh | THREE.InstancedMesh
   sphere: THREE.Sphere
-  near: THREE.BufferGeometry
-  far?: THREE.BufferGeometry
-  detail: number
+  lod?: SceneryLevels
   range: number
   fadeDepth?: number
   shadow: number
@@ -635,11 +638,9 @@ function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
       if (!local) return
       chunks.push({
         mesh: o,
-        near: o.geometry,
-        far: compactGeometry(o, rule),
+        lod: sceneryLevels(o, rule),
         range: rule?.range ?? Infinity,
         fadeDepth,
-        detail: rule?.detail ?? 0,
         shadow: o.castShadow ? (rule?.shadow ?? SHADOW_CAST_RANGE) : 0,
         sphere: _bsA.copy(local).clone().applyMatrix4(o.matrixWorld),
       })
@@ -1315,11 +1316,8 @@ export class Engine {
         c.mesh.visible =
           distance < c.range * scale * (c.mesh.visible ? 1.05 : 0.95)
       }
-      if (c.far) {
-        const threshold =
-          c.detail * scale * (c.mesh.geometry === c.far ? 0.9 : 1.1)
-        c.mesh.geometry = distance > threshold ? c.far : c.near
-      }
+      if (c.lod && c.mesh.visible)
+        updateSceneryLevel(c.mesh, c.lod, distance / scale)
       if (!c.shadow) continue
       const on =
         distance <
@@ -1427,6 +1425,7 @@ export class Engine {
     this.particles.dispose()
     this.audio.dispose()
     this.field.dispose()
+    this.environment?.dispose()
     this.postfx.dispose()
     this.lighting.dispose()
     this.sky.dispose()
