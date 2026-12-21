@@ -23,55 +23,60 @@ const shell: Profile = [
   [0.15, 0.038, 0.041, 0.009],
   [0.154, 0.001, 0.001, 0.009],
 ]
-function paint({ team, driver }: CarEntry, high: boolean) {
-  return assets.texture(
-    'helmet/' + [high, team.primary, team.accent, driver.number].join('/'),
-    () => {
-      const scale = high ? 1 : 0.5
-      const { c, x } = canvas2d(1024 * scale, 512 * scale)
-      x.scale(scale, scale)
-      x.fillStyle = '#fcf8ee'
-      x.fillRect(0, 0, 1024, 512)
-      const stripe = Array.from({ length: 129 }, (_, i) => {
-        const a = Math.abs(i - 64) / 64
-        return 327 - 156 * Math.sin(a * 2.7) ** 3
-      })
-      for (const [offset, height, color] of [
-        [-18, 10, team.accent],
-        [0, 61, team.primary],
-        [67, 19, team.accent],
-        [96, 350, team.primary],
-      ] as const) {
-        x.beginPath()
-        stripe.forEach((y, i) => x.lineTo(i * 8, y + offset))
-        for (let i = stripe.length - 1; i >= 0; i--)
-          x.lineTo(i * 8, stripe[i] + offset + height)
-        x.fillStyle = color
-        x.fill()
-      }
-      x.fillStyle = '#101421'
-      x.fillRect(0, 485, 1024, 27)
-      for (const [w, color] of [
-        [158, team.primary],
-        [114, team.accent],
-        [92, team.primary],
-      ] as const) {
-        x.fillStyle = color
-        x.fillRect(512 - w / 2, 0, w, 192)
-      }
-      x.font = 'italic 900 76px sans-serif'
-      x.textAlign = 'center'
-      x.fillStyle = 'white'
-      x.strokeStyle = '#111829'
-      x.lineWidth = 7
-      for (const u of [147, 877, 512]) {
-        const y = u === 512 ? 157 : 337
-        x.strokeText(String(driver.number), u, y)
-        x.fillText(String(driver.number), u, y)
-      }
-      return canvasTexture(c)
-    },
-  )
+export function helmetTextureKey(
+  { team, driver }: CarEntry,
+  high: boolean,
+): string {
+  return 'helmet/' + [high, team.primary, team.accent, driver.number].join('/')
+}
+
+export function paintHelmet(entry: CarEntry, high: boolean) {
+  const { team, driver } = entry
+  return assets.texture(helmetTextureKey(entry, high), () => {
+    const scale = high ? 1 : 0.5
+    const { c, x } = canvas2d(1024 * scale, 512 * scale)
+    x.scale(scale, scale)
+    x.fillStyle = '#fcf8ee'
+    x.fillRect(0, 0, 1024, 512)
+    const stripe = Array.from({ length: 129 }, (_, i) => {
+      const a = Math.abs(i - 64) / 64
+      return 327 - 156 * Math.sin(a * 2.7) ** 3
+    })
+    for (const [offset, height, color] of [
+      [-18, 10, team.accent],
+      [0, 61, team.primary],
+      [67, 19, team.accent],
+      [96, 350, team.primary],
+    ] as const) {
+      x.beginPath()
+      stripe.forEach((y, i) => x.lineTo(i * 8, y + offset))
+      for (let i = stripe.length - 1; i >= 0; i--)
+        x.lineTo(i * 8, stripe[i] + offset + height)
+      x.fillStyle = color
+      x.fill()
+    }
+    x.fillStyle = '#101421'
+    x.fillRect(0, 485, 1024, 27)
+    for (const [w, color] of [
+      [158, team.primary],
+      [114, team.accent],
+      [92, team.primary],
+    ] as const) {
+      x.fillStyle = color
+      x.fillRect(512 - w / 2, 0, w, 192)
+    }
+    x.font = 'italic 900 76px sans-serif'
+    x.textAlign = 'center'
+    x.fillStyle = 'white'
+    x.strokeStyle = '#111829'
+    x.lineWidth = 7
+    for (const u of [147, 877, 512]) {
+      const y = u === 512 ? 157 : 337
+      x.strokeText(String(driver.number), u, y)
+      x.fillText(String(driver.number), u, y)
+    }
+    return canvasTexture(c)
+  })
 }
 function shield(detail: DetailLevel, border: number) {
   const n = detail === 'high' ? 48 : detail === 'medium' ? 30 : 8
@@ -160,7 +165,10 @@ export function createHelmet(entry: CarEntry, detail: DetailLevel) {
       assets.geometry('shell/' + detail, () =>
         surface(profile, high ? 64 : detail === 'medium' ? 40 : 10),
       ),
-      new T.MeshStandardMaterial({ map: paint(entry, high), roughness: 0.26 }),
+      new T.MeshStandardMaterial({
+        map: paintHelmet(entry, high),
+        roughness: 0.26,
+      }),
     ),
     new T.Mesh(
       assets.geometry('shield/' + detail, () => shield(detail, 0.004)),

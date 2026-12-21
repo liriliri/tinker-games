@@ -1,3 +1,5 @@
+import { hoardBackTexture } from '../environment/staticTextures'
+import { boardOptions } from '../../textures/boardOptions'
 /**
  * Barriers, hoardings, catch fence and tyre walls along the edge of the run-off.
  */
@@ -44,7 +46,6 @@ import {
   FENCE_POST_SPACING,
   FENCE_TILE,
   HOARD_H,
-  HOARD_PANELS,
   HOARD_REPEAT,
   TECPRO,
   TECPRO_PITCH,
@@ -61,11 +62,7 @@ import {
 } from '../environment/common'
 import { UP } from '../circuit/layout'
 
-import {
-  boardMaterial,
-  canvasTexture,
-  fenceTexture,
-} from '../environment/textures'
+import { boardMaterial, fenceTexture } from '../environment/textures'
 import type { Environment } from '../environment'
 export const tracksidePart = {
   _buildTrackside(this: Environment): THREE.Group {
@@ -166,54 +163,13 @@ export const tracksidePart = {
     // The 4:1 texture panels must land unstretched: `1 / HOARD_REPEAT` is the
     // only u scale that keeps the artwork from mirroring, and it cannot be
     // nothing or the barrier disappears.
-    const hoardMat = boardMaterial('env/hoardingMat', 'env/boardTrack', {
-      panels: HOARD_PANELS,
-      aspect: 4,
-      seed: 7,
-      height: 192,
-      mix: 0.17,
-    })
+    const hoardMat = boardMaterial(
+      'env/hoardingMat',
+      'env/boardTrack',
+      boardOptions['env/boardTrack'],
+    )
     const hoardBackMat = assets.material('env/hoardingBack', () => {
-      const t = canvasTexture(
-        'env/hoardBack',
-        128,
-        128,
-        (ctx, w, h) => {
-          ctx.fillStyle = '#8e9399'
-          ctx.fillRect(0, 0, w, h)
-          ctx.fillStyle = '#767c82'
-          ctx.fillRect(6, 0, 10, h) // stiffener
-          ctx.fillRect(0, h * 0.46, w, 9) // mid rail
-          ctx.fillStyle = 'rgba(48,54,60,0.35)'
-          ctx.fillRect(16, 0, 4, h)
-          /**
-           * From an elevated shot OUTSIDE a corner this sheet is a band across
-           * the
-           * bottom third of frame, and a single flat grey is exactly the "bare
-           * grey concrete band" logged against `wide`. A real backing sheet has
-           * panel joints, weather staining and rust bleed off the fixings.
-           */
-          const r = makeRng(hashSeed('hoard-back', 5))
-          ctx.fillStyle = 'rgba(30,34,39,0.55)'
-          ctx.fillRect(0, 0, 2, h) // panel joint
-          for (let i = 0; i < 26; i++) {
-            const x = r() * w
-            ctx.fillStyle = `rgba(${(44 + r() * 40) | 0},${(48 + r() * 38) | 0},${(52 + r() * 36) | 0},${0.06 + r() * 0.16})`
-            ctx.fillRect(x, r() * h * 0.5, 1 + r() * 3, h * (0.4 + r() * 0.6))
-          }
-          for (let i = 0; i < 7; i++) {
-            const y = 8 + r() * (h - 30)
-            const g2 = ctx.createLinearGradient(0, y, 0, y + 26)
-            g2.addColorStop(0, 'rgba(122,74,42,0.42)')
-            g2.addColorStop(1, 'rgba(122,74,42,0)')
-            ctx.fillStyle = g2
-            ctx.fillRect(7 + r() * 12, y, 5, 26)
-          }
-          ctx.fillStyle = 'rgba(255,255,255,0.10)'
-          ctx.fillRect(0, h * 0.46 - 3, w, 3) // rail highlight
-        },
-        { wrapT: THREE.RepeatWrapping },
-      )
+      const t = hoardBackTexture()
       t.repeat.set(HOARD_REPEAT / 1.2, 1)
       return new THREE.MeshStandardMaterial({
         map: t,

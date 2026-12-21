@@ -1,12 +1,10 @@
-import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import type { CachedSurfaceOptions } from '../types'
 import { clamp, lerp, smoothstep } from '../../lib/math'
 import { seamlessFbm } from '../share/noise'
 import {
-  bakeSurface,
-  cached,
-  type MaterialMaps,
+  bakeSurfacePixels,
+  defineSurfaceTexture,
   type RGB,
 } from '../share/surface'
 
@@ -24,17 +22,17 @@ export interface PaintedLineOptions extends CachedSurfaceOptions {
  * broken fringe where the bead caught the tops of the chippings, and dirt
  * collects there. `edgeDirt` renders that fringe.
  */
-function create(options: PaintedLineOptions = {}): MaterialMaps {
+function surface(options: PaintedLineOptions = {}) {
   const {
     size = 256,
     colour = [0.92, 0.92, 0.9],
     wear = 0.35,
     edgeDirt = 1,
   } = options
-  return cached(
-    options.key ?? `line:${size}:${colour.join()}:${wear}:${edgeDirt}`,
-    () =>
-      bakeSurface(size, 0.8, 2, (u, v, t) => {
+  return {
+    key: options.key ?? `line:${size}:${colour.join()}:${wear}:${edgeDirt}`,
+    bake: () =>
+      bakeSurfacePixels(size, 0.8, 2, (u, v, t) => {
         const chip = seamlessFbm(u, v, { freq: 40, octaves: 4, seed: 137 })
         const grit = seamlessFbm(u, v, { freq: 200, octaves: 2, seed: 151 })
         const fray = seamlessFbm(u, v, { freq: 90, octaves: 3, seed: 163 })
@@ -51,9 +49,9 @@ function create(options: PaintedLineOptions = {}): MaterialMaps {
         t.rough = clamp(0.55 + worn * 0.35 + grit * 0.08 + dirt * 0.3, 0.3, 1)
         t.metal = 0
       }),
-  )
+  }
 }
 
-export const paintedLine = defineTexture({ ...textures.paintedLine, create })
+export const paintedLine = defineSurfaceTexture(textures.paintedLine, surface)
 
 export default textures.paintedLine

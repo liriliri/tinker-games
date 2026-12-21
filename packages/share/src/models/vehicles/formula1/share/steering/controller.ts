@@ -4,7 +4,7 @@ import { assets } from '../assets'
 import { steeringGeometry } from './geometry'
 import type { DetailLevel } from '../types'
 
-function display(gear: number) {
+export function steeringDisplay(gear: number) {
   return assets.texture('controls/gear/' + gear, () => {
     const { c, x } = canvas2d(640, 360)
     x.fillStyle = '#040913'
@@ -53,7 +53,10 @@ export function createSteering(detail: DetailLevel) {
     material,
   )
   root.name = 'steeringWheel'
-  const panel = new T.MeshBasicMaterial({ map: display(1), toneMapped: false })
+  const panel = new T.MeshBasicMaterial({
+    map: steeringDisplay(1),
+    toneMapped: false,
+  })
   const screen = new T.Mesh(
     assets.geometry('controls/lcd', () => new T.PlaneGeometry(0.116, 0.065)),
     panel,
@@ -95,7 +98,7 @@ export function createSteering(detail: DetailLevel) {
     setGear(value: number) {
       if (value === gear) return
       gear = value
-      panel.map = display(value)
+      panel.map = steeringDisplay(value)
     },
   }
 }

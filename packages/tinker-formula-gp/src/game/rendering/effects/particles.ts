@@ -1,3 +1,4 @@
+import { assets } from 'tinker-share/models/share/assets'
 import { swirlNormal } from 'tinker-share/textures/masks/swirlNormal'
 import { debris } from 'tinker-share/textures/sprites/debris'
 import { smokePuff } from 'tinker-share/textures/sprites/smokePuff'
@@ -357,9 +358,9 @@ export class Particles {
 
     this.speedStreaks = o.speedStreaks ?? 1
 
-    const puff = smokePuff.create()
-    const chips = debris.create()
-    const swirl = swirlNormal.create()
+    const puff = assets.texture('effects/smoke', smokePuff.create).clone()
+    const chips = assets.texture('effects/debris', debris.create).clone()
+    const swirl = assets.texture('effects/swirl', swirlNormal.create).clone()
     this._textures = [puff, chips, swirl]
 
     const A = THREE.AdditiveBlending

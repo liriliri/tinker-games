@@ -13,6 +13,7 @@
   "author": "surunzi",
   "type": "commonjs",
   "devDependencies": {
+    "@dgreenheck/ez-tree": "^1.1.0",
     "@types/howler": "^2.2.13",
     "@types/three": "^0.185.4",
     "howler": "^2.2.4",

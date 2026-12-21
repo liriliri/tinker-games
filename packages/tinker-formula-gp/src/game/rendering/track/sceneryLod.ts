@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { grandstandModuleGeometry } from 'tinker-share/models/environments/trackside/grandstandModule'
 import { debrisFencePostGeometry } from 'tinker-share/models/environments/trackside/debrisFencePost'
-import { treeTrunkGeometry } from 'tinker-share/models/environments/vegetation/treeTrunk'
+import { distantTreeGeometry } from './environment/trees'
 import { figureGeometry } from 'tinker-share/models/characters/people'
 
 // Cell width, detail and shadow distances are in track metres.
@@ -39,12 +39,12 @@ const rules: Record<string, SceneryRule> = {
   BarrierPosts: { cell: 200, shadow: 75, range: 380 },
   BarrierGates: { cell: 220, shadow: 90, range: 450 },
   TreeTrunks: {
-    cell: 420,
+    cell: 160,
     shadow: 140,
-    detail: 110,
-    compact: () => treeTrunkGeometry(true),
+    detail: 420,
+    compact: distantTreeGeometry,
   },
-  Canopy: { cell: 460, shadow: 190 },
+  Canopy: { cell: 160, shadow: 190, detail: 420, compact: distantTreeGeometry },
   Bushes: { cell: 320, shadow: 110, range: 560 },
   Towers: { cell: 420, shadow: 230 },
   Hedgerows: { cell: 400, shadow: 0, range: 780 },
@@ -77,11 +77,13 @@ function figureCell(
 }
 
 export function sceneryLevels(mesh: THREE.Mesh, rule?: SceneryRule) {
+  if (mesh.name.endsWith('-low')) return
   const build = rule?.compact
   if (!build || !rule.detail) return
-  const far = assets.geometry('env/distant/' + mesh.name, () =>
-    build(mesh.name),
-  )
+  const far =
+    build === distantTreeGeometry
+      ? build(mesh.name)
+      : assets.geometry('env/distant/' + mesh.name, () => build(mesh.name))
   const low = mesh.geometry
   if (rule !== rules.People)
     return { distances: [rule.detail], geometries: [low, far], level: 0 }

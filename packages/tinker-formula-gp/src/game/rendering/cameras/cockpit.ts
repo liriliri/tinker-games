@@ -1,3 +1,4 @@
+import { surfaceOptions } from '../textures/surfaceOptions'
 /** Cockpit interior — wheel, dash, mirrors and the visor aperture. */
 import * as THREE from 'three'
 import { clamp } from 'tinker-share/lib/math'
@@ -119,11 +120,7 @@ export class CockpitInterior {
     // is just above 1. `aoMap` is dropped: three samples it from `uv1`.
     const weave = setRepeat(
       cloneMaps(
-        carbonFibre.create({
-          size: 512,
-          tows: 14,
-          key: 'camera/cockpit-weave',
-        }),
+        carbonFibre.create(surfaceOptions.cockpitWeave),
       ),
       2.2,
       2.2,
@@ -158,7 +155,7 @@ export class CockpitInterior {
     // capsule would be an 8 mm cell). ROUGHNESS MAPS MULTIPLY: the `fabric`
     // roughness channel averages ~0.86, so each scalar is pre-divided by that
     // average.
-    const knitBase = fabric.create({ size: 512, key: 'camera/cockpit-knit' })
+    const knitBase = fabric.create(surfaceOptions.cockpitKnit)
     const knitFine = knitBase // repeat 1
     const knitCoarse = setRepeat(cloneMaps(knitBase), 3.6, 4.2) // sleeve/cuff
     const soft = (maps: MaterialMaps, scale: number) => ({

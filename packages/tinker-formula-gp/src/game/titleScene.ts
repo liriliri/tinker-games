@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { fullGrid, randomEntryIndex, withLivery } from './car/teams'
+import { prewarmTitleTextures } from './rendering/textures/prewarmTextures'
 import { Circuit } from './rendering/track/circuit'
 
 const lightPalettes = [
@@ -14,10 +15,11 @@ const lightPalettes = [
 /** A single display car over a CSS light-trail background. */
 export class TitleScene {
   readonly circuit = new Circuit()
+  readonly ready: Promise<void>
   private readonly renderer: THREE.WebGLRenderer
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.PerspectiveCamera(36, 1, 0.1, 40)
-  private readonly car: THREE.Group
+  private readonly car = new THREE.Group()
   private readonly reducedMotion = matchMedia(
     '(prefers-reduced-motion: reduce)',
   )
@@ -65,12 +67,11 @@ export class TitleScene {
     container.style.setProperty('--title-light-secondary', secondary)
     container.style.setProperty('--title-light-glow', glow)
 
+    const driver = randomEntryIndex()
+    const livery = Math.floor(Math.random() * 3)
+    const texturesReady = prewarmTitleTextures(driver, livery)
+
     this.circuit.prepareLayout()
-    const entry = withLivery(
-      fullGrid()[randomEntryIndex()],
-      Math.floor(Math.random() * 3),
-    )
-    this.car = entry.team.model.createDisplayCar(entry, entry.seat)
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
@@ -94,6 +95,10 @@ export class TitleScene {
       rim,
       new THREE.HemisphereLight(0xd0dfff, 0x332335, 2),
     )
+    this.ready = texturesReady.then(() => {
+      const entry = withLivery(fullGrid()[driver], livery)
+      this.car.add(entry.team.model.createDisplayCar(entry, entry.seat))
+    })
   }
 
   setVisible(visible: boolean): void {
@@ -101,13 +106,11 @@ export class TitleScene {
     this.container.hidden = !visible
     if (visible) {
       window.addEventListener('resize', this.resize)
-      this.frame = requestAnimationFrame(() => {
-        this.frame = null
-        this.resize()
-        if (this.reducedMotion.matches) return
+      this.resize()
+      if (!this.reducedMotion.matches) {
         this.lastRender = performance.now()
         this.frame = requestAnimationFrame(this.animate)
-      })
+      }
     } else {
       if (this.frame !== null) cancelAnimationFrame(this.frame)
       this.frame = null

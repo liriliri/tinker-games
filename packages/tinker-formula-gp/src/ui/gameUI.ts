@@ -42,6 +42,7 @@ export class GameUI extends Component {
 
   private loading: HTMLDivElement | null = null
   private loadingTimer?: number
+  private loadingPhase?: { message: string; start: number }
   private starting = false
 
   constructor(container: HTMLElement) {
@@ -57,6 +58,7 @@ export class GameUI extends Component {
 
   async showLoading(message?: string): Promise<void> {
     clearTimeout(this.loadingTimer)
+    this.finishLoadingStep()
     this.loading?.remove()
     this.container.insertAdjacentHTML(
       'beforeend',
@@ -67,7 +69,8 @@ export class GameUI extends Component {
           message
             ? `
           <div class="formula-loading-track" aria-hidden="true"></div>
-          <div class="formula-loading-message" role="status">${t(message)}</div>
+          <div class="formula-loading-message" role="status"></div>
+          <div class="formula-loading-progress" aria-hidden="true"></div>
         `
             : ''
         }
@@ -75,6 +78,41 @@ export class GameUI extends Component {
     `,
     )
     this.loading = this.find('#formula-loading').get(0) as HTMLDivElement
+    if (message) await this.loadingStep(message)
+    else await this.paintLoading()
+  }
+
+  async loadingStep(message: string): Promise<void> {
+    const label = this.loading?.querySelector('.formula-loading-message')
+    if (!label) return
+    this.finishLoadingStep()
+    label.textContent = t(message)
+    const progress = this.loading?.querySelector('.formula-loading-progress')
+    if (progress) progress.textContent = ''
+    await this.paintLoading()
+    if (!label.isConnected) return
+    const { startTime } = performance.mark(`formula:load:${message}`)
+    this.loadingPhase = { message, start: startTime }
+  }
+
+  loadingProgress(completed: number, total: number): void {
+    if (this.loadingPhase?.message !== 'loadingTextures') return
+    const progress = this.loading?.querySelector('.formula-loading-progress')
+    if (progress)
+      progress.textContent = t('loadingTextureCount', { completed, total })
+  }
+
+  private finishLoadingStep(): void {
+    if (!this.loadingPhase) return
+    const { message, start } = this.loadingPhase
+    this.loadingPhase = undefined
+    performance.measure(`formula:load:${message}`, {
+      start,
+      end: performance.now(),
+    })
+  }
+
+  private async paintLoading(): Promise<void> {
     // Let the browser paint the overlay before starting synchronous work.
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
@@ -82,6 +120,7 @@ export class GameUI extends Component {
   }
 
   hideLoading(): void {
+    this.finishLoadingStep()
     const overlay = this.loading
     if (!overlay) return
     overlay.classList.add('is-loaded')
@@ -92,6 +131,7 @@ export class GameUI extends Component {
   }
 
   showLoadError(error: unknown): void {
+    this.finishLoadingStep()
     if (!this.loading) return
     this.loading.textContent =
       error instanceof Error ? (error.stack ?? error.message) : String(error)
@@ -142,6 +182,7 @@ export class GameUI extends Component {
   }
 
   destroy(): void {
+    this.finishLoadingStep()
     clearTimeout(this.loadingTimer)
     this.loading = null
     clearTimeout(this.resultsTimer)
@@ -296,12 +337,15 @@ export class GameUI extends Component {
     try {
       const engine = this.engine
       if (!engine) {
-        await this.showLoading('buildingCircuit')
+        await this.showLoading('loadingRaceCode')
         await this.createRace(c)
         this.hideLoading()
       } else {
-        engine.configureGrid(c.driver, c.livery)
+        await this.showLoading('loadingGrid')
+        await engine.configureGrid(c.driver, c.livery)
+        await this.loadingStep('loadingSession')
         this.session.beginConfiguredSession(c)
+        this.hideLoading()
       }
       this.hide()
       this._flashIntro(this.session.def.labelKey)

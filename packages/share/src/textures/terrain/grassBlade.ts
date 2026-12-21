@@ -2,16 +2,20 @@ import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import * as THREE from 'three'
 import { makeRng, hashSeed } from '../share/noise'
-import { paintCanvasTexture } from '../share/canvas'
+import { paintCanvasTexture, type Canvas2D, type Ctx2D } from '../share/canvas'
 import { clamp, lerp } from '../../lib/math'
 function create({
   key = 'grass',
   dry = 0.34,
-}: { key?: string; dry?: number; size?: number } = {}): THREE.CanvasTexture {
+}: {
+  key?: string
+  dry?: number
+  size?: number
+} = {}): THREE.CanvasTexture<Canvas2D> {
   return paintCanvasTexture(
     1024,
     256,
-    (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+    (ctx: Ctx2D, w: number, h: number) => {
       ctx.clearRect(0, 0, w, h)
       const r = makeRng(hashSeed(key, 17))
       const blades = 150

@@ -1,5 +1,9 @@
 import {
   paintCanvasTexture,
+  makeCanvas,
+  ctx2d,
+  type Canvas2D,
+  type Ctx2D,
   type PaintOptions,
 } from 'tinker-share/textures/share/canvas'
 import { chainLink } from 'tinker-share/textures/materials/chainLink'
@@ -151,7 +155,7 @@ export const DISPLAY =
   '"Helvetica Neue", "Arial Narrow", Helvetica, Arial, sans-serif'
 
 export function drawMark(
-  ctx: CanvasRenderingContext2D,
+  ctx: Ctx2D,
   kind: number,
   cx: number,
   cy: number,
@@ -242,7 +246,7 @@ export function drawMark(
 }
 
 export function fitFont(
-  ctx: CanvasRenderingContext2D,
+  ctx: Ctx2D,
   text: string,
   maxW: number,
   weight: number,
@@ -260,7 +264,7 @@ export function fitFont(
 }
 
 function drawSponsorPanel(
-  ctx: CanvasRenderingContext2D,
+  ctx: Ctx2D,
   x: number,
   y: number,
   w: number,
@@ -414,7 +418,7 @@ function drawSponsorPanel(
  * exactly `panels` panels across `panels * aspect * boardHeight` metres.
  */
 function drawUtilityPanel(
-  ctx: CanvasRenderingContext2D,
+  ctx: Ctx2D,
   x: number,
   y: number,
   w: number,
@@ -527,183 +531,187 @@ function drawUtilityPanel(
  * as a blank white slab once minified. A second, tiny texture carries ONE flat
  * colour per panel and the material cross-fades to it as texel density rises.
  */
-function boardTextures(
+export function boardTextures(
   key: string,
   opts: BoardTexturesOptions = {},
 ): BoardTexturesResult {
-  return assets.get<BoardTexturesResult>(`${key}::boards`, () => {
-    const { panels = 8, aspect = 4, seed = 7, height = 128, mix = 0 } = opts
-    const pw = Math.round(height * aspect)
-    const rngW = makeRng(hashSeed(`${key}-widths`, seed))
-    const mult: number[] = []
-    let total = 0
-    for (let i = 0; i < panels; i++) {
-      const m = mix ? [0.62, 1.0, 1.0, 1.42][Math.floor(rngW() * 4)] : 1
-      mult.push(m)
-      total += m
-    }
-    for (let i = 0; i < panels; i++) mult[i] *= panels / total
-
-    const W = pw * panels
-    const cv = document.createElement('canvas')
-    cv.width = W
-    cv.height = height
-    const ctx = cv.getContext('2d', { willReadFrequently: true })!
-    const bounds: [number, number][] = []
-    {
-      const rng = makeRng(hashSeed(key, seed))
-      const order = SPONSORS.map((s, i) => ({ s, k: rng() + i * 1e-4 }))
-        .sort((a, b) => a.k - b.k)
-        .map((o) => o.s)
-      const used: number[] = []
-      let x = 0,
-        adIdx = 0
+  return assets.get<BoardTexturesResult>(
+    `${key}::boards`,
+    () => {
+      const { panels = 8, aspect = 4, seed = 7, height = 128, mix = 0 } = opts
+      const pw = Math.round(height * aspect)
+      const rngW = makeRng(hashSeed(`${key}-widths`, seed))
+      const mult: number[] = []
+      let total = 0
       for (let i = 0; i < panels; i++) {
-        const pwi = mult[i] * pw
-        if (mix && rng() < mix && i > 0 && i < panels - 1) {
-          drawUtilityPanel(ctx, x, 0, pwi, height, Math.floor(rng() * 4), rng)
-          used.push(-1)
+        const m = mix ? [0.62, 1.0, 1.0, 1.42][Math.floor(rngW() * 4)] : 1
+        mult.push(m)
+        total += m
+      }
+      for (let i = 0; i < panels; i++) mult[i] *= panels / total
+
+      const W = pw * panels
+      const cv = makeCanvas(W, height)
+      const ctx = ctx2d(cv, true)
+      const bounds: [number, number][] = []
+      {
+        const rng = makeRng(hashSeed(key, seed))
+        const order = SPONSORS.map((s, i) => ({ s, k: rng() + i * 1e-4 }))
+          .sort((a, b) => a.k - b.k)
+          .map((o) => o.s)
+        const used: number[] = []
+        let x = 0,
+          adIdx = 0
+        for (let i = 0; i < panels; i++) {
+          const pwi = mult[i] * pw
+          if (mix && rng() < mix && i > 0 && i < panels - 1) {
+            drawUtilityPanel(ctx, x, 0, pwi, height, Math.floor(rng() * 4), rng)
+            used.push(-1)
+            bounds.push([x, x + pwi])
+            x += pwi
+            continue
+          }
+          const sp = order[adIdx++ % order.length]
+          // Never repeat a layout back-to-back — a repeated strip reads as one tiled texture.
+          let lay = Math.floor(rng() * 6)
+          if (lay === used[i - 1]) lay = (lay + 1 + Math.floor(rng() * 5)) % 6
+          used.push(lay)
+          drawSponsorPanel(ctx, x, 0, pwi, height, sp, lay, rng)
           bounds.push([x, x + pwi])
           x += pwi
-          continue
         }
-        const sp = order[adIdx++ % order.length]
-        // Never repeat a layout back-to-back — a repeated strip reads as one tiled texture.
-        let lay = Math.floor(rng() * 6)
-        if (lay === used[i - 1]) lay = (lay + 1 + Math.floor(rng() * 5)) % 6
-        used.push(lay)
-        drawSponsorPanel(ctx, x, 0, pwi, height, sp, lay, rng)
-        bounds.push([x, x + pwi])
-        x += pwi
       }
-    }
 
-    const dom: string[] = []
-    for (let i = 0; i < bounds.length; i++) {
-      const [x0, x1] = bounds[i]
-      const sx = Math.max(0, Math.round(x0) + 2)
-      const sw = Math.max(1, Math.round(x1 - x0) - 4)
-      const d = ctx.getImageData(sx, 2, sw, height - 4).data
-      const hist = new Map<number, number>()
-      for (let p = 0; p < d.length; p += 4) {
-        const q = ((d[p] >> 3) << 10) | ((d[p + 1] >> 3) << 5) | (d[p + 2] >> 3)
-        hist.set(q, (hist.get(q) || 0) + 1)
-      }
-      let best = 0,
-        bestN = -1,
-        second = 0,
-        secondN = -1
-      for (const [q, v] of hist) {
-        if (v > bestN) {
-          second = best
-          secondN = bestN
-          bestN = v
-          best = q
-        } else if (v > secondN) {
-          secondN = v
-          second = q
-        }
-      }
-      const meanOf = (bucket: number): [number, number, number] => {
-        let r = 0,
-          g = 0,
-          b = 0,
-          nn = 0
+      const dom: string[] = []
+      for (let i = 0; i < bounds.length; i++) {
+        const [x0, x1] = bounds[i]
+        const sx = Math.max(0, Math.round(x0) + 2)
+        const sw = Math.max(1, Math.round(x1 - x0) - 4)
+        const d = ctx.getImageData(sx, 2, sw, height - 4).data
+        const hist = new Map<number, number>()
         for (let p = 0; p < d.length; p += 4) {
           const q =
             ((d[p] >> 3) << 10) | ((d[p + 1] >> 3) << 5) | (d[p + 2] >> 3)
-          if (q !== bucket) continue
-          r += d[p]
-          g += d[p + 1]
-          b += d[p + 2]
-          nn++
+          hist.set(q, (hist.get(q) || 0) + 1)
         }
-        return nn ? [r / nn, g / nn, b / nn] : [128, 128, 128]
-      }
-      let c0: [number, number, number] = meanOf(best)
-      const lum = (0.2126 * c0[0] + 0.7152 * c0[1] + 0.0722 * c0[2]) / 255
-      if (lum > 0.74) {
-        const c1 = meanOf(second)
-        const t = clamp((lum - 0.74) / 0.2, 0, 1) * 0.55
-        c0 = [
-          lerp(c0[0], c1[0], t),
-          lerp(c0[1], c1[1], t),
-          lerp(c0[2], c1[2], t),
-        ]
-      }
-      dom.push(
-        `rgb(${Math.round(c0[0])},${Math.round(c0[1])},${Math.round(c0[2])})`,
-      )
-    }
-
-    const map = new THREE.CanvasTexture(cv)
-    map.colorSpace = THREE.SRGBColorSpace
-    map.wrapS = THREE.RepeatWrapping
-    map.wrapT = THREE.ClampToEdgeWrapping
-    map.anisotropy = 16
-
-    /**
-     * EXPLICIT MIP CHAIN. Levels 0–2 are the honest downsample; from there each
-     * level cross-fades into the flat ground colour, reaching it by level 5.
-     */
-    const levels = Math.floor(Math.log2(Math.max(W, height))) + 1
-    const mips: HTMLCanvasElement[] = [cv]
-    let src = cv
-    for (let l = 1; l < levels; l++) {
-      const lw = Math.max(1, Math.floor(W / 2 ** l))
-      const lh = Math.max(1, Math.floor(height / 2 ** l))
-      const outc = document.createElement('canvas')
-      outc.width = lw
-      outc.height = lh
-      const oc = outc.getContext('2d')!
-      oc.imageSmoothingEnabled = true
-      oc.imageSmoothingQuality = 'high'
-      // Halve the PREVIOUS LEVEL, not a parallel pure chain: 12 MB vs 35 MB.
-      oc.drawImage(src, 0, 0, lw, lh)
-      const a = clamp((l - 2) / 2.2, 0, 1)
-      if (a > 0) {
-        oc.globalAlpha = a
-        for (let i = 0; i < bounds.length; i++) {
-          const x0 = (bounds[i][0] / W) * lw,
-            x1 = (bounds[i][1] / W) * lw
-          oc.fillStyle = dom[i]
-          oc.fillRect(Math.floor(x0), 0, Math.ceil(x1 - x0) + 1, lh)
+        let best = 0,
+          bestN = -1,
+          second = 0,
+          secondN = -1
+        for (const [q, v] of hist) {
+          if (v > bestN) {
+            second = best
+            secondN = bestN
+            bestN = v
+            best = q
+          } else if (v > secondN) {
+            secondN = v
+            second = q
+          }
         }
-        oc.globalAlpha = 1
+        const meanOf = (bucket: number): [number, number, number] => {
+          let r = 0,
+            g = 0,
+            b = 0,
+            nn = 0
+          for (let p = 0; p < d.length; p += 4) {
+            const q =
+              ((d[p] >> 3) << 10) | ((d[p + 1] >> 3) << 5) | (d[p + 2] >> 3)
+            if (q !== bucket) continue
+            r += d[p]
+            g += d[p + 1]
+            b += d[p + 2]
+            nn++
+          }
+          return nn ? [r / nn, g / nn, b / nn] : [128, 128, 128]
+        }
+        let c0: [number, number, number] = meanOf(best)
+        const lum = (0.2126 * c0[0] + 0.7152 * c0[1] + 0.0722 * c0[2]) / 255
+        if (lum > 0.74) {
+          const c1 = meanOf(second)
+          const t = clamp((lum - 0.74) / 0.2, 0, 1) * 0.55
+          c0 = [
+            lerp(c0[0], c1[0], t),
+            lerp(c0[1], c1[1], t),
+            lerp(c0[2], c1[2], t),
+          ]
+        }
+        dom.push(
+          `rgb(${Math.round(c0[0])},${Math.round(c0[1])},${Math.round(c0[2])})`,
+        )
       }
-      mips.push(outc)
-      src = outc
-    }
-    map.mipmaps = mips
-    map.generateMipmaps = false
-    map.needsUpdate = true
 
-    const TW = 1024
-    const tv = document.createElement('canvas')
-    tv.width = TW
-    tv.height = 4
-    const tctx = tv.getContext('2d')!
-    for (let i = 0; i < bounds.length; i++) {
-      const [x0, x1] = bounds[i]
-      tctx.fillStyle = dom[i]
-      tctx.fillRect(
-        Math.round((x0 / W) * TW),
-        0,
-        Math.ceil(((x1 - x0) / W) * TW) + 1,
-        4,
-      )
-    }
-    const tint = new THREE.CanvasTexture(tv)
-    tint.colorSpace = THREE.SRGBColorSpace
-    tint.wrapS = THREE.RepeatWrapping
-    tint.wrapT = THREE.ClampToEdgeWrapping
-    tint.generateMipmaps = false
-    tint.minFilter = THREE.LinearFilter
-    tint.magFilter = THREE.LinearFilter
-    tint.needsUpdate = true
+      const map = new THREE.CanvasTexture(cv)
+      map.colorSpace = THREE.SRGBColorSpace
+      map.wrapS = THREE.RepeatWrapping
+      map.wrapT = THREE.ClampToEdgeWrapping
+      map.anisotropy = 16
 
-    return { map, tint, texels: W, panelTexels: W / panels }
-  })
+      /**
+       * EXPLICIT MIP CHAIN. Levels 0–2 are the honest downsample; from there each
+       * level cross-fades into the flat ground colour, reaching it by level 5.
+       */
+      const levels = Math.floor(Math.log2(Math.max(W, height))) + 1
+      const mips: Canvas2D[] = [cv]
+      let src = cv
+      for (let l = 1; l < levels; l++) {
+        const lw = Math.max(1, Math.floor(W / 2 ** l))
+        const lh = Math.max(1, Math.floor(height / 2 ** l))
+        const outc = makeCanvas(lw, lh)
+        const oc = ctx2d(outc)
+        oc.imageSmoothingEnabled = true
+        oc.imageSmoothingQuality = 'high'
+        // Halve the PREVIOUS LEVEL, not a parallel pure chain: 12 MB vs 35 MB.
+        oc.drawImage(src, 0, 0, lw, lh)
+        const a = clamp((l - 2) / 2.2, 0, 1)
+        if (a > 0) {
+          oc.globalAlpha = a
+          for (let i = 0; i < bounds.length; i++) {
+            const x0 = (bounds[i][0] / W) * lw,
+              x1 = (bounds[i][1] / W) * lw
+            oc.fillStyle = dom[i]
+            oc.fillRect(Math.floor(x0), 0, Math.ceil(x1 - x0) + 1, lh)
+          }
+          oc.globalAlpha = 1
+        }
+        mips.push(outc)
+        src = outc
+      }
+      Object.assign(map, { mipmaps: mips })
+      map.generateMipmaps = false
+      map.needsUpdate = true
+
+      const TW = 1024
+      const tv = makeCanvas(TW, 4)
+      const tctx = ctx2d(tv)
+      for (let i = 0; i < bounds.length; i++) {
+        const [x0, x1] = bounds[i]
+        tctx.fillStyle = dom[i]
+        tctx.fillRect(
+          Math.round((x0 / W) * TW),
+          0,
+          Math.ceil(((x1 - x0) / W) * TW) + 1,
+          4,
+        )
+      }
+      const tint = new THREE.CanvasTexture(tv)
+      tint.colorSpace = THREE.SRGBColorSpace
+      tint.wrapS = THREE.RepeatWrapping
+      tint.wrapT = THREE.ClampToEdgeWrapping
+      tint.generateMipmaps = false
+      tint.minFilter = THREE.LinearFilter
+      tint.magFilter = THREE.LinearFilter
+      tint.needsUpdate = true
+
+      return { map, tint, texels: W, panelTexels: W / panels }
+    },
+    disposeBoardTextures,
+  )
+}
+
+export function disposeBoardTextures({ map, tint }: BoardTexturesResult): void {
+  map.dispose()
+  tint.dispose()
 }
 
 export function boardMaterial(
@@ -755,12 +763,12 @@ export function boardMaterial(
 export function trackPaintTexture(
   key: string,
   sp: Sponsor,
-): THREE.CanvasTexture {
+): THREE.CanvasTexture<Canvas2D> {
   return canvasTexture(
     key,
     1024,
     256,
-    (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+    (ctx: Ctx2D, w: number, h: number) => {
       ctx.clearRect(0, 0, w, h)
       ctx.fillStyle = sp.fg
       ctx.textAlign = 'center'
@@ -788,9 +796,9 @@ export function canvasTexture(
   key: string,
   w: number,
   h: number,
-  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  draw: (ctx: Ctx2D, w: number, h: number) => void,
   o: PaintOptions = {},
-): THREE.CanvasTexture {
+): THREE.CanvasTexture<Canvas2D> {
   return assets.texture(key, () =>
     paintCanvasTexture(w, h, draw, { ...o, anisotropy: 8 }),
   )
@@ -800,8 +808,8 @@ export function fenceTexture() {
 }
 export function signTexture(
   key: string,
-  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
-): THREE.CanvasTexture {
+  draw: (ctx: Ctx2D, w: number, h: number) => void,
+): THREE.CanvasTexture<Canvas2D> {
   return canvasTexture(key, 512, 256, draw, {
     wrapS: THREE.ClampToEdgeWrapping,
   })
@@ -812,7 +820,7 @@ export function flagTexture() {
     'env/flags',
     512,
     128,
-    (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+    (ctx: Ctx2D, w: number, h: number) => {
       const cw = w / 4
       ctx.fillStyle = '#e0c422'
       ctx.fillRect(0, 0, cw, h)

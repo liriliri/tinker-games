@@ -1,3 +1,4 @@
+import { surfaceOptions, trackKerbs } from '../../textures/surfaceOptions'
 /**
  * Kerbs: the painted, sausage and astro rumble strips along the track edge.
  */
@@ -595,14 +596,7 @@ export const circuitKerbsPart = {
         // geometry, so it stays a hard edge at every distance and mip level.
         // `ribs: 0` — a mapped rib on top of the real ones beats into a moire.
         const m = cloneMaps(
-          kerbStripe.create({
-            size: 512,
-            blocks: 6,
-            ribs: 0,
-            bands: false,
-            ribCycles: 44,
-            key: 'track/kerb-f1',
-          }),
+          kerbStripe.create(trackKerbs.flat),
         )
         setRepeat(m, 1, 1)
         return m
@@ -627,7 +621,7 @@ export const circuitKerbsPart = {
     const astroMat = assets.material('track/astroturf', () => {
       const maps = assets.get('track/astroMaps', () => {
         const m = cloneMaps(
-          grass.create({ size: 512, dry: 0.02, key: 'track/astro' }),
+          grass.create(surfaceOptions.astro),
         )
         setRepeat(m, 1, 1)
         return m
@@ -653,14 +647,7 @@ export const circuitKerbsPart = {
     const sausageMat = assets.material('track/sausage', () => {
       const maps = assets.get('track/sausageMaps', () => {
         const m = cloneMaps(
-          kerbStripe.create({
-            size: 256,
-            blocks: 3,
-            ribs: 0,
-            a: [0.78, 0.55, 0.04],
-            c: [0.1, 0.1, 0.1],
-            key: 'track/kerb-sausage',
-          }),
+          kerbStripe.create(trackKerbs.sausage),
         )
         setRepeat(m, 1, 1)
         return m
@@ -679,7 +666,7 @@ export const circuitKerbsPart = {
     const negMat = assets.material('track/negativekerb', () => {
       const maps = assets.get('track/negMaps', () => {
         const m = cloneMaps(
-          concrete.create({ size: 512, stain: 0.6, key: 'track/neg-concrete' }),
+          concrete.create(surfaceOptions.negativeKerb),
         )
         setRepeat(m, 1, 1)
         return m

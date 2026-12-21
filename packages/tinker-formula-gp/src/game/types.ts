@@ -239,7 +239,7 @@ export interface InstancedMarshalMesh extends THREE.Object3D {
 }
 
 export interface RaceEngine {
-  configureGrid(driver: number, livery: number): void
+  configureGrid(driver: number, livery: number): Promise<void>
   setQuality(name: QualityTier): void
   input: { reset(): void }
   field: OpponentField

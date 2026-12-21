@@ -9,7 +9,7 @@
 import * as THREE from 'three'
 
 import { defineTexture } from '../defineTexture'
-import { drawCanvasTexture } from '../share/canvas'
+import { drawCanvasTexture, type Ctx2D } from '../share/canvas'
 import { makeRng, hashSeed } from '../share/noise'
 import textures from './textures'
 
@@ -20,7 +20,7 @@ function create() {
     'env/garageInterior',
     1024,
     1024,
-    (ctx: CanvasRenderingContext2D, W: number, _H: number) => {
+    (ctx: Ctx2D, W: number, _H: number) => {
       const S = W / 2
       const cell = (cx: number, cy: number, draw: () => void): void => {
         ctx.save()

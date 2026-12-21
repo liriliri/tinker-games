@@ -1,3 +1,5 @@
+import { lookOptions } from './textures/surfaceOptions'
+import { assets } from 'tinker-share/models/share/assets'
 import type { QualityTier } from './quality'
 import { makeLookLUT } from 'tinker-share/textures/share/lookLut'
 import { lensDirt } from 'tinker-share/textures/masks/lensDirt'
@@ -742,19 +744,8 @@ export class PostFX {
       { blending: THREE.AdditiveBlending, transparent: true },
     )
 
-    this.lut = makeLookLUT(32, {
-      contrast: 1.22,
-      pivot: 0.4,
-      shadowTint: [-0.016, 0.0, 0.02],
-      highlightTint: [0.034, 0.011, -0.028],
-      saturation: 1.24,
-      lift: 0.0,
-      toe: 0.2,
-      shoulder: 0.1,
-      highlightDesat: 0.3,
-      highlightDesatPower: 6.0,
-    })
-    this.dirt = lensDirt.create()
+    this.lut = assets.texture('effects/grade', () => makeLookLUT(32, lookOptions)).clone()
+    this.dirt = assets.texture('effects/lensDirt', lensDirt.create).clone()
     this.compositeMat = mat(COMPOSITE_FRAG, {
       tDiffuse: { value: null },
       tBloom: { value: this.bloomRT[0].texture },

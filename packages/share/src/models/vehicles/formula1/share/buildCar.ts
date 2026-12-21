@@ -293,7 +293,8 @@ export class CarModel {
     this.drsOpenAngle = -0.04
     this.setDRS(0)
 
-    this.driver = createDriver(entry, this.detail)
+    const driverDetail = this.detail === 'high' ? 'medium' : 'low'
+    this.driver = createDriver(entry, driverDetail)
     this.group.add(this.driver.root)
     this.wheels = mountWheels(this.group, this.materials, this.detail)
 

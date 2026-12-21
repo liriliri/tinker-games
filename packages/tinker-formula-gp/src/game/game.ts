@@ -26,6 +26,10 @@ import { Lighting } from './rendering/lighting'
 import { PostFX } from './rendering/postfx'
 import { Circuit } from './rendering/track/circuit'
 import {
+  prewarmTextures,
+  prewarmPlayerLivery,
+} from './rendering/textures/prewarmTextures'
+import {
   Environment,
   type EnvironmentDetail,
 } from './rendering/track/environment'
@@ -789,6 +793,7 @@ export class Engine {
   }
 
   async init(config?: FrontEndConfig): Promise<this> {
+    await this.ui.loadingStep('loadingRenderer')
     if (config) this.quality = config.quality
     const width = this.container.clientWidth || window.innerWidth
     const height = this.container.clientHeight || window.innerHeight
@@ -828,6 +833,7 @@ export class Engine {
     this.camera = new THREE.PerspectiveCamera(60, width / height, 0.25, 6000)
     this.camera.position.set(0, 3, 10)
 
+    await this.ui.loadingStep('loadingLighting')
     this.sky = new Sky({
       timeOfDay: this.opts.timeOfDay ?? 15.2,
       cloudCoverage: 0.4,
@@ -843,12 +849,24 @@ export class Engine {
     this.fog = new THREE.FogExp2(0x9fb6cf, 0.00085)
     this.scene.fog = this.fog
 
+    await this.ui.loadingStep('loadingTextures')
+    const player = { driver: config?.driver ?? 0, livery: config?.livery ?? 0 }
+    await prewarmTextures(player, (completed, total) =>
+      this.ui.loadingProgress(completed, total),
+    )
+    this.lifetime.signal.throwIfAborted()
+
+    await this.ui.loadingStep('loadingLayout')
     this.circuit = new Circuit()
+    this.circuit.prepareLayout()
+    await this.ui.loadingStep('buildingCircuit')
     this.environment = new Environment(this.circuit, {
       detail: this.opts.detail ?? 'high',
     })
     this.scene.add(this.circuit.build())
-    const envGroup = this.environment.build()
+    const envGroup = await this.environment.build((step) =>
+      this.ui.loadingStep(step),
+    )
     this.scene.add(envGroup)
 
     // Split the track-wide meshes so the frustum and the shadow cascades can
@@ -856,6 +874,7 @@ export class Engine {
     // (see WORLD CHUNKING above); `?chunk=0` skips it.
     this._worldChunks = []
     if (new URLSearchParams(location.search).get('chunk') !== '0') {
+      await this.ui.loadingStep('loadingCulling')
       const r = chunkWorld([this.circuit.group, envGroup])
       this._worldChunks = r.chunks
       this.stats.worldChunks = r.after
@@ -867,6 +886,7 @@ export class Engine {
         console.info('[formula] chunked: ' + r.log.join(' '))
     }
 
+    await this.ui.loadingStep('loadingGrid')
     this.entries = this.gridForDriver(config?.driver ?? 0)
     this.selectedLivery = config?.livery ?? 0
     this.field = new OpponentField({
@@ -878,6 +898,7 @@ export class Engine {
     })
     this.player = this.field.player
 
+    await this.ui.loadingStep('loadingSystems')
     this.input = new Input(window)
     this.rig = new CameraRig(this.camera, {
       circuit: this.circuit,
@@ -919,6 +940,7 @@ export class Engine {
     })
     this.session._bindEngine()
 
+    await this.ui.loadingStep('loadingPostFX')
     this.postfx = new PostFX(this.renderer, this.scene, this.camera, {
       msaa: 0,
       quality: this.quality,
@@ -926,6 +948,7 @@ export class Engine {
     // FX hook: soft-particle depth fade reads the GTAO G-buffer; heat haze
     // needs the renderer to blit the framebuffer.
     this.particles.attachRenderer(this.renderer, this.camera, this.postfx)
+    await this.ui.loadingStep('loadingSession')
     if (config) this.session.beginConfiguredSession(config)
     else this.session.beginSession('race', { formation: false })
     applyDebugFlags(this)
@@ -935,7 +958,7 @@ export class Engine {
     this.field.syncModels()
     this.rig.snap()
     this.rig.update(FIXED_DT)
-    await this.settle()
+    await this.settle((step) => this.ui.loadingStep(step))
 
     this.ui.attachSession(this.session)
     this.ready = true
@@ -948,7 +971,9 @@ export class Engine {
     return grid
   }
 
-  configureGrid(driver: number, livery: number) {
+  async configureGrid(driver: number, livery: number): Promise<void> {
+    await prewarmPlayerLivery(driver, livery)
+    this.lifetime.signal.throwIfAborted()
     const grid = this.gridForDriver(driver)
     for (const [i, entry] of grid.entries()) {
       const car = this.field.cars[i]
@@ -1406,7 +1431,8 @@ export class Engine {
   }
 
   /** Await pending PMREM work and force shader compilation. */
-  async settle(): Promise<void> {
+  async settle(step?: (message: string) => Promise<void>): Promise<void> {
+    await step?.('loadingShaders')
     this.lighting.refreshEnvironment()
     // Warm-up passes render the near models.
     this.carLod.forceFull(this.field.activeCars)
@@ -1415,6 +1441,7 @@ export class Engine {
     } catch {
       this.renderer.compile(this.scene, this.camera)
     }
+    await step?.('loadingWarmup')
     this.postfx.render(FIXED_DT)
     this.postfx.render(FIXED_DT)
     await new Promise((r) => setTimeout(r, 0))

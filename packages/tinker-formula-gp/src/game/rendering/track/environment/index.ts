@@ -73,7 +73,8 @@ export class Environment {
     this._time = 0
   }
 
-  build(): THREE.Group {
+  async build(step: (message: string) => Promise<void>): Promise<THREE.Group> {
+    await step('loadingTerrain')
     this._computeBounds()
     this._computeCorridor()
     this._buildBaseField()
@@ -83,16 +84,19 @@ export class Environment {
     this.group.add(this._buildVerge())
     this.group.add(this._buildServiceRoad())
     this.group.add(this._buildRunOffPaint())
+    await step('loadingTrackside')
     this.group.add(this._buildTrackside())
     this.group.add(this._buildTyreWalls())
     this.group.add(this._buildGrandstands())
     this.group.add(this._buildCrowd())
+    await step('loadingPitLane')
     this.group.add(this._buildPitLane())
     this.group.add(this._buildGantries())
     this.group.add(this._buildSignage())
     this.group.add(this._buildMarshalPosts())
     this.group.add(this._buildTowers())
     this.group.add(this._buildTracksideFurniture())
+    await step('loadingScenery')
     this.group.add(this._buildSpectatorEstate())
     this.group.add(this._buildGrassTufts())
     this.group.add(this._buildTrees())

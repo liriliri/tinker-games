@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
+import { surfaceOptions, trackAsphalt } from '../../textures/surfaceOptions'
 import { grass } from 'tinker-share/textures/terrain/grass'
 import { gravel } from 'tinker-share/textures/terrain/gravel'
 import {
@@ -485,7 +486,7 @@ export const terrainPart = {
     g.computeVertexNormals()
 
     const maps = assets.get('env/grassMaps', () =>
-      setRepeat(cloneMaps(grass.create({ dry: 0.34 })), 1, 1),
+      setRepeat(cloneMaps(grass.create(surfaceOptions.grass)), 1, 1),
     )
     const mat = assets.material('env/grass', () =>
       turfGrade.apply(
@@ -622,7 +623,7 @@ export const terrainPart = {
     g.computeVertexNormals()
 
     const asphaltMaps = assets.get('env/runoffMaps', () =>
-      setRepeat(cloneMaps(asphalt.create({ wear: 0.75, key: 'runoff' })), 1, 1),
+      setRepeat(cloneMaps(asphalt.create(trackAsphalt.runoff)), 1, 1),
     )
     const gravelMaps = assets.get('env/gravelMaps', () =>
       setRepeat(cloneMaps(gravel.create({})), 1, 1),
@@ -817,7 +818,7 @@ varying float vEdge;`,
     g.computeVertexNormals()
 
     const maps = assets.get('env/vergeMaps', () =>
-      setRepeat(cloneMaps(grass.create({ dry: 0.16, key: 'verge' })), 1, 1),
+      setRepeat(cloneMaps(grass.create(surfaceOptions.verge)), 1, 1),
     )
     const mat = assets.material('env/verge', () =>
       turfGrade.apply(
@@ -923,11 +924,7 @@ varying float vEdge;`,
     g.computeVertexNormals()
 
     const maps = assets.get('env/serviceMaps', () =>
-      setRepeat(
-        cloneMaps(asphalt.create({ wear: 0.95, coarse: 0.8, key: 'service' })),
-        1,
-        1,
-      ),
+      setRepeat(cloneMaps(asphalt.create(trackAsphalt.service)), 1, 1),
     )
     const mat = assets.material(
       'env/serviceRoad',

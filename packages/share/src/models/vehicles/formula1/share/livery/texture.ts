@@ -9,12 +9,16 @@ import { basecoatTeam, paintDefault } from './markings'
 import type { Driver, Team } from '../types'
 import * as THREE from 'three'
 
+export function liveryTextureKey(team: Team, driver?: Driver): string {
+  return `livery/${team.id}/${team.sponsorIndex ?? 0}/${driver?.number ?? 0}`
+}
+
 export function buildLiveryTexture(
   team: Team,
   driver?: Driver,
   seat?: number,
 ): THREE.CanvasTexture<Canvas2D> {
-  const key = `livery/${team.id}/${team.sponsorIndex ?? 0}/${driver?.number ?? 0}`
+  const key = liveryTextureKey(team, driver)
   const s = seat ?? (driver ? Math.max(0, team.drivers.indexOf(driver)) : 0)
   return assets.texture(key, () => {
     const SW = LIVERY_W * LIVERY_SS,

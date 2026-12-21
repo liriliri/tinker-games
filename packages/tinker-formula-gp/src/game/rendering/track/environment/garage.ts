@@ -1,3 +1,4 @@
+import type { Ctx2D } from 'tinker-share/textures/share/canvas'
 /** Procedural canvas textures for the pit garages and their signage. */
 import * as THREE from 'three'
 import lpad from 'licia/lpad'
@@ -12,7 +13,7 @@ export function garageSignTexture() {
     'env/garageSign',
     1536,
     RH * GARAGE_SIGN_ROWS,
-    (ctx: CanvasRenderingContext2D, W: number) => {
+    (ctx: Ctx2D, W: number) => {
       for (let i = 0; i < GARAGE_SIGN_ROWS; i++) {
         const t = TEAMS[i % TEAMS.length]
         const y = i * RH

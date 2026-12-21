@@ -2,7 +2,7 @@ import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import * as THREE from 'three'
 import { makeRng, hashSeed } from '../share/noise'
-import { paintCanvasTexture } from '../share/canvas'
+import { paintCanvasTexture, type Canvas2D, type Ctx2D } from '../share/canvas'
 import { clamp, lerp } from '../../lib/math'
 export interface TreeMassOptions {
   key?: string
@@ -21,7 +21,7 @@ export interface TreeMassOptions {
  * A treeline — one card of *woodland mass*, not a tree. At 400 m a copse has no
  * branches and no trunks, just a lumpy dark silhouette with a lit crown.
  */
-function create(o: TreeMassOptions = {}): THREE.CanvasTexture {
+function create(o: TreeMassOptions = {}): THREE.CanvasTexture<Canvas2D> {
   const key = o.key ?? 'woodland'
   const dark = o.dark ?? [26, 34, 20]
   const litC = o.lit ?? [92, 104, 58]
@@ -42,7 +42,7 @@ function create(o: TreeMassOptions = {}): THREE.CanvasTexture {
   return paintCanvasTexture(
     512,
     256,
-    (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+    (ctx: Ctx2D, w: number, h: number) => {
       ctx.clearRect(0, 0, w, h)
       const r = makeRng(hashSeed(key, 23))
       const COLS = 96

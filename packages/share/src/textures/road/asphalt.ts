@@ -1,9 +1,8 @@
-import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import type { CachedSurfaceOptions } from '../types'
 import { clamp, lerp, smoothstep } from '../../lib/math'
 import { valueNoise, makeRng, type FbmOptions } from '../share/noise'
-import { bakeSurface, cached, type MaterialMaps } from '../share/surface'
+import { bakeSurfacePixels, defineSurfaceTexture } from '../share/surface'
 
 // Pre-planned noise. `noise.ts`'s `seamlessFbm`/`worley` build a TEMPLATE-STRING cache key
 // on every call: at 2048^2 the asphalt bake makes ~50 M throwaway strings and
@@ -143,8 +142,7 @@ export interface AsphaltOptions extends CachedSurfaceOptions {
  * No tar seams: isotropic ridged noise makes wandering closed loops, and a crack
  * seal is a nearly straight line.
  */
-function create(options: AsphaltOptions = {}): MaterialMaps {
-  const { size = 1024, wear = 0.45, coarse = 1 } = options
+function bake(size: number, wear: number, coarse: number) {
   const cells = Math.max(8, Math.round(143 * coarse)) // 13 mm
   const cellsF = Math.max(10, Math.round(cells * 1.618)) // 8 mm, incommensurate
   const pCoarse = chipPlan(cells, 11)
@@ -158,52 +156,59 @@ function create(options: AsphaltOptions = {}): MaterialMaps {
       ? 0.07 + tn * 0.15 // 0.070..0.136  basalt
       : 0.15 + (tn - 0.44) * 0.25 // 0.150..0.290  quartzite
 
-  return cached(options.key ?? `asphalt:${size}:${wear}:${coarse}`, () =>
-    bakeSurface(size, 0.3 * (size / 1024), 4, (u, v, t) => {
-      chipAt(pCoarse, cells, u, v, _chipA)
-      const dC = _chipA[0]
-      const toneC = _chipA[1]
-      chipAt(pFine, cellsF, u, v, _chipB)
-      const dF = _chipB[0]
-      const toneF = _chipB[1]
+  return bakeSurfacePixels(size, 0.3 * (size / 1024), 4, (u, v, t) => {
+    chipAt(pCoarse, cells, u, v, _chipA)
+    const dC = _chipA[0]
+    const toneC = _chipA[1]
+    chipAt(pFine, cellsF, u, v, _chipB)
+    const dF = _chipB[0]
+    const toneF = _chipB[1]
 
-      const grit = fbmAt(pGrit, u, v)
-      // Bitumen-rich vs stone-rich pockets: 9 cm scale, above the chip pitch.
-      const bind = fbmAt(pBind, u, v)
-      const lay = fbmAt(pLay, u, v * 0.09)
+    const grit = fbmAt(pGrit, u, v)
+    // Bitumen-rich vs stone-rich pockets: 9 cm scale, above the chip pitch.
+    const bind = fbmAt(pBind, u, v)
+    const lay = fbmAt(pLay, u, v * 0.09)
 
-      const topC = smoothstep(0.94, 0.42, dC)
-      const topF = smoothstep(0.97, 0.52, dF) * (1 - topC * 0.85)
+    const topC = smoothstep(0.94, 0.42, dC)
+    const topF = smoothstep(0.97, 0.52, dF) * (1 - topC * 0.85)
 
-      const matrix = 0.058 + bind * 0.03 + grit * 0.02
+    const matrix = 0.058 + bind * 0.03 + grit * 0.02
 
-      let l = matrix
-      let h = 0.06 + grit * 0.1 + bind * 0.08
-      l = lerp(l, chipTone(toneF), topF)
-      h = lerp(h, 0.4 + toneF * 0.14, topF)
-      l = lerp(l, chipTone(toneC), topC)
-      h = lerp(h, 0.66 + toneC * 0.26, topC)
+    let l = matrix
+    let h = 0.06 + grit * 0.1 + bind * 0.08
+    l = lerp(l, chipTone(toneF), topF)
+    h = lerp(h, 0.4 + toneF * 0.14, topF)
+    l = lerp(l, chipTone(toneC), topC)
+    h = lerp(h, 0.66 + toneC * 0.26, topC)
 
-      l *= 1 + wear * 0.3 * Math.max(topC, topF)
-      l += (lay - 0.5) * 0.012
+    l *= 1 + wear * 0.3 * Math.max(topC, topF)
+    l += (lay - 0.5) * 0.012
 
-      const warm = clamp((l - 0.075) * 4.2, 0, 1)
-      t.r = l * (0.98 + warm * 0.05)
-      t.g = l
-      t.b = l * (1.09 - warm * 0.09)
+    const warm = clamp((l - 0.075) * 4.2, 0, 1)
+    t.r = l * (0.98 + warm * 0.05)
+    t.g = l
+    t.b = l * (1.09 - warm * 0.09)
 
-      t.h = clamp(h + (lay - 0.5) * 0.05, 0, 1)
-      t.ao = 1 - (1 - Math.max(topC, topF * 0.7)) * 0.34
-      t.rough = clamp(
-        0.985 - topC * (0.14 + toneC * 0.2) - topF * 0.1 - wear * 0.05 * topC,
-        0.52,
-        1,
-      )
-      t.metal = 0
-    }),
-  )
+    t.h = clamp(h + (lay - 0.5) * 0.05, 0, 1)
+    t.ao = 1 - (1 - Math.max(topC, topF * 0.7)) * 0.34
+    t.rough = clamp(
+      0.985 - topC * (0.14 + toneC * 0.2) - topF * 0.1 - wear * 0.05 * topC,
+      0.52,
+      1,
+    )
+    t.metal = 0
+  })
 }
 
-export const asphalt = defineTexture({ ...textures.asphalt, create })
+export const asphalt = defineSurfaceTexture(
+  textures.asphalt,
+  (options: AsphaltOptions = {}) => {
+    const { size = 1024, wear = 0.45, coarse = 1 } = options
+    return {
+      key: options.key ?? `asphalt:${size}:${wear}:${coarse}`,
+      bake: () => bake(size, wear, coarse),
+    }
+  },
+)
 
 export default textures.asphalt

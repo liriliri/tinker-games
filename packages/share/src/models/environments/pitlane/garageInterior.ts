@@ -1,3 +1,4 @@
+import { assets } from '../../share/assets'
 import * as THREE from 'three'
 import { Kit } from '../../../lib/three/kit'
 import { garageInterior as garageInteriorSheet } from '../../../textures/scenic/garageInterior'
@@ -43,7 +44,7 @@ export function garageInteriorGeometry(): THREE.BufferGeometry {
 
 export function garageInteriorMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
-    map: garageInteriorSheet.create(),
+    map: assets.texture('env/garageInteriorSheet', garageInteriorSheet.create),
     emissive: 0xffffff,
     emissiveIntensity: 1.0,
     roughness: 0.86,

@@ -54,12 +54,15 @@ async function init() {
 
   try {
     if (new URLSearchParams(location.search).get('ui') === '0') {
-      await ui.showLoading('buildingCircuit')
+      await ui.showLoading('loadingRaceCode')
       await createRace()
       game?.start()
     } else {
       await ui.showLoading()
-      const { TitleScene } = await import('./game/titleScene')
+      const [{ TitleScene }, { prewarmTextures }] = await Promise.all([
+        import('./game/titleScene'),
+        import('./game/rendering/textures/prewarmTextures'),
+      ])
       const titleCanvas = document.createElement('canvas')
       const backdrop = document.createElement('div')
       backdrop.className = 'formula-title-backdrop'
@@ -68,6 +71,11 @@ async function init() {
       backdrop.append(titleCanvas)
       root.prepend(backdrop)
       const title = new TitleScene(backdrop, titleCanvas)
+      void prewarmTextures().catch((error) =>
+        console.warn('[formula] texture prewarm failed', error),
+      )
+      await title.ready
+      title.setVisible(true)
       const startRace = async (config: FrontEndConfig) => {
         title.setVisible(false)
         try {

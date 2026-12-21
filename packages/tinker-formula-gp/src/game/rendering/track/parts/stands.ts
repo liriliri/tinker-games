@@ -1,3 +1,5 @@
+import { screenFeedTexture } from '../environment/staticTextures'
+import { boardOptions } from '../../textures/boardOptions'
 import { spriteMaterial } from 'tinker-share/shaders/environment/spectators'
 import { wavingFlag } from 'tinker-share/shaders/environment/wavingFlag'
 /**
@@ -40,12 +42,7 @@ import {
   figureGeometry,
   figureMaterial,
 } from 'tinker-share/models/characters/people'
-import {
-  DISPLAY,
-  boardMaterial,
-  canvasTexture,
-  flagTexture,
-} from '../environment/textures'
+import { boardMaterial, flagTexture } from '../environment/textures'
 import type { Environment } from '../environment'
 export const standsPart = {
   _standModuleGeometry(this: Environment): THREE.BufferGeometry {
@@ -147,7 +144,7 @@ export const standsPart = {
     const bannerMat = boardMaterial(
       'env/standBanner',
       'env/boardStand',
-      { panels: 5, aspect: 3.75, seed: 19, height: 192 },
+      boardOptions['env/boardStand'],
       { roughness: 0.55 },
     )
     const banners = new THREE.InstancedMesh(
@@ -170,7 +167,7 @@ export const standsPart = {
     const frontMat = boardMaterial(
       'env/standFront',
       'env/boardStandFront',
-      { panels: 7, aspect: 4.3, seed: 53, height: 160, mix: 0.14 },
+      boardOptions['env/boardStandFront'],
       { roughness: 0.55 },
     )
     const fronts = new THREE.InstancedMesh(
@@ -195,46 +192,7 @@ export const standsPart = {
       grandstandScreenMaterial,
     )
     const panelMat = assets.material('env/bigscreenPanel', () => {
-      const tex = canvasTexture('env/screenFeed', 512, 320, (ctx, w, h) => {
-        ctx.fillStyle = '#0e1216'
-        ctx.fillRect(0, 0, w, h)
-        const g = ctx.createLinearGradient(0, 0, 0, h * 0.52)
-        g.addColorStop(0, '#54687e')
-        g.addColorStop(1, '#8b9aa6')
-        ctx.fillStyle = g
-        ctx.fillRect(0, 0, w, h * 0.52)
-        ctx.fillStyle = '#3a3d42'
-        ctx.fillRect(0, h * 0.52, w, h * 0.48)
-        ctx.fillStyle = '#4b4e53'
-        ctx.beginPath()
-        ctx.moveTo(w * 0.18, h)
-        ctx.lineTo(w * 0.42, h * 0.52)
-        ctx.lineTo(w * 0.58, h * 0.52)
-        ctx.lineTo(w * 0.86, h)
-        ctx.closePath()
-        ctx.fill()
-        ctx.fillStyle = '#a8302f'
-        ctx.beginPath()
-        ctx.moveTo(w * 0.3, h * 0.86)
-        ctx.lineTo(w * 0.44, h * 0.7)
-        ctx.lineTo(w * 0.62, h * 0.7)
-        ctx.lineTo(w * 0.7, h * 0.86)
-        ctx.closePath()
-        ctx.fill()
-        ctx.fillStyle = '#15181c'
-        ctx.fillRect(w * 0.3, h * 0.855, w * 0.4, h * 0.045)
-        ctx.fillStyle = 'rgba(12,16,20,0.85)'
-        ctx.fillRect(0, h * 0.9, w, h * 0.1)
-        ctx.fillStyle = '#d8dde2'
-        ctx.font = `700 ${Math.round(h * 0.062)}px ${DISPLAY}`
-        ctx.textBaseline = 'middle'
-        ctx.fillText('P1  REN   1:22.418', w * 0.03, h * 0.951)
-        ctx.fillStyle = '#e8c21c'
-        ctx.fillRect(0, h * 0.895, w * 0.012, h * 0.105)
-        ctx.fillStyle = 'rgba(0,0,0,0.16)'
-        for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1)
-        for (let x = 0; x < w; x += 4) ctx.fillRect(x, 0, 1, h)
-      })
+      const tex = screenFeedTexture()
       return new THREE.MeshStandardMaterial({
         map: tex,
         emissiveMap: tex,
@@ -343,7 +301,11 @@ export const standsPart = {
       this.animated.push(uTime)
       const inst = new THREE.InstancedMesh(
         geo,
-        spriteMaterial(crowd.create({}), uTime, 0.72),
+        spriteMaterial(
+          assets.texture('env/crowd', () => crowd.create({})),
+          uTime,
+          0.72,
+        ),
         seats.length,
       )
       for (let i = 0; i < seats.length; i++) {

@@ -1,11 +1,10 @@
+import { surfaceOptions } from '../../textures/surfaceOptions'
+import { vegetationOptions } from '../../textures/vegetationOptions'
 import { grassBlade } from 'tinker-share/textures/terrain/grassBlade'
-import { treeCrown } from 'tinker-share/textures/sprites/treeCrown'
 import { facade as facadeTexture } from 'tinker-share/textures/scenic/facade'
 import type { TreeMassOptions } from 'tinker-share/textures/terrain/treeMass'
 import { grassTuft } from 'tinker-share/shaders/environment/grassTuft'
 import {
-  treeTrunkGeometry,
-  canopyGeometry,
   bushGeometry,
   hedgeGeometry,
   woodlandGeometry,
@@ -35,14 +34,13 @@ import {
   _m,
   _one,
   _q,
-  _qb,
   _v,
   _v2,
-  _v3,
 } from '../environment/common'
 import { UP } from '../circuit/layout'
 
 import { aerialPerspective, treeMassTexture } from '../environment/foliage'
+import { addTrees } from '../environment/trees'
 import type { Environment } from '../environment'
 export const sceneryPart = {
   _buildGrassTufts(this: Environment): THREE.Group {
@@ -169,150 +167,55 @@ export const sceneryPart = {
     const c = this.circuit
     const rng = this.rng
 
-    const trunkGeo = assets.geometry('env/trunk', treeTrunkGeometry)
-    const trunkMat = assets.material(
-      'env/trunkMat',
-      () =>
-        new THREE.MeshStandardMaterial({
-          color: 0x4a3a2c,
-          vertexColors: true,
-          roughness: 0.96,
-          metalness: 0,
-          envMapIntensity: 0.45,
-        }),
-    )
-
-    // A crown already contains all four atlas cells. Tree transforms supply rotation and scale.
-    const canopyGeo = assets.geometry('env/canopy-0', () => canopyGeometry(0))
-    const canopyMat = assets.material('env/canopyMat', () => {
-      const m = new THREE.MeshStandardMaterial({
-        map: assets.texture('env/crowns', treeCrown.create),
-        alphaTest: 0.42,
-        side: THREE.DoubleSide,
-        roughness: 0.92,
-        metalness: 0,
-        envMapIntensity: 0.8,
-        color: 0xffffff,
-      })
-      m.onBeforeCompile = (shader) => {
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            '#include <common>',
-            '#include <common>\nvarying vec3 vApexCrown;',
-          )
-          .replace(
-            '#include <begin_vertex>',
-            `
-            #include <begin_vertex>
-            vec3 apexCrownL = normalize( vec3( position.x, ( position.y - 6.0 ) * 1.45, position.z ) + 1e-4 );
-            vApexCrown = normalize( ( modelMatrix * instanceMatrix * vec4( apexCrownL, 0.0 ) ).xyz );`,
-          )
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            '#include <common>',
-            '#include <common>\nvarying vec3 vApexCrown;',
-          )
-          .replace(
-            '#include <normal_fragment_begin>',
-            `
-            #include <normal_fragment_begin>
-            normal = normalize( mix( normal, normalize( vApexCrown ), 0.78 ) );`,
-          )
-      }
-      // Same haze law as the woodland masses, so a 200 m tree and the 1 km
-      // treeline behind it can never swap places in depth.
-      aerialPerspective(m, { key: 'canopy' })
-      m.customProgramCacheKey = () => 'apex-canopy-ball-ap'
-      return m
-    })
-
-    const COUNT = this.detail === 'low' ? 500 : 2200
-    const trunkM: THREE.Matrix4[] = [],
-      tints: number[] = []
-    let placed = 0,
-      tries = 0
-    while (placed < COUNT && tries < COUNT * 30) {
-      tries++
-      const cx = lerp(this.bounds.minX - 400, this.bounds.maxX + 400, rng())
-      const cz = lerp(this.bounds.minZ - 400, this.bounds.maxZ + 400, rng())
-      const cluster = 5 + Math.floor(rng() * 14)
-      const spread = 12 + rng() * 48
-      for (let j = 0; j < cluster && placed < COUNT; j++) {
-        const x = cx + (rng() - 0.5) * spread * 2
-        const z = cz + (rng() - 0.5) * spread * 2
-        /**
-         * TREES BELONG ON THE TREELINE, NOT IN THE NEAR-MID FIELD.
-         *
-         * The old test only rejected a tree inside the terrain carve, so a 24 m
-         * oak could stand 45 m past the barrier. Cells losing >15 % edge on
-         * `wide`: 300 m -> 6, 240 m -> 4, 200 m -> 4, 170 m -> 3 — 170 m walks
-         * back toward the measured 138 m case, so 200 m it is.
-         */
-        if (this._sampleField(x, z).d < 200) continue
-        if (this._inStructure(x, z)) continue
-        const y = this.terrainHeightAt(x, z) - 0.3
-        const kind = rng()
-        // tallest tree in the wood is ~17 m, which is a mature hedgerow ash.
-        const s = 0.68 + rng() * 0.66
-        let sx = s,
-          sy = s * (0.85 + rng() * 0.5)
-        if (kind < 0.2) {
-          sx = s * (0.48 + rng() * 0.12)
-          sy = s * (1.55 + rng() * 0.45)
-        } else if (kind < 0.34) {
-          sx = s * (1.2 + rng() * 0.3)
-          sy = s * (0.62 + rng() * 0.16)
-        } else if (kind < 0.46) {
-          sx = s * (0.66 + rng() * 0.14)
-          sy = s * (1.2 + rng() * 0.3)
-        }
-        _q.setFromAxisAngle(UP, rng() * Math.PI * 2)
-        const lb = rng() * Math.PI * 2
-        _q.multiply(
-          _qb.setFromAxisAngle(
-            _v3.set(Math.cos(lb), 0, Math.sin(lb)),
-            0.02 + rng() * 0.085,
-          ),
+    const low = this.detail === 'low'
+    const trees: Parameters<typeof addTrees>[1] = []
+    const treeRng = makeRng(hashSeed('trackside-groves'))
+    const groveCount = low ? 90 : 260
+    for (let i = 0; i < groveCount; i++) {
+      const si = Math.floor(((i + treeRng()) / groveCount) * c.samples.length)
+      const sample = c.samples[si]
+      const side = treeRng() < 0.5 ? -1 : 1
+      const setback =
+        this.corr.barrier[this._ci(si, side)] + lerp(105, 340, treeRng() ** 1.6)
+      const centreX = sample.position.x + sample.right.x * side * setback
+      const centreZ = sample.position.z + sample.right.z * side * setback
+      const count = 3 + Math.floor(treeRng() * 4)
+      for (let j = 0; j < count; j++) {
+        const angle = ((j + treeRng() * 0.65) / count) * Math.PI * 2
+        const radius = lerp(5, 21, treeRng())
+        const x = centreX + Math.cos(angle) * radius
+        const z = centreZ + Math.sin(angle) * radius
+        if (this._sampleField(x, z).d < 100 || this._inStructure(x, z)) continue
+        const species = treeRng() < 0.62 ? 'oak' : 'ash'
+        const height = lerp(0.78, 1.55, treeRng())
+        const width =
+          height *
+          (species === 'oak'
+            ? lerp(0.95, 1.35, treeRng())
+            : lerp(0.7, 1, treeRng()))
+        _q.setFromAxisAngle(UP, treeRng() * Math.PI * 2)
+        _m.compose(
+          _v.set(x, this.terrainHeightAt(x, z) - 0.2, z),
+          _q,
+          _v2.set(width, height, width),
         )
-        _m.compose(_v.set(x, y, z), _q, _v2.set(sx, sy, sx))
-        trunkM.push(_m.clone())
-        const g = 0.74 + rng() * 0.48
-        tints.push(g * (0.94 + rng() * 0.14), g, g * (0.84 + rng() * 0.22))
-        placed++
+        const light = lerp(0.85, 1.14, treeRng())
+        const tint = new THREE.Color().setRGB(
+          light,
+          light,
+          light * lerp(0.84, 1.08, treeRng()),
+        )
+        trees.push({ species, matrix: _m.clone(), tint })
       }
     }
-
-    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, placed)
-    trunks.name = 'TreeTrunks'
-    trunks.castShadow = true
-    trunks.receiveShadow = true
-    for (let i = 0; i < placed; i++) trunks.setMatrixAt(i, trunkM[i])
-    trunks.instanceMatrix.needsUpdate = true
-    group.add(trunks)
-
-    const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, placed)
-    canopies.instanceMatrix.copy(trunks.instanceMatrix)
-    canopies.instanceColor = new THREE.InstancedBufferAttribute(
-      new Float32Array(tints),
-      3,
-    )
-    canopies.castShadow = true
-    canopies.name = 'Canopy'
-    group.add(canopies)
+    addTrees(group, trees, low)
 
     const bushGeo = assets.geometry('env/bush', bushGeometry)
     const bushMat = assets.material(
       'env/bushMat',
       () =>
         new THREE.MeshStandardMaterial({
-          map: treeMassTexture('env/scrubTex', {
-            dark: [33, 41, 30],
-            lit: [80, 90, 64],
-            solid: 0.88,
-            relief: 0.42,
-            chew: 90,
-            blobs: 1200,
-          }),
+          map: treeMassTexture('env/scrubTex', vegetationOptions['env/scrubTex']),
           alphaTest: 0.42,
           side: THREE.DoubleSide,
           roughness: 0.96,
@@ -472,16 +375,7 @@ export const sceneryPart = {
     const hedgeMat = assets.material('env/hedgeMat', () =>
       aerialPerspective(
         new THREE.MeshStandardMaterial({
-          map: treeMassTexture('env/hedgeTex', {
-            dark: [40, 48, 30],
-            lit: [88, 98, 56],
-            solid: 0.94,
-            relief: 0.3,
-            chew: 55,
-            blobs: 1400,
-            form: 0.62,
-            hue: 0.16,
-          }),
+          map: treeMassTexture('env/hedgeTex', vegetationOptions['env/hedgeTex']),
           alphaTest: 0.42,
           side: THREE.DoubleSide,
           roughness: 0.95,
@@ -575,45 +469,8 @@ export const sceneryPart = {
         ),
       )
 
-    /**
-     * DEPTH BANDS MUST BE VALUE-SEPARATED, AND THE OLD LADDER RAN BACKWARDS.
-     * Tone means were near 1.01, mid 0.95, far 0.90 — the *near* wood was the
-     * lightest, fighting the aerial perspective instead of setting it up. The
-     * albedo ladder has to descend toward the camera: near 0.66, mid 0.84,
-     * far 1.00.
-     */
-    /**
-     * `tone` is a NARROW per-band spread with a wide per-instance jitter on
-     * top.
-     * Depth now comes from `aerialPerspective`; the bands only carry the species
-     * difference, and `form` drops with distance so a horizon wood stops
-     * cobbling into pebbles.
-     */
-    /**
-     * `crown` is set so one blob subtends roughly what an 8 m tree crown does at
-     * that band's typical viewing distance: card metres per texel are near
-     * 0.066, mid 0.152, far 0.258, so the same 8 m crown wants radius ~60, ~26
-     * and ~15 texels against a 5-20 base.
-     */
+    // The EZ-Tree groves fill the foreground; cards only fill the distant horizon.
     const bands: MassBand[] = [
-      {
-        mode: 'track',
-        r0: 190,
-        r1: 520,
-        n: 460,
-        w: 34,
-        h: 13,
-        key: 'near',
-        tex: {
-          dark: [34, 43, 31],
-          lit: [92, 103, 71],
-          chew: 130,
-          form: 1.0,
-          hue: 0.13,
-          crown: 2.3,
-        },
-        tone: [0.6, 0.84],
-      },
       {
         mode: 'track',
         r0: 380,
@@ -622,15 +479,7 @@ export const sceneryPart = {
         w: 78,
         h: 21,
         key: 'mid',
-        tex: {
-          dark: [46, 56, 40],
-          lit: [92, 103, 70],
-          chew: 150,
-          form: 0.86,
-          hue: 0.26,
-          crown: 1.7,
-          blobs: 1150,
-        },
+        tex: vegetationOptions['env/massTex-mid'],
         tone: [0.62, 0.86],
       },
       {
@@ -641,15 +490,7 @@ export const sceneryPart = {
         w: 132,
         h: 38,
         key: 'far',
-        tex: {
-          dark: [56, 66, 58],
-          lit: [92, 101, 84],
-          chew: 180,
-          form: 0.64,
-          hue: 0.2,
-          crown: 1.35,
-          blobs: 1500,
-        },
+        tex: vegetationOptions['env/massTex-far'],
         tone: [0.68, 0.92],
       },
     ]
@@ -695,7 +536,7 @@ export const sceneryPart = {
           az = z
           left = 1 + Math.floor(rng() * 3)
         }
-        if (this._sampleField(x, z).d < 62) continue
+        if (this._sampleField(x, z).d < 400) continue
         if (this._inStructure(x, z)) continue
         _v.set(x, this.terrainHeightAt(x, z) - bd.h * 0.06, z)
         _q.setFromAxisAngle(
@@ -748,7 +589,7 @@ export const sceneryPart = {
 
     const facade = assets.texture('env/facade', facadeTexture.create)
     const cityMaps = assets.get('env/cityMaps', () =>
-      setRepeat(cloneMaps(concrete.create({ stain: 0.4, key: 'city' })), 1, 1),
+      setRepeat(cloneMaps(concrete.create(surfaceOptions.city)), 1, 1),
     )
     const mat = assets.material(
       'env/buildingMat',

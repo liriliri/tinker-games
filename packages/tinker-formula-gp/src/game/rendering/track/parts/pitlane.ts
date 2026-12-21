@@ -1,3 +1,5 @@
+import { BOX_ROWS, pitBoxTexture } from '../environment/staticTextures'
+import { boardOptions } from '../../textures/boardOptions'
 /**
  * The pit lane, the gantries over the start line and the start lights.
  */
@@ -30,6 +32,7 @@ import { pitKitMaterial } from 'tinker-share/models/environments/pitlane/share/m
 import { GARAGE } from 'tinker-share/models/environments/pitlane/share/garage'
 import { startGantry } from 'tinker-share/models/environments/trackside/startGantry'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
+import { trackAsphalt } from '../../textures/surfaceOptions'
 import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
 import {
   mapsToMaterial,
@@ -55,12 +58,7 @@ import { UP } from '../circuit/layout'
 
 import { GARAGE_SIGN_ROWS, garageSignTexture } from '../environment/garage'
 import { breakTiling } from 'tinker-share/shaders/surfaces/breakTiling'
-import {
-  DISPLAY,
-  boardMaterial,
-  canvasTexture,
-  fitFont,
-} from '../environment/textures'
+import { boardMaterial } from '../environment/textures'
 import type { Environment } from '../environment'
 
 const pitStart = -420
@@ -128,7 +126,7 @@ export const pitlanePart = {
     g.computeVertexNormals()
 
     const maps = assets.get('env/pitMaps', () =>
-      setRepeat(cloneMaps(asphalt.create({ wear: 0.2, key: 'pit' })), 1, 1),
+      setRepeat(cloneMaps(asphalt.create(trackAsphalt.pit)), 1, 1),
     )
     const laneMat = assets.material('env/pitlane', () =>
       breakTiling.apply(
@@ -207,61 +205,8 @@ export const pitlanePart = {
      * A real pit box is a *worn* painted outline, not a filled slab, so the box
      * is an ALPHA-MAPPED decal with the paint at ~0.55 linear rather than 1.0.
      */
-    const BOX_ROWS = 10
     const boxMat = assets.material('env/pitbox', () => {
-      const tex = canvasTexture(
-        'env/pitboxTex',
-        512,
-        256 * BOX_ROWS,
-        (ctx, w, h) => {
-          const RH = h / BOX_ROWS
-          const rng = makeRng(hashSeed('pitbox'))
-          for (let i = 0; i < BOX_ROWS; i++) {
-            const t = TEAMS[i % TEAMS.length]
-            const y0 = i * RH
-            ctx.save()
-            ctx.beginPath()
-            ctx.rect(0, y0, w, RH)
-            ctx.clip()
-            ctx.translate(0, y0)
-            ctx.fillStyle = 'rgba(196,198,192,0.20)'
-            ctx.fillRect(w * 0.06, RH * 0.05, w * 0.88, RH * 0.9)
-            const paint = '#c3c2ba'
-            ctx.fillStyle = paint
-            const lw = w * 0.055
-            ctx.fillRect(w * 0.055, RH * 0.04, lw, RH * 0.92) // left line
-            ctx.fillRect(w * 0.89, RH * 0.04, lw, RH * 0.92) // right line
-            ctx.fillRect(w * 0.055, RH * 0.86, w * 0.89, RH * 0.1) // stop line
-            ctx.fillStyle = t.primary
-            ctx.globalAlpha = 0.62
-            ctx.fillRect(w * 0.11, RH * 0.08, w * 0.78, RH * 0.055)
-            ctx.globalAlpha = 1
-            ctx.fillStyle = 'rgba(206,206,198,0.88)'
-            ctx.textAlign = 'center'
-            ctx.textBaseline = 'middle'
-            ctx.save()
-            ctx.translate(w * 0.5, RH * 0.3)
-            fitFont(ctx, t.name.toUpperCase(), w * 0.7, 800, RH * 0.115, 0.1)
-            ctx.fillText(t.name.toUpperCase(), 0, 0)
-            ctx.letterSpacing = '0px'
-            ctx.restore()
-            ctx.fillStyle = 'rgba(200,200,192,0.72)'
-            ctx.font = `800 ${RH * 0.3}px ${DISPLAY}`
-            ctx.fillText(String(i + 1), w * 0.5, RH * 0.52)
-            ctx.globalCompositeOperation = 'destination-out'
-            for (let k = 0; k < 260; k++) {
-              ctx.globalAlpha = 0.05 + rng() * 0.45
-              ctx.beginPath()
-              ctx.arc(rng() * w, rng() * RH, 2 + rng() * 13, 0, Math.PI * 2)
-              ctx.fill()
-            }
-            ctx.globalAlpha = 1
-            ctx.globalCompositeOperation = 'source-over'
-            ctx.restore()
-          }
-        },
-        { wrapS: THREE.ClampToEdgeWrapping },
-      )
+      const tex = pitBoxTexture()
       return new THREE.MeshStandardMaterial({
         map: tex,
         transparent: true,
@@ -473,13 +418,12 @@ export const pitlanePart = {
     const wall = new THREE.InstancedMesh(wallGeo, wallMat, wallCount)
     // An instanced quad can only show the WHOLE texture, so every segment wore
     // all of it; the ad panel is sliced into 8 u ranges instead.
-    const PW_PANELS = 8
-    const pwAdMat = boardMaterial('env/pitwallAd', 'env/boardPitwall', {
-      panels: PW_PANELS,
-      aspect: 6.1 / 0.95,
-      seed: 41,
-      height: 176,
-    })
+    const PW_PANELS = boardOptions['env/boardPitwall'].panels
+    const pwAdMat = boardMaterial(
+      'env/pitwallAd',
+      'env/boardPitwall',
+      boardOptions['env/boardPitwall'],
+    )
     const apos: number[] = [],
       auv: number[] = [],
       aidx: number[] = []
@@ -635,7 +579,7 @@ export const pitlanePart = {
     const bannerMat = boardMaterial(
       'env/gantryBanner',
       'env/boardGantry',
-      { panels: 8, aspect: bannerW / 8 / bannerH, seed: 88, height: 176 },
+      { ...boardOptions['env/boardGantry'], aspect: bannerW / 8 / bannerH },
       { roughness: 0.5, side: THREE.DoubleSide, envMapIntensity: 0.9 },
     )
     const bannerGeo = assets.geometry(

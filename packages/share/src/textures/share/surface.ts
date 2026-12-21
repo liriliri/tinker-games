@@ -21,6 +21,8 @@
 import * as THREE from 'three'
 import { clamp } from '../../lib/math'
 import { dataToTexture, sobelNormalBytes } from './texture'
+import { defineTexture } from '../defineTexture'
+import type { CachedSurfaceOptions, TextureInfo } from '../types'
 
 export interface MaterialMaps {
   map: THREE.DataTexture
@@ -128,12 +130,46 @@ for (let i = 0; i < 256; i++) {
 }
 const srgbToLinear = (byte: number): number => _srgbLut[byte]
 
-export function bakeSurface(
+export interface SurfacePixels {
+  albedo: Uint8Array
+  normal: Uint8Array
+  orm: Uint8Array
+  size: number
+  worldSize: number
+  meanColor: [number, number, number]
+}
+
+/** A surface recipe shared by synchronous callers and worker jobs. */
+export function defineSurfaceTexture<Options extends CachedSurfaceOptions>(
+  info: TextureInfo & { type: 'surface' },
+  plan: (options?: Options) => { key: string; bake: () => SurfacePixels },
+) {
+  return defineTexture({
+    ...info,
+    create(options?: Options): MaterialMaps {
+      const { key, bake } = plan(options)
+      return cached(key, () => materialMapsFromPixels(bake()))
+    },
+    bake(options?: Options): SurfacePixels {
+      return plan(options).bake()
+    },
+    fromPixels(options: Options, pixels: SurfacePixels): MaterialMaps {
+      return cached(plan(options).key, () => materialMapsFromPixels(pixels))
+    },
+  })
+}
+
+/** Transfer the pixel buffers with postMessage to avoid copying full maps. */
+export function surfacePixelTransfers(pixels: SurfacePixels): Transferable[] {
+  return [pixels.albedo.buffer, pixels.normal.buffer, pixels.orm.buffer]
+}
+
+export function bakeSurfacePixels(
   size: number,
   normalStrength: number,
   worldSize: number,
   fn: (u: number, v: number, out: SurfaceSample) => void,
-): MaterialMaps {
+): SurfacePixels {
   const albedo = new Uint8Array(size * size * 4)
   const orm = new Uint8Array(size * size * 4)
   const height = new Float32Array(size * size)
@@ -175,14 +211,26 @@ export function bakeSurface(
     }
   }
   const inv = 1 / (size * size)
-  const maps: MaterialMaps = {
+  return {
+    albedo,
+    normal: sobelNormalBytes(height, size, size, normalStrength),
+    orm,
+    size,
+    worldSize,
+    meanColor: [mr * inv, mg * inv, mb * inv],
+  }
+}
+
+function materialMapsFromPixels(pixels: SurfacePixels): MaterialMaps {
+  const { albedo, normal, orm, size, worldSize, meanColor } = pixels
+  return {
     map: dataTexture(albedo, size, THREE.SRGBColorSpace),
-    normalMap: normalFromHeight(height, size, normalStrength),
+    normalMap: dataTexture(normal, size, THREE.NoColorSpace),
     ormMap: dataTexture(orm, size, THREE.NoColorSpace),
     size,
     worldSize,
     normalScale: new THREE.Vector2(1, 1),
-    meanColor: new THREE.Vector3(mr * inv, mg * inv, mb * inv),
+    meanColor: new THREE.Vector3(...meanColor),
     get aoMap() {
       return this.ormMap
     },
@@ -193,19 +241,6 @@ export function bakeSurface(
       return this.ormMap
     },
   }
-  return maps
-}
-
-function normalFromHeight(
-  h: Float32Array,
-  size: number,
-  strength = 2,
-): THREE.DataTexture {
-  return dataTexture(
-    sobelNormalBytes(h, size, size, strength),
-    size,
-    THREE.NoColorSpace,
-  )
 }
 
 export function mapsToMaterial(

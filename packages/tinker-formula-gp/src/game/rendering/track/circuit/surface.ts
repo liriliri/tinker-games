@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
+import { surfaceOptions, trackAsphalt } from '../../textures/surfaceOptions'
 import { paintedLine } from 'tinker-share/textures/road/paintedLine'
 import {
   cloneMaps,
@@ -44,14 +45,7 @@ export const circuitSurfacePart = {
         // tile = a 13 mm SMA surface course: at 1024 that chip is 3.3 texels,
         // below what a worley cell can resolve, so the aggregate mipped away to
         // a flat grey felt. At 2048 it is 6.6 texels and reads.
-        const m = cloneMaps(
-          asphalt.create({
-            size: 2048,
-            wear: 0.24,
-            coarse: 2.1,
-            key: 'track/asphalt-race',
-          }),
-        )
+        const m = cloneMaps(asphalt.create(trackAsphalt.race))
         setRepeat(m, 1, 1)
         return m
       })
@@ -384,12 +378,7 @@ export const circuitSurfacePart = {
     const mat = assets.material('track/line', () => {
       const maps = assets.get('track/lineMaps', () => {
         const m = cloneMaps(
-          paintedLine.create({
-            size: 512,
-            wear: 0.58,
-            edgeDirt: 1,
-            key: 'track/line-worn',
-          }),
+          paintedLine.create(surfaceOptions.lines),
         )
         setRepeat(m, 1, 1)
         return m

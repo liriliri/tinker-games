@@ -65,22 +65,23 @@ export function drawCanvasTexture(
   key: string,
   w: number,
   h: number,
-  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  draw: (ctx: Ctx2D, w: number, h: number) => void,
   o: PaintOptions = {},
-): THREE.CanvasTexture {
+): THREE.CanvasTexture<Canvas2D> {
   return cached(`canvas:${key}`, () => paintCanvasTexture(w, h, draw, o))
 }
 
 export function paintCanvasTexture(
   w: number,
   h: number,
-  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  draw: (ctx: Ctx2D, w: number, h: number) => void,
   o: PaintOptions = {},
-): THREE.CanvasTexture {
-  const cv = document.createElement('canvas')
-  cv.width = w
-  cv.height = h
-  draw(cv.getContext('2d')!, w, h)
+): THREE.CanvasTexture<Canvas2D> {
+  const cv =
+    typeof document === 'undefined'
+      ? makeCanvas(w, h)
+      : Object.assign(document.createElement('canvas'), { width: w, height: h })
+  draw(ctx2d(cv), w, h)
   const t = new THREE.CanvasTexture(cv)
   t.colorSpace = o.srgb === false ? THREE.NoColorSpace : THREE.SRGBColorSpace
   t.wrapS = o.wrapS ?? THREE.RepeatWrapping

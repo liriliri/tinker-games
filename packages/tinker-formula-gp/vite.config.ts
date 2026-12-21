@@ -14,7 +14,12 @@ export default defineConfig({
           if (id.includes('/three/build/')) return 'three-renderer'
           if (id.includes('/three/examples/')) return 'three-addons'
           if (id.includes('/share/src/')) return 'shared'
-          if (id.includes('/tinker-formula-gp/src/game/rendering/track/'))
+          if (
+            id.includes('/tinker-formula-gp/src/game/rendering/track/') ||
+            /\/rendering\/textures\/(boardOptions|surfaceOptions|vegetationOptions)\.ts$/.test(
+              id,
+            )
+          )
             return 'track'
         },
       },

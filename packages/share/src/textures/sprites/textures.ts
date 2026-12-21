@@ -1,13 +1,6 @@
 import type { TextureInfo } from '../types'
 
 export default {
-  treeCrown: {
-    id: 'tree-crown',
-    name: 'Tree Crowns',
-    category: 'sprites',
-    type: 'sprite',
-    ownership: 'owned',
-  },
   debris: {
     id: 'debris',
     name: 'Debris',

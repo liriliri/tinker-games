@@ -1,17 +1,5 @@
 import type { ModelInfo } from '../../types'
 export default {
-  treeTrunk: {
-    name: 'Tree Trunk',
-    id: 'tree-trunk',
-    category: 'Environments',
-    group: 'Vegetation',
-  },
-  canopy: {
-    name: 'Tree Canopy',
-    id: 'tree-canopy',
-    category: 'Environments',
-    group: 'Vegetation',
-  },
   bush: {
     name: 'Bush',
     id: 'bush',

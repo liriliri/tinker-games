@@ -180,7 +180,7 @@ const ENV_BOUNCE_GAIN = 3.5
 
 // Occluders for the eclipse probe — ONLY the big opaque architecture:
 // `CatchFence`/`Hoarding` are alpha-tested sheets (a raycast hits a hole),
-// `Trees` are alpha-tested cards. `Terrain`/`SpectatorEstate` came off on COST:
+// `Trees` have alpha-tested foliage. `Terrain`/`SpectatorEstate` came off on COST:
 // a brute-force raycast took the probe from 40 ms to 2.1 s.
 const KEY_RESCUE_ROOTS = ['Grandstands', 'PitLane', 'Towers']
 

@@ -68,8 +68,8 @@ export interface BoardTexturesOptions {
 }
 
 export interface BoardTexturesResult {
-  map: THREE.CanvasTexture
-  tint: THREE.CanvasTexture
+  map: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>
+  tint: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>
   texels: number
   panelTexels: number
 }
