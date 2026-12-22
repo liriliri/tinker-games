@@ -11,7 +11,7 @@
  * mirrored and silently corrupts `setFromRotationMatrix`.
  */
 import * as THREE from 'three'
-import { makeRng, hashSeed, type Rng } from 'tinker-share/textures/share/noise'
+import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
 
 import type {
   BaseField,

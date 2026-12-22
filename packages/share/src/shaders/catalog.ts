@@ -10,7 +10,6 @@ const catalogs = import.meta.glob<Record<string, ShaderInfo>>(
 const loaders = import.meta.glob<Record<string, ShaderDefinition>>([
   './*/*.ts',
   '!./*/shaders.ts',
-  '!./share/*.ts',
 ])
 const ids = new Set<string>()
 export const shaders = Object.entries(catalogs).flatMap(([path, catalog]) =>

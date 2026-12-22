@@ -10,7 +10,7 @@ import {
   cloneMaps,
   mapsToMaterial,
   setRepeat,
-} from 'tinker-share/textures/share/surface'
+} from 'tinker-share/lib/textures/surface'
 import isFn from 'licia/isFn'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 
@@ -377,9 +377,7 @@ export const circuitSurfacePart = {
 
     const mat = assets.material('track/line', () => {
       const maps = assets.get('track/lineMaps', () => {
-        const m = cloneMaps(
-          paintedLine.create(surfaceOptions.lines),
-        )
+        const m = cloneMaps(paintedLine.create(surfaceOptions.lines))
         setRepeat(m, 1, 1)
         return m
       })

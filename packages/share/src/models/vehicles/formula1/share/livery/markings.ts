@@ -1,5 +1,5 @@
-import type { Ctx2D } from '../../../../../textures/share/canvas'
-import { makeRng } from '../../../../../textures/share/noise'
+import type { Ctx2D } from '../../../../../lib/textures/canvas'
+import { makeRng } from '../../../../../lib/textures/noise'
 import {
   BODY_V,
   FILL_SPONSORS,

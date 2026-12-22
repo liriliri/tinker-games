@@ -1,6 +1,6 @@
 import { defineShader } from '../defineShader'
 import shaders from './shaders'
-import { chainCompile } from '../share/chainCompile'
+import { chainCompile } from '../../lib/shaders/chainCompile'
 import * as THREE from 'three'
 function apply<T extends THREE.Material>(
   mat: T,

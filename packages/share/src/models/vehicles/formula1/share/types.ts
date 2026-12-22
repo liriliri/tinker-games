@@ -1,10 +1,10 @@
-import type { DetailLevel } from '../../../share/detail'
+import type { DetailLevel } from '../../../../lib/models/detail'
 export {
   type DetailLevel,
   DEFAULT_DETAIL,
   DETAIL_PARAMETERS,
-} from '../../../share/detail'
-import type { Ctx2D } from '../../../../textures/share/canvas'
+} from '../../../../lib/models/detail'
+import type { Ctx2D } from '../../../../lib/textures/canvas'
 
 export type TeamStyle =
   'flash' | 'wave' | 'wedge' | 'split' | 'panel' | 'chevron'

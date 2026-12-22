@@ -23,7 +23,7 @@ import {
   furnitureMaterial,
   towerMaterial,
 } from 'tinker-share/models/environments/signage/share/materials'
-import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
+import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 
 import {
   type FlagPlacement,

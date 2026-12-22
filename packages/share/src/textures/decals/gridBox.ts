@@ -1,8 +1,8 @@
 import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import * as THREE from 'three'
-import { makeRng, hashSeed } from '../share/noise'
-import { makeCanvas, ctx2d, type Canvas2D } from '../share/canvas'
+import { makeRng, hashSeed } from '../../lib/textures/noise'
+import { makeCanvas, ctx2d, type Canvas2D } from '../../lib/textures/canvas'
 /**
  * 4 x 5 atlas of painted starting-grid boxes, one per grid slot, drawn as worn
  * paint on transparent. Each cell covers GRID_BOX_W x GRID_BOX_L metres, and

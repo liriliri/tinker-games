@@ -9,8 +9,8 @@
 import * as THREE from 'three'
 
 import { defineTexture } from '../defineTexture'
-import { drawCanvasTexture, type Ctx2D } from '../share/canvas'
-import { makeRng, hashSeed } from '../share/noise'
+import { drawCanvasTexture, type Ctx2D } from '../../lib/textures/canvas'
+import { makeRng, hashSeed } from '../../lib/textures/noise'
 import textures from './textures'
 
 const DISPLAY = '"Helvetica Neue", "Arial Narrow", Helvetica, Arial, sans-serif'

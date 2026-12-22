@@ -1,5 +1,5 @@
 import type { DetailLevel } from '../types'
-import type { Canvas2D } from '../../../../../textures/share/canvas'
+import type { Canvas2D } from '../../../../../lib/textures/canvas'
 import type { tyreDeformation } from '../../../../../shaders/effects/tyreDeformation'
 import * as THREE from 'three'
 

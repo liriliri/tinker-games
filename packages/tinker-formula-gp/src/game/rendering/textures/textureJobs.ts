@@ -46,7 +46,7 @@ import { lensDirt } from 'tinker-share/textures/masks/lensDirt'
 import {
   surfacePixelTransfers,
   type SurfacePixels,
-} from 'tinker-share/textures/share/surface'
+} from 'tinker-share/lib/textures/surface'
 import { fullGrid, withLivery, type GridEntry } from '../../car/teams'
 import {
   boardTextures,
@@ -70,7 +70,7 @@ import {
   carbonTwill,
   type CarbonTwillMaps,
 } from 'tinker-share/textures/materials/carbonTwill'
-import { makeLookLUT } from 'tinker-share/textures/share/lookLut'
+import { makeLookLUT } from 'tinker-share/lib/textures/lookLut'
 import { lookOptions } from './surfaceOptions'
 import { trackAsphalt, trackKerbs, surfaceOptions } from './surfaceOptions'
 import { vegetationOptions } from './vegetationOptions'
@@ -80,7 +80,7 @@ import {
   textureTransfers,
   closeTexturePixels,
   type TexturePixels,
-} from 'tinker-share/lib/three/textureTransfer'
+} from 'tinker-share/lib/textures/textureTransfer'
 
 export type BakedTexture =
   | { kind: 'surface'; pixels: SurfacePixels }

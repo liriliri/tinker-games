@@ -12,12 +12,12 @@ import {
   hashSeed,
   seamlessFbm,
   ridged,
-} from 'tinker-share/textures/share/noise'
+} from 'tinker-share/lib/textures/noise'
 import {
   mapsToMaterial,
   setRepeat,
   cloneMaps,
-} from 'tinker-share/textures/share/surface'
+} from 'tinker-share/lib/textures/surface'
 
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import {

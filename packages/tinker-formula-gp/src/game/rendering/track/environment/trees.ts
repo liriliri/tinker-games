@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { assets } from 'tinker-share/models/share/assets'
+import { assets } from 'tinker-share/lib/models/assets'
 import { Billboard, Tree, TreePreset } from '@dgreenheck/ez-tree'
 import { aerialPerspective } from './foliage'
 

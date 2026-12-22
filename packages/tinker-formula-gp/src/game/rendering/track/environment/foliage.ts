@@ -3,7 +3,7 @@ import {
   treeMass,
   type TreeMassOptions,
 } from 'tinker-share/textures/terrain/treeMass'
-import { assets } from 'tinker-share/models/share/assets'
+import { assets } from 'tinker-share/lib/models/assets'
 import type { AerialPerspectiveOptions } from './common'
 export function treeMassTexture(key: string, o: TreeMassOptions) {
   return assets.texture(key, () => treeMass.create({ ...o, key }))

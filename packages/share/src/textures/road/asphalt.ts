@@ -1,8 +1,11 @@
 import textures from './textures'
 import type { CachedSurfaceOptions } from '../types'
 import { clamp, lerp, smoothstep } from '../../lib/math'
-import { valueNoise, makeRng, type FbmOptions } from '../share/noise'
-import { bakeSurfacePixels, defineSurfaceTexture } from '../share/surface'
+import { valueNoise, makeRng, type FbmOptions } from '../../lib/textures/noise'
+import {
+  bakeSurfacePixels,
+  defineSurfaceTexture,
+} from '../../lib/textures/surface'
 
 // Pre-planned noise. `noise.ts`'s `seamlessFbm`/`worley` build a TEMPLATE-STRING cache key
 // on every call: at 2048^2 the asphalt bake makes ~50 M throwaway strings and

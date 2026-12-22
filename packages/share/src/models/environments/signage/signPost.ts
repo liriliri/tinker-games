@@ -1,8 +1,8 @@
 import * as THREE from 'three'
-import { Kit } from '../../../lib/three/kit'
+import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../share/definition'
+import { propDefinition } from '../../../lib/models/definition'
 
 /** Trackside signpost — a post with a sponsor panel. */
 export function signPostGeometry(): THREE.BufferGeometry {

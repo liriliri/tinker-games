@@ -1,7 +1,7 @@
 /** FORMULA GP — WebAudio sound engine: everything is synthesised, there are no sample files and no network fetches; MODELLED: engine (firing-order spectrum + asymmetric soft clipper), turbo and MGU-H, overrun, rev limiter, gearbox, tyres, surfaces, aero, opponent voices, reverb and the master chain; and since browsers block audio until a user gesture, nothing is constructed until `resume()` succeeds, while every method is safe to call before then. */
 
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
-import { rngFor, type Rng } from 'tinker-share/textures/share/noise'
+import { rngFor, type Rng } from 'tinker-share/lib/textures/noise'
 
 const SPEED_OF_SOUND = 343
 
@@ -1328,7 +1328,6 @@ export class EngineAudio {
       .connect(this.windHiBP)
       .connect(this.windHiGain)
       .connect(this.busWind)
-
   }
 
   _buildSpace(): void {

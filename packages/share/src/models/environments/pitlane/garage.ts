@@ -1,10 +1,10 @@
 import * as THREE from 'three'
-import { Kit } from '../../../lib/three/kit'
+import { Kit } from '../../../lib/models/kit'
 import { garageInterior as garageInteriorSheet } from '../../../textures/scenic/garageInterior'
-import { mapsToMaterial } from '../../../textures/share/surface'
+import { mapsToMaterial } from '../../../lib/textures/surface'
 import { createInstance, defineModel } from '../../defineModel'
-import { assets } from '../../share/assets'
-import { concreteMaps } from '../../share/surfaces'
+import { assets } from '../../../lib/models/assets'
+import { concreteMaps } from '../../../lib/models/surfaces'
 import models from './models'
 
 /**

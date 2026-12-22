@@ -4,7 +4,7 @@ import {
   cloneMaps,
   mapsToMaterial,
   setRepeat,
-} from '../../../../../textures/share/surface'
+} from '../../../../../lib/textures/surface'
 import { clamp, lerp } from '../../../../../lib/math'
 import { buildTeamDecals } from '../livery/decals'
 import { bodySurfaceMaps } from '../livery/surface'

@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { formatLapTime, formatGap } from '../ui/hud'
 import type { CarDot } from '../ui/hudTypes'
 import { type TyreCompound } from 'tinker-share/models/vehicles/formula1'
-import { makeRng, hashSeed, type Rng } from 'tinker-share/textures/share/noise'
+import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
 import { clamp, lerp } from 'tinker-share/lib/math'
 import type {
   BeginSessionOptions,
@@ -482,10 +482,7 @@ export class RaceSession {
     // The formation lap is staged over the last ~1.1 km — the part television
     // shows — keeping it to about half a minute.
     this.formationLaps = opts.formation === false ? 0 : 1
-    const runIn = Math.min(
-      this.circuit.length - 40,
-      1150,
-    )
+    const runIn = Math.min(this.circuit.length - 40, 1150)
     this._formation = {
       t: 0,
       total: runIn,

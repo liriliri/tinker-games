@@ -10,7 +10,6 @@ const catalogs = import.meta.glob<Record<string, TextureInfo>>(
 const loaders = import.meta.glob<Record<string, TextureDefinition>>([
   './*/*.ts',
   '!./*/textures.ts',
-  '!./share/*.ts',
 ])
 const ids = new Set<string>()
 export const textures = Object.entries(catalogs).flatMap(([path, catalog]) =>

@@ -1,7 +1,7 @@
 import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import * as THREE from 'three'
-import { makeRng } from '../share/noise'
+import { makeRng } from '../../lib/textures/noise'
 interface LensBlob {
   x: number
   y: number

@@ -37,10 +37,7 @@ function computeFitScale(
   minFitScale: number,
   maxFitScale: number,
 ): number {
-  const fitScale = min(
-    parentWidth / designWidth,
-    parentHeight / designHeight,
-  )
+  const fitScale = min(parentWidth / designWidth, parentHeight / designHeight)
 
   return clamp(fitScale, minFitScale, maxFitScale)
 }

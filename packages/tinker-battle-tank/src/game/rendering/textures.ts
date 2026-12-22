@@ -1,4 +1,4 @@
-import { bakeTexture } from 'tinker-share/lib/three/bakeTexture'
+import { createBaker } from 'tinker-share/lib/textures/bakeTexture'
 import { crater } from 'tinker-share/textures/decals/crater'
 import { leaf } from 'tinker-share/textures/masks/leaf'
 import { wetness } from 'tinker-share/textures/masks/wetness'
@@ -9,8 +9,17 @@ import { steel } from 'tinker-share/textures/materials/steel'
 import { rock } from 'tinker-share/textures/terrain/rock'
 import random from 'licia/random'
 
+// The battlefield owns this worker, so its bundle only carries the textures
+// baked below.
+const bake = createBaker(
+  () =>
+    new Worker(new URL('./texture.worker.ts', import.meta.url), {
+      type: 'module',
+    }),
+)
+
 export function bakeWetGround() {
-  return bakeTexture(wetness, { size: 256, seed: random(0, 1e9) })
+  return bake(wetness, { size: 256, seed: random(0, 1e9) })
 }
 
 export async function preloadBattleTextures() {
@@ -26,15 +35,15 @@ export async function preloadBattleTextures() {
     stone,
     wetGround,
   ] = await Promise.all([
-    bakeTexture(pouredConcrete),
-    bakeTexture(slab),
-    bakeTexture(brick),
-    bakeTexture(steel),
-    bakeTexture(brick, { size: 64 }),
-    bakeTexture(steel, { size: 64 }),
-    bakeTexture(crater),
-    bakeTexture(leaf),
-    bakeTexture(rock),
+    bake(pouredConcrete),
+    bake(slab),
+    bake(brick),
+    bake(steel),
+    bake(brick, { size: 64 }),
+    bake(steel, { size: 64 }),
+    bake(crater),
+    bake(leaf),
+    bake(rock),
     bakeWetGround(),
   ])
   const { map, normalMap, roughnessMap } = stone.result

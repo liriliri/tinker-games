@@ -2,8 +2,8 @@ import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import * as THREE from 'three'
 import { clamp } from '../../lib/math'
-import { seamlessFbm } from '../share/noise'
-import { dataTexture, toByte } from '../share/particle'
+import { seamlessFbm } from '../../lib/textures/noise'
+import { dataTexture, toByte } from '../../lib/textures/particle'
 /** Swirl normal + radial mask for the refraction pool. RG = xy gradient, A = mask. */
 function createNormal(size = 128): THREE.DataTexture {
   const px = new Uint8Array(size * size * 4)

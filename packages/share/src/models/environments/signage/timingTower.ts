@@ -1,8 +1,8 @@
 import * as THREE from 'three'
-import { Kit } from '../../../lib/three/kit'
+import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../share/definition'
+import { propDefinition } from '../../../lib/models/definition'
 import { towerMaterial } from './share/materials'
 
 /** Broadcast camera scaffold — galvanised tube, dark deck, open guard rail. */

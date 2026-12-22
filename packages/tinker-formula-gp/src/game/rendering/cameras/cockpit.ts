@@ -11,8 +11,8 @@ import {
   cloneMaps,
   setRepeat,
   type MaterialMaps,
-} from 'tinker-share/textures/share/surface'
-import { mergeGeometries, superellipse } from 'tinker-share/lib/three/geometry'
+} from 'tinker-share/lib/textures/surface'
+import { mergeGeometries, superellipse } from 'tinker-share/lib/models/geometry'
 import type { CameraTelemetry } from './types'
 
 const _cv = new THREE.Vector3()
@@ -119,9 +119,7 @@ export class CockpitInterior {
     // The weave tiles at 0.25 m and every part here is 2–18 cm, so the repeat
     // is just above 1. `aoMap` is dropped: three samples it from `uv1`.
     const weave = setRepeat(
-      cloneMaps(
-        carbonFibre.create(surfaceOptions.cockpitWeave),
-      ),
+      cloneMaps(carbonFibre.create(surfaceOptions.cockpitWeave)),
       2.2,
       2.2,
     )

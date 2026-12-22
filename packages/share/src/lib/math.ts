@@ -2,7 +2,7 @@
  * Scalar maths shared by the model builders and the games.
  *
  * `hash2` / `fbm` are the plain value-noise pair: cheap, seeded by
- * position, and periodic when `period` is set. `textures/share/noise.ts` provides a
+ * position, and periodic when `period` is set. `lib/textures/noise.ts` provides a
  * second, lattice-based noise set for surfaces that must tile over u,v in
  * [0,1) — that one is NOT interchangeable with `fbm` here.
  */

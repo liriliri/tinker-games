@@ -1,12 +1,12 @@
 import * as THREE from 'three'
-import { Kit } from '../../../lib/three/kit'
+import { Kit } from '../../../lib/models/kit'
 import { wavingFlag } from '../../../shaders/environment/wavingFlag'
-import { mapsToMaterial } from '../../../textures/share/surface'
+import { mapsToMaterial } from '../../../lib/textures/surface'
 
 import models from './models'
 import { createInstance, defineModel } from '../../defineModel'
-import { assets } from '../../share/assets'
-import { concreteMaps } from '../../share/surfaces'
+import { assets } from '../../../lib/models/assets'
+import { concreteMaps } from '../../../lib/models/surfaces'
 
 export function marshalPostGeometry(): THREE.BufferGeometry {
   const k = new Kit(0.5)

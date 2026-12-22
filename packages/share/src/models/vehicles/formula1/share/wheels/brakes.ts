@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { loftSolid } from '../chassis/geometry'
-import { mergeGeometries } from '../../../../../lib/three/geometry'
+import { mergeGeometries } from '../../../../../lib/models/geometry'
 import { clamp, lerp } from '../../../../../lib/math'
 import { circlePoly } from './geometry'
 import type { DetailLevel } from '../types'

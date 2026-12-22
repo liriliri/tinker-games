@@ -1,4 +1,4 @@
-import type { DetailLevel } from '../../share/detail'
+import type { DetailLevel } from '../../../lib/models/detail'
 import * as THREE from 'three'
 import type { FigureKit } from './figureKit'
 

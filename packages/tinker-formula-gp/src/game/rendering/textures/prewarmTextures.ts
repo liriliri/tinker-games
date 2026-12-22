@@ -1,4 +1,4 @@
-import { assets } from 'tinker-share/models/share/assets'
+import { assets } from 'tinker-share/lib/models/assets'
 import {
   fixedTextureJobs,
   getTextureJob,

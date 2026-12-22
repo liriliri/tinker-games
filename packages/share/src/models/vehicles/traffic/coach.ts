@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import { Kit } from '../../../lib/three/kit'
+import { Kit } from '../../../lib/models/kit'
 import models from './models'
-import { propDefinition } from '../../share/definition'
+import { propDefinition } from '../../../lib/models/definition'
 export function coachGeometry() {
   const k = new Kit(0.35)
   k.box(2.55, 2.35, 12.0, { y: 1.85 })

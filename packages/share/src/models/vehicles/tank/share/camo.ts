@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import { fbm, smoothstep } from '../../../../lib/math'
-import { dataToTexture } from '../../../../textures/share/texture'
+import { dataToTexture } from '../../../../lib/textures/texture'
 import type { TankPalette } from './types'
 
 /** Dull armour / prop paint — metalness stays low so camo reads. */

@@ -1,11 +1,11 @@
 import * as THREE from 'three'
-import { Kit } from '../../../lib/three/kit'
+import { Kit } from '../../../lib/models/kit'
 import { clamp } from '../../../lib/math'
 
 const _col = new THREE.Color()
 
 import models from './models'
-import { propDefinition } from '../../share/definition'
+import { propDefinition } from '../../../lib/models/definition'
 
 export function tecProBlockGeometry(): THREE.BufferGeometry {
   const k = new Kit(0.5)

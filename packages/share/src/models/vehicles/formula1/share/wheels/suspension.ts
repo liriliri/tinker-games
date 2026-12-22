@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { mergeGeometries } from '../../../../../lib/three/geometry'
+import { mergeGeometries } from '../../../../../lib/models/geometry'
 export function buildUprightGeometry(front: boolean): THREE.BufferGeometry {
   const parts = []
   const main = new THREE.CylinderGeometry(0.058, 0.058, 0.072, 16)

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { TEAMS } from '../../../car/teams'
-import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
+import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 import { canvasTexture, DISPLAY, fitFont } from './textures'
 
 export const BOX_ROWS = 10

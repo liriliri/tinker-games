@@ -1,4 +1,5 @@
 import { snow, type SnowRutUniforms } from 'tinker-share/shaders/surfaces/snow'
+import type { PhotoSurface } from 'tinker-share/textures/types'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import { fbm, smoothstep } from 'tinker-share/lib/math'
@@ -10,13 +11,6 @@ import {
 } from '../../constants'
 import type { Battlefield } from '../../levels/battlefield'
 
-export interface SnowMaps {
-  map: THREE.Texture
-  normalMap: THREE.Texture
-}
-
-const SNOW_MAP_URL = 'images/snow.jpg'
-const SNOW_NORMAL_URL = 'images/snow_normal.jpg'
 /** Subtexels per cell for an irregular shoreline. */
 const MASK_SUB = 16
 /**
@@ -37,22 +31,6 @@ const CORNER_R = 0.4
 const WALL_SPILL = 0.2
 /** Extra coverage bias pushing the bank toward brick/steel. */
 const WALL_PUSH = 0.18
-
-/** Load packed snow albedo + normal (same pattern as the beach sand maps). */
-export function createSnowMaps(): SnowMaps {
-  const loader = new THREE.TextureLoader()
-
-  const map = loader.load(SNOW_MAP_URL)
-  map.colorSpace = THREE.SRGBColorSpace
-  map.wrapS = map.wrapT = THREE.RepeatWrapping
-  map.anisotropy = 4
-
-  const normalMap = loader.load(SNOW_NORMAL_URL)
-  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping
-  normalMap.anisotropy = 4
-
-  return { map, normalMap }
-}
 
 /** Subdivided field plane so albedo-driven displacement can lift soft drifts. */
 export function createSnowGeometry(fieldSize = FIELD_SIZE) {
@@ -351,7 +329,7 @@ export function createSnowMaskTexture(
 }
 
 export function createSnowMaterial(
-  maps: SnowMaps,
+  maps: PhotoSurface,
   snowMask: THREE.Texture,
   fieldSize = FIELD_SIZE,
   rutUniforms?: SnowRutUniforms,

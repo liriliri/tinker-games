@@ -2,12 +2,7 @@
 import isFinite from 'licia/isFinite'
 import lpad from 'licia/lpad'
 import { type TyreCompound } from 'tinker-share/models/vehicles/formula1'
-import type {
-  DifficultyDef,
-  SessionDef,
-  TyreSpec,
-  SessionType,
-} from './types'
+import type { DifficultyDef, SessionDef, TyreSpec, SessionType } from './types'
 
 export const POINTS: number[] = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]
 export const FASTEST_LAP_POINT = 1

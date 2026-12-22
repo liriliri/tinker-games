@@ -3,7 +3,7 @@ import {
   ctx2d,
   makeCanvas,
   type Canvas2D,
-} from '../../../../../textures/share/canvas'
+} from '../../../../../lib/textures/canvas'
 import { LIVERY_H, LIVERY_SS, LIVERY_W } from './constants'
 import { basecoatTeam, paintDefault } from './markings'
 import type { Driver, Team } from '../types'

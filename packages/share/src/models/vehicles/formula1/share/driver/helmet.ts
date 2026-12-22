@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { loft } from '../../../../../lib/three/geometry'
-import { canvas2d, canvasTexture } from '../../../../../textures/share/canvas'
+import { loft } from '../../../../../lib/models/geometry'
+import { canvas2d, canvasTexture } from '../../../../../lib/textures/canvas'
 import { assets } from '../assets'
 import { PaintedParts, tube } from '../parts'
 import type { CarEntry, DetailLevel } from '../types'

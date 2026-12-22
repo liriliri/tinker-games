@@ -14,7 +14,6 @@ export { createSlabMaterial, createWorldUvRoundedBox } from './slab'
 export {
   buildSnowWallCells,
   createSnowGeometry,
-  createSnowMaps,
   createSnowMaskTexture,
   createSnowMaterial,
 } from './snow'

@@ -3,7 +3,7 @@ import textures from './textures'
 import type { TextureOptions } from '../types'
 import * as THREE from 'three'
 import { clamp, fbm, smoothstep } from '../../lib/math'
-import { dataToTexture } from '../share/texture'
+import { dataToTexture } from '../../lib/textures/texture'
 
 /** Jagged leaf-cluster mask (Three.js alphaMap reads the green channel). */
 function create({ size = 128 }: TextureOptions = {}) {

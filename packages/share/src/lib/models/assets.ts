@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import {
   setTextureAnisotropy,
   disposeAll as disposeTextures,
-} from '../../textures/share/surface'
+} from '../../lib/textures/surface'
 
 interface DisposableAsset {
   isBufferGeometry?: boolean

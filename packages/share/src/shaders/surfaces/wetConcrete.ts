@@ -1,7 +1,7 @@
 import { defineShader } from '../defineShader'
 import shaders from './shaders'
 import type * as THREE from 'three'
-import { chainCompile } from '../share/chainCompile'
+import { chainCompile } from '../../lib/shaders/chainCompile'
 
 export const MAX_TANK_RIPPLES = 20
 export const MAX_TRACK_MARKS = 32

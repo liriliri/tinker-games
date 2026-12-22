@@ -1,4 +1,4 @@
-import { loft } from '../../../../../lib/three/geometry'
+import { loft } from '../../../../../lib/models/geometry'
 import { bodyU } from '../livery/constants'
 import * as THREE from 'three'
 

@@ -8,9 +8,9 @@ import {
   dataTexture,
   setRepeat,
   type MaterialMaps,
-} from '../../../../../textures/share/surface'
-import { sobelNormalBytes } from '../../../../../textures/share/texture'
-import { seamlessFbm, makeRng } from '../../../../../textures/share/noise'
+} from '../../../../../lib/textures/surface'
+import { sobelNormalBytes } from '../../../../../lib/textures/texture'
+import { seamlessFbm, makeRng } from '../../../../../lib/textures/noise'
 import * as THREE from 'three'
 
 export function flakeNormalMap(): THREE.DataTexture {

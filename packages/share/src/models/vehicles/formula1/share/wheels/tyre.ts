@@ -3,10 +3,10 @@ import {
   canvasNormalMap,
   type Canvas2D,
   type Ctx2D,
-} from '../../../../../textures/share/canvas'
+} from '../../../../../lib/textures/canvas'
 import { assets } from '../assets'
 import { clamp, lerp } from '../../../../../lib/math'
-import { hashSeed, makeRng } from '../../../../../textures/share/noise'
+import { hashSeed, makeRng } from '../../../../../lib/textures/noise'
 import type { TyreMaps } from './types'
 import * as THREE from 'three'
 
@@ -309,7 +309,8 @@ export function tyreMaps(compound: string): TyreMaps {
         hx.fillText(`${compound.toUpperCase()}`, 0, 0)
         hx.restore()
       }
-    }    for (const v of [V_TREAD_IN - 0.012, V_TREAD_OUT + 0.012]) {
+    }
+    for (const v of [V_TREAD_IN - 0.012, V_TREAD_OUT + 0.012]) {
       hx.strokeStyle = '#c8c8c8'
       hx.lineWidth = H * 0.0022
       hx.beginPath()

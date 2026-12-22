@@ -1,9 +1,9 @@
 import type { DetailLevel } from '../types'
 import { WheelMaterialFactory } from './materials'
 import { assets } from '../assets'
-import { mergeGeometries } from '../../../../../lib/three/geometry'
+import { mergeGeometries } from '../../../../../lib/models/geometry'
 import { clamp } from '../../../../../lib/math'
-import { hashSeed, makeRng } from '../../../../../textures/share/noise'
+import { hashSeed, makeRng } from '../../../../../lib/textures/noise'
 import { setEnvGain } from '../materials/environment'
 import {
   buildBandGeometry,

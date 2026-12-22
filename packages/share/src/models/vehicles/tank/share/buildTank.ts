@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { block, drum, loft, oval, plate } from './geometry'
 import { applyCamoMap, standardMaterial } from './camo'
-import { mergeGroupByMaterial } from '../../../../lib/three/geometry'
-import { setShadows } from '../../../../lib/three/shadow'
+import { mergeGroupByMaterial } from '../../../../lib/models/geometry'
+import { setShadows } from '../../../../lib/models/shadow'
 import type { TankKitSpec, TankPalette } from './types'
 
 /** Fit the longer hull edge inside one Battle City cell (margin so guns clear walls). */

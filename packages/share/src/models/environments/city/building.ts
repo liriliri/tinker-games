@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import { Kit } from '../../../lib/three/kit'
-import { assets } from '../../share/assets'
+import { Kit } from '../../../lib/models/kit'
+import { assets } from '../../../lib/models/assets'
 import { facade } from '../../../textures/scenic/facade'
 import models from './models'
-import { propDefinition } from '../../share/definition'
+import { propDefinition } from '../../../lib/models/definition'
 export function buildingGeometry(kind = 0) {
   const k = new Kit(1 / 8)
   if (kind === 0) {

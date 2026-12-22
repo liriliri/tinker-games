@@ -2,7 +2,7 @@
 
 import * as THREE from 'three'
 import { clamp, lerp } from 'tinker-share/lib/math'
-import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
+import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 
 interface PacejkaConfig {
   B: number

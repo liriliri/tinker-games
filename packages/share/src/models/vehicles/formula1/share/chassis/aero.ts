@@ -1,6 +1,6 @@
 import type { FormulaKit } from '../types'
 
-import { mergeGeometries } from '../../../../../lib/three/geometry'
+import { mergeGeometries } from '../../../../../lib/models/geometry'
 import {
   WEAVE,
   bladeGeometry,

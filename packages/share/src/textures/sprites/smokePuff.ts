@@ -1,8 +1,8 @@
 import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import * as THREE from 'three'
-import { makeRng, hashSeed, seamlessFbm } from '../share/noise'
-import { dataTexture, toByte } from '../share/particle'
+import { makeRng, hashSeed, seamlessFbm } from '../../lib/textures/noise'
+import { dataTexture, toByte } from '../../lib/textures/particle'
 
 interface SmokeLobe {
   x: number

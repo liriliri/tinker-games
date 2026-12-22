@@ -21,10 +21,10 @@ import { buildingGeometry } from 'tinker-share/models/environments/city'
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { concrete } from 'tinker-share/textures/road/concrete'
-import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
-import { setRepeat, cloneMaps } from 'tinker-share/textures/share/surface'
+import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
+import { setRepeat, cloneMaps } from 'tinker-share/lib/textures/surface'
 
-import { setShadows } from 'tinker-share/lib/three/shadow'
+import { setShadows } from 'tinker-share/lib/models/shadow'
 
 import { clamp, lerp } from 'tinker-share/lib/math'
 import {
@@ -215,7 +215,10 @@ export const sceneryPart = {
       'env/bushMat',
       () =>
         new THREE.MeshStandardMaterial({
-          map: treeMassTexture('env/scrubTex', vegetationOptions['env/scrubTex']),
+          map: treeMassTexture(
+            'env/scrubTex',
+            vegetationOptions['env/scrubTex'],
+          ),
           alphaTest: 0.42,
           side: THREE.DoubleSide,
           roughness: 0.96,
@@ -375,7 +378,10 @@ export const sceneryPart = {
     const hedgeMat = assets.material('env/hedgeMat', () =>
       aerialPerspective(
         new THREE.MeshStandardMaterial({
-          map: treeMassTexture('env/hedgeTex', vegetationOptions['env/hedgeTex']),
+          map: treeMassTexture(
+            'env/hedgeTex',
+            vegetationOptions['env/hedgeTex'],
+          ),
           alphaTest: 0.42,
           side: THREE.DoubleSide,
           roughness: 0.95,

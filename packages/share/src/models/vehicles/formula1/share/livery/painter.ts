@@ -1,4 +1,4 @@
-import type { Ctx2D } from '../../../../../textures/share/canvas'
+import type { Ctx2D } from '../../../../../lib/textures/canvas'
 import { lerp } from '../../../../../lib/math'
 import { BODY_LENGTH, circumferenceAt } from './constants'
 import * as THREE from 'three'

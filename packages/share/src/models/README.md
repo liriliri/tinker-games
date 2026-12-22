@@ -24,14 +24,15 @@ vehicles/tank/
     types.ts
 ```
 
-Keep family-specific helpers such as the Formula 1 asset registry in the
-family's `share/` folder. Reusable procedural textures and noise live in
-`src/textures/`. Keep cross-category helpers in `src/textures/share/`.
-Import each generator directly from its category and file.
+Keep family-specific helpers in the family's `share/` folder. The asset
+registry and the kit runtime are shared by every family and live in
+`src/lib/models/`; the texture runtime lives in `src/lib/textures/`, and the
+reusable procedural textures and noise live in `src/textures/`. Import each
+generator directly from its category and file.
 
 ```ts
 import { assets } from 'tinker-share/models/vehicles/formula1'
-import { makeRng } from 'tinker-share/textures/share/noise'
+import { makeRng } from 'tinker-share/lib/textures/noise'
 import { concrete } from 'tinker-share/textures/road/concrete'
 
 ```

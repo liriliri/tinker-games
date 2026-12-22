@@ -1,4 +1,4 @@
-import type { Ctx2D } from 'tinker-share/textures/share/canvas'
+import type { Ctx2D } from 'tinker-share/lib/textures/canvas'
 import { signTexture } from './textures'
 
 export const detectionSign = () =>

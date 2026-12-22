@@ -1,11 +1,11 @@
 import { assets } from '../assets'
-import { loft } from '../../../../../lib/three/geometry'
+import { loft } from '../../../../../lib/models/geometry'
 import { haloCurve, haloProfile } from '../chassis/halo'
 import {
   ctx2d,
   makeCanvas,
   type Canvas2D,
-} from '../../../../../textures/share/canvas'
+} from '../../../../../lib/textures/canvas'
 import type { CarEntry, Team, Driver } from '../types'
 import * as THREE from 'three'
 

@@ -37,4 +37,20 @@ export default {
     ownership: 'owned',
     preview: { normalScale: 0.45 },
   },
+  sand: {
+    id: 'sand',
+    name: 'Sand',
+    category: 'terrain',
+    type: 'photo',
+    ownership: 'owned',
+    preview: { normalScale: 0.6 },
+  },
+  snow: {
+    id: 'snow',
+    name: 'Snow',
+    category: 'terrain',
+    type: 'photo',
+    ownership: 'owned',
+    preview: { normalScale: 1.2 },
+  },
 } as const satisfies Record<string, TextureInfo>

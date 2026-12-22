@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { canvas2d, canvasTexture } from '../../../../../textures/share/canvas'
+import { canvas2d, canvasTexture } from '../../../../../lib/textures/canvas'
 import { assets } from '../assets'
 import { steeringGeometry } from './geometry'
 import type { DetailLevel } from '../types'

@@ -1,11 +1,11 @@
 import * as THREE from 'three'
-import { Kit } from '../../../lib/three/kit'
-import { mapsToMaterial } from '../../../textures/share/surface'
+import { Kit } from '../../../lib/models/kit'
+import { mapsToMaterial } from '../../../lib/textures/surface'
 
 import models from './models'
 import { createInstance, defineModel } from '../../defineModel'
-import { assets } from '../../share/assets'
-import { railMaps } from '../../share/surfaces'
+import { assets } from '../../../lib/models/assets'
+import { railMaps } from '../../../lib/models/surfaces'
 
 const trussY = 9.8
 const railOffset = 0.55

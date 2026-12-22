@@ -1,4 +1,4 @@
-import type { SurfaceMaps } from 'tinker-share/textures/share/texture'
+import type { SurfaceMaps } from 'tinker-share/lib/textures/texture'
 import * as THREE from 'three'
 
 function cloneDataTexture(source: THREE.DataTexture) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Kit } from '../../../../lib/three/kit'
+import { Kit } from '../../../../lib/models/kit'
 import { assets } from './assets'
 import {
   AXLE_FRONT_Z,

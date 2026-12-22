@@ -6,13 +6,13 @@ import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { concrete } from 'tinker-share/textures/road/concrete'
 import { grass } from 'tinker-share/textures/terrain/grass'
-import { hashSeed, makeRng } from 'tinker-share/textures/share/noise'
+import { hashSeed, makeRng } from 'tinker-share/lib/textures/noise'
 import { kerbStripe } from 'tinker-share/textures/road/kerbStripe'
 import {
   cloneMaps,
   mapsToMaterial,
   setRepeat,
-} from 'tinker-share/textures/share/surface'
+} from 'tinker-share/lib/textures/surface'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 
 import { KERB_TILE, VERGE } from './layout'
@@ -595,9 +595,7 @@ export const circuitKerbsPart = {
         // NEUTRAL, not banded: the red/white is vertex colour on the unit
         // geometry, so it stays a hard edge at every distance and mip level.
         // `ribs: 0` — a mapped rib on top of the real ones beats into a moire.
-        const m = cloneMaps(
-          kerbStripe.create(trackKerbs.flat),
-        )
+        const m = cloneMaps(kerbStripe.create(trackKerbs.flat))
         setRepeat(m, 1, 1)
         return m
       })
@@ -620,9 +618,7 @@ export const circuitKerbsPart = {
 
     const astroMat = assets.material('track/astroturf', () => {
       const maps = assets.get('track/astroMaps', () => {
-        const m = cloneMaps(
-          grass.create(surfaceOptions.astro),
-        )
+        const m = cloneMaps(grass.create(surfaceOptions.astro))
         setRepeat(m, 1, 1)
         return m
       })
@@ -646,9 +642,7 @@ export const circuitKerbsPart = {
 
     const sausageMat = assets.material('track/sausage', () => {
       const maps = assets.get('track/sausageMaps', () => {
-        const m = cloneMaps(
-          kerbStripe.create(trackKerbs.sausage),
-        )
+        const m = cloneMaps(kerbStripe.create(trackKerbs.sausage))
         setRepeat(m, 1, 1)
         return m
       })
@@ -665,9 +659,7 @@ export const circuitKerbsPart = {
 
     const negMat = assets.material('track/negativekerb', () => {
       const maps = assets.get('track/negMaps', () => {
-        const m = cloneMaps(
-          concrete.create(surfaceOptions.negativeKerb),
-        )
+        const m = cloneMaps(concrete.create(surfaceOptions.negativeKerb))
         setRepeat(m, 1, 1)
         return m
       })

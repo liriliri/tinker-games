@@ -7,7 +7,7 @@ import type {
   DetailLevel,
 } from 'tinker-share/models/vehicles/formula1'
 import { withLivery, type GridEntry } from './teams'
-import { makeRng, hashSeed, type Rng } from 'tinker-share/textures/share/noise'
+import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
 import {
   Vehicle,
   type VehicleCircuit,

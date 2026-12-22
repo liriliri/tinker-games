@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import { mergeGeometries } from '../../../lib/three/geometry'
+import { mergeGeometries } from '../../../lib/models/geometry'
 import { treeMass } from '../../../textures/terrain/treeMass'
-import { assets } from '../../share/assets'
+import { assets } from '../../../lib/models/assets'
 import models from './models'
-import { propDefinition } from '../../share/definition'
+import { propDefinition } from '../../../lib/models/definition'
 export function hedgeGeometry() {
   const a = new THREE.PlaneGeometry(8.4, 2.5)
   a.translate(0, 1.25, 0)

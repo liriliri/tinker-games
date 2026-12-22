@@ -1,6 +1,6 @@
 import { buildHalo } from './chassis/halo'
 import { assets } from './assets'
-import { mergeGeometries } from '../../../../lib/three/geometry'
+import { mergeGeometries } from '../../../../lib/models/geometry'
 import {
   buildBargeboards,
   buildDiffuser,

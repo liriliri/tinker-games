@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { loft, mergeGeometries } from '../../../../../lib/three/geometry'
+import { loft, mergeGeometries } from '../../../../../lib/models/geometry'
 import {
   WEAVE,
   loftUV,

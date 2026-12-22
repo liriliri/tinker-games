@@ -1,8 +1,11 @@
 import textures from './textures'
 import type { CachedSurfaceOptions } from '../types'
 import { clamp } from '../../lib/math'
-import { seamlessFbm } from '../share/noise'
-import { bakeSurfacePixels, defineSurfaceTexture } from '../share/surface'
+import { seamlessFbm } from '../../lib/textures/noise'
+import {
+  bakeSurfacePixels,
+  defineSurfaceTexture,
+} from '../../lib/textures/surface'
 
 export interface RubberOptions extends CachedSurfaceOptions {
   scuff?: number

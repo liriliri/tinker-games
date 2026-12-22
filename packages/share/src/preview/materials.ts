@@ -1,9 +1,14 @@
 import * as T from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { bakeTexture } from '../lib/three/bakeTexture'
+import { createBaker } from '../lib/textures/bakeTexture'
 import { textures } from '../textures/catalog'
-import { mapsToMaterial } from '../textures/share/surface'
-import type { TextureInfo, TextureResult } from '../textures/types'
+import { mapsToMaterial, type MaterialMaps } from '../lib/textures/surface'
+import type { SurfaceMaps } from '../lib/textures/texture'
+import type {
+  PhotoSurface,
+  TextureInfo,
+  TextureResult,
+} from '../textures/types'
 import type { Model } from './models'
 
 export function studioEnvironment(renderer: T.WebGLRenderer) {
@@ -21,12 +26,24 @@ export function studioEnvironment(renderer: T.WebGLRenderer) {
   }
 }
 
+/** Photo surfaces carry albedo + normal only; baked ones may pack ORM. */
+function surfaceParams(result: MaterialMaps | SurfaceMaps | PhotoSurface) {
+  if ('ormMap' in result) return mapsToMaterial(result)
+  if ('roughnessMap' in result)
+    return {
+      map: result.map,
+      roughnessMap: result.roughnessMap,
+      normalMap: result.normalMap,
+    }
+  return { map: result.map, normalMap: result.normalMap }
+}
+
 function previewMesh(
   info: TextureInfo,
   result: TextureResult,
   environment: () => T.Texture,
 ) {
-  if (info.type === 'surface' && 'map' in result) {
+  if ((info.type === 'surface' || info.type === 'photo') && 'map' in result) {
     const geometry = new T.SphereGeometry(1, 128, 80)
     // Repeat through UVs, keeping the original texture shared and unchanged.
     const tiles = info.preview?.tiles ?? 1
@@ -34,7 +51,7 @@ function previewMesh(
     for (let i = 0; i < uv.count; i++)
       uv.setXY(i, uv.getX(i) * 2 * tiles, uv.getY(i) * tiles)
     const material = new T.MeshStandardMaterial({
-      ...('ormMap' in result ? mapsToMaterial(result) : result),
+      ...surfaceParams(result),
       metalness: 'metalnessMap' in result ? 1 : 0,
       envMap: environment(),
       envMapIntensity: 0.68,
@@ -57,6 +74,16 @@ function previewMesh(
   return new T.Mesh(geometry, material)
 }
 
+// The preview bakes while the viewer stays interactive, so it keeps the
+// work off the render thread. The worker resolves recipes through the full
+// catalogue.
+const bake = createBaker(
+  () =>
+    new Worker(new URL('./texture.worker.ts', import.meta.url), {
+      type: 'module',
+    }),
+)
+
 export function materials(environment: () => T.Texture): Model[] {
   return [...textures]
     .sort((a, b) => Number(b.type === 'surface') - Number(a.type === 'surface'))
@@ -75,7 +102,7 @@ export function materials(environment: () => T.Texture): Model[] {
         preview: { elevation: info.type === 'surface' ? 0.18 : 0 },
         async create() {
           const definition = await info.load()
-          const { result, dispose } = await bakeTexture(definition, {
+          const { result, dispose } = await bake(definition, {
             size: info.preview?.size,
           })
           const root = previewMesh(info, result, environment)

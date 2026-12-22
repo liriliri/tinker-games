@@ -4,8 +4,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { PowerUpName } from '../../types'
 import { standardMaterial } from 'tinker-share/models/vehicles/tank'
 import { spawnTank } from './tanks'
-import { mergeGroupByMaterial } from 'tinker-share/lib/three/geometry'
-import { setShadows } from 'tinker-share/lib/three/shadow'
+import { mergeGroupByMaterial } from 'tinker-share/lib/models/geometry'
+import { setShadows } from 'tinker-share/lib/models/shadow'
 
 /** Meshopt-compressed HQ emblem (public/models/eagle.glb). */
 const EAGLE_MODEL_URL = 'models/eagle.glb'

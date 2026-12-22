@@ -1,4 +1,4 @@
-import type { SurfaceMaps } from 'tinker-share/textures/share/texture'
+import type { SurfaceMaps } from 'tinker-share/lib/textures/texture'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import each from 'licia/each'

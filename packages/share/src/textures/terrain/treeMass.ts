@@ -1,8 +1,12 @@
 import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import * as THREE from 'three'
-import { makeRng, hashSeed } from '../share/noise'
-import { paintCanvasTexture, type Canvas2D, type Ctx2D } from '../share/canvas'
+import { makeRng, hashSeed } from '../../lib/textures/noise'
+import {
+  paintCanvasTexture,
+  type Canvas2D,
+  type Ctx2D,
+} from '../../lib/textures/canvas'
 import { clamp, lerp } from '../../lib/math'
 export interface TreeMassOptions {
   key?: string

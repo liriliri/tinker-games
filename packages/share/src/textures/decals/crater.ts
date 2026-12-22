@@ -9,7 +9,7 @@ import {
   writeGray,
   writeRgba,
   type SurfaceMaps,
-} from '../share/texture'
+} from '../../lib/textures/texture'
 
 /**
  * Procedural blast scar: soft-edged soot, ash rim, recessed bowl normals.

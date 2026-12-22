@@ -1,8 +1,12 @@
 import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import * as THREE from 'three'
-import { makeRng, hashSeed } from '../share/noise'
-import { paintCanvasTexture, type Canvas2D, type Ctx2D } from '../share/canvas'
+import { makeRng, hashSeed } from '../../lib/textures/noise'
+import {
+  paintCanvasTexture,
+  type Canvas2D,
+  type Ctx2D,
+} from '../../lib/textures/canvas'
 function create(): THREE.CanvasTexture<Canvas2D> {
   return paintCanvasTexture(256, 256, (ctx: Ctx2D, w: number, h: number) => {
     const r = makeRng(hashSeed('facade'))

@@ -5,8 +5,8 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three'
-import { createInstance, defineModel } from '../defineModel'
-import type { ModelDefinition, ModelInfo } from '../types'
+import { createInstance, defineModel } from '../../models/defineModel'
+import type { ModelDefinition, ModelInfo } from '../../models/types'
 import { assets } from './assets'
 
 export interface PropSpec<O = void> {

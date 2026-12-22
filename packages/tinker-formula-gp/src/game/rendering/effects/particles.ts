@@ -1,10 +1,10 @@
-import { assets } from 'tinker-share/models/share/assets'
+import { assets } from 'tinker-share/lib/models/assets'
 import { swirlNormal } from 'tinker-share/textures/masks/swirlNormal'
 import { debris } from 'tinker-share/textures/sprites/debris'
 import { smokePuff } from 'tinker-share/textures/sprites/smokePuff'
 /** Particle emission: smoke, dust, sparks and marbles. */
 import * as THREE from 'three'
-import { makeRng, hashSeed, type Rng } from 'tinker-share/textures/share/noise'
+import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
 import { clamp } from 'tinker-share/lib/math'
 import type {
   DebrisOptions,
@@ -492,7 +492,7 @@ export class Particles {
       this.debris,
       this.smoke,
       this.dust,
-        this.spark,
+      this.spark,
       this.wind,
       this.haze,
     ]

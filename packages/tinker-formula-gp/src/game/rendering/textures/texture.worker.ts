@@ -4,7 +4,7 @@ import {
   type TextureRequest,
 } from './textureJobs'
 import type { TextureReply } from './prewarmTextures'
-import { assets } from 'tinker-share/models/share/assets'
+import { assets } from 'tinker-share/lib/models/assets'
 
 self.onmessage = ({ data }: MessageEvent<TextureRequest>) => {
   try {

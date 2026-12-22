@@ -1,7 +1,7 @@
 import { defineShader } from '../defineShader'
 import shaders from './shaders'
 import type * as THREE from 'three'
-import { chainCompile } from '../share/chainCompile'
+import { chainCompile } from '../../lib/shaders/chainCompile'
 
 /** Twin tread ruts pressed into the snow sheet while driving. */
 export const MAX_SNOW_RUTS = 48

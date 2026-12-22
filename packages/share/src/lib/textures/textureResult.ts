@@ -1,10 +1,10 @@
 import { Texture, Vector2, Vector3 } from 'three'
-import type { TextureResult } from '../types'
+import type { TextureResult } from '../../textures/types'
 import {
   packTexture,
   unpackTexture,
   type TexturePixels,
-} from '../../lib/three/textureTransfer'
+} from './textureTransfer'
 
 type PackedValue =
   | { kind: 'texture'; index: number }

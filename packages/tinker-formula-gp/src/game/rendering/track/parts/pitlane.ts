@@ -23,12 +23,12 @@ import { pitKitMaterial } from 'tinker-share/models/environments/pitlane/share/m
 import { startGantry } from 'tinker-share/models/environments/trackside/startGantry'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { trackAsphalt } from '../../textures/surfaceOptions'
-import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
+import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 import {
   mapsToMaterial,
   setRepeat,
   cloneMaps,
-} from 'tinker-share/textures/share/surface'
+} from 'tinker-share/lib/textures/surface'
 
 import { TEAMS } from '../../../car/teams'
 import {

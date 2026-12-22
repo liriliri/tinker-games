@@ -1,4 +1,7 @@
-import type { SurfaceMaps } from 'tinker-share/textures/share/texture'
+import type { SurfaceMaps } from 'tinker-share/lib/textures/texture'
+import { sand as sandTexture } from 'tinker-share/textures/terrain/sand'
+import { snow as snowTexture } from 'tinker-share/textures/terrain/snow'
+import type { PhotoSurface } from 'tinker-share/textures/types'
 import { sea } from 'tinker-share/shaders/water/sea'
 import * as THREE from 'three'
 import { createSeaFloats } from './floats'
@@ -111,17 +114,11 @@ export function createSea(options: {
   group.name = 'sea'
 
   // ---- Sand island ---------------------------------------------------
-  const sandLoader = new THREE.TextureLoader()
-  const sandMap = sandLoader.load('images/sand.jpg')
-  sandMap.colorSpace = THREE.SRGBColorSpace
-  sandMap.wrapS = sandMap.wrapT = THREE.RepeatWrapping
-  sandMap.anisotropy = 4
-  sandMap.repeat.set(size * SAND_GRAIN_DENSITY, size * SAND_GRAIN_DENSITY)
-
-  const sandNormal = sandLoader.load('images/sand_normal.jpg')
-  sandNormal.wrapS = sandNormal.wrapT = THREE.RepeatWrapping
-  sandNormal.anisotropy = 4
-  sandNormal.repeat.copy(sandMap.repeat)
+  const sandSurface = sandTexture.create({
+    repeat: size * SAND_GRAIN_DENSITY,
+  })
+  const sandMap = sandSurface.map
+  const sandNormal = sandSurface.normalMap
 
   const sandMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -191,25 +188,13 @@ export function createSea(options: {
   }
 
   let snowBeach = false
-  let snowMap: THREE.Texture<HTMLImageElement> | undefined
-  let snowNormal: THREE.Texture<HTMLImageElement> | undefined
+  let snowSurface: PhotoSurface | undefined
 
   const ensureSnowMaps = () => {
-    if (snowMap && snowNormal) return
-    const loader = new THREE.TextureLoader()
-    const snowRepeat = new THREE.Vector2(
-      size * SNOW_GRAIN_DENSITY,
-      size * SNOW_GRAIN_DENSITY,
-    )
-    snowMap = loader.load('images/snow.jpg')
-    snowMap.colorSpace = THREE.SRGBColorSpace
-    snowMap.wrapS = snowMap.wrapT = THREE.RepeatWrapping
-    snowMap.anisotropy = 4
-    snowMap.repeat.copy(snowRepeat)
-    snowNormal = loader.load('images/snow_normal.jpg')
-    snowNormal.wrapS = snowNormal.wrapT = THREE.RepeatWrapping
-    snowNormal.anisotropy = 4
-    snowNormal.repeat.copy(snowRepeat)
+    if (snowSurface) return
+    snowSurface = snowTexture.create({
+      repeat: size * SNOW_GRAIN_DENSITY,
+    })
   }
 
   const paintShoreColors = (asSnow: boolean) => {
@@ -284,15 +269,15 @@ export function createSea(options: {
       snowBeach = enabled
       if (enabled) {
         ensureSnowMaps()
-        sandMaterial.map = snowMap!
-        sandMaterial.normalMap = snowNormal!
+        sandMaterial.map = snowSurface!.map
+        sandMaterial.normalMap = snowSurface!.normalMap
         // Stronger relief than sand — fine tiling keeps it from reading chunky.
         sandMaterial.normalScale.set(2.0, 2.0)
         sandMaterial.roughness = 0.88
         sandMaterial.emissive.set(0x141c24)
         sandMaterial.emissiveIntensity = 0.06
-        uniforms.uSandMap.value = snowMap!
-        uniforms.uSandRepeat.value.copy(snowMap!.repeat)
+        uniforms.uSandMap.value = snowSurface!.map
+        uniforms.uSandRepeat.value.copy(snowSurface!.map.repeat)
         uniforms.uBeachSnow.value = 1
         // Tropical clutter reads wrong on a snow shore.
         floats.group.visible = false
@@ -322,10 +307,8 @@ export function createSea(options: {
       rocks.dispose()
       sandGeometry.dispose()
       sandMaterial.dispose()
-      sandMap.dispose()
-      sandNormal.dispose()
-      snowMap?.dispose()
-      snowNormal?.dispose()
+      sandTexture.dispose(sandSurface)
+      if (snowSurface) snowTexture.dispose(snowSurface)
       waterGeometry.dispose()
       waterMaterial.dispose()
     },

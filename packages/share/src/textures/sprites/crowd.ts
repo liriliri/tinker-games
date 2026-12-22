@@ -1,9 +1,13 @@
 import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import type * as THREE from 'three'
-import { canvas2d, canvasTexture, type Canvas2D } from '../share/canvas'
-import { makeRng, hashSeed } from '../share/noise'
-import { cached } from '../share/surface'
+import {
+  canvas2d,
+  canvasTexture,
+  type Canvas2D,
+} from '../../lib/textures/canvas'
+import { makeRng, hashSeed } from '../../lib/textures/noise'
+import { cached } from '../../lib/textures/surface'
 
 export const CROWD_COLS = 8
 export const CROWD_ROWS = 4

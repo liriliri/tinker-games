@@ -46,7 +46,6 @@ import {
   EAGLE_GLOW_ALIVE,
   buildSnowWallCells,
   createSnowGeometry,
-  createSnowMaps,
   createSnowMaskTexture,
   createSnowMaterial,
   createPowerUpModel,
@@ -72,7 +71,8 @@ import {
 } from 'tinker-share/models/vehicles/tank'
 import type { TankLevel } from '../tanks'
 import { spawnTank, PLAYER_PAINT } from './models/tanks'
-import type { SnowMaps } from './models/snow'
+import { snow as snowTexture } from 'tinker-share/textures/terrain/snow'
+import type { PhotoSurface } from 'tinker-share/textures/types'
 
 /** Camera tilt away from a perfect top-down view, in radians. */
 const CAMERA_TILT = (20 * Math.PI) / 180
@@ -199,7 +199,7 @@ export class BattleScene {
   private sunPosition = new THREE.Vector3(11, 13, 7)
   private wetGround?: WetGroundSystem
   private sea?: SeaSystem
-  private snowMaps?: SnowMaps
+  private snowMaps?: PhotoSurface
   private craterGeometry?: THREE.PlaneGeometry
   /** Island plateau height — all battlefield props sit on this. */
   private groundY = 0
@@ -777,7 +777,7 @@ export class BattleScene {
       // Wet ground fades under the drift instead of stopping dead at the
       // cell border — a stain keeps running underneath the snow bank.
       this.wetGround?.setSnowMask(snowMask)
-      if (!this.snowMaps) this.snowMaps = createSnowMaps()
+      if (!this.snowMaps) this.snowMaps = snowTexture.create()
       const snowMaterial = createSnowMaterial(
         this.snowMaps,
         snowMask,

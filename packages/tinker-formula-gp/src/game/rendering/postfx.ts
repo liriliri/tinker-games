@@ -1,7 +1,7 @@
 import { lookOptions } from './textures/surfaceOptions'
-import { assets } from 'tinker-share/models/share/assets'
+import { assets } from 'tinker-share/lib/models/assets'
 import type { QualityTier } from './quality'
-import { makeLookLUT } from 'tinker-share/textures/share/lookLut'
+import { makeLookLUT } from 'tinker-share/lib/textures/lookLut'
 import { lensDirt } from 'tinker-share/textures/masks/lensDirt'
 /** Post stack: HDR target, bloom, DOF, motion blur, TAA and the grade. */
 import * as THREE from 'three'
@@ -744,7 +744,9 @@ export class PostFX {
       { blending: THREE.AdditiveBlending, transparent: true },
     )
 
-    this.lut = assets.texture('effects/grade', () => makeLookLUT(32, lookOptions)).clone()
+    this.lut = assets
+      .texture('effects/grade', () => makeLookLUT(32, lookOptions))
+      .clone()
     this.dirt = assets.texture('effects/lensDirt', lensDirt.create).clone()
     this.compositeMat = mat(COMPOSITE_FRAG, {
       tDiffuse: { value: null },

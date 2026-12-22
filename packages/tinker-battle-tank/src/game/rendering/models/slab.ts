@@ -1,5 +1,5 @@
 import { slab } from 'tinker-share/shaders/surfaces/slab'
-import type { SurfaceMaps } from 'tinker-share/textures/share/texture'
+import type { SurfaceMaps } from 'tinker-share/lib/textures/texture'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 

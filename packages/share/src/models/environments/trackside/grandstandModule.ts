@@ -1,11 +1,11 @@
 import * as THREE from 'three'
-import { Kit } from '../../../lib/three/kit'
+import { Kit } from '../../../lib/models/kit'
 import { lerp } from '../../../lib/math'
-import { mapsToMaterial } from '../../../textures/share/surface'
+import { mapsToMaterial } from '../../../lib/textures/surface'
 
 import models from './models'
-import { propDefinition } from '../../share/definition'
-import { concreteMaps } from '../../share/surfaces'
+import { propDefinition } from '../../../lib/models/definition'
+import { concreteMaps } from '../../../lib/models/surfaces'
 
 export function grandstandModuleGeometry(
   compact = false,

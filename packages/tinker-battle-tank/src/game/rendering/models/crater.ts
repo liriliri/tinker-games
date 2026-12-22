@@ -1,4 +1,4 @@
-import type { SurfaceMaps } from 'tinker-share/textures/share/texture'
+import type { SurfaceMaps } from 'tinker-share/lib/textures/texture'
 import * as THREE from 'three'
 
 /** One transparent decal plane; maps are shared across crater instances. */

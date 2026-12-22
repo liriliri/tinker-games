@@ -1,4 +1,4 @@
-import type { Ctx2D } from 'tinker-share/textures/share/canvas'
+import type { Ctx2D } from 'tinker-share/lib/textures/canvas'
 /** Procedural canvas textures for the pit garages and their signage. */
 import * as THREE from 'three'
 import lpad from 'licia/lpad'

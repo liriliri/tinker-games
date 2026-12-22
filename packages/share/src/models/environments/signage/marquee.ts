@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { Kit } from '../../../lib/three/kit'
-import { propDefinition } from '../../share/definition'
+import { Kit } from '../../../lib/models/kit'
+import { propDefinition } from '../../../lib/models/definition'
 import models from './models'
 
 export function marqueeGeometry(): THREE.BufferGeometry {

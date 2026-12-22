@@ -1,5 +1,5 @@
 import { Color, Vector3 } from 'three'
-import { Kit } from '../../../lib/three/kit'
+import { Kit } from '../../../lib/models/kit'
 
 // Horizontal elliptical sections, from bottom to top. Front faces +Z.
 export type Section = [

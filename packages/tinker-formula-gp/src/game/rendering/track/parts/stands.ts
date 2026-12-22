@@ -15,7 +15,7 @@ import {
   grandstandScreenGeometry,
   grandstandScreenMaterial,
 } from 'tinker-share/models/environments/trackside/grandstandScreen'
-import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
+import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 import {
   crowd,
   CROWD_COLS,

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
-import { mapsToMaterial } from '../../../../textures/share/surface'
-import { concreteMaps, railMaps } from '../../../share/surfaces'
+import { mapsToMaterial } from '../../../../lib/textures/surface'
+import { concreteMaps, railMaps } from '../../../../lib/models/surfaces'
 
 /** Tower material — galvanised tube for the camera masts. */
 export function towerMaterial(): THREE.MeshStandardMaterial {

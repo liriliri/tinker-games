@@ -1,6 +1,6 @@
 import { defineShader } from '../defineShader'
 import shaders from './shaders'
-import { chainCompile } from '../share/chainCompile'
+import { chainCompile } from '../../lib/shaders/chainCompile'
 import * as THREE from 'three'
 export interface TurfGradeOptions {
   shadow?: THREE.ColorRepresentation

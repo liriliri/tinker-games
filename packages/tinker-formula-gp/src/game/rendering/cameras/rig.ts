@@ -414,7 +414,11 @@ export class CameraRig {
     if (next === this.mode) return this
     this.prevMode = this.mode
     this.mode = next
-    if (instant || this.transitionTime <= 0 || !this._states.has(this.prevMode)) {
+    if (
+      instant ||
+      this.transitionTime <= 0 ||
+      !this._states.has(this.prevMode)
+    ) {
       this._blend = 1
       this._blendRate = 0
       this.needsSnap = true
@@ -817,7 +821,8 @@ export class CameraRig {
     const gLat = clamp(t.telemetry?.gLat ?? 0, -6, 6)
     const gLong = clamp(t.telemetry?.gLong ?? 0, -6, 6)
 
-    const mount = kind === 'cockpit' ? this.mounts.cockpitEye : this.mounts.bumper
+    const mount =
+      kind === 'cockpit' ? this.mounts.cockpitEye : this.mounts.bumper
     _pos
       .copy(t.position)
       .addScaledVector(_right, mount.x)

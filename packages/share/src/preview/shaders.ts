@@ -2,7 +2,7 @@ import * as T from 'three'
 import { shaders } from '../shaders/catalog'
 import type { ModelInstance } from '../models/types'
 import { models, type Model } from './models'
-import { makeRng } from '../textures/share/noise'
+import { makeRng } from '../lib/textures/noise'
 
 export interface Preview extends ModelInstance {
   render?(renderer: T.WebGLRenderer, draw: () => void): void

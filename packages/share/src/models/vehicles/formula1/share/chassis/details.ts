@@ -1,4 +1,4 @@
-import { mergeGeometries } from '../../../../../lib/three/geometry'
+import { mergeGeometries } from '../../../../../lib/models/geometry'
 import { type BodySpec, skinPoint } from './body'
 import {
   WEAVE,

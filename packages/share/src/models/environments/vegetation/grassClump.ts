@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import { mergeGeometries } from '../../../lib/three/geometry'
+import { mergeGeometries } from '../../../lib/models/geometry'
 import { grassBlade } from '../../../textures/terrain/grassBlade'
-import { assets } from '../../share/assets'
+import { assets } from '../../../lib/models/assets'
 import models from './models'
-import { propDefinition } from '../../share/definition'
+import { propDefinition } from '../../../lib/models/definition'
 export function grassClumpGeometry() {
   const a = new THREE.PlaneGeometry(0.58, 0.42)
   a.translate(0, 0.21, 0)

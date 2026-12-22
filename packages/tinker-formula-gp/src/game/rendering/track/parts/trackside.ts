@@ -30,9 +30,9 @@ import {
   tyreStackGeometry,
   tyreWallMaterial,
 } from 'tinker-share/models/environments/trackside/tyreStack'
-import { makeRng, hashSeed } from 'tinker-share/textures/share/noise'
-import { mapsToMaterial } from 'tinker-share/textures/share/surface'
-import { railMaps } from 'tinker-share/models/share/surfaces'
+import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
+import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
+import { railMaps } from 'tinker-share/lib/models/surfaces'
 
 import { clamp, lerp } from 'tinker-share/lib/math'
 import {

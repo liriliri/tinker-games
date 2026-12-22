@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import { Kit } from '../../../lib/three/kit'
+import { Kit } from '../../../lib/models/kit'
 import models from './models'
-import { propDefinition } from '../../share/definition'
+import { propDefinition } from '../../../lib/models/definition'
 export function parkedCarGeometry() {
   const k = new Kit(0.5)
   k.box(1.78, 0.62, 4.28, { y: 0.66 }) // body

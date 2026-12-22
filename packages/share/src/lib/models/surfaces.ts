@@ -4,7 +4,7 @@ import {
   cloneMaps,
   setRepeat,
   type MaterialMaps,
-} from '../../textures/share/surface'
+} from '../../lib/textures/surface'
 import { assets } from './assets'
 
 /**

@@ -1,12 +1,12 @@
 import textures from './textures'
 import type { CachedSurfaceOptions } from '../types'
 import { clamp } from '../../lib/math'
-import { seamlessFbm } from '../share/noise'
+import { seamlessFbm } from '../../lib/textures/noise'
 import {
   bakeSurfacePixels,
   defineSurfaceTexture,
   type RGB,
-} from '../share/surface'
+} from '../../lib/textures/surface'
 
 export interface FabricOptions extends CachedSurfaceOptions {
   colour?: RGB

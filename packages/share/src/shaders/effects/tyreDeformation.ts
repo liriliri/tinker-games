@@ -1,6 +1,6 @@
 import type { Material } from 'three'
 import { defineShader } from '../defineShader'
-import { chainCompile } from '../share/chainCompile'
+import { chainCompile } from '../../lib/shaders/chainCompile'
 import shaders from './shaders'
 
 interface TyreOptions {

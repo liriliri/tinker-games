@@ -9,7 +9,7 @@ import {
   writeGray,
   writeRgba,
   type SurfaceMaps,
-} from '../share/texture'
+} from '../../lib/textures/texture'
 
 /**
  * Generates a seamless concrete map set (albedo / roughness / normal).

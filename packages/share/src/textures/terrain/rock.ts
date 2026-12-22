@@ -7,7 +7,7 @@ import {
   dataToTexture,
   heightToNormalData,
   type SurfaceMaps,
-} from '../share/texture'
+} from '../../lib/textures/texture'
 
 /** Light cool-grey stone — soft mottling only, no hairline cracks. */
 function create({ size = 256 }: TextureOptions = {}): SurfaceMaps {

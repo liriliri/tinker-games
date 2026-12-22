@@ -9,7 +9,7 @@ import {
   writeGray,
   writeRgba,
   type SurfaceMaps,
-} from '../share/texture'
+} from '../../lib/textures/texture'
 
 /**
  * Concrete panel slab (ironfrontier-inspired): soft seams, mottling, formwork

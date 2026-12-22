@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { loft, mergeGeometries } from '../../../../../lib/three/geometry'
+import { loft, mergeGeometries } from '../../../../../lib/models/geometry'
 import { HUB_Z, WHEEL_CENTER, WHEEL_TILT } from '../steering/geometry'
 import type { BodySpec } from './body'
 import {

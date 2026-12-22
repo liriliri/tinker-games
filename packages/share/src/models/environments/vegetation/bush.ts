@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import { mergeGeometries } from '../../../lib/three/geometry'
+import { mergeGeometries } from '../../../lib/models/geometry'
 import { treeMass } from '../../../textures/terrain/treeMass'
-import { assets } from '../../share/assets'
+import { assets } from '../../../lib/models/assets'
 import models from './models'
-import { propDefinition } from '../../share/definition'
+import { propDefinition } from '../../../lib/models/definition'
 export function bushGeometry() {
   const a = new THREE.PlaneGeometry(5.4, 1.7)
   a.translate(0, 0.85, 0)

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { canvas2d, canvasTexture } from '../../../../../textures/share/canvas'
+import { canvas2d, canvasTexture } from '../../../../../lib/textures/canvas'
 import { assets } from '../assets'
 import { PaintedParts, tube } from '../parts'
 import { surface, type Profile } from './profile'

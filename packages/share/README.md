@@ -19,7 +19,9 @@ Do **not** add shared components, styles, or design tokens — those belong to t
 | Area | Location | Examples |
 | --- | --- | --- |
 | Game utilities | `src/lib/*.ts` | Device detection, gamepads, math, i18n and the render scale |
-| Three.js utilities | `src/lib/three/` | Geometry and shadows |
+| Model runtime | `src/lib/models/` | Kit specs, the shared asset registry, geometry merging and shadow helpers |
+| Shader runtime | `src/lib/shaders/` | The material patch chainer |
+| Texture runtime | `src/lib/textures/` | Baking, the worker and the shared texture primitives |
 | Textures | `src/textures/<category>/` | Materials, terrain, roads, decals and masks |
 | Shaders | `src/shaders/<category>/` | GLSL programs, material patches and postprocessing passes |
 | Model families | `src/models/<category>/<family>/` | Model builders and family-specific helpers |
@@ -44,7 +46,7 @@ export default shaders.sea
 
 - `shader` exposes `vertexShader` and `fragmentShader`. Pass those two fields
   to Three.js and supply uniforms from the scene.
-- `patch` exposes `apply(material, ...args)`. Use `share/chainCompile` when
+- `patch` exposes `apply(material, ...args)`. Use `lib/shaders/chainCompile` when
   combining multiple patches on one material.
 - `pass` exposes `create()` to create a fresh postprocessing pass.
 
@@ -75,13 +77,67 @@ loads each implementation on demand.
 - `decal` returns maps with alpha in the albedo.
 - `mask` returns a texture or a texture with its CPU buffer and dimensions.
 - `sprite` returns an atlas. For the crowd atlas, `size` is the cell size.
+- `photo` returns an albedo and a normal map loaded from image files.
 
 For `owned` results, `dispose(result)` releases all generated textures. For
 `shared` results it leaves the cache intact. Clone shared maps before changing
-repeat settings and call `disposeAll()` from `textures/share/surface` at teardown.
+repeat settings and call `disposeAll()` from `lib/textures/surface` at teardown.
+
+### Image-backed surfaces
+
+A few surfaces are photos instead of baked maps. `textures/terrain/sand` and
+`textures/terrain/snow` ship an albedo and a normal image, and the worker path
+cannot carry an HTML image, so these load on the main thread. They stay
+ordinary catalogue entries, so the preview lists them like any other texture.
+
+```ts
+import { sand } from 'tinker-share/textures/terrain/sand'
+
+const maps = sand.create({ repeat: 4 })
+// Release after the last mesh using these maps is removed.
+sand.dispose(maps)
+```
+
+### Baking
+
+`bakeTexture(recipe, options)` generates a texture on the main thread. That
+keeps an app's bundle free of a worker recipe set — the right choice for an app
+that bakes a fixed set at startup.
+
+An app that bakes while its scene stays interactive uses `createBaker` and
+hands in a worker of its own. The app owns that file and names the recipes it
+can bake, so the worker bundle only carries the textures the app actually uses.
+The worker is created once and reused; if it fails, the bake falls back to the
+main thread.
+
+```ts
+// src/game/rendering/texture.worker.ts
+import { createTextureWorker } from 'tinker-share/lib/textures/worker'
+import { brick } from 'tinker-share/textures/materials/brick'
+import { steel } from 'tinker-share/textures/materials/steel'
+
+const recipes = [brick, steel]
+
+createTextureWorker(async (recipe) =>
+  recipes.find((definition) => definition.id === recipe),
+)
+```
+
+```ts
+import { createBaker } from 'tinker-share/lib/textures/bakeTexture'
+
+const bake = createBaker(
+  () =>
+    new Worker(new URL('./texture.worker.ts', import.meta.url), {
+      type: 'module',
+    }),
+)
+
+await bake(brick, { size: 128 })
+```
 
 `math.ts` holds the scalar maths (`clamp`, `lerp`, `smoothstep`) and the
-plain value-noise pair (`hash2`, `fbm`). `textures/share/noise.ts` provides a
+plain value-noise pair (`hash2`, `fbm`). `lib/textures/noise.ts` provides a
 second, lattice-based noise set for surfaces that must tile across u,v; the two
 are not interchangeable.
 

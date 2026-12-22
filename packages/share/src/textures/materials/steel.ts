@@ -9,7 +9,7 @@ import {
   writeGray,
   writeRgba,
   type SurfaceMaps,
-} from '../share/texture'
+} from '../../lib/textures/texture'
 
 export interface SteelMaps extends SurfaceMaps {
   metalnessMap: THREE.DataTexture

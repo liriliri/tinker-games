@@ -1,8 +1,8 @@
-import { canvas2d } from '../../../../../textures/share/canvas'
+import { canvas2d } from '../../../../../lib/textures/canvas'
 import { assets } from '../assets'
-import { mergeGeometries } from '../../../../../lib/three/geometry'
+import { mergeGeometries } from '../../../../../lib/models/geometry'
 import { clamp, lerp, smoothstep } from '../../../../../lib/math'
-import { hashSeed, makeRng } from '../../../../../textures/share/noise'
+import { hashSeed, makeRng } from '../../../../../lib/textures/noise'
 import {
   HALF_PROFILE,
   PROFILE,

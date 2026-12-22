@@ -1,9 +1,9 @@
 import { defineTexture, type TextureOptions } from '../defineTexture'
 import textures from './textures'
-import { dataTexture, type MaterialMaps } from '../share/surface'
-import { sobelNormalBytes } from '../share/texture'
+import { dataTexture, type MaterialMaps } from '../../lib/textures/surface'
+import { sobelNormalBytes } from '../../lib/textures/texture'
 import { clamp } from '../../lib/math'
-import { seamlessFbm } from '../share/noise'
+import { seamlessFbm } from '../../lib/textures/noise'
 import * as THREE from 'three'
 
 interface MipLevel {

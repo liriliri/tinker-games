@@ -19,10 +19,10 @@
  */
 
 import * as THREE from 'three'
-import { clamp } from '../../lib/math'
+import { clamp } from '../math'
 import { dataToTexture, sobelNormalBytes } from './texture'
-import { defineTexture } from '../defineTexture'
-import type { CachedSurfaceOptions, TextureInfo } from '../types'
+import { defineTexture } from '../../textures/defineTexture'
+import type { CachedSurfaceOptions, TextureInfo } from '../../textures/types'
 
 export interface MaterialMaps {
   map: THREE.DataTexture
@@ -109,7 +109,7 @@ export function disposeAll(): void {
 /**
  * Create a data texture with the current anisotropy setting.
  *
- * The bytes go through the shared helper in `textures/share/texture`; only the
+ * The bytes go through the shared helper in `lib/textures/texture`; only the
  * anisotropy is decided here, because it follows the renderer the asset
  * registry was wired to.
  */

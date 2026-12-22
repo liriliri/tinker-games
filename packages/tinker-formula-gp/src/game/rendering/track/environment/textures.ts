@@ -5,12 +5,12 @@ import {
   type Canvas2D,
   type Ctx2D,
   type PaintOptions,
-} from 'tinker-share/textures/share/canvas'
+} from 'tinker-share/lib/textures/canvas'
 import { chainLink } from 'tinker-share/textures/materials/chainLink'
 /** Procedural canvas textures: sponsor boards, signage, flags and fences. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
-import { makeRng, hashSeed, type Rng } from 'tinker-share/textures/share/noise'
+import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
 
 import { clamp, lerp } from 'tinker-share/lib/math'
 

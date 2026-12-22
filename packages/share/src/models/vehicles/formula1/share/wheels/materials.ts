@@ -14,7 +14,7 @@ import {
   liveryBaseColour,
 } from './tyre'
 import * as THREE from 'three'
-import { chainCompile } from '../../../../../shaders/share/chainCompile'
+import { chainCompile } from '../../../../../lib/shaders/chainCompile'
 
 import { DISC_RADIUS, DISC_BAND_IN, applyHeat } from './brakes'
 

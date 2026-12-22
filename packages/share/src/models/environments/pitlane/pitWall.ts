@@ -1,10 +1,10 @@
 import * as THREE from 'three'
-import { Kit } from '../../../lib/three/kit'
-import { mapsToMaterial } from '../../../textures/share/surface'
+import { Kit } from '../../../lib/models/kit'
+import { mapsToMaterial } from '../../../lib/textures/surface'
 
 import models from './models'
-import { propDefinition } from '../../share/definition'
-import { concreteMaps } from '../../share/surfaces'
+import { propDefinition } from '../../../lib/models/definition'
+import { concreteMaps } from '../../../lib/models/surfaces'
 
 /** Pit wall — the barrier between the pit lane and the working area. */
 export function pitWallGeometry(): THREE.BufferGeometry {
