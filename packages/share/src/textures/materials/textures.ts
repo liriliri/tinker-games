@@ -16,6 +16,14 @@ export default {
     ownership: 'owned',
     preview: { normalScale: 0.95, tiles: 4 },
   },
+  brickWall: {
+    id: 'brick-wall',
+    name: 'Brick Wall',
+    category: 'materials',
+    type: 'photo',
+    ownership: 'owned',
+    preview: { normalScale: 1.2, tiles: 2 },
+  },
   brushedMetal: {
     id: 'brushed-metal',
     name: 'Brushed Metal',
@@ -76,5 +84,13 @@ export default {
     type: 'surface',
     ownership: 'owned',
     preview: { normalScale: 0.55, tiles: 3 },
+  },
+  wornMetal: {
+    id: 'worn-metal',
+    name: 'Worn Metal',
+    category: 'materials',
+    type: 'photo',
+    ownership: 'owned',
+    preview: { normalScale: 0.9, tiles: 2 },
   },
 } as const satisfies Record<string, TextureInfo>

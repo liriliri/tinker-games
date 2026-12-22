@@ -1,35 +1,28 @@
 # tinker-share
 
 Monorepo-only shared helpers for Tinker games (`private`, not published).
+Each game owns its own look — layout, HUD, controls, styles and design tokens
+belong to the game, never here.
 
 ## Scope
 
-This package contains shared helpers and reusable Three.js models. Each game owns its own look: layout, HUD, controls, etc.
+| Area            | Location                          | Examples                                                                  |
+| --------------- | --------------------------------- | ------------------------------------------------------------------------- |
+| Game utilities  | `src/lib/*.ts`                    | Device detection, gamepads, math, i18n and the render scale               |
+| Model runtime   | `src/lib/models/`                 | Kit specs, the shared asset registry, geometry merging and shadow helpers |
+| Shader runtime  | `src/lib/shaders/`                | The material patch chainer                                                |
+| Texture runtime | `src/lib/textures/`               | Baking, the worker and the shared texture primitives                      |
+| Textures        | `src/textures/<category>/`        | Materials, terrain, roads, decals and masks                               |
+| Shaders         | `src/shaders/<category>/`         | GLSL programs, material patches and postprocessing passes                 |
+| Model families  | `src/models/<category>/<family>/` | Model builders and family-specific helpers                                |
 
-Do put here:
+Only code with no game-specific knowledge belongs in this package.
 
-- Device / environment detection shared across games
-- Three.js models under `src/models` and procedural textures under `src/textures`
-- Small utilities with no game-specific knowledge
+## Shaders
 
-Do **not** add shared components, styles, or design tokens — those belong to the game that uses them.
-
-### Shared code
-
-| Area | Location | Examples |
-| --- | --- | --- |
-| Game utilities | `src/lib/*.ts` | Device detection, gamepads, math, i18n and the render scale |
-| Model runtime | `src/lib/models/` | Kit specs, the shared asset registry, geometry merging and shadow helpers |
-| Shader runtime | `src/lib/shaders/` | The material patch chainer |
-| Texture runtime | `src/lib/textures/` | Baking, the worker and the shared texture primitives |
-| Textures | `src/textures/<category>/` | Materials, terrain, roads, decals and masks |
-| Shaders | `src/shaders/<category>/` | GLSL programs, material patches and postprocessing passes |
-| Model families | `src/models/<category>/<family>/` | Model builders and family-specific helpers |
-
-Import shaders directly from `tinker-share/shaders/<category>/<file>`.
-Each category's `shaders.ts` lists lightweight metadata keyed by file name.
-Use a unique kebab-case ID and export the definition under the same name
-as the file. The default export is its metadata, as for individual models.
+Import from `tinker-share/shaders/<category>/<file>`. Each category's
+`shaders.ts` holds lightweight metadata keyed by file name: export the
+definition under the same name as the file and the metadata as the default.
 
 ```ts
 import { defineShader } from '../defineShader'
@@ -44,20 +37,23 @@ export const sea = defineShader({
 export default shaders.sea
 ```
 
-- `shader` exposes `vertexShader` and `fragmentShader`. Pass those two fields
-  to Three.js and supply uniforms from the scene.
-- `patch` exposes `apply(material, ...args)`. Use `lib/shaders/chainCompile` when
-  combining multiple patches on one material.
-- `pass` exposes `create()` to create a fresh postprocessing pass.
+- `shader` exposes `vertexShader` and `fragmentShader`; supply the uniforms
+  from the scene.
+- `patch` exposes `apply(material, ...args)`. Combine patches with
+  `lib/shaders/chainCompile`.
+- `pass` exposes `create()` for a fresh postprocessing pass.
 
-Vite tools can import `shaders` from `tinker-share/shaders/catalog` to search
-metadata and call an entry's `load()` on demand. Games import the individual
-file to retain its exact material and uniform types.
+`tinker-share/shaders/catalog` searches the metadata and loads entries on
+demand. Games import the individual file to keep its exact uniform types.
 
-### Textures
+## Textures
 
-Import individual definitions from `tinker-share/textures/<category>/<file>`.
-Each definition accepts an options object and exposes the same release method.
+Import from `tinker-share/textures/<category>/<file>`. Register lightweight
+metadata in the category's `textures.ts`, matching the key to the file and
+named export and using a unique kebab-case ID; export the metadata as the
+default and wrap the generator with `defineTexture({ ...textures.brick, create })`.
+The Vite catalog in `tinker-share/textures/catalog` discovers these files and
+loads each implementation on demand.
 
 ```ts
 import { brick } from 'tinker-share/textures/materials/brick'
@@ -66,12 +62,6 @@ const maps = brick.create({ size: 128 })
 // Release after the last mesh using these maps is removed.
 brick.dispose(maps)
 ```
-
-Register lightweight metadata in the category's `textures.ts`. Match the key to
-the file and named export, use a unique kebab-case ID, and export the metadata
-as the default. Wrap the generator with `defineTexture({ ...textures.brick, create })`.
-The Vite catalog in `tinker-share/textures/catalog` discovers these files and
-loads each implementation on demand.
 
 - `surface` returns PBR maps, either separate channels or a packed ORM texture.
 - `decal` returns maps with alpha in the albedo.
@@ -85,22 +75,19 @@ repeat settings and call `disposeAll()` from `lib/textures/surface` at teardown.
 
 ### Image-backed surfaces
 
-A few surfaces are photos instead of baked maps. `textures/terrain/sand` and
-`textures/terrain/snow` ship an albedo and a normal image, and the worker path
-cannot carry an HTML image, so these load on the main thread. They stay
-ordinary catalogue entries, so the preview lists them like any other texture.
+`photo` surfaces are photos instead of baked maps: `terrain/sand`,
+`terrain/snow`, `terrain/grassGround`, `road/cobblestone`,
+`materials/brickWall` and `materials/wornMetal`. The worker path cannot carry
+an HTML image, so they load on the main thread. They stay ordinary catalogue
+entries, so the preview lists them like any other texture.
 
-```ts
-import { sand } from 'tinker-share/textures/terrain/sand'
+Each `create()` returns a fresh pair of textures, so the caller owns them and
+may change `repeat` afterwards — useful when the tiling depends on a value
+only the game knows.
 
-const maps = sand.create({ repeat: 4 })
-// Release after the last mesh using these maps is removed.
-sand.dispose(maps)
-```
+## Baking
 
-### Baking
-
-`bakeTexture(recipe, options)` generates a texture on the main thread. That
+`bakeTexture(recipe, options)` generates a texture on the main thread, which
 keeps an app's bundle free of a worker recipe set — the right choice for an app
 that bakes a fixed set at startup.
 
@@ -144,12 +131,11 @@ are not interchangeable.
 ## i18n
 
 The message tables are each game's own copy, so they stay in the game. What is
-shared is the runtime behind them: how the locale is detected, how Tinker
-hands the language over, and how a message is looked up.
+shared is the runtime behind them: how the locale is detected, how Tinker hands
+the language over, and how a message is looked up.
 
-Each game keeps its copy in two JSON files, `src/i18n/en-US.json` and
-`src/i18n/zh-CN.json`, and hands them to the runtime once, from its entry
-point:
+Each game keeps its copy in `src/i18n/en-US.json` and `src/i18n/zh-CN.json`
+and hands them to the runtime once, from its entry point:
 
 ```ts
 // src/main.ts in a game
@@ -157,29 +143,15 @@ import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'
 import enUS from './i18n/en-US.json'
 import zhCN from './i18n/zh-CN.json'
 
-registerI18n(
-  { 'en-US': enUS, 'zh-CN': zhCN },
-  {
-    fonts: {
-      'en-US': '"Helvetica Neue", Arial, sans-serif',
-      'zh-CN':
-        '"PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif',
-    },
-  },
-)
+registerI18n({ 'en-US': enUS, 'zh-CN': zhCN }, { fonts })
 ```
 
-Every module in the game then reads from that one runtime:
+`fonts` maps a locale to its font stack, e.g.
+`{ 'zh-CN': '"PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif' }`.
 
-```ts
-import { t } from 'tinker-share/lib/i18n'
-
-label.textContent = t('score')
-```
-
-The English file is the source of truth, and the two files have to carry the
-same keys: a key that is in one and missing from the other looks up as an
-empty string at runtime.
+Every module then reads from that one runtime with `t('score')`. The English
+file is the source of truth and both files must carry the same keys — a key in
+one and missing from the other looks up as an empty string.
 
 A key names the message, it is not the English text: keys are camelCase —
 `t('raceSetup')`, never `t('RACE SETUP')`.
@@ -198,19 +170,12 @@ The lookup comes from licia's `I18n`, so a key may also be a dotted path
 (`t('species.tetra')`) or a fallback chain (`t(['a.b', 'c'])`).
 
 A game that reads the table itself — rather than through `t` — can import
-`detectLocale` and `detectLocaleFallback` directly and keep its own
-`copy` table: `{ 'en-US': enUS, 'zh-CN': zhCN }`.
+`detectLocale` and `detectLocaleFallback` directly and keep its own `copy`
+table: `{ 'en-US': enUS, 'zh-CN': zhCN }`.
 
 ## Device
 
-```ts
-import {
-  detectDeviceKind,
-  isPhone,
-  isTablet,
-  isTouchDevice,
-} from 'tinker-share/lib/device'
-```
+From `tinker-share/lib/device`:
 
 | Export               | Answers                        | Signal                                                       |
 | -------------------- | ------------------------------ | ------------------------------------------------------------ |
@@ -221,22 +186,13 @@ import {
 
 The package reports what the device **is**; each game decides what to do about it.
 
-```ts
-// A phone or tablet rarely has a keyboard, so it always needs the on-screen
-// stick; a desktop only needs it when touch is the primary input.
-if (!isPhone() && !isTablet() && !isTouchDevice()) return
-```
-
 ### Why tablets need more than a UA check
 
 `licia/isMobile` and every other UA parser miss tablets on the same two
-devices:
-
-- **iPadOS 13+** sends the desktop macOS UA (`Macintosh; Intel Mac OS X`),
-  byte for byte. Only `navigator.maxTouchPoints` gives it away — a real Mac
-  reports 0, an iPad reports 5.
-- **Android tablets** omit the `Mobile` token that Android phones always
-  carry, which is the convention the whole ecosystem relies on.
+devices. iPadOS 13+ sends the desktop macOS UA byte for byte, so only
+`navigator.maxTouchPoints` gives it away — a real Mac reports 0 touch points,
+an iPad 5. Android tablets omit the `Mobile` token that every Android phone
+carries.
 
 UA Client Hints cannot help either: `Sec-CH-UA-Mobile` is a boolean, and a
 tablet answers `?0`, the same value a desktop sends.
@@ -245,9 +201,7 @@ tablet answers `?0`, the same value a desktop sends.
 
 A game is authored against a design size in design pixels. The render scale
 grows and shrinks with the window, and every length in the game goes through
-`s()`.
-
-The design size belongs to the game. The algorithm belongs here.
+`s()`. The design size belongs to the game; the algorithm belongs here.
 
 ### A game drawn at a fixed size
 
@@ -267,23 +221,11 @@ export const bindRenderScale = scale.bind
 
 A scene that draws itself again when the window changes listens for
 `RELAYOUT_EVENT`:
-
-```ts
-import { RELAYOUT_EVENT } from 'tinker-share/lib/scale'
-
-this.events.on(RELAYOUT_EVENT, this.relayout, this)
-```
+`this.events.on(RELAYOUT_EVENT, this.relayout, this)`.
 
 A game whose canvas is not as tall as the design height — because the level
-decides how tall it is — says so:
-
-```ts
-const scale = createScale({
-  width: FIELD_WIDTH,
-  height: getReferenceGameHeight,
-  renderHeight: () => computeGamePixelHeight(computeCellSize()),
-})
-```
+decides how tall it is — passes `renderHeight: () => computeGamePixelHeight(computeCellSize())`
+instead of a fixed `height`.
 
 ### A game whose canvas covers the window
 
@@ -308,35 +250,35 @@ export const bindRenderScale = scale.bind
 ## Model, material and shader preview
 
 Run `npm run dev` in `packages/share` to open the Vite viewer. Drag to orbit,
-scroll to zoom, and right-drag to pan. On touchscreens, use two fingers to
-pan or pinch to zoom.
+scroll to zoom, right-drag to pan; on touchscreens use two fingers to pan or
+pinch to zoom. Materials shows surface maps on spheres and decals, masks and
+sprites on flat planes. Select Shaders to browse effects by category. The
+preview supplies sample geometry, textures and uniforms independently of the
+games.
 
-Materials shows surface maps on spheres and decals, masks and sprites on flat planes.
-Select Shaders to browse effects by category. Open `/?shader=sea` to view
-animated waves or `/?shader=grade` to compare the reef with its original colors
-using the half-filled circle in the toolbar. The preview supplies sample
-geometry, textures and uniforms independently of the games.
-
-Open a specific model with `/?model=shark&rotate=false`. For a still image
-without the viewer UI, use
-`/?model=shark&rotate=false&play=false&yaw=-90&zoom=1.2&clean=true`.
-
-A floating parameters panel appears when the selected model declares editable
-`parameters`. Changes apply to the selected preview when you finish editing a
-control. Selecting an asset starts with its defaults.
+A query parameter opens a specific asset:
 
 | Parameter   | Effect                                                                                                     |
 | ----------- | ---------------------------------------------------------------------------------------------------------- |
 | `model`     | Catalog ID or display name, case insensitive. Unknown values select the first model.                       |
-| `material`  | Material ID or display name, e.g. `brushed-metal`. |
-| `shader`    | Shader ID or display name, e.g. `wet-concrete`. |
+| `material`  | Material ID or display name, e.g. `brushed-metal`.                                                         |
+| `shader`    | Shader ID or display name, e.g. `wet-concrete`.                                                            |
 | `rotate`    | Enable or disable automatic camera rotation.                                                               |
-| `play`      | Play or pause the animation independently of rotation.                                               |
+| `play`      | Play or pause the animation independently of rotation.                                                     |
 | `time`      | Advance the animation by this many seconds on selection. Pauses by default unless `play=true`.             |
 | `yaw`       | Horizontal model angle in degrees. For fish, use 0 for front, -90 for left-facing and 90 for right-facing. |
 | `elevation` | Camera elevation in degrees from -90 to 90.                                                                |
 | `zoom`      | Positive magnification relative to the fitted view. Defaults to 1.                                         |
 | `clean`     | Hide the library and controls and use a plain light background.                                            |
+
+For example, `/?shader=sea` opens the animated waves, `/?shader=grade` compares
+the reef with its original colors using the half-filled circle in the toolbar,
+and `/?model=shark&rotate=false` opens one model. A still image without the
+viewer UI is `/?model=shark&rotate=false&play=false&yaw=-90&zoom=1.2&clean=true`.
+
+A floating parameters panel appears when the selected model declares editable
+`parameters`. Changes apply to the selected preview when you finish editing a
+control. Selecting an asset starts with its defaults.
 
 Boolean values accept `true`, `false`, `1` or `0`. URL overrides do not change
 saved preferences. Reset restores the initial camera angles and zoom.

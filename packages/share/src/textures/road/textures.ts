@@ -16,6 +16,14 @@ export default {
     ownership: 'shared',
     preview: { size: 512 },
   },
+  cobblestone: {
+    id: 'cobblestone',
+    name: 'Cobblestone',
+    category: 'road',
+    type: 'photo',
+    ownership: 'owned',
+    preview: { normalScale: 1.2, tiles: 2 },
+  },
   concrete: {
     id: 'concrete',
     name: 'Concrete',

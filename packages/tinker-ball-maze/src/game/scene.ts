@@ -1,4 +1,9 @@
 import * as THREE from 'three'
+import { brickWall } from 'tinker-share/textures/materials/brickWall'
+import { wornMetal } from 'tinker-share/textures/materials/wornMetal'
+import { cobblestone } from 'tinker-share/textures/road/cobblestone'
+import { grassGround } from 'tinker-share/textures/terrain/grassGround'
+import type { PhotoSurface } from 'tinker-share/textures/types'
 import {
   BALL_RADIUS,
   CAMERA_FOV,
@@ -10,15 +15,11 @@ import {
 } from './constants'
 import type { LevelLayout, MazeGrid } from './maze'
 
-type GameTextures = {
-  iron: THREE.Texture
-  ironNormal: THREE.Texture
-  plane: THREE.Texture
-  planeNormal: THREE.Texture
-  grass: THREE.Texture
-  grassNormal: THREE.Texture
-  brick: THREE.Texture
-  brickNormal: THREE.Texture
+export type GameTextures = {
+  metal: PhotoSurface
+  floor: PhotoSurface
+  grass: PhotoSurface
+  brick: PhotoSurface
 }
 
 export type LevelMeshes = {
@@ -29,47 +30,31 @@ export type LevelMeshes = {
   planeMesh: THREE.Mesh
 }
 
-function loadTexture(url: string, colorSpace?: THREE.ColorSpace) {
-  const texture = new THREE.TextureLoader().load(url)
-  if (colorSpace) {
-    texture.colorSpace = colorSpace
-  }
-  return texture
-}
-
-function configureRepeatTexture(
-  texture: THREE.Texture,
-  repeat: number,
-  anisotropy: number,
-) {
+function configureRepeatTexture(texture: THREE.Texture, repeat: number) {
   texture.wrapS = THREE.RepeatWrapping
   texture.wrapT = THREE.RepeatWrapping
   texture.repeat.set(repeat, repeat)
-  texture.anisotropy = anisotropy
   texture.minFilter = THREE.LinearMipmapLinearFilter
   texture.magFilter = THREE.LinearFilter
 }
 
-export function loadGameTextures(): GameTextures {
+export function loadGameTextures(anisotropy: number): GameTextures {
+  const options = { anisotropy }
   return {
-    iron: loadTexture('images/metal_ball.jpg', THREE.SRGBColorSpace),
-    ironNormal: loadTexture('images/metal_ball_normal.jpg'),
-    plane: loadTexture('images/stone_floor.jpg', THREE.SRGBColorSpace),
-    planeNormal: loadTexture('images/stone_floor_normal.jpg'),
-    grass: loadTexture('images/grass_ground.jpg', THREE.SRGBColorSpace),
-    grassNormal: loadTexture('images/grass_ground_normal.jpg'),
-    brick: loadTexture('images/stone_wall.jpg', THREE.SRGBColorSpace),
-    brickNormal: loadTexture('images/stone_wall_normal.jpg'),
+    metal: wornMetal.create(options),
+    floor: cobblestone.create(options),
+    grass: grassGround.create(options),
+    brick: brickWall.create(options),
   }
 }
 
-export function createWallMaterial(textures: GameTextures, anisotropy: number) {
-  configureRepeatTexture(textures.brick, 0.5, anisotropy)
-  configureRepeatTexture(textures.brickNormal, 0.5, anisotropy)
+export function createWallMaterial(textures: GameTextures) {
+  configureRepeatTexture(textures.brick.map, 0.5)
+  configureRepeatTexture(textures.brick.normalMap, 0.5)
 
   const material = new THREE.MeshLambertMaterial({
-    map: textures.brick,
-    normalMap: textures.brickNormal,
+    map: textures.brick.map,
+    normalMap: textures.brick.normalMap,
     normalScale: new THREE.Vector2(1.9, 1.9),
     color: 0xf2ebe2,
     flatShading: true,
@@ -148,13 +133,13 @@ diffuseColor.rgb *= mix(1.0, 0.84, topFace);`,
 
 function createBallMaterial(textures: GameTextures, envMap: THREE.Texture) {
   const material = new THREE.MeshStandardMaterial({
-    map: textures.iron,
+    map: textures.metal.map,
     color: 0xffffff,
     emissive: 0x241a12,
     emissiveIntensity: 0.22,
     metalness: 0.55,
     roughness: 0.32,
-    normalMap: textures.ironNormal,
+    normalMap: textures.metal.normalMap,
     normalScale: new THREE.Vector2(0.55, 0.55),
     envMap,
     envMapIntensity: 0.82,
@@ -275,22 +260,13 @@ type BuildLevelArgs = {
   textures: GameTextures
   wallMaterial: THREE.MeshLambertMaterial
   envMap: THREE.Texture
-  anisotropy: number
   camera?: THREE.PerspectiveCamera
   light?: THREE.PointLight
 }
 
 export function buildLevelScene(args: BuildLevelArgs) {
-  const {
-    scene,
-    maze,
-    layout,
-    mazeDimension,
-    textures,
-    wallMaterial,
-    envMap,
-    anisotropy,
-  } = args
+  const { scene, maze, layout, mazeDimension, textures, wallMaterial, envMap } =
+    args
   const { startX, startY } = layout
 
   const light =
@@ -326,15 +302,15 @@ export function buildLevelScene(args: BuildLevelArgs) {
   scene.add(mazeMesh)
   scene.add(wallContactMesh)
 
-  configureRepeatTexture(textures.grass, mazeDimension * 2.4, anisotropy)
-  configureRepeatTexture(textures.grassNormal, mazeDimension * 2.4, anisotropy)
+  configureRepeatTexture(textures.grass.map, mazeDimension * 2.4)
+  configureRepeatTexture(textures.grass.normalMap, mazeDimension * 2.4)
 
   const grassSize = mazeDimension * 10
   const grassMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(grassSize, grassSize, mazeDimension, mazeDimension),
     new THREE.MeshStandardMaterial({
-      map: textures.grass,
-      normalMap: textures.grassNormal,
+      map: textures.grass.map,
+      normalMap: textures.grass.normalMap,
       normalScale: new THREE.Vector2(0.75, 0.75),
       color: 0xffffff,
       roughness: 0.92,
@@ -349,8 +325,8 @@ export function buildLevelScene(args: BuildLevelArgs) {
   grassMesh.receiveShadow = true
   scene.add(grassMesh)
 
-  configureRepeatTexture(textures.plane, mazeDimension * 0.32, anisotropy)
-  configureRepeatTexture(textures.planeNormal, mazeDimension * 0.32, anisotropy)
+  configureRepeatTexture(textures.floor.map, mazeDimension * 0.32)
+  configureRepeatTexture(textures.floor.normalMap, mazeDimension * 0.32)
 
   const planeMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(
@@ -360,8 +336,8 @@ export function buildLevelScene(args: BuildLevelArgs) {
       mazeDimension,
     ),
     new THREE.MeshStandardMaterial({
-      map: textures.plane,
-      normalMap: textures.planeNormal,
+      map: textures.floor.map,
+      normalMap: textures.floor.normalMap,
       normalScale: new THREE.Vector2(4.2, 4.2),
       color: 0xfff6ea,
       roughness: 0.52,

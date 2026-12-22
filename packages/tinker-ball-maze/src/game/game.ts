@@ -52,6 +52,7 @@ import {
   setInitialSceneLighting,
   updateFollowLighting,
   updateShadowCamera,
+  type GameTextures,
   type LevelMeshes,
 } from './scene'
 
@@ -73,7 +74,7 @@ export class Game {
   private gameState: GameState = 'boot'
   private axisInput: AxisInput
 
-  private textures = loadGameTextures()
+  private textures!: GameTextures
   private wallMaterial: THREE.MeshLambertMaterial
   private envTarget: THREE.WebGLCubeRenderTarget
   private envCamera: THREE.CubeCamera
@@ -123,10 +124,10 @@ export class Game {
 
     this.envTarget = new THREE.WebGLCubeRenderTarget(ENV_MAP_SIZE)
     this.envCamera = new THREE.CubeCamera(0.1, 100, this.envTarget)
-    this.wallMaterial = createWallMaterial(
-      this.textures,
+    this.textures = loadGameTextures(
       this.renderer.capabilities.getMaxAnisotropy(),
     )
+    this.wallMaterial = createWallMaterial(this.textures)
 
     this.axisInput = new AxisInput(ui.touchStick)
     this.rollingSound = new Howl({
@@ -201,7 +202,6 @@ export class Game {
       textures: this.textures,
       wallMaterial: this.wallMaterial,
       envMap: this.envTarget.texture,
-      anisotropy: this.renderer.capabilities.getMaxAnisotropy(),
       camera: this.camera,
       light: this.light,
     })

@@ -22,6 +22,14 @@ export default {
     type: 'surface',
     ownership: 'shared',
   },
+  grassGround: {
+    id: 'grass-ground',
+    name: 'Grass Ground',
+    category: 'terrain',
+    type: 'photo',
+    ownership: 'owned',
+    preview: { normalScale: 1, tiles: 2 },
+  },
   gravel: {
     id: 'gravel',
     name: 'Gravel',
