@@ -1,14 +1,15 @@
-export { garageShell, garageShellGeometry, garageMaterial } from './garageShell'
 export {
-  garageInterior,
+  garage,
+  createGarageInstances,
+  GARAGE,
+  GARAGE_INTERIOR_WIDTH,
+  garageShellGeometry,
+  garageMaterial,
   garageInteriorGeometry,
   garageInteriorMaterial,
-} from './garageInterior'
-export {
-  garageFitout,
   garageFitoutGeometry,
   garageFitoutMaterial,
-} from './garageFitout'
+} from './garage'
 export { pitWall, pitWallGeometry, pitWallMaterial } from './pitWall'
 export { pitStack, pitStackGeometry } from './pitStack'
 export { trolley, trolleyGeometry } from './trolley'
@@ -17,6 +18,4 @@ export {
   tyreBlanketGeometry,
   pitBlanketMaterial,
 } from './tyreBlanket'
-export { wheelGun, wheelGunGeometry } from './wheelGun'
 export { pitKitMaterial } from './share/materials'
-export { GARAGE, GARAGE_INTERIOR_WIDTH } from './share/garage'

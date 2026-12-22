@@ -6,17 +6,9 @@ import { boardOptions } from '../../textures/boardOptions'
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import {
-  garageShellGeometry,
-  garageMaterial,
-} from 'tinker-share/models/environments/pitlane/garageShell'
-import {
-  garageInteriorGeometry,
-  garageInteriorMaterial,
-} from 'tinker-share/models/environments/pitlane/garageInterior'
-import {
-  garageFitoutGeometry,
-  garageFitoutMaterial,
-} from 'tinker-share/models/environments/pitlane/garageFitout'
+  GARAGE,
+  createGarageInstances,
+} from 'tinker-share/models/environments/pitlane/garage'
 import {
   pitWallGeometry,
   pitWallMaterial,
@@ -27,9 +19,7 @@ import {
   tyreBlanketGeometry,
   pitBlanketMaterial,
 } from 'tinker-share/models/environments/pitlane/tyreBlanket'
-import { wheelGunGeometry } from 'tinker-share/models/environments/pitlane/wheelGun'
 import { pitKitMaterial } from 'tinker-share/models/environments/pitlane/share/materials'
-import { GARAGE } from 'tinker-share/models/environments/pitlane/share/garage'
 import { startGantry } from 'tinker-share/models/environments/trackside/startGantry'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { trackAsphalt } from '../../textures/surfaceOptions'
@@ -255,48 +245,7 @@ export const pitlanePart = {
     boxes.name = 'PitBoxes'
     group.add(boxes)
 
-    // ---------------------------------------------------------------------
-    // ---------------------------------------------------------------------
-    const garageGeo = assets.geometry('env/garageShell', garageShellGeometry)
-    /**
-     * APRON BOUNCE. The pit building faces AWAY from a 22-degree sun on the
-     * morning `grid` shot, so the facade got no direct light at all and
-     * rendered at sRGB 3,14,31 — black. The IBL is a PMREM of the SKY, so it
-     * knows nothing about the sunlit ground (~0.015 of wall radiance).
-     *
-     * This emissive term stands in for that missing bounce: 0.185 puts the
-     * shaded facade at sRGB 55-60, against 3 before and 97 for the strip-lit
-     * interior behind the opening.
-     */
-    const garageMat = assets.material('env/garage', garageMaterial)
-    const garages = new THREE.InstancedMesh(garageGeo, garageMat, nBoxes)
-    garages.name = 'Garages'
-    garages.castShadow = garages.receiveShadow = true
-
-    const interiorGeo = assets.geometry(
-      'env/garageInterior',
-      garageInteriorGeometry,
-    )
-    const interiorMat = assets.material(
-      'env/garageInteriorMat',
-      garageInteriorMaterial,
-    )
-    const interiors = new THREE.InstancedMesh(interiorGeo, interiorMat, nBoxes)
-    interiors.name = 'GarageInteriors'
-    interiors.receiveShadow = true
-
-    const fitGeo = assets.geometry('env/garageFitout', garageFitoutGeometry)
-    /**
-     * INTERIOR FILL. `emissive` in three is a flat per-material constant, so
-     * the previous attempt had to be set so low that it did nothing: one value
-     * has to serve both a white car cover and a black tyre. Multiplying by the
-     * surface's own albedo makes it behave like a room light — the cover comes
-     * up to sRGB ~120, the tyres stay at ~35.
-     */
-    const fitMat = assets.material('env/garageFitout', garageFitoutMaterial)
-    const fitouts = new THREE.InstancedMesh(fitGeo, fitMat, nBoxes)
-    fitouts.name = 'GarageFitout'
-    fitouts.receiveShadow = true
+    const garageTransforms: THREE.Matrix4[] = []
 
     // Each sign carries its team's wordmark instead of a pastel swatch.
     const signMat = assets.material(
@@ -320,10 +269,7 @@ export const pitlanePart = {
       _v.copy(sm.position).addScaledVector(sm.right, lat)
       _v.y = pitY(sm, lat)
       this._alongTrack(sm, _q)
-      _m.compose(_v, _q, _one)
-      garages.setMatrixAt(i, _m)
-      interiors.setMatrixAt(i, _m)
-      fitouts.setMatrixAt(i, _m)
+      garageTransforms.push(new THREE.Matrix4().compose(_v, _q, _one))
 
       const b = sp.length / 3
       const v0 = 1 - (i + 1) / GARAGE_SIGN_ROWS,
@@ -400,9 +346,6 @@ export const pitlanePart = {
       if (rngG() < 0.6)
         place((rngG() - 0.5) * 12, outer + 2.0 + rngG() * 3.0, pick())
     }
-    garages.instanceMatrix.needsUpdate = true
-    interiors.instanceMatrix.needsUpdate = true
-    fitouts.instanceMatrix.needsUpdate = true
     const sg = new THREE.BufferGeometry()
     sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3))
     sg.setAttribute('uv', new THREE.Float32BufferAttribute(suv, 2))
@@ -410,7 +353,7 @@ export const pitlanePart = {
     sg.computeVertexNormals()
     const signs = new THREE.Mesh(sg, signMat)
     signs.name = 'GarageSigns'
-    group.add(garages, interiors, fitouts, signs)
+    group.add(...createGarageInstances(garageTransforms), signs)
 
     const wallGeo = assets.geometry('env/pitwall', pitWallGeometry)
     const wallMat = assets.material('env/pitwall', pitWallMaterial)
@@ -467,12 +410,10 @@ export const pitlanePart = {
     const blanketMat = assets.material('env/pitblanket', pitBlanketMaterial)
 
     const blanketGeo = assets.geometry('env/tyreblanket', tyreBlanketGeometry)
-    const gunGeo = assets.geometry('env/wheelgun', wheelGunGeometry)
 
     const stackM: THREE.Matrix4[] = [],
       trolleyM: THREE.Matrix4[] = [],
-      blanketM: THREE.Matrix4[] = [],
-      gunM: THREE.Matrix4[] = []
+      blanketM: THREE.Matrix4[] = []
     const rng = this.rng
     for (let i = 0; i < nBoxes; i++) {
       const s = boxS(i)
@@ -485,21 +426,6 @@ export const pitlanePart = {
         _q.multiply(_qb.setFromAxisAngle(UP, (rng() - 0.5) * 0.26))
         _m.compose(_v, _q, _one)
         blanketM.push(_m.clone())
-      }
-      for (const [dS, dL] of [
-        [-1.7, -1.5],
-        [-1.7, 1.5],
-        [1.9, -1.5],
-        [1.9, 1.5],
-      ]) {
-        const smj = c.sampleAt(s + dS + (rng() - 0.5) * 0.6)
-        const lat = inner - 4.8 + dL + (rng() - 0.5) * 0.5
-        _v.copy(smj.position).addScaledVector(smj.right, lat)
-        _v.y = pitY(smj, lat) + 0.02
-        this._alongTrack(smj, _q)
-        _q.multiply(_qb.setFromAxisAngle(UP, (rng() - 0.5) * 1.9))
-        _m.compose(_v, _q, _one)
-        gunM.push(_m.clone())
       }
       for (let j = 0; j < 6; j++) {
         const inBay = j >= 4
@@ -561,11 +487,7 @@ export const pitlanePart = {
       'aBlanket',
       new THREE.InstancedBufferAttribute(bc, 3),
     )
-    const guns = new THREE.InstancedMesh(gunGeo, kitMat, gunM.length)
-    guns.castShadow = guns.receiveShadow = true
-    gunM.forEach((m, i) => guns.setMatrixAt(i, m))
-    guns.instanceMatrix.needsUpdate = true
-    group.add(blankets, guns)
+    group.add(blankets)
     return group
   },
   _buildGantries(this: Environment): THREE.Group {

@@ -7,7 +7,6 @@ export {
 export { timingTower, timingTowerGeometry } from './timingTower'
 export { pylon, pylonGeometry } from './pylon'
 export { marshalCabin, marshalCabinGeometry } from './marshalCabin'
-export { marquee, marqueeGeometry } from './marquee'
-export { recoveryTruck, recoveryTruckGeometry } from './recoveryTruck'
+export { marquee, marqueeGeometry, marqueeMaterial } from './marquee'
 export { spareTyres, spareTyresGeometry } from './spareTyres'
 export { furnitureMaterial, towerMaterial } from './share/materials'

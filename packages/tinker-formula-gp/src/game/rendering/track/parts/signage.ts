@@ -14,8 +14,10 @@ import {
 import { timingTowerGeometry } from 'tinker-share/models/environments/signage/timingTower'
 import { pylonGeometry } from 'tinker-share/models/environments/signage/pylon'
 import { marshalCabinGeometry } from 'tinker-share/models/environments/signage/marshalCabin'
-import { marqueeGeometry } from 'tinker-share/models/environments/signage/marquee'
-import { recoveryTruckGeometry } from 'tinker-share/models/environments/signage/recoveryTruck'
+import {
+  marqueeGeometry,
+  marqueeMaterial,
+} from 'tinker-share/models/environments/signage/marquee'
 import { spareTyresGeometry } from 'tinker-share/models/environments/signage/spareTyres'
 import {
   furnitureMaterial,
@@ -260,16 +262,15 @@ export const signagePart = {
 
     const marquee = assets.geometry('env/marquee', marqueeGeometry)
 
-    const truck = assets.geometry('env/recovery', recoveryTruckGeometry)
-
     const stack = assets.geometry('env/sparetyres', spareTyresGeometry)
 
     const mat = assets.material('env/furniture', furnitureMaterial)
 
-    const sets: Record<
-      'cabin' | 'marquee' | 'truck' | 'stack',
-      THREE.Matrix4[]
-    > = { cabin: [], marquee: [], truck: [], stack: [] }
+    const sets: Record<'cabin' | 'marquee' | 'stack', THREE.Matrix4[]> = {
+      cabin: [],
+      marquee: [],
+      stack: [],
+    }
     const SITES = 72
     for (let k = 0; k < SITES; k++) {
       const s = c.wrapS((k + 0.42) * (c.length / SITES) + (rng() - 0.5) * 60)
@@ -313,12 +314,6 @@ export const signagePart = {
         put(sets.marquee, (rng() - 0.5) * 6, 14.0, (rng() - 0.5) * 0.06)
         put(sets.cabin, 11.5, 12.0, (rng() - 0.5) * 0.1)
       } else if (roll < 0.85) {
-        put(
-          sets.truck,
-          (rng() - 0.5) * 4,
-          6.2,
-          Math.PI * 0.5 + (rng() - 0.5) * 0.2,
-        )
         put(sets.stack, 7.5, 6.6, rng())
         put(sets.cabin, -9.0, 10.5, (rng() - 0.5) * 0.1)
       } else {
@@ -327,15 +322,14 @@ export const signagePart = {
       }
     }
 
-    for (const [name, geo] of [
+    for (const [name, geo, material = mat] of [
       ['cabin', cabin],
-      ['marquee', marquee],
-      ['truck', truck],
+      ['marquee', marquee, assets.material('env/marqueeMat', marqueeMaterial)],
       ['stack', stack],
     ] as const) {
       const list = sets[name]
       if (!list.length) continue
-      const inst = new THREE.InstancedMesh(geo, mat, list.length)
+      const inst = new THREE.InstancedMesh(geo, material, list.length)
       inst.castShadow = inst.receiveShadow = true
       list.forEach((m, idx) => inst.setMatrixAt(idx, m))
       inst.instanceMatrix.needsUpdate = true

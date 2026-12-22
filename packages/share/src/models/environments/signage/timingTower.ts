@@ -9,6 +9,8 @@ import { towerMaterial } from './share/materials'
 export function timingTowerGeometry(): THREE.BufferGeometry {
   const k = new Kit(0.5)
   const H = 11
+  const deckThickness = 0.1
+  const deckBottom = H - deckThickness / 2
   const TUBE = 0x7c8288,
     DECK = 0x2e3237,
     RAIL = 0x6d7379
@@ -18,42 +20,51 @@ export function timingTowerGeometry(): THREE.BufferGeometry {
     [-0.9, 0.9],
     [0.9, 0.9],
   ]) {
-    k.box(0.16, H, 0.16, { x: dx, y: H / 2, z: dz, colour: TUBE })
+    k.box(0.16, deckBottom, 0.16, {
+      x: dx,
+      y: deckBottom / 2,
+      z: dz,
+      colour: TUBE,
+    })
     k.box(0.52, 0.22, 0.52, { x: dx, y: 0.11, z: dz, colour: 0x8d8d87 })
   }
-  for (let i = 1; i * 1.5 < H; i++) {
+  for (let i = 1; i * 1.5 < deckBottom; i++) {
     const y = i * 1.5
     k.box(1.95, 0.09, 0.09, { y, z: -0.9, colour: TUBE })
     k.box(1.95, 0.09, 0.09, { y, z: 0.9, colour: TUBE })
     k.box(0.09, 0.09, 1.95, { y, x: -0.9, colour: TUBE })
     k.box(0.09, 0.09, 1.95, { y, x: 0.9, colour: TUBE })
-    const sgn = i % 2 ? 1 : -1
-    k.box(0.075, 2.3, 0.075, {
-      y: y + 0.75,
+    // The last bay is shorter, and the brace corners must clear the deck.
+    const rise = Math.min(1.5, deckBottom - y - 0.04)
+    const braceY = y + rise / 2
+    const length = Math.hypot(1.8, rise)
+    const angle = Math.atan2(1.8, rise) * (i % 2 ? 1 : -1)
+    k.box(0.075, length, 0.075, {
+      y: braceY,
       z: -0.9,
-      rz: 0.62 * sgn,
+      rz: angle,
       colour: TUBE,
     })
-    k.box(0.075, 2.3, 0.075, {
-      y: y + 0.75,
+    k.box(0.075, length, 0.075, {
+      y: braceY,
       z: 0.9,
-      rz: -0.62 * sgn,
+      rz: -angle,
       colour: TUBE,
     })
-    k.box(0.075, 2.3, 0.075, {
-      y: y + 0.75,
+    k.box(0.075, length, 0.075, {
+      y: braceY,
       x: -0.9,
-      rx: 0.62 * sgn,
+      rx: angle,
       colour: TUBE,
     })
-    k.box(0.075, 2.3, 0.075, {
-      y: y + 0.75,
+    k.box(0.075, length, 0.075, {
+      y: braceY,
       x: 0.9,
-      rx: -0.62 * sgn,
+      rx: -angle,
       colour: TUBE,
     })
   }
-  k.box(2.9, 0.1, 2.9, { y: H, colour: DECK })
+  k.box(2.9, deckThickness, 2.9, { y: H, colour: DECK })
   k.box(2.9, 0.22, 0.06, { y: H + 0.14, z: 1.42, colour: 0x3d4147 })
   k.box(2.9, 0.22, 0.06, { y: H + 0.14, z: -1.42, colour: 0x3d4147 })
   for (const zz of [-1.42, 1.42]) {
