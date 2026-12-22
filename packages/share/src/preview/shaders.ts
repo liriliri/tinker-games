@@ -209,6 +209,21 @@ async function surface(id: string, environment: () => T.Texture) {
       slabTexture.dispose(maps),
     )
   }
+  if (id === 'wood-tone') {
+    const { woodTone } = await import('../shaders/surfaces/woodTone')
+    const { woodGolden } = await import('../textures/materials/woodGolden')
+    const maps = woodGolden.create({ repeat: 2 })
+    const mat = new T.MeshStandardMaterial({
+      map: maps.map,
+      normalMap: maps.normalMap,
+      envMap: environment(),
+      envMapIntensity: 0.5,
+    })
+    woodTone.apply(mat)
+    return sample(new T.Mesh(horizontal(4), mat), () =>
+      woodGolden.dispose(maps),
+    )
+  }
   if (id !== 'snow' && id !== 'wet-concrete')
     throw new Error('Missing preview for ' + id)
   const mask = white()

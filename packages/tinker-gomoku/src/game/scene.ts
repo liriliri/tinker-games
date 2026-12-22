@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import clamp from "licia/clamp";
+import { woodGolden } from "tinker-share/textures/materials/woodGolden";
+import { woodTone } from "tinker-share/shaders/surfaces/woodTone";
 import { BOARD_SIZE, BLACK, type Stone } from "./rules";
 
 const GRID_SPAN = BOARD_SIZE - 1;
@@ -56,24 +58,6 @@ function makeTableTexture() {
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(7, 7);
   return texture;
-}
-
-function loadWoodTextures() {
-  const loader = new THREE.TextureLoader();
-  const color = loader.load("images/wood.jpg");
-  const normal = loader.load("images/wood_normal.jpg");
-  color.colorSpace = THREE.SRGBColorSpace;
-  color.wrapS = color.wrapT = THREE.RepeatWrapping;
-  normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
-  color.repeat.set(1.6, 1.6);
-  normal.repeat.set(1.6, 1.6);
-  color.center.set(0.5, 0.5);
-  normal.center.set(0.5, 0.5);
-  color.rotation = Math.PI / 2;
-  normal.rotation = Math.PI / 2;
-  color.anisotropy = 4;
-  normal.anisotropy = 4;
-  return { color, normal };
 }
 
 function makeContactShadowTexture() {
@@ -199,12 +183,12 @@ export function createScene(canvas: HTMLCanvasElement): GomokuScene {
   boardBody.receiveShadow = true;
   scene.add(boardBody);
 
-  const woodTextures = loadWoodTextures();
+  const woodTextures = woodGolden.create({ repeat: 1.6, anisotropy: 4 });
   const boardFace = new THREE.Mesh(
     roundedFaceGeometry(),
     new THREE.MeshStandardMaterial({
-      map: woodTextures.color,
-      normalMap: woodTextures.normal,
+      map: woodTextures.map,
+      normalMap: woodTextures.normalMap,
       normalScale: new THREE.Vector2(0.7, 0.7),
       color: 0xffffff,
       roughness: 0.5,
@@ -212,15 +196,7 @@ export function createScene(canvas: HTMLCanvasElement): GomokuScene {
     }),
   );
   const boardFaceMaterial = boardFace.material as THREE.MeshStandardMaterial;
-  boardFaceMaterial.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <map_fragment>",
-      `#include <map_fragment>
-      float woodLuminance = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-      diffuseColor.rgb = mix(vec3(woodLuminance), diffuseColor.rgb, 0.72);
-      diffuseColor.rgb *= vec3(0.96, 1.0, 1.03);`,
-    );
-  };
+  woodTone.apply(boardFaceMaterial);
   boardFace.position.y = BOARD_Y;
   boardFace.receiveShadow = true;
   scene.add(boardFace);

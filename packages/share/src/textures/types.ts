@@ -12,6 +12,12 @@ export interface PhotoSurfaceOptions {
   repeat?: number
   /** Anisotropy request — the driver clamps it to what the GPU supports. */
   anisotropy?: number
+  /** Rotation in radians around the UV pivot. */
+  rotation?: number
+  /** UV pivot for the rotation, 0..1. */
+  center?: number
+  /** Called once both maps have loaded. */
+  onLoad?: () => void
 }
 
 /**

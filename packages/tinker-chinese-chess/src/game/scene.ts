@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import clamp from "licia/clamp";
+import { woodLight } from "tinker-share/textures/materials/woodLight";
+import { woodTone } from "tinker-share/shaders/surfaces/woodTone";
 import {
   COLUMNS,
   columnOf,
@@ -410,36 +412,6 @@ function makePiece(piece: Piece, animate: boolean, woodTexture: THREE.Texture) {
   return group;
 }
 
-function loadWoodTextures() {
-  const loader = new THREE.TextureLoader();
-  const color = loader.load("images/wood.jpg");
-  const normal = loader.load("images/wood_normal.jpg");
-  color.colorSpace = THREE.SRGBColorSpace;
-  color.wrapS = color.wrapT = THREE.RepeatWrapping;
-  normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
-  color.repeat.set(1.6, 1.6);
-  normal.repeat.set(1.6, 1.6);
-  color.center.set(0.5, 0.5);
-  normal.center.set(0.5, 0.5);
-  color.rotation = Math.PI / 2;
-  normal.rotation = Math.PI / 2;
-  color.anisotropy = 4;
-  normal.anisotropy = 4;
-  return { color, normal };
-}
-
-function applyWoodTone(material: THREE.MeshStandardMaterial) {
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <map_fragment>",
-      `#include <map_fragment>
-      float woodLuminance = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-      diffuseColor.rgb = mix(vec3(woodLuminance), diffuseColor.rgb, 0.72);
-      diffuseColor.rgb *= vec3(0.96, 1.0, 1.03);`,
-    );
-  };
-}
-
 function makeBoardGeometry() {
   const radius = 0.32;
   const shape = new THREE.Shape();
@@ -564,24 +536,20 @@ export function createScene(canvas: HTMLCanvasElement): ChessScene {
   floor.receiveShadow = true;
   scene.add(floor, makeBoardShadow());
 
-  const woodTextures = loadWoodTextures();
+  const woodTextures = woodLight.create({ repeat: 1.6, anisotropy: 4 });
   const contactShadowTexture = makeContactShadowTexture();
   const boardMaterial = new THREE.MeshStandardMaterial({
-    map: woodTextures.color,
-    normalMap: woodTextures.normal,
+    map: woodTextures.map,
+    normalMap: woodTextures.normalMap,
     normalScale: new THREE.Vector2(0.72, 0.72),
     color: 0xffffff,
     roughness: 0.5,
     metalness: 0.02,
     side: THREE.DoubleSide,
   });
-  applyWoodTone(boardMaterial);
-  const pieceWoodTexture = woodTextures.color.clone();
-  pieceWoodTexture.wrapS = pieceWoodTexture.wrapT = THREE.RepeatWrapping;
+  woodTone.apply(boardMaterial);
+  const pieceWoodTexture = woodTextures.map.clone();
   pieceWoodTexture.repeat.set(1.4, 1.4);
-  pieceWoodTexture.center.set(0.5, 0.5);
-  pieceWoodTexture.rotation = Math.PI / 2;
-  pieceWoodTexture.needsUpdate = true;
 
   const board = new THREE.Mesh(makeBoardGeometry(), boardMaterial);
   board.position.y = BOARD_Y - 0.76;

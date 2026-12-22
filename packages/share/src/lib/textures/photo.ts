@@ -15,20 +15,36 @@ export function createPhotoSurface(
   normalUrl: string,
   options: PhotoSurfaceOptions = {},
 ): PhotoSurface {
-  const { repeat = 1, anisotropy = DEFAULT_ANISOTROPY } = options
+  const {
+    repeat = 1,
+    anisotropy = DEFAULT_ANISOTROPY,
+    rotation = 0,
+    center = 0,
+    onLoad,
+  } = options
   const loader = new THREE.TextureLoader()
 
-  const map = loader.load(mapUrl)
+  let pending = 2
+  const handleLoad = () => {
+    pending -= 1
+    if (pending === 0) onLoad?.()
+  }
+
+  const map = loader.load(mapUrl, handleLoad)
   map.colorSpace = THREE.SRGBColorSpace
   map.wrapS = map.wrapT = THREE.RepeatWrapping
   map.anisotropy = anisotropy
   map.repeat.set(repeat, repeat)
+  map.center.set(center, center)
+  map.rotation = rotation
 
-  const normalMap = loader.load(normalUrl)
+  const normalMap = loader.load(normalUrl, handleLoad)
   normalMap.colorSpace = THREE.NoColorSpace
   normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping
   normalMap.anisotropy = anisotropy
   normalMap.repeat.set(repeat, repeat)
+  normalMap.center.set(center, center)
+  normalMap.rotation = rotation
 
   return { map, normalMap }
 }

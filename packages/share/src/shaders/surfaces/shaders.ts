@@ -26,4 +26,10 @@ export default {
     category: 'surfaces',
     type: 'patch',
   },
+  woodTone: {
+    id: 'wood-tone',
+    name: 'Wood Tone',
+    category: 'surfaces',
+    type: 'patch',
+  },
 } as const satisfies Record<string, ShaderInfo>

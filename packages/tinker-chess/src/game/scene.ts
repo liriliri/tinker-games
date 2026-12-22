@@ -5,6 +5,8 @@ import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLigh
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
+import { woodDark } from 'tinker-share/textures/materials/woodDark'
+import type { PhotoSurface } from 'tinker-share/textures/types'
 import {
   BISHOP,
   COLUMNS,
@@ -216,24 +218,6 @@ function disposePieceObject(object: THREE.Object3D) {
   })
 }
 
-function loadWoodTextures(onLoad: () => void) {
-  const loader = new THREE.TextureLoader()
-  const color = loader.load('images/wood.jpg', onLoad)
-  const normal = loader.load('images/wood_normal.jpg', onLoad)
-  color.colorSpace = THREE.SRGBColorSpace
-  color.wrapS = color.wrapT = THREE.RepeatWrapping
-  normal.wrapS = normal.wrapT = THREE.RepeatWrapping
-  color.repeat.set(1.7, 1.7)
-  normal.repeat.set(1.7, 1.7)
-  color.center.set(0.5, 0.5)
-  normal.center.set(0.5, 0.5)
-  color.rotation = Math.PI / 2
-  normal.rotation = Math.PI / 2
-  color.anisotropy = 4
-  normal.anisotropy = 4
-  return { color, normal }
-}
-
 function loadOnyxTexture(onLoad: () => void) {
   const texture = new THREE.TextureLoader().load('images/onyx.jpg', onLoad)
   texture.colorSpace = THREE.SRGBColorSpace
@@ -305,14 +289,11 @@ function makeFrameSurface(
   return new THREE.Mesh(geometry, material)
 }
 
-function makeBoard(woodTextures: {
-  color: THREE.Texture
-  normal: THREE.Texture
-}) {
+function makeBoard(woodTextures: PhotoSurface) {
   const group = new THREE.Group()
   const woodMaterial = new THREE.MeshPhysicalMaterial({
-    map: woodTextures.color,
-    normalMap: woodTextures.normal,
+    map: woodTextures.map,
+    normalMap: woodTextures.normalMap,
     normalScale: new THREE.Vector2(0.62, 0.62),
     color: 0xb08368,
     roughness: 0.34,
@@ -498,7 +479,12 @@ export function createScene(
   floor.rotation.x = -Math.PI / 2
   floor.position.y = 0.2
   floor.receiveShadow = true
-  scene.add(floor, makeBoardShadow(), makeBoard(loadWoodTextures(onAssetLoad)))
+  const woodTextures = woodDark.create({
+    repeat: 1.7,
+    anisotropy: 4,
+    onLoad: onAssetLoad,
+  })
+  scene.add(floor, makeBoardShadow(), makeBoard(woodTextures))
   const onyxTexture = loadOnyxTexture(onAssetLoad)
 
   const cursor = makeMarker(0xf1dfb8, true)

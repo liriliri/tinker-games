@@ -75,15 +75,19 @@ repeat settings and call `disposeAll()` from `lib/textures/surface` at teardown.
 
 ### Image-backed surfaces
 
-`photo` surfaces are photos instead of baked maps: `terrain/sand`,
-`terrain/snow`, `terrain/grassGround`, `road/cobblestone`,
-`materials/brickWall` and `materials/wornMetal`. The worker path cannot carry
-an HTML image, so they load on the main thread. They stay ordinary catalogue
-entries, so the preview lists them like any other texture.
+A `photo` surface loads its maps from an image file instead of baking them.
+The worker path carries byte buffers, so an HTML image cannot cross that
+boundary — a photo surface loads on the main thread instead.
+
+They stay ordinary catalogue entries, so the preview lists them like any other
+texture.
 
 Each `create()` returns a fresh pair of textures, so the caller owns them and
 may change `repeat` afterwards — useful when the tiling depends on a value
 only the game knows.
+
+`rotation` turns the maps around the `center` pivot; the wood surfaces use
+it because the grain runs across a board.
 
 ## Baking
 

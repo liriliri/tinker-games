@@ -4,6 +4,7 @@ import each from "licia/each";
 import random from "licia/random";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
+import { woodDark } from "tinker-share/textures/materials/woodDark";
 import {
   BOARD_SIZE,
   BLACK,
@@ -57,24 +58,6 @@ function loadFabricTextures() {
   normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
   color.repeat.set(1.4, 1.4);
   normal.repeat.set(1.4, 1.4);
-  return { color, normal };
-}
-
-function loadWoodTextures() {
-  const loader = new THREE.TextureLoader();
-  const color = loader.load("images/wood.jpg");
-  const normal = loader.load("images/wood_normal.jpg");
-  color.colorSpace = THREE.SRGBColorSpace;
-  color.wrapS = color.wrapT = THREE.RepeatWrapping;
-  normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
-  color.repeat.set(1.6, 1.6);
-  normal.repeat.set(1.6, 1.6);
-  color.center.set(0.5, 0.5);
-  normal.center.set(0.5, 0.5);
-  color.rotation = Math.PI / 2;
-  normal.rotation = Math.PI / 2;
-  color.anisotropy = 4;
-  normal.anisotropy = 4;
   return { color, normal };
 }
 
@@ -388,12 +371,12 @@ export function createScene(canvas: HTMLCanvasElement): ReversiScene {
   boardFace.receiveShadow = true;
   scene.add(boardFace);
 
-  const woodTextures = loadWoodTextures();
+  const woodTextures = woodDark.create({ repeat: 1.6, anisotropy: 4 });
   const frame = new THREE.Mesh(
     roundedFrameGeometry(BOARD_TOP - 0.08, BOARD_TOP - 1.3),
     new THREE.MeshPhysicalMaterial({
-      map: woodTextures.color,
-      normalMap: woodTextures.normal,
+      map: woodTextures.map,
+      normalMap: woodTextures.normalMap,
       normalScale: new THREE.Vector2(0.7, 0.7),
       color: 0xffffff,
       emissive: 0x4d2817,
