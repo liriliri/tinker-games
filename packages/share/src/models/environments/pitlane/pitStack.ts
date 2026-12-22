@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 import { pitKitMaterial } from './share/materials'
 
 export function pitStackGeometry(): THREE.BufferGeometry {
@@ -26,7 +26,7 @@ export function pitStackGeometry(): THREE.BufferGeometry {
 }
 
 /** Pit stack — five wheels on a stack. */
-export const pitStack = propDefinition(models.pitStack, {
+export const pitStack = defineProp(models.pitStack, {
   geometryKey: 'env/pitstack',
   materialKey: 'env/pitkit',
   build: pitStackGeometry,

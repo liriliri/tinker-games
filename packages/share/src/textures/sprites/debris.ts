@@ -2,7 +2,7 @@ import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import * as THREE from 'three'
 import { clamp } from '../../lib/math'
-import { dataTexture, toByte } from '../../lib/textures/particle'
+import { dataTexture, toByte } from '../../lib/textures/dataTexture'
 function debrisAtlas(cell = 64): THREE.DataTexture {
   const size = cell * 2
   const px = new Uint8Array(size * size * 4)

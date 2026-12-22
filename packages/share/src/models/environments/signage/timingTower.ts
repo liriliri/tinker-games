@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 import { towerMaterial } from './share/materials'
 
 /** Broadcast camera scaffold — galvanised tube, dark deck, open guard rail. */
@@ -113,7 +113,7 @@ export function timingTowerGeometry(): THREE.BufferGeometry {
 }
 
 /** Broadcast camera scaffold — galvanised tube, dark deck, open guard rail. */
-export const timingTower = propDefinition(models.timingTower, {
+export const timingTower = defineProp(models.timingTower, {
   geometryKey: 'env/tvtower',
   materialKey: 'env/towerMat',
   build: timingTowerGeometry,

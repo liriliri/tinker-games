@@ -4,7 +4,7 @@ import { lerp } from '../../../lib/math'
 import { mapsToMaterial } from '../../../lib/textures/surface'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 import { concreteMaps } from '../../../lib/models/surfaces'
 
 export function grandstandModuleGeometry(
@@ -201,7 +201,7 @@ export function grandstandMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** Grandstand module — a 30 m run of twenty tiers under a cantilever roof. */
-export const grandstandModule = propDefinition(models.grandstandModule, {
+export const grandstandModule = defineProp(models.grandstandModule, {
   geometryKey: 'env/standModule',
   materialKey: 'env/stand',
   build: grandstandModuleGeometry,

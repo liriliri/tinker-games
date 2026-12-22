@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 
 export function debrisFencePostGeometry(compact = false): THREE.BufferGeometry {
   const mast = new Kit(0.6)
@@ -29,7 +29,7 @@ export function debrisFencePostMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** Debris-fence line post — 90 mm galvanised RHS with a cranked head. */
-export const debrisFencePost = propDefinition(models.debrisFencePost, {
+export const debrisFencePost = defineProp(models.debrisFencePost, {
   geometryKey: 'env/fencepost',
   materialKey: 'env/fencepost',
   build: debrisFencePostGeometry,

@@ -3,7 +3,7 @@ import { Kit } from '../../../lib/models/kit'
 import { assets } from '../../../lib/models/assets'
 import { facade } from '../../../textures/scenic/facade'
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 export function buildingGeometry(kind = 0) {
   const k = new Kit(1 / 8)
   if (kind === 0) {
@@ -93,7 +93,7 @@ export function buildingGeometry(kind = 0) {
   }
   return k.build()
 }
-export const building = propDefinition<{ kind?: number }>(models.building, {
+export const building = defineProp<{ kind?: number }>(models.building, {
   geometryKey: ({ kind = 0 }) => 'env/city-' + kind,
   materialKey: 'model/building',
   build: ({ kind }) => buildingGeometry(kind),

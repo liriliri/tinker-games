@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 
 /** Trackside signpost — a post with a sponsor panel. */
 export function signPostGeometry(): THREE.BufferGeometry {
@@ -25,7 +25,7 @@ export function signPostMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** Trackside signpost — a post with a sponsor panel. */
-export const signPost = propDefinition(models.signPost, {
+export const signPost = defineProp(models.signPost, {
   geometryKey: 'env/signpost',
   materialKey: 'env/signpost',
   build: signPostGeometry,

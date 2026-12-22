@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 
 export function armcoPostGeometry(): THREE.BufferGeometry {
   return new Kit(0.8)
@@ -24,7 +24,7 @@ export function armcoPostMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** Armco line post — 150 mm channel section standing behind the beam with a blockout spacer and the bolt boss. */
-export const armcoPost = propDefinition(models.armcoPost, {
+export const armcoPost = defineProp(models.armcoPost, {
   geometryKey: 'env/railpost',
   materialKey: 'env/railpost',
   build: armcoPostGeometry,

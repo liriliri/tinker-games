@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 import { furnitureMaterial } from './share/materials'
 
 /** Marshal cabin — the small building beside the flag post. */
@@ -160,7 +160,7 @@ export function marshalCabinGeometry(): THREE.BufferGeometry {
 }
 
 /** Marshal cabin — the small building beside the flag post. */
-export const marshalCabin = propDefinition(models.marshalCabin, {
+export const marshalCabin = defineProp(models.marshalCabin, {
   geometryKey: 'env/cabin',
   materialKey: 'env/furniture',
   build: marshalCabinGeometry,

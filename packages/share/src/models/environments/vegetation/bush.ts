@@ -3,7 +3,7 @@ import { mergeGeometries } from '../../../lib/models/geometry'
 import { treeMass } from '../../../textures/terrain/treeMass'
 import { assets } from '../../../lib/models/assets'
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 export function bushGeometry() {
   const a = new THREE.PlaneGeometry(5.4, 1.7)
   a.translate(0, 0.85, 0)
@@ -12,7 +12,7 @@ export function bushGeometry() {
   b.rotateY(Math.PI / 2)
   return mergeGeometries([a, b])
 }
-export const bush = propDefinition(models.bush, {
+export const bush = defineProp(models.bush, {
   geometryKey: 'model/bush',
   materialKey: 'model/bush',
   build: () => bushGeometry(),

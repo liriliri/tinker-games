@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 
 export function tyreBlanketGeometry(): THREE.BufferGeometry {
   const k = new Kit(0.8)
@@ -96,7 +96,7 @@ export function pitBlanketMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** Tyre blanket — the cover that goes over a warm tyre. */
-export const tyreBlanket = propDefinition(models.tyreBlanket, {
+export const tyreBlanket = defineProp(models.tyreBlanket, {
   geometryKey: 'env/tyreblanket',
   materialKey: 'env/pitblanket',
   build: tyreBlanketGeometry,

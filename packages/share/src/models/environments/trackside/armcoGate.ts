@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 import { armcoPostMaterial } from './armcoPost'
 
 export function armcoGateGeometry(): THREE.BufferGeometry {
@@ -17,7 +17,7 @@ export function armcoGateGeometry(): THREE.BufferGeometry {
 }
 
 /** Armco gate post — the taller post that carries the marshal opening marker. */
-export const armcoGate = propDefinition(models.armcoGate, {
+export const armcoGate = defineProp(models.armcoGate, {
   geometryKey: 'env/railgate',
   materialKey: 'env/railpost',
   build: armcoGateGeometry,

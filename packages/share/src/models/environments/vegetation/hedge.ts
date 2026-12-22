@@ -3,7 +3,7 @@ import { mergeGeometries } from '../../../lib/models/geometry'
 import { treeMass } from '../../../textures/terrain/treeMass'
 import { assets } from '../../../lib/models/assets'
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 export function hedgeGeometry() {
   const a = new THREE.PlaneGeometry(8.4, 2.5)
   a.translate(0, 1.25, 0)
@@ -12,7 +12,7 @@ export function hedgeGeometry() {
   b.rotateY(Math.PI / 2)
   return mergeGeometries([a, b])
 }
-export const hedge = propDefinition(models.hedge, {
+export const hedge = defineProp(models.hedge, {
   geometryKey: 'model/hedge',
   materialKey: 'model/hedge',
   build: () => hedgeGeometry(),

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 
 export function tyreBandGeometry(): THREE.BufferGeometry {
   return new Kit(1.0)
@@ -21,7 +21,7 @@ export function tyreBandMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** Staged tyre band — a single tyre carried around the lap. */
-export const tyreBand = propDefinition(models.tyreBand, {
+export const tyreBand = defineProp(models.tyreBand, {
   geometryKey: 'env/tyreband',
   materialKey: 'env/tyrebandMat',
   build: tyreBandGeometry,

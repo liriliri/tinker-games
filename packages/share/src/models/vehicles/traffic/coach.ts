@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 export function coachGeometry() {
   const k = new Kit(0.35)
   k.box(2.55, 2.35, 12.0, { y: 1.85 })
@@ -26,7 +26,7 @@ export function coachGeometry() {
   }
   return k.build()
 }
-export const coach = propDefinition(models.coach, {
+export const coach = defineProp(models.coach, {
   geometryKey: 'model/coach',
   materialKey: 'model/coach',
   build: coachGeometry,

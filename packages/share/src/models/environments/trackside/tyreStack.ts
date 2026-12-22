@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 
 export function tyreStackGeometry(compact = false): THREE.BufferGeometry {
   const k = new Kit(1.2)
@@ -30,7 +30,7 @@ export function tyreWallMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** Tyre wall stack — four tyres laid flat and banded. */
-export const tyreStack = propDefinition(models.tyreStack, {
+export const tyreStack = defineProp(models.tyreStack, {
   geometryKey: 'env/tyrestack',
   materialKey: 'env/tyrewall',
   build: tyreStackGeometry,

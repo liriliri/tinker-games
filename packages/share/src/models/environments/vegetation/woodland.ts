@@ -4,7 +4,7 @@ import { treeMass } from '../../../textures/terrain/treeMass'
 import { assets } from '../../../lib/models/assets'
 import { lerp } from '../../../lib/math'
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 export function woodlandGeometry(w = 32, h = 12, variant = 0) {
   const u0 = [0.0, 0.26, 0.48, 0.14, 0.36, 0.05][variant]
   const u1 = u0 + [0.44, 0.5, 0.52, 0.62, 0.38, 0.58][variant]
@@ -30,7 +30,7 @@ export function woodlandGeometry(w = 32, h = 12, variant = 0) {
   r.translate(w * 0.42, 0, 0)
   return mergeGeometries([a, l, r])
 }
-export const woodland = propDefinition(models.woodland, {
+export const woodland = defineProp(models.woodland, {
   geometryKey: 'model/woodland',
   materialKey: 'model/woodland',
   build: () => woodlandGeometry(),

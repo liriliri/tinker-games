@@ -5,7 +5,7 @@ import { clamp } from '../../../lib/math'
 const _col = new THREE.Color()
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 
 export function tecProBlockGeometry(): THREE.BufferGeometry {
   const k = new Kit(0.5)
@@ -59,7 +59,7 @@ export function tecProMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** TecPro impact block — the red/blue interlocking barrier element. */
-export const tecProBlock = propDefinition(models.tecProBlock, {
+export const tecProBlock = defineProp(models.tecProBlock, {
   geometryKey: 'env/tecpro',
   materialKey: 'env/tecproMat',
   build: tecProBlockGeometry,

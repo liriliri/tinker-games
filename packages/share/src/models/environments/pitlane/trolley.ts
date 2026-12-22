@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 import { pitKitMaterial } from './share/materials'
 
 /** Pit trolley — the wheeled bench with a worktop. */
@@ -32,7 +32,7 @@ export function trolleyGeometry(): THREE.BufferGeometry {
 }
 
 /** Pit trolley — the wheeled bench with a worktop. */
-export const trolley = propDefinition(models.trolley, {
+export const trolley = defineProp(models.trolley, {
   geometryKey: 'env/trolley',
   materialKey: 'env/pitkit',
   build: trolleyGeometry,

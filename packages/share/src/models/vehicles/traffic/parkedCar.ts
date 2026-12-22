@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 export function parkedCarGeometry() {
   const k = new Kit(0.5)
   k.box(1.78, 0.62, 4.28, { y: 0.66 }) // body
@@ -17,7 +17,7 @@ export function parkedCarGeometry() {
   }
   return k.build()
 }
-export const parkedCar = propDefinition(models.parkedCar, {
+export const parkedCar = defineProp(models.parkedCar, {
   geometryKey: 'model/parkedCar',
   materialKey: 'model/parkedCar',
   build: parkedCarGeometry,

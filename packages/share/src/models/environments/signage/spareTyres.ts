@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 import { furnitureMaterial } from './share/materials'
 
 /** Spare tyre stack — the race spare on a low stand. */
@@ -21,7 +21,7 @@ export function spareTyresGeometry(): THREE.BufferGeometry {
 }
 
 /** Spare tyre stack — the race spare on a low stand. */
-export const spareTyres = propDefinition(models.spareTyres, {
+export const spareTyres = defineProp(models.spareTyres, {
   geometryKey: 'env/sparetyres',
   materialKey: 'env/furniture',
   build: spareTyresGeometry,

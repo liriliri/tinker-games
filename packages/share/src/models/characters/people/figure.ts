@@ -8,7 +8,7 @@ import {
 import * as THREE from 'three'
 import { FigureKit, type Section } from './figureKit'
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 // The default spectator waves. Other indices retain the track crew poses.
 export const SKIN_TONES = [0xc59a74, 0x9a6a45, 0xe0b491, 0x74492c, 0xb07f55]
 export const FIGURE_POSES = Object.keys(poseChoices).length
@@ -480,7 +480,7 @@ export function figureMaterial() {
   return m
 }
 
-export const figure = propDefinition<{ pose?: number; detail?: DetailLevel }>(
+export const figure = defineProp<{ pose?: number; detail?: DetailLevel }>(
   models.figure,
   {
     parameters: {

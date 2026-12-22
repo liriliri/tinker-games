@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 import { towerMaterial } from './share/materials'
 
 /** Camera pylon — a tall open lattice mast carrying a camera. */
@@ -47,7 +47,7 @@ export function pylonGeometry(): THREE.BufferGeometry {
 }
 
 /** Camera pylon — a tall open lattice mast carrying a camera. */
-export const pylon = propDefinition(models.pylon, {
+export const pylon = defineProp(models.pylon, {
   geometryKey: 'env/pylon',
   materialKey: 'env/towerMat',
   build: pylonGeometry,

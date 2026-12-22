@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 
 export function tyreBeltGeometry(): THREE.BufferGeometry {
   return new Kit(0.5)
@@ -21,7 +21,7 @@ export function tyreBeltMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** Tyre wall belt — the painted band that runs across the tyre stacks. */
-export const tyreBelt = propDefinition(models.tyreBelt, {
+export const tyreBelt = defineProp(models.tyreBelt, {
   geometryKey: 'env/tyrebelt',
   materialKey: 'env/tyrebeltMat',
   build: tyreBeltGeometry,

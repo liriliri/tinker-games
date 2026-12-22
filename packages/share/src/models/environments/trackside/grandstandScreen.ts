@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 
 export function grandstandScreenGeometry(): THREE.BufferGeometry {
   return new Kit(0.5)
@@ -26,7 +26,7 @@ export function grandstandScreenMaterial(): THREE.MeshStandardMaterial {
 }
 
 /** Grandstand big screen — the frame and legs that carry the video panel. */
-export const grandstandScreen = propDefinition(models.grandstandScreen, {
+export const grandstandScreen = defineProp(models.grandstandScreen, {
   geometryKey: 'env/bigscreen',
   materialKey: 'env/bigscreenMat',
   build: grandstandScreenGeometry,

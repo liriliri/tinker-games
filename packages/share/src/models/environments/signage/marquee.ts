@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
-import { propDefinition } from '../../../lib/models/definition'
+import { defineProp } from '../../defineModel'
 import models from './models'
 
 export function marqueeGeometry(): THREE.BufferGeometry {
@@ -80,7 +80,7 @@ export function marqueeMaterial(): THREE.MeshStandardMaterial {
   })
 }
 
-export const marquee = propDefinition(models.marquee, {
+export const marquee = defineProp(models.marquee, {
   geometryKey: 'env/marquee',
   materialKey: 'env/marqueeMat',
   build: marqueeGeometry,
