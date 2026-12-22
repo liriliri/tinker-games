@@ -571,7 +571,10 @@ export function boardTextures(
             x += pwi
             continue
           }
-          const sp = order[adIdx++ % order.length]
+          const sp =
+            opts.sponsor === undefined
+              ? order[adIdx++ % order.length]
+              : SPONSORS[opts.sponsor % SPONSORS.length]
           // Never repeat a layout back-to-back — a repeated strip reads as one tiled texture.
           let lay = Math.floor(rng() * 6)
           if (lay === used[i - 1]) lay = (lay + 1 + Math.floor(rng() * 5)) % 6
@@ -663,7 +666,7 @@ export function boardTextures(
         oc.imageSmoothingQuality = 'high'
         // Halve the PREVIOUS LEVEL, not a parallel pure chain: 12 MB vs 35 MB.
         oc.drawImage(src, 0, 0, lw, lh)
-        const a = clamp((l - 2) / 2.2, 0, 1)
+        const a = opts.preserveArtwork ? 0 : clamp((l - 2) / 2.2, 0, 1)
         if (a > 0) {
           oc.globalAlpha = a
           for (let i = 0; i < bounds.length; i++) {
@@ -730,6 +733,7 @@ export function boardMaterial(
       side: THREE.FrontSide,
       ...extra,
     })
+    if (opts.preserveArtwork) return m
     m.onBeforeCompile = (shader) => {
       shader.uniforms.uBoardTint = { value: b.tint }
       shader.uniforms.uBoardPanels = { value: opts.panels ?? 8 }

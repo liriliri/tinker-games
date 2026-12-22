@@ -30,8 +30,12 @@ export type ModelParameter = { label: string } & (
 
 export type ModelParameters = Record<string, ModelParameter>
 
-export interface ModelDefinition<Options = void> extends ModelInfo {
+export interface ModelDefinition<
+  Options = void,
+  PreviewOptions = Options,
+> extends ModelInfo {
   ready?: Promise<void>
   parameters?: ModelParameters
   create(options?: Options): ModelInstance
+  createPreview?(options?: PreviewOptions): ModelInstance
 }

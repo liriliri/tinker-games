@@ -11,7 +11,8 @@ export function armcoGateGeometry(): THREE.BufferGeometry {
     .box(0.075, 1.54, 0.11, { y: 0.79, z: -0.095, colour: 0x5a6066 })
     .box(0.15, 0.26, 0.13, { y: 0.74, z: 0.09, colour: 0x9299a0 })
     .box(0.205, 0.17, 0.145, { y: 1.34, colour: 0xd8b02a })
-    .box(0.205, 0.085, 0.15, { y: 1.42, colour: 0x24262a })
+    // The black cap overlaps the yellow collar, so its sides need clearance.
+    .box(0.211, 0.085, 0.15, { y: 1.42, colour: 0x24262a })
     .box(0.1, 0.1, 0.52, { y: 1.02, z: 0.3, colour: 0x878d93 }) // hinge arm
     .build()
 }

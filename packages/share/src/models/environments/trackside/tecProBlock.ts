@@ -2,37 +2,145 @@ import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 import { clamp } from '../../../lib/math'
 
-const _col = new THREE.Color()
-
 import models from './models'
 import { defineProp } from '../../defineModel'
 
+const HEIGHT = 1.2
+const HALF_WIDTH = 0.29
+const NOSE_CENTER = -0.46
+const TAIL = 0.75
+const GROOVES = [0.29, 0.585, 0.88]
+export const TECPRO_BLOCK_PITCH = TAIL - NOSE_CENTER + 0.018
+
+type Outline = THREE.Vector2[]
+
+function arc(
+  center: number,
+  radius: number,
+  reverse: boolean,
+  direction: number,
+) {
+  return Array.from({ length: 13 }, (_, i) => {
+    const t = (i / 12 - 0.5) * Math.PI * (reverse ? -1 : 1)
+    return new THREE.Vector2(
+      center + direction * radius * Math.cos(t),
+      radius * Math.sin(t),
+    )
+  })
+}
+
+function ringsGeometry(rings: THREE.Vector3[][], inward = false) {
+  const count = rings[0].length
+  const positions = rings.flatMap((ring) => ring.flatMap((p) => p.toArray()))
+  const indices: number[] = []
+  for (let j = 0; j < rings.length - 1; j++) {
+    for (let i = 0; i < count; i++) {
+      const a = j * count + i
+      const b = j * count + ((i + 1) % count)
+      const c = a + count
+      const d = b + count
+      if (inward) indices.push(a, c, b, b, c, d)
+      else indices.push(a, b, c, b, d, c)
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(positions, 3),
+  )
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+function cap(outline: Outline, y: number, hole?: Outline) {
+  const toPlan = (p: THREE.Vector2) => new THREE.Vector2(p.x, -p.y)
+  const shape = new THREE.Shape(outline.map(toPlan))
+  if (hole) shape.holes.push(new THREE.Path(hole.map(toPlan)))
+  return new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2).translate(0, y, 0)
+}
+
 export function tecProBlockGeometry(): THREE.BufferGeometry {
+  const outline = [
+    ...arc(NOSE_CENTER, HALF_WIDTH, false, -1),
+    new THREE.Vector2(0.48, HALF_WIDTH),
+    new THREE.Vector2(0.62, HALF_WIDTH),
+    ...arc(TAIL, HALF_WIDTH, true, -1),
+    new THREE.Vector2(0.62, -HALF_WIDTH),
+    new THREE.Vector2(0.48, -HALF_WIDTH),
+  ]
+  const heights = [
+    [0, 0.008],
+    [0.018, 0],
+    ...GROOVES.flatMap((y) => [
+      [y - 0.014, 0],
+      [y - 0.004, 0.012],
+      [y + 0.004, 0.012],
+      [y + 0.014, 0],
+    ]),
+    [HEIGHT - 0.018, 0],
+    [HEIGHT, 0.008],
+  ]
+  const rings = heights.map(([y, depth]) =>
+    outline.map(({ x, y: z }) => {
+      const inset =
+        depth * (y === 0 || y === HEIGHT ? 1 : clamp((0.67 - x) / 0.19, 0, 1))
+      return new THREE.Vector3(
+        x + (x < NOSE_CENTER ? (inset * (NOSE_CENTER - x)) / HALF_WIDTH : 0),
+        y,
+        z * (1 - inset / HALF_WIDTH),
+      )
+    }),
+  )
+  const top = rings[rings.length - 1].map((p) => new THREE.Vector2(p.x, p.z))
+  const pocket = [...arc(-0.31, 0.103, false, -1), ...arc(0.32, 0.103, true, 1)]
+  const floor = pocket.map((p) => p.clone().multiplyScalar(0.95))
+  const pocketY = HEIGHT - 0.022
   const k = new Kit(0.5)
-  const grime = (y: number): number => 0.6 + 0.4 * clamp((y - 0.1) / 0.55, 0, 1)
-  for (const y of [0.32, 0.88]) {
-    k.cyl(0.3, 1.02, 12, { y, rz: Math.PI / 2, colour: 0xffffff, mask: 1 })
-    k.cyl(0.302, 0.34, 12, {
-      y: y - 0.13,
-      rz: Math.PI / 2,
-      colour: _col.setScalar(grime(y - 0.13)).getHex(),
-      mask: 1,
-    })
-  }
-  for (const y of [0.32, 0.88]) {
-    k.cyl(0.305, 0.16, 12, {
-      x: 0.44,
+    .add(ringsGeometry(rings), { mask: 1, dispose: true })
+    .add(cap(top, HEIGHT, pocket), { mask: 1, dispose: true })
+    .add(cap(floor, pocketY), { mask: 1, colour: 0xc2c2c2, dispose: true })
+    .add(
+      ringsGeometry(
+        [
+          floor.map((p) => new THREE.Vector3(p.x, pocketY, p.y)),
+          pocket.map((p) => new THREE.Vector3(p.x, HEIGHT, p.y)),
+        ],
+        true,
+      ),
+      { mask: 1, colour: 0xa8a8a8, dispose: true },
+    )
+    .add(
+      cap(
+        rings[0].map((p) => new THREE.Vector2(p.x, -p.z)),
+        0,
+      ).rotateX(Math.PI),
+      { mask: 1, dispose: true },
+    )
+
+  for (const y of [0.155, 0.66, 1.035]) {
+    k.box(0.005, 0.108, 0.014, {
+      x: NOSE_CENTER - HALF_WIDTH,
       y,
-      rz: Math.PI / 2,
-      colour: 0xb8bab8,
+      colour: 0x292a2c,
     })
   }
-  k.box(1.06, 0.075, 0.68, { y: 1.2, colour: 0xd6d8da })
-  k.box(1.06, 0.055, 0.3, { y: 1.185, colour: 0x2a2d31 })
-  k.box(1.06, 0.11, 0.64, { y: 0.6, colour: 0x2a2d31 })
-  k.box(0.1, 0.3, 0.72, { x: -0.53, y: 0.6, colour: 0x9ba1a7 })
-  k.box(0.1, 0.3, 0.72, { x: 0.53, y: 0.6, colour: 0x9ba1a7 })
-  return k.build()
+
+  const geometry = k.build()
+  const { position, color, aMask } = geometry.attributes
+  for (let i = 0; i < position.count; i++) {
+    if (!aMask.getX(i)) continue
+    const y = position.getY(i)
+    const groove = GROOVES.some((height) => Math.abs(height - y) < 0.005)
+    const factor = (groove ? 0.64 : 1) * (0.73 + 0.27 * clamp(y / 0.55, 0, 1))
+    color.setXYZ(
+      i,
+      color.getX(i) * factor,
+      color.getY(i) * factor,
+      color.getZ(i) * factor,
+    )
+  }
+  return geometry
 }
 
 export function tecProMaterial(): THREE.MeshStandardMaterial {
@@ -64,5 +172,5 @@ export const tecProBlock = defineProp(models.tecProBlock, {
   materialKey: 'env/tecproMat',
   build: tecProBlockGeometry,
   surface: tecProMaterial,
-  tint: { attribute: 'aTec', colour: 0xba3f42 },
+  tint: { attribute: 'aTec', colour: 0xb8b9b8 },
 })

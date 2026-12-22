@@ -34,7 +34,8 @@ export const models = Object.entries(catalogs).flatMap(([path, catalog]) => {
         if (model?.id !== id)
           throw new Error(`Missing model export: ${path}#${key}`)
         await model.ready
-        return { ...model.create(options), parameters: model.parameters }
+        const instance = model.createPreview?.(options) ?? model.create(options)
+        return { ...instance, parameters: model.parameters }
       },
     }
   })

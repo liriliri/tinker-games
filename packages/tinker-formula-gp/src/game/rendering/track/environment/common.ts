@@ -65,6 +65,8 @@ export interface BoardTexturesOptions {
   seed?: number
   height?: number
   mix?: number
+  sponsor?: number
+  preserveArtwork?: boolean
 }
 
 export interface BoardTexturesResult {
@@ -224,14 +226,11 @@ export const CHUNKS = 14
  * Advertising geometry. Board textures are painted as 4:1 panels, so a panel MUST
  * occupy `HOARD_H * 4` metres of world or the typography stretches.
  */
-export const HOARD_H = 1.2
-export const HOARD_PANELS = 15
-export const HOARD_REPEAT = HOARD_H * 4 * HOARD_PANELS // 38.4 m
+export const HOARD_H = 0.9
+export const HOARD_REPEAT = HOARD_H * 4
 
 export const FENCE_POST_SPACING = 12.0
 export const FENCE_TILE = 0.8
-// TecPro element width (1.02 m) plus a 20 mm interlock gap: the pitch a continuous run is laid at.
-export const TECPRO_PITCH = 1.04
 
 export const VERGE_TAIL = 16
 export const CARVE_DEPTH = 0.45

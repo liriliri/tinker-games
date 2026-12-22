@@ -1,5 +1,7 @@
 import type { ModelInfo } from '../../types'
 
+const barrierView = { yaw: -0.3, elevation: 0.16 }
+
 const trackside = {
   category: 'Environments',
   group: 'Trackside',
@@ -7,14 +9,30 @@ const trackside = {
 }
 
 export default {
-  armcoPost: { ...trackside, id: 'armco-post', name: 'Armco Post' },
-  armcoGate: { ...trackside, id: 'armco-gate', name: 'Armco Gate Post' },
+  armcoPost: {
+    ...trackside,
+    id: 'armco-post',
+    name: 'Armco Post',
+    preview: barrierView,
+  },
+  armcoGate: {
+    ...trackside,
+    id: 'armco-gate',
+    name: 'Armco Gate Post',
+    preview: barrierView,
+  },
   debrisFencePost: {
     ...trackside,
     id: 'debris-fence-post',
     name: 'Debris Fence Post',
+    preview: barrierView,
   },
-  tecProBlock: { ...trackside, id: 'tecpro-block', name: 'TecPro Block' },
+  tecProBlock: {
+    ...trackside,
+    id: 'tecpro-block',
+    name: 'TecPro Block',
+    preview: { yaw: -0.55, elevation: 0.28 },
+  },
   tyreStack: { ...trackside, id: 'tyre-stack', name: 'Tyre Stack' },
   tyreBelt: { ...trackside, id: 'tyre-belt', name: 'Tyre Belt' },
   tyreBand: { ...trackside, id: 'tyre-band', name: 'Tyre Band' },

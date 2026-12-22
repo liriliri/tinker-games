@@ -1,20 +1,14 @@
 import { hoardBackTexture } from '../environment/staticTextures'
-import { boardOptions } from '../../textures/boardOptions'
+import { boardOptions, trackBoardKeys } from '../../textures/boardOptions'
 /**
  * Barriers, hoardings, catch fence and tyre walls along the edge of the run-off.
  */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
-import { armcoGateGeometry } from 'tinker-share/models/environments/trackside/armcoGate'
+import { ARMCO_PROFILE } from 'tinker-share/models/environments/trackside/armcoProfile'
+import { tracksidePostParts } from 'tinker-share/models/environments/trackside/tracksidePost'
 import {
-  armcoPostGeometry,
-  armcoPostMaterial,
-} from 'tinker-share/models/environments/trackside/armcoPost'
-import {
-  debrisFencePostGeometry,
-  debrisFencePostMaterial,
-} from 'tinker-share/models/environments/trackside/debrisFencePost'
-import {
+  TECPRO_BLOCK_PITCH,
   tecProBlockGeometry,
   tecProMaterial,
 } from 'tinker-share/models/environments/trackside/tecProBlock'
@@ -48,7 +42,6 @@ import {
   HOARD_H,
   HOARD_REPEAT,
   TECPRO,
-  TECPRO_PITCH,
   TYRES,
   WALL,
   _col,
@@ -71,22 +64,6 @@ export const tracksidePart = {
     const group = new THREE.Group()
     group.name = 'Trackside'
 
-    const armco = [
-      [0.27, 0.0],
-      [0.27, 0.19],
-      [0.13, 0.22],
-    ]
-    for (let k = 0; k < 3; k++) {
-      const b0 = 0.3 + k * 0.29
-      armco.push(
-        [0.11, b0 - 0.02],
-        [0.02, b0 + 0.03],
-        [0.05, b0 + 0.12],
-        [0.02, b0 + 0.21],
-        [0.11, b0 + 0.26],
-      )
-    }
-    armco.push([0.11, 1.19])
     const wallSrc = [
       [0.3, 0.0],
       [0.26, 0.16],
@@ -98,8 +75,8 @@ export const tracksidePart = {
       [0.22, 1.16],
     ]
     const wall: number[][] = []
-    for (let k = 0; k < armco.length; k++) {
-      const f = (k / (armco.length - 1)) * (wallSrc.length - 1)
+    for (let k = 0; k < ARMCO_PROFILE.length; k++) {
+      const f = (k / (ARMCO_PROFILE.length - 1)) * (wallSrc.length - 1)
       const a = wallSrc[Math.floor(f)],
         b = wallSrc[Math.min(wallSrc.length - 1, Math.ceil(f))]
       const t = f - Math.floor(f)
@@ -160,14 +137,10 @@ export const tracksidePart = {
       m.customProgramCacheKey = () => 'apex-armco-joints-weather'
       return m
     })
-    // The 4:1 texture panels must land unstretched: `1 / HOARD_REPEAT` is the
-    // only u scale that keeps the artwork from mirroring, and it cannot be
-    // nothing or the barrier disappears.
-    const hoardMat = boardMaterial(
-      'env/hoardingMat',
-      'env/boardTrack',
-      boardOptions['env/boardTrack'],
+    const hoardMaterials = trackBoardKeys.map((key) =>
+      boardMaterial(`${key}/material`, key, boardOptions[key]),
     )
+    const sponsorSamples = Math.max(1, Math.round(72 / c.step))
     const hoardBackMat = assets.material('env/hoardingBack', () => {
       const t = hoardBackTexture()
       t.repeat.set(HOARD_REPEAT / 1.2, 1)
@@ -260,7 +233,12 @@ export const tracksidePart = {
       const i0 = ch * per
       const i1 = Math.min(n, i0 + per)
       const rail: MeshBucket = { pos: [], uv: [], col: [], idx: [], base: 0 }
-      const ad: MeshBucket = { pos: [], uv: [], idx: [], base: 0 }
+      const ads = hoardMaterials.map((): MeshBucket => ({
+        pos: [],
+        uv: [],
+        idx: [],
+        base: 0,
+      }))
       const fen: MeshBucket = { pos: [], uv: [], idx: [], base: 0 }
       const frail: MeshBucket = { pos: [], uv: [], col: [], idx: [], base: 0 }
 
@@ -285,7 +263,7 @@ export const tracksidePart = {
             t: sm.tangent,
             r: sm.right,
             s: arc,
-            sa: idx * c.step,
+            sa: i * c.step,
             type: this.corr.type[ix],
             i: idx,
           }
@@ -343,25 +321,37 @@ export const tracksidePart = {
             rail,
             rows,
             (row: TrackRibbonRow) => {
-              const src = row.type === WALL ? wall : armco
+              const src = row.type === WALL ? wall : ARMCO_PROFILE
               return src.map((p) => [p[0], p[1], 1.6, p[1] * 3.2])
             },
             true,
           )
-          // The hoarding runs along -tangent, i.e. u must DECREASE with s; the
-          // left-hand barrier is the mirror case and takes +u.
+          // Keep the boards in front of the rail profile, with readable UVs on both sides.
           const uAd = (side > 0 ? -1 : 1) / HOARD_REPEAT
-          emit(
-            ad,
-            rows,
-            () => [
-              [-0.03, 1.16, uAd, 0, true],
-              [0.05, 1.16 + HOARD_H, uAd, 1, true],
-            ],
-            false,
-          )
+          const boardBottom = 0.16
+          const boardOffset = -0.035
+          for (let start = 0; start < rows.length - 1;) {
+            const section = Math.floor(rows[start].i / sponsorSamples)
+            let end = start + 1
+            while (
+              end < rows.length - 1 &&
+              Math.floor(rows[end].i / sponsorSamples) === section
+            ) {
+              end++
+            }
+            emit(
+              ads[section % ads.length],
+              rows.slice(start, end + 1),
+              () => [
+                [boardOffset, boardBottom, uAd, 0, true],
+                [boardOffset, boardBottom + HOARD_H, uAd, 1, true],
+              ],
+              false,
+            )
+            start = end
+          }
           const uF = 1 / FENCE_TILE
-          const y0 = 1.16 + HOARD_H
+          const y0 = 1.14
           emit(
             fen,
             rows,
@@ -406,24 +396,21 @@ export const tracksidePart = {
                 gate: (row.i * c.step) % 34 < c.step,
               })
             }
-            /**
-             * TECPRO PITCH. `sArc % 1.04 < c.step` looked like a 1.04 m pitch
-             * and was in fact "every sample": `c.step` is 2.0 m, so the modulo
-             * always passed. One 1.02 m element every 2.0 m is a row of
-             * isolated
-             * bollards, which is exactly how the `wide` foreground read. A
-             * TecPro wall is a CONTINUOUS interlocking run, so step along the
-             * row and lay elements end to end.
-             */
-            if (row.type === TECPRO) {
-              const nPer = Math.max(1, Math.round(c.step / TECPRO_PITCH))
-              for (let t = 0; t < nPer; t++) {
+            if (row.type === TECPRO && row.s < (i1 - i0) * c.step) {
+              const start = sArc - c.step / 2
+              const end = sArc + c.step / 2
+              // Assign each module to the nearest track sample without changing its pitch.
+              for (
+                let block = Math.ceil(start / TECPRO_BLOCK_PITCH);
+                block * TECPRO_BLOCK_PITCH < end;
+                block++
+              ) {
                 tec.push({
                   p: row.p,
                   sm: c.samples[row.i],
                   side,
-                  k: row.i,
-                  along: (t - (nPer - 1) / 2) * (c.step / nPer),
+                  k: block,
+                  along: block * TECPRO_BLOCK_PITCH - sArc,
                 })
               }
             }
@@ -460,7 +447,9 @@ export const tracksidePart = {
         if (colour) this.barriers.push(mesh)
       }
       mk(rail, railMat, true, 'Barrier', true)
-      mk(ad, hoardMat, false, 'Hoarding', true, hoardBackMat)
+      ads.forEach((ad, i) =>
+        mk(ad, hoardMaterials[i], false, 'Hoarding', true, hoardBackMat),
+      )
       mk(fen, fenceMat, false, 'CatchFence', false)
       mk(frail, fenceRailMat, false, 'CatchFenceRails', false)
     }
@@ -477,9 +466,10 @@ export const tracksidePart = {
    */
 
   _railPosts(this: Environment, list: RailPostPlacement[]): THREE.Group {
-    const geo = assets.geometry('env/railpost', armcoPostGeometry)
-    const mat = assets.material('env/railpost', armcoPostMaterial)
-    const gateGeo = assets.geometry('env/railgate', armcoGateGeometry)
+    const { geometry: geo, material: mat } = tracksidePostParts({
+      type: 'armco',
+    })
+    const { geometry: gateGeo } = tracksidePostParts({ type: 'armco-gate' })
     const group = new THREE.Group()
     group.name = 'BarrierPosts'
     const line = list.filter((o) => !o.gate)
@@ -519,14 +509,16 @@ export const tracksidePart = {
    */
 
   _fencePosts(this: Environment, list: TracksidePost[]): THREE.InstancedMesh {
-    const geo = assets.geometry('env/fencepost', debrisFencePostGeometry)
-    const mat = assets.material('env/fencepost', debrisFencePostMaterial)
+    const { geometry: geo, material: mat } = tracksidePostParts({
+      type: 'debris-fence',
+    })
     const inst = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length))
     inst.castShadow = true
     inst.receiveShadow = true
     for (let i = 0; i < list.length; i++) {
       const o = list[i]
-      this._faceTrack(o.sm, o.side, _q)
+      // The fence post is authored with its brace along local +Z, away from the track.
+      this._faceTrack(o.sm, -o.side, _q)
       _m.compose(o.p, _q, _one)
       inst.setMatrixAt(i, _m)
     }
@@ -535,16 +527,6 @@ export const tracksidePart = {
     inst.name = 'FencePosts'
     return inst
   },
-  /**
-   * TecPro. These were unweathered primary red and blue at full saturation,
-   * evenly spaced and yaw-aligned — the most saturated objects in an otherwise
-   * desaturated frame, reading as toy building blocks.
-   *
-   * Fixed three ways: the base colours are pulled ~28 % out of saturation and
-   * down in value, a grime ramp darkens the bottom third, and each block takes
-   * ±0.15 m of spacing jitter and ±3 degrees of yaw.
-   */
-
   _tecpro(this: Environment, list: TecproPlacement[]): THREE.InstancedMesh {
     const geo = assets.geometry('env/tecpro', tecProBlockGeometry)
     const mat = assets.material('env/tecproMat', tecProMaterial)
@@ -556,16 +538,15 @@ export const tracksidePart = {
     for (let i = 0; i < list.length; i++) {
       const o = list[i]
       this._faceTrack(o.sm, o.side, _q)
-      _q.multiply(_qb.setFromAxisAngle(UP, (rng() - 0.5) * 0.055))
+      _q.multiply(_qb.setFromAxisAngle(UP, (rng() - 0.5) * 0.015))
       _v.copy(o.p)
         .addScaledVector(o.sm.right, -o.side * (0.44 + (rng() - 0.5) * 0.055))
-        // The block's top has to stay inside the 20 mm interlock.
-        .addScaledVector(o.sm.tangent, (o.along ?? 0) + (rng() - 0.5) * 0.045)
+        .addScaledVector(o.sm.tangent, o.along ?? 0)
       _m.compose(_v, _q, _one)
       inst.setMatrixAt(i, _m)
       // Each block is sun-bleached by its own amount; colour runs in blocks of
       // ~6 m, as real batches of blocks do.
-      _col.setHex(Math.floor(o.k / 6) % 2 ? 0xba3f42 : 0x2b5ba6)
+      _col.setHex(Math.floor(o.k / 6) % 2 ? 0xba3f42 : 0xc8c8c5)
       _col.offsetHSL(0, -0.16 * rng(), (rng() - 0.5) * 0.09)
       tecCol[i * 3] = _col.r
       tecCol[i * 3 + 1] = _col.g

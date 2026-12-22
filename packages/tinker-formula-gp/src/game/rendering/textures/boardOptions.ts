@@ -1,8 +1,12 @@
 import { TRACK_WIDTH } from '../track/circuit/layout'
-import {
-  HOARD_PANELS,
-  type BoardTexturesOptions,
-} from '../track/environment/common'
+import type { BoardTexturesOptions } from '../track/environment/common'
+
+export const trackBoardKeys = [
+  'env/boardTrackA',
+  'env/boardTrackB',
+  'env/boardTrackC',
+] as const
+const trackBoard = { panels: 1, aspect: 4, height: 192, preserveArtwork: true }
 
 export const boardOptions = {
   'env/boardStand': { panels: 5, aspect: 3.75, seed: 19, height: 192 },
@@ -20,11 +24,7 @@ export const boardOptions = {
     seed: 88,
     height: 176,
   },
-  'env/boardTrack': {
-    panels: HOARD_PANELS,
-    aspect: 4,
-    seed: 7,
-    height: 192,
-    mix: 0.17,
-  },
+  [trackBoardKeys[0]]: { ...trackBoard, sponsor: 0 },
+  [trackBoardKeys[1]]: { ...trackBoard, sponsor: 1 },
+  [trackBoardKeys[2]]: { ...trackBoard, sponsor: 2 },
 } satisfies Record<string, BoardTexturesOptions>
