@@ -61,4 +61,12 @@ export default {
     ownership: 'owned',
     preview: { normalScale: 1.2 },
   },
+  turf: {
+    id: 'turf',
+    name: 'Turf',
+    category: 'terrain',
+    type: 'photo',
+    ownership: 'owned',
+    preview: { normalScale: 1, tiles: 2 },
+  },
 } as const satisfies Record<string, TextureInfo>

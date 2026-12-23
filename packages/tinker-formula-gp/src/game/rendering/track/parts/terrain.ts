@@ -6,8 +6,8 @@ import { assets } from 'tinker-share/models/vehicles/formula1'
 import { GRANDSTAND_WIDTH } from 'tinker-share/models/environments/trackside/grandstandModule'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { trackAsphalt } from '../../textures/surfaceOptions'
-import { grassGround } from 'tinker-share/textures/terrain/grassGround'
 import { gravel } from 'tinker-share/textures/terrain/gravel'
+import { turf } from 'tinker-share/textures/terrain/turf'
 import {
   makeRng,
   hashSeed,
@@ -58,10 +58,8 @@ export interface TerrainGrid {
   z: number[]
 }
 
-function grassGroundMaps() {
-  return assets.maps('env/grassGroundMaps', () =>
-    grassGround.create({ anisotropy: 8 }),
-  )
+function turfMaps() {
+  return assets.maps('env/turfMaps', () => turf.create({ anisotropy: 8 }))
 }
 
 export function terrainCell(axis: number[], value: number): number {
@@ -603,7 +601,7 @@ export const terrainPart = {
     const mat = assets.material('env/grass', () =>
       turfGrade.apply(
         new THREE.MeshStandardMaterial({
-          ...grassGroundMaps(),
+          ...turfMaps(),
           vertexColors: true,
           roughness: 1,
           metalness: 0,
@@ -928,7 +926,7 @@ varying float vEdge;`,
     const mat = assets.material('env/verge', () =>
       turfGrade.apply(
         new THREE.MeshStandardMaterial({
-          ...grassGroundMaps(),
+          ...turfMaps(),
           vertexColors: true,
           roughness: 1,
           metalness: 0,
