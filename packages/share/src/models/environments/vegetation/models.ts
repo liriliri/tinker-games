@@ -6,6 +6,24 @@ export default {
     category: 'Environments',
     group: 'Vegetation',
   },
+  ashShrub: {
+    name: 'Ash-leaf Shrub',
+    id: 'ash-shrub',
+    category: 'Environments',
+    group: 'Vegetation',
+  },
+  aspenShrub: {
+    name: 'Aspen-leaf Shrub',
+    id: 'aspen-shrub',
+    category: 'Environments',
+    group: 'Vegetation',
+  },
+  pineShrub: {
+    name: 'Pine Shrub',
+    id: 'pine-shrub',
+    category: 'Environments',
+    group: 'Vegetation',
+  },
   hedge: {
     name: 'Hedge',
     id: 'hedge',

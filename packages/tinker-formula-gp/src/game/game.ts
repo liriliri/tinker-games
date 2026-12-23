@@ -54,7 +54,6 @@ import type { RaceSnapshot as SessionRaceSnapshot } from './types'
 
 import { applyWakes } from './car/vehicle'
 import { clamp } from 'tinker-share/lib/math'
-import { isInstancedMesh, isMesh } from '../lib/three'
 
 const FIXED_DT = 1 / 60
 
@@ -152,9 +151,9 @@ class CarLOD {
     if (set && set.wheels) {
       for (const w of set.wheels) {
         for (const o of w.spinGroup.children) {
-          if (!isMesh(o) && !isInstancedMesh(o)) continue
+          if (!(o instanceof THREE.Mesh)) continue
           if (o === w.marbles) {
-            marbles.push(o as THREE.InstancedMesh)
+            marbles.push(w.marbles)
             continue
           }
           if (o.material === w.tyreMat) {
@@ -169,12 +168,13 @@ class CarLOD {
           addCaster(o, 1)
         }
         for (const o of w.steerPivot.children) {
-          if (!isMesh(o) || o === w.blurPlane) continue
+          if (!(o instanceof THREE.Mesh) || o === w.blurPlane) continue
           hideAtDistance(o)
         }
       }
       // Suspension linkage: per-link aerofoils (high) or one merged mesh (low).
-      for (const o of set.group.children) if (isMesh(o)) addCaster(o, 0)
+      for (const o of set.group.children)
+        if (o instanceof THREE.Mesh) addCaster(o, 0)
     }
 
     const t: LODTable = { closeParts, marbles, casters, set }
@@ -483,7 +483,7 @@ function chunkMesh(
 
   const baseTris = (geo.index ? geo.index.count : pos.count) / 3
 
-  if (isInstancedMesh(mesh)) {
+  if (mesh instanceof THREE.InstancedMesh) {
     const n = mesh.count
     const rule = sceneryRule(mesh)
     if (!rule && (n < 16 || baseTris * n < CHUNK_MIN_TRIS)) return null
@@ -528,7 +528,7 @@ function chunkMesh(
     return out
   }
 
-  if (!isMesh(mesh) || baseTris < CHUNK_MIN_TRIS) return null
+  if (baseTris < CHUNK_MIN_TRIS) return null
   const nTris = baseTris | 0
   const idx = geo.index
   const cx = new Float32Array(nTris),
@@ -579,9 +579,9 @@ function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
     after = 0
   for (const root of roots) {
     root.updateMatrixWorld(true)
-    const jobs: THREE.Object3D[] = []
+    const jobs: THREE.Mesh[] = []
     root.traverse((o) => {
-      if (!isMesh(o) && !isInstancedMesh(o)) return
+      if (!(o instanceof THREE.Mesh)) return
       if (!o.visible || !o.parent?.visible) return
       let cur: THREE.Object3D | null = o
       while (cur && cur !== root.parent) {
@@ -592,7 +592,7 @@ function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
     })
     for (const o of jobs) {
       before++
-      const parts = chunkMesh(o as THREE.Mesh | THREE.InstancedMesh)
+      const parts = chunkMesh(o)
       if (!parts) {
         after++
         continue
@@ -600,7 +600,7 @@ function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
       replaced++
       after += parts.length
       log.push(
-        `${o.name || '?'}${isInstancedMesh(o) ? `[${o.count}]` : ''}->${parts.length}`,
+        `${o.name || '?'}${o instanceof THREE.InstancedMesh ? `[${o.count}]` : ''}->${parts.length}`,
       )
       for (const p of parts) {
         p.name = o.name
@@ -629,14 +629,14 @@ function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
   for (const root of roots) {
     root.updateMatrixWorld(true)
     root.traverse((o) => {
-      if (!isMesh(o) && !isInstancedMesh(o)) return
-      const rule = isInstancedMesh(o) ? sceneryRule(o) : undefined
+      if (!(o instanceof THREE.Mesh)) return
+      const rule = o instanceof THREE.InstancedMesh ? sceneryRule(o) : undefined
       const fadeDepth = o.userData.fadeDepth as number | undefined
       if (!o.castShadow && !rule && !fadeDepth) return
       // Measure an InstancedMesh through its own `boundingSphere`, not the
       // geometry's: the geometry's is one instance at the local origin.
       let local: THREE.Sphere | null = null
-      if (isInstancedMesh(o)) {
+      if (o instanceof THREE.InstancedMesh) {
         if (!o.boundingSphere) o.computeBoundingSphere()
         local = o.boundingSphere
       } else if (o.geometry) {
@@ -735,8 +735,6 @@ export class Engine {
 
   /** Static world meshes with a cached world-space shadow sphere. */
   _worldChunks: WorldChunk[]
-  _autoDriver: AIDriver | null
-  _autopilot: boolean
   /** Latched by the first manual shift. */
   _manualGearbox: boolean
   /** `?fogk=` extinction scale. */
@@ -783,8 +781,6 @@ export class Engine {
 
     this.fog = null
     this._worldChunks = []
-    this._autoDriver = null
-    this._autopilot = false
     this._manualGearbox = false
     this._fogK = undefined
     this._fogH = undefined
@@ -890,6 +886,7 @@ export class Engine {
     this.entries = this.gridForDriver(config?.driver ?? 0)
     this.selectedLivery = config?.livery ?? 0
     this.field = new OpponentField({
+      barriers: this.environment.barrierContacts,
       circuit: this.circuit,
       scene: this.scene,
       entries: this.entries,
@@ -1014,9 +1011,7 @@ export class Engine {
     this._target.position = this.player.model.group.position
     this._target.quaternion = this.player.model.group.quaternion
     this._target.driver = this.player.model.driver.root
-    this._autoDriver = null
     this._manualGearbox = false
-    this._autopilot = false
     this._camCut = true
   }
 
@@ -1103,19 +1098,11 @@ export class Engine {
     const staged = this.session.staging
     if (!staged) {
       const s = this.input.state
-      const humanActive =
-        Math.abs(s.steer) > 0.02 ||
-        s.throttle > 0.02 ||
-        s.brake > 0.02 ||
-        s.drs ||
-        s.ers
-
-      const shiftUp = this.input.actions.shiftUp
-      const shiftDown = this.input.actions.shiftDown
+      const { shiftUp, shiftDown } = this.input.actions
       if (shiftUp || shiftDown) this._manualGearbox = true
 
-      if (humanActive || ((shiftUp || shiftDown) && !this._autopilot)) {
-        player.setControls({
+      player.setPlayerControls(
+        {
           steer: s.steer,
           throttle: s.throttle,
           brake: s.brake,
@@ -1125,14 +1112,10 @@ export class Engine {
           autoGearbox: !this._manualGearbox,
           shiftUp,
           shiftDown,
-        })
-        player.drsActive = s.drs && player.drsAvailable
-        this._autopilot = false
-      } else if (!this._autopilot) {
-        this._autopilot = true
-        this._manualGearbox = false
-      }
-      if (this._autopilot) this._driveAutopilot(dt)
+        },
+        dt,
+      )
+      player.drsActive = s.drs && player.drsAvailable
     }
 
     this.input.endFrame()
@@ -1149,21 +1132,6 @@ export class Engine {
 
     this.simTime += dt
     this.stats.simMs = performance.now() - t0
-  }
-
-  /** Attract-mode driver for the player car. The same AI the opponents use, so the game always shows a convincing lap with no input. */
-  _driveAutopilot(dt: number): void {
-    if (!this._autoDriver) {
-      this._autoDriver = new AIDriver({
-        vehicle: this.player.vehicle,
-        circuit: this.circuit,
-        profile: this.field.profile,
-        skill: 0.985,
-        seed: 999,
-        name: 'PLAYER',
-      })
-    }
-    this._autoDriver.update(dt, this.field.activeCars)
   }
 
   /** Per-render-frame visual updates (interpolation-friendly, no physics). */

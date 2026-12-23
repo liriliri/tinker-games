@@ -703,6 +703,7 @@ export class Vehicle {
   _mfLong: MfCalibration
   _shiftTimer = 0
   _shiftLock = 0
+  private reverseHold = 0
   _tcCut = 0
   _absRelease = [0, 0, 0, 0]
   _headingErr = 0
@@ -820,6 +821,7 @@ export class Vehicle {
     this._lastS = this.trackS
     this.trackLateral = lateral
     this.setControls(NEUTRAL_CONTROLS)
+    this.reverseHold = 0
 
     this.heave = 0
     this.heaveVel = 0
@@ -861,6 +863,34 @@ export class Vehicle {
 
   setControls(c: Partial<VehicleControls>): void {
     Object.assign(this.controls, c)
+  }
+
+  setPlayerControls(controls: VehicleControls, dt: number): void {
+    this.setControls(controls)
+    const { autoGearbox, throttle, brake } = controls
+    if (!autoGearbox) {
+      this.reverseHold = 0
+      return
+    }
+
+    const stopped = this.speed <= 0.5
+    if (this.gear > 0) {
+      this.reverseHold =
+        stopped && brake > 0.15 && throttle < 0.05 ? this.reverseHold + dt : 0
+      if (this.reverseHold < 0.3) return
+      this._engageGear(-1, -1)
+      this.reverseHold = 0
+    }
+
+    if (throttle > 0.05 && brake < 0.05 && stopped) {
+      this._engageGear(1, 1)
+    } else if (throttle > 0.05) {
+      this.controls.throttle = 0
+      this.controls.brake = Math.max(throttle, brake)
+    } else {
+      this.controls.throttle = brake
+      this.controls.brake = 0
+    }
   }
 
   setAssists(a: Partial<AssistsConfig>): void {
@@ -1109,7 +1139,8 @@ export class Vehicle {
       }
       this.wheelOmega[i] = omega
       this.wheelSpin[i] += omega * h
-      this.lockup[i] = clamp(-kappa - 0.12, 0, 1) * (bt > 50 ? 1 : 0)
+      this.lockup[i] =
+        clamp(-kappa * (vLong < 0 ? -1 : 1) - 0.12, 0, 1) * (bt > 50 ? 1 : 0)
 
       // ---- resolve into the body frame -------------------------------------
       const bfx = fx * cd - fy * sd
@@ -1383,11 +1414,15 @@ export class Vehicle {
 
   // -- powertrain ------------------------------------------------------------
 
+  _driveRatio(gear = this.gear): number {
+    const { gearRatios, finalDrive } = this.cfg
+    return (gear < 0 ? -gearRatios[0] : gearRatios[gear - 1]) * finalDrive
+  }
+
   _gearedRpm(gear: number = this.gear): number {
-    const cfg = this.cfg
-    const ratio = cfg.gearRatios[gear - 1] * cfg.finalDrive
+    const ratio = this._driveRatio(gear)
     const rearOmega = (this.wheelOmega[2] + this.wheelOmega[3]) * 0.5
-    return (Math.abs(rearOmega) * ratio * 60) / (2 * Math.PI)
+    return (Math.abs(rearOmega * ratio) * 60) / (2 * Math.PI)
   }
 
   _roadRpm(gear: number = this.gear): number {
@@ -1410,8 +1445,11 @@ export class Vehicle {
 
   _powertrain(h: number): number {
     const cfg = this.cfg
-    const throttle = clamp(this.controls.throttle, 0, 1)
-    const ratio = cfg.gearRatios[this.gear - 1] * cfg.finalDrive
+    const ratio = this._driveRatio()
+    const reversing = ratio < 0
+    const throttle =
+      clamp(this.controls.throttle, 0, 1) *
+      (reversing ? clamp((8 - this.speed) / 2, 0, 1) : 1)
 
     // 0, so the wheels never turn, so `geared` stays 0. Measured before the
     // fix: bit-identical — `lock` saturates at 1 above ~35 km/h) or a
@@ -1437,7 +1475,7 @@ export class Vehicle {
 
     this._shiftTimer = Math.max(0, this._shiftTimer - h)
     this._shiftLock = Math.max(0, this._shiftLock - h)
-    if (this.controls.autoGearbox) {
+    if (this.controls.autoGearbox && !reversing) {
       if (this._shiftLock === 0) {
         const roadRpm = this._roadRpm()
         if (roadRpm > cfg.shiftRpm && this.gear < cfg.gearRatios.length)
@@ -1459,7 +1497,7 @@ export class Vehicle {
         this._shiftLock === 0
       )
         this._shift(1)
-      if (this.controls.shiftDown && this.gear > 1 && this._shiftLock === 0)
+      if (this.controls.shiftDown && this.gear > 0 && this._shiftLock === 0)
         this._shift(-1)
     }
     this.controls.shiftUp = this.controls.shiftDown = false
@@ -1490,6 +1528,7 @@ export class Vehicle {
 
     // ---- ERS ---------------------------------------------------------------
     const wantDeploy =
+      !reversing &&
       (this.controls.ers || throttle > 0.85) &&
       this.ers > 0 &&
       this.ersLapDeployed < cfg.ersDeployPerLapJ &&
@@ -1528,7 +1567,11 @@ export class Vehicle {
     // so with the shipped medium assist the ECU could only ever take away 46 % of
     const tc = this.cfg.assists.traction
     if (tc > 0) {
-      const slip = Math.max(this.slipRatio[2], this.slipRatio[3])
+      const direction = Math.sign(ratio)
+      const slip = Math.max(
+        this.slipRatio[2] * direction,
+        this.slipRatio[3] * direction,
+      )
       const target = cfg.peakSlipRatio * lerp(1.55, 1.08, tc)
       const over = clamp((slip - target) / (cfg.peakSlipRatio * 0.9), 0, 1)
       this._tcCut = lerp(this._tcCut, over, 1 - Math.exp(-h * lerp(22, 60, tc)))
@@ -1540,8 +1583,17 @@ export class Vehicle {
   }
 
   _shift(dir: number): void {
-    const next = clamp(this.gear + dir, 1, this.cfg.gearRatios.length)
-    if (next === this.gear) return
+    const changesDirection =
+      (this.gear === 1 && dir < 0) || (this.gear < 0 && dir > 0)
+    if (changesDirection && (this.speed > 0.5 || this.controls.throttle > 0.05))
+      return
+    const next = changesDirection
+      ? -this.gear
+      : clamp(this.gear + dir, -1, this.cfg.gearRatios.length)
+    if (next !== this.gear) this._engageGear(next, dir)
+  }
+
+  private _engageGear(next: number, dir: number): void {
     this.gear = next
     this._shiftTimer = this.cfg.shiftTime
     this._shiftLock = this.cfg.shiftTime + 0.06
@@ -1552,7 +1604,8 @@ export class Vehicle {
   _differential(driveTorque: number): number {
     const cfg = this.cfg
     const dOmega = this.wheelOmega[2] - this.wheelOmega[3]
-    const ramp = driveTorque >= 0 ? cfg.diffPowerRamp : cfg.diffCoastRamp
+    const ramp =
+      driveTorque * this.gear >= 0 ? cfg.diffPowerRamp : cfg.diffCoastRamp
     const capacity = cfg.diffPreload + Math.abs(driveTorque) * ramp
     return clamp(-dOmega * cfg.diffViscous, -capacity, capacity)
   }
@@ -1575,7 +1628,9 @@ export class Vehicle {
 
       if (abs > 0 && t > 0) {
         const over = clamp(
-          (-this.slipRatio[i] - cfg.peakSlipRatio * 1.1) / 0.1,
+          (-this.slipRatio[i] * (this.u < 0 ? -1 : 1) -
+            cfg.peakSlipRatio * 1.1) /
+            0.1,
           0,
           1,
         )
@@ -1731,6 +1786,11 @@ export class Vehicle {
     this.position.z += dz
     this._cg.x += dx
     this._cg.z += dz
+  }
+
+  syncContact(dt: number): void {
+    this._beginStep()
+    this._endStep(dt)
   }
 
   _updateCg(): void {

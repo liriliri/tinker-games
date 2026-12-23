@@ -1,0 +1,388 @@
+import * as THREE from 'three'
+import { assets } from '../../../lib/models/assets'
+import { mergeGeometries } from '../../../lib/models/geometry'
+import { makeRng } from '../../../lib/textures/noise'
+import { createInstance, defineModel } from '../../defineModel'
+import type { ModelInfo } from '../../types'
+
+export interface TreeProfile {
+  seed: number
+  crownBase: number
+  spread: number
+  clusterSize: number
+  trunkRadius: number
+  branchCount: number
+  conifer?: boolean
+  shrub?: boolean
+}
+
+type PreviewOptions = Partial<
+  Omit<TreeProfile, 'conifer' | 'shrub'> & { height: number }
+>
+
+interface Limb {
+  start: THREE.Vector3
+  end: THREE.Vector3
+  baseRadius: number
+  tipRadius: number
+}
+
+interface CrownCluster {
+  center: THREE.Vector3
+  size: number
+  angle: number
+  shade: number
+}
+
+const UP = new THREE.Vector3(0, 1, 0)
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
+
+function growTree(profile: TreeProfile) {
+  const random = makeRng(profile.seed)
+  const limbs: Limb[] = []
+  const crown: CrownCluster[] = []
+  const trunk = [
+    new THREE.Vector3(),
+    new THREE.Vector3(0.17, 3.4, -0.11),
+    new THREE.Vector3(-0.16, 6.1, 0.16),
+    new THREE.Vector3(0.12, 8.9, 0.05),
+  ]
+
+  function limb(
+    start: THREE.Vector3,
+    end: THREE.Vector3,
+    baseRadius: number,
+    tipRadius: number,
+  ) {
+    limbs.push({ start, end, baseRadius, tipRadius })
+  }
+
+  function cluster(center: THREE.Vector3, size: number) {
+    crown.push({
+      center,
+      size: size * (0.85 + random() * 0.3),
+      angle: random() * Math.PI * 2,
+      shade: 0.78 + random() * 0.2,
+    })
+  }
+
+  if (profile.shrub) {
+    // Shrub stems emerge at ground level and fan outward into overlapping crowns.
+    for (let i = 0; i < profile.branchCount; i++) {
+      const angle = i * GOLDEN_ANGLE + random() * 0.5
+      const direction = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle))
+      const reach = profile.spread * (0.6 + random() * 0.4)
+      const rise = (profile.conifer ? 2.1 : 2.8) + random() * 1.45
+      const base = direction.clone().multiplyScalar(0.12 + random() * 0.28)
+      const bend = base.clone().addScaledVector(direction, reach * 0.48)
+      bend.y = profile.crownBase + rise * 0.48
+      const tip = base.clone().addScaledVector(direction, reach)
+      tip.y = profile.crownBase + rise
+      const radius = profile.trunkRadius * (0.65 + random() * 0.35)
+      limb(base, bend, radius, radius * 0.62)
+      limb(bend, tip, radius * 0.62, radius * 0.1)
+      cluster(tip, profile.clusterSize)
+      for (const side of [-1, 1]) {
+        const yaw = angle + side * (0.6 + random() * 0.36)
+        const twig = bend
+          .clone()
+          .add(
+            new THREE.Vector3(
+              Math.cos(yaw) * reach * 0.45,
+              rise * (0.2 + random() * 0.24),
+              Math.sin(yaw) * reach * 0.45,
+            ),
+          )
+        limb(bend, twig, radius * 0.3, radius * 0.05)
+        cluster(twig, profile.clusterSize * 0.87)
+      }
+    }
+    return { limbs, crown }
+  }
+
+  const trunkTaper = [1, 0.69, 0.39, 0.04]
+  for (let i = 1; i < trunk.length; i++) {
+    limb(
+      trunk[i - 1],
+      trunk[i],
+      profile.trunkRadius * trunkTaper[i - 1],
+      profile.trunkRadius * trunkTaper[i],
+    )
+  }
+
+  const conifer = profile.conifer === true
+  const crownDepth = Math.min(
+    conifer ? 6.8 : 4.3,
+    trunk[3].y - 0.25 - profile.crownBase,
+  )
+  for (let i = 0; i < profile.branchCount; i++) {
+    const level = i / (profile.branchCount - 1)
+    const angle = i * GOLDEN_ANGLE + random() * 0.45
+    const y = profile.crownBase + level * crownDepth
+    const lower = y < trunk[1].y ? 0 : y < trunk[2].y ? 1 : 2
+    const t = (y - trunk[lower].y) / (trunk[lower + 1].y - trunk[lower].y)
+    const start = trunk[lower].clone().lerp(trunk[lower + 1], t)
+    const reach =
+      profile.spread *
+      (conifer
+        ? 1 - 0.84 * level
+        : 0.5 + 0.5 * Math.sin(Math.PI * (0.22 + level * 0.75)))
+    const direction = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle))
+    const bend = start.clone().addScaledVector(direction, reach * 0.55)
+    bend.y += conifer ? -0.23 + level * 0.43 : 0.45 + random() * 0.4
+    const end = bend.clone().addScaledVector(direction, reach * 0.45)
+    end.y += conifer ? 0.13 + random() * 0.28 : 0.54 + random() * 0.32
+    const radius = profile.trunkRadius * (0.53 - 0.27 * level)
+    limb(start, bend, radius, radius * 0.65)
+    limb(bend, end, radius * 0.65, radius * 0.12)
+    const clusterSize = profile.clusterSize * (conifer ? 1 - level * 0.55 : 1)
+    cluster(end, clusterSize)
+
+    for (const side of [-1, 1]) {
+      const yaw = angle + side * (0.55 + random() * 0.42)
+      const twig = bend
+        .clone()
+        .add(
+          new THREE.Vector3(
+            Math.cos(yaw),
+            (conifer ? 0.24 : 0.8) + random() * 0.45,
+            Math.sin(yaw),
+          ).multiplyScalar(reach * 0.4),
+        )
+      limb(bend, twig, radius * 0.31, radius * 0.07)
+      cluster(twig, clusterSize * 0.9)
+    }
+  }
+
+  cluster(trunk[3], profile.clusterSize * (conifer ? 0.46 : 0.9))
+  return { limbs, crown }
+}
+
+function bakeTree(limbs: Limb[], crown: CrownCluster[], far: boolean) {
+  const branches = limbs.map(({ start, end, baseRadius, tipRadius }) => {
+    const axis = end.clone().sub(start)
+    const length = axis.length()
+    const geometry = new THREE.CylinderGeometry(
+      tipRadius,
+      baseRadius,
+      length,
+      far ? 3 : 6,
+      1,
+      true,
+    )
+      .applyQuaternion(
+        new THREE.Quaternion().setFromUnitVectors(UP, axis.normalize()),
+      )
+      .translate(
+        (start.x + end.x) / 2,
+        (start.y + end.y) / 2,
+        (start.z + end.z) / 2,
+      )
+    const uv = geometry.attributes.uv
+    for (let i = 0; i < uv.count; i++)
+      uv.setY(i, (start.y + uv.getY(i) * length) / 1.4)
+    return geometry
+  })
+  const cards: THREE.BufferGeometry[] = []
+  const colors: number[] = []
+  for (const { center, size, angle, shade } of crown) {
+    for (let face = 0; face < (far ? 1 : 2); face++) {
+      const card = new THREE.PlaneGeometry(size, size * 0.88)
+        .rotateX(face === 0 ? 0.26 : -0.42)
+        .rotateY(angle + (face * Math.PI) / 2)
+        .translate(center.x, center.y, center.z)
+      cards.push(card)
+      for (let i = 0; i < 4; i++) {
+        const light = shade * (i < 2 ? 1 : 0.88)
+        colors.push(light, light, light)
+      }
+    }
+  }
+  const leaves = mergeGeometries(cards)
+  leaves.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  const wood = mergeGeometries(branches)
+  for (const geometry of [...branches, ...cards]) geometry.dispose()
+  return { branches: wood, leaves }
+}
+
+function scaleTree(geometry: ReturnType<typeof bakeTree>, scale: number): void {
+  geometry.branches.scale(scale, scale, scale)
+  geometry.leaves.scale(scale, scale, scale)
+}
+
+function heightScale(geometry: ReturnType<typeof bakeTree>, height: number) {
+  geometry.leaves.computeBoundingBox()
+  return height / geometry.leaves.boundingBox!.max.y
+}
+
+function treeTexture(
+  url: string,
+  colorSpace: THREE.ColorSpace,
+  repeat = false,
+) {
+  return assets.get(
+    `model/tree/texture/${url}`,
+    () => {
+      const loader = new THREE.TextureLoader()
+      let map!: THREE.Texture
+      const ready = new Promise<void>((resolve, reject) => {
+        map = loader.load(url, () => resolve(), undefined, reject)
+      })
+      map.colorSpace = colorSpace
+      map.anisotropy = 4
+      if (repeat) map.wrapS = map.wrapT = THREE.RepeatWrapping
+      return { map, ready }
+    },
+    ({ map }) => map.dispose(),
+  )
+}
+
+interface TreeSpeciesOptions {
+  profile: TreeProfile
+  height?: number
+  leaves: string
+  barkColor: string
+  barkNormal: string
+}
+
+export function createTreeSpecies(
+  info: ModelInfo,
+  { profile, height = 10, leaves, barkColor, barkNormal }: TreeSpeciesOptions,
+) {
+  const leafTexture = () => treeTexture(leaves, THREE.SRGBColorSpace)
+  const barkMap = () => treeTexture(barkColor, THREE.SRGBColorSpace, true)
+  const barkNormals = () => treeTexture(barkNormal, THREE.NoColorSpace, true)
+
+  async function ready() {
+    await Promise.all([
+      leafTexture().ready,
+      barkMap().ready,
+      barkNormals().ready,
+    ])
+  }
+
+  function barkMaterial() {
+    return new THREE.MeshStandardMaterial({
+      map: barkMap().map,
+      normalMap: barkNormals().map,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      roughness: 0.96,
+    })
+  }
+
+  function leafMaterial() {
+    return new THREE.MeshStandardMaterial({
+      map: leafTexture().map,
+      vertexColors: true,
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
+      roughness: 0.95,
+    })
+  }
+
+  function geometries() {
+    return assets.get(
+      `model/tree/${info.id}`,
+      () => {
+        const { limbs, crown } = growTree(profile)
+        const near = bakeTree(limbs, crown, false)
+        const far = bakeTree(limbs, crown, true)
+        const scale = heightScale(near, height)
+        scaleTree(near, scale)
+        scaleTree(far, scale)
+        return { near, far }
+      },
+      ({ near, far }) => {
+        for (const { branches, leaves } of [near, far]) {
+          branches.dispose()
+          leaves.dispose()
+        }
+      },
+    )
+  }
+
+  const model = defineModel({
+    ...info,
+    parameters: {
+      height: {
+        label: 'Height (m)',
+        initial: height,
+        min: profile.shrub ? 0.3 : 3,
+        max: profile.shrub ? 5 : 24,
+        step: 0.1,
+      },
+      crownBase: {
+        label: 'Crown base',
+        initial: profile.crownBase,
+        min: profile.shrub ? 0 : 1.5,
+        max: profile.shrub ? 2 : 6.5,
+        step: 0.05,
+      },
+      spread: {
+        label: 'Branch spread',
+        initial: profile.spread,
+        min: 1,
+        max: 6,
+        step: 0.05,
+      },
+      branchCount: {
+        label: 'Main branches',
+        initial: profile.branchCount,
+        min: 3,
+        max: 32,
+        step: 1,
+      },
+      trunkRadius: {
+        label: profile.shrub ? 'Stem radius' : 'Trunk radius',
+        initial: profile.trunkRadius,
+        min: profile.shrub ? 0.04 : 0.08,
+        max: profile.shrub ? 0.35 : 0.65,
+        step: 0.01,
+      },
+      clusterSize: {
+        label: 'Leaf cluster size',
+        initial: profile.clusterSize,
+        min: 0.5,
+        max: 4,
+        step: 0.05,
+      },
+      seed: {
+        label: 'Seed',
+        initial: profile.seed,
+        min: 0,
+        max: 65535,
+        step: 1,
+      },
+    },
+    get ready() {
+      return ready()
+    },
+    create(options?: PreviewOptions) {
+      const geometry = options
+        ? buildPreviewTree({ ...profile, ...options }, options.height ?? height)
+        : geometries().near
+      const branches = new THREE.Mesh(
+        geometry.branches,
+        assets.material(`model/tree/bark/${barkColor}`, barkMaterial),
+      )
+      const leaves = new THREE.Mesh(
+        geometry.leaves,
+        assets.material(`model/tree/leaves/${info.id}`, leafMaterial),
+      )
+      branches.castShadow = branches.receiveShadow = true
+      leaves.castShadow = leaves.receiveShadow = true
+      return createInstance(new THREE.Group().add(branches, leaves), {
+        origin: 'ground',
+        owned: (mesh) => (options ? [mesh.geometry] : []),
+      })
+    },
+  })
+  return { model, geometries, ready, barkMaterial, leafMaterial }
+}
+
+function buildPreviewTree(profile: TreeProfile, height: number) {
+  const { limbs, crown } = growTree(profile)
+  const geometry = bakeTree(limbs, crown, false)
+  scaleTree(geometry, heightScale(geometry, height))
+  return geometry
+}

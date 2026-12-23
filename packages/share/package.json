@@ -40,6 +40,7 @@
     "./models/characters/people/*": "./src/models/characters/people/*.ts",
     "./models/vehicles/traffic/*": "./src/models/vehicles/traffic/*.ts",
     "./models/environments/city/*": "./src/models/environments/city/*.ts",
+    "./models/environments/tree/*": "./src/models/environments/tree/*.ts",
     "./models/environments/vegetation/*": "./src/models/environments/vegetation/*.ts"
   },
   "devDependencies": {

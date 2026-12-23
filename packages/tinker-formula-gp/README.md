@@ -42,6 +42,8 @@ Play directly in [browser](https://tinker.liriliri.io/games/formula-gp/), or ins
 | Skip formation lap | `Space`                           | —                                      |
 | Pause              | `P` or `Esc`                      | —                                      |
 
+With the automatic gearbox, keep holding brake after stopping to reverse. Press throttle to stop reversing and drive forward again. With manual gears, shift down from first while stopped and off the throttle, then use the throttle to reverse.
+
 Use the arrow keys and `Enter` in the main and pause menus. Click options in Setup or Settings. Settings offers four graphics quality levels. English and Simplified Chinese follow the system language.
 
 ## Credits

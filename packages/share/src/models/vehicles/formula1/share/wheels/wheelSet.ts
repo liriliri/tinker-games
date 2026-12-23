@@ -443,11 +443,13 @@ export class WheelSet {
     let fastest = 0
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i]
-      const d = Math.abs(angles[i] - w.spin)
+      // Forward is local -Z, so positive travel rolls around local -X.
+      const angle = -angles[i]
+      const d = Math.abs(angle - w.spin)
       w.prevSpin = w.spin
-      w.spin = angles[i]
-      w.spinGroup.rotation.x = angles[i]
-      w.deformation.uSpin.value = angles[i]
+      w.spin = angle
+      w.spinGroup.rotation.x = angle
+      w.deformation.uSpin.value = angle
       if (d < 3) fastest = Math.max(fastest, d)
     }
     this._autoBlur = clamp((fastest - 0.55) / 1.5, 0, 1)

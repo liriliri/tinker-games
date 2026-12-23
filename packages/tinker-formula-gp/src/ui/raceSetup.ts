@@ -1,6 +1,11 @@
 import { t } from 'tinker-share/lib/i18n'
 import { fullGrid } from '../game/car/teams'
-import { DIFFICULTIES } from '../game/rules'
+import {
+  DIFFICULTIES,
+  LIVERY_LABELS,
+  RACE_LAPS,
+  STARTING_GRID_OPTIONS,
+} from '../game/rules'
 import type { Circuit } from '../game/rendering/track/circuit'
 import type { FrontEndConfig } from '../game/types'
 import { MenuPanel, renderOption, type MenuActions } from './menuPanel'
@@ -30,7 +35,7 @@ export class RaceSetup extends MenuPanel {
 
           <div class="row"><div class="lab">${t('livery')}</div>
             <div class="opts" data-group="livery">
-              ${['liveryWorks', 'liveryHeritage', 'liverySpecial'].map((l, i) => renderOption(i, t(l), i === c.livery)).join('')}
+              ${LIVERY_LABELS.map((l, i) => renderOption(i, t(l), i === c.livery)).join('')}
             </div></div>
 
           <div class="row"><div class="lab">${t('circuit')}</div>
@@ -48,25 +53,20 @@ export class RaceSetup extends MenuPanel {
                 .join('')}
             </div></div>
 
+          <div class="row"><div class="lab">${t('drivingAids')}</div><div class="opts" data-group="assists">
+            ${renderOption('1', t('on'), c.assists)}${renderOption('0', t('off'), !c.assists)}
+          </div></div>
+
           <div class="row"><div class="lab">${t('raceDistance')}</div>
             <div class="opts" data-group="laps">
-              ${[5, 10, 15, 24, 36, 50].map((n) => renderOption(n, `${n} ${t('laps')}`, n === c.laps)).join('')}
+              ${RACE_LAPS.map((n) => renderOption(n, `${n} ${t('laps')}`, n === c.laps)).join('')}
             </div></div>
 
           <div class="row"><div class="lab">${t('startingGrid')}</div>
             <div class="opts" data-group="gridSlot">
-              ${(
-                [
-                  [0, 'autoGrid'],
-                  [1, 'pole'],
-                  [5, 'gridP5'],
-                  [10, 'gridP10'],
-                  [16, 'gridP16'],
-                  [20, 'gridLast'],
-                ] as Array<[number, string]>
-              )
-                .map(([v, l]) => renderOption(v, t(l), v === c.gridSlot))
-                .join('')}
+              ${STARTING_GRID_OPTIONS.map(([v, l]) =>
+                renderOption(v, t(l), v === c.gridSlot),
+              ).join('')}
             </div></div>
         </div>
         <div class="foot">

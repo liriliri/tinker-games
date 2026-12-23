@@ -7,6 +7,17 @@ import type { DifficultyDef, SessionDef, TyreSpec, SessionType } from './types'
 export const POINTS: number[] = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]
 export const FASTEST_LAP_POINT = 1
 
+export const RACE_LAPS = [3, 5, 10, 15, 24]
+export const STARTING_GRID_OPTIONS: ReadonlyArray<readonly [number, string]> = [
+  [0, 'autoGrid'],
+  [1, 'pole'],
+  [5, 'gridP5'],
+  [10, 'gridP10'],
+  [16, 'gridP16'],
+  [20, 'gridLast'],
+]
+export const LIVERY_LABELS = ['liveryWorks', 'liveryHeritage', 'liverySpecial']
+
 /** 80 km/h, the pit-lane limit. */
 export const PIT_SPEED_LIMIT = 80 / 3.6
 

@@ -13,7 +13,6 @@
   "author": "surunzi",
   "type": "commonjs",
   "devDependencies": {
-    "@dgreenheck/ez-tree": "^1.1.0",
     "@types/howler": "^2.2.13",
     "@types/three": "^0.185.4",
     "howler": "^2.2.4",
@@ -24,6 +23,6 @@
     "three": "^0.185.1",
     "tinker-api-types": "^0.3.0",
     "typescript": "^5.8.3",
-    "vite": "^5.4.19"
+    "vite": "~8.4.0"
   }
 }

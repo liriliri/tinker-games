@@ -54,8 +54,8 @@ export const LAYOUT = {
   towerRows: 5, // window of rows around the player (+ the leader)
   timingW: 252,
   timingH: 160,
-  barW: 660,
-  barH: 88,
+  gaugeSize: 132,
+  gaugeGap: 64,
   mini: 168,
   tyreW: 188,
   tyreH: 114,

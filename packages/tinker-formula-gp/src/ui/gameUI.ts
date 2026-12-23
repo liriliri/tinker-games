@@ -2,7 +2,7 @@ import type { Circuit } from '../game/rendering/track/circuit'
 import Component from 'licia/Component'
 import { t } from 'tinker-share/lib/i18n'
 import { randomEntryIndex } from '../game/car/teams'
-import { DEFAULT_QUALITY } from '../game/rendering/quality'
+import { loadPrefs, savePrefs } from '../lib/storage'
 import type { RaceSession } from '../game/session'
 import type { FrontEndConfig } from '../game/types'
 import { HUD } from './hud'
@@ -32,6 +32,7 @@ export class GameUI extends Component {
     select: (group, value, element) => this._set(group, value, element),
     setVolume: (volume) => {
       this.config.volume = volume
+      savePrefs(this.config)
       this.engine?.audio?.setMasterVolume?.(volume)
     },
   }
@@ -167,14 +168,7 @@ export class GameUI extends Component {
     this.config = {
       sessionType: 'race',
       driver: 0,
-      livery: 0,
-      difficulty: 'pro',
-      laps,
-      gridSlot: 0, // 0 = use the seeded starting grid
-      hud: true,
-      volume: 0.7,
-      assists: true,
-      quality: DEFAULT_QUALITY,
+      ...loadPrefs(laps),
     }
 
     window.addEventListener('keydown', this.onKeyDown)
@@ -272,6 +266,7 @@ export class GameUI extends Component {
     const container = el.closest('[data-group]')!
     for (const o of container.querySelectorAll('.opt')) o.classList.remove('on')
     el.classList.add('on')
+    savePrefs(this.config)
     this._applyLive(group)
   }
 
@@ -283,9 +278,6 @@ export class GameUI extends Component {
     switch (group) {
       case 'hud':
         e.hud?.setVisible?.(c.hud && !this.visible)
-        break
-      case 'assists':
-        this.session.setAssists(c.assists)
         break
       case 'quality':
         e.setQuality(c.quality)

@@ -4,12 +4,10 @@ import { grassBlade } from 'tinker-share/textures/terrain/grassBlade'
 import { facade as facadeTexture } from 'tinker-share/textures/scenic/facade'
 import type { TreeMassOptions } from 'tinker-share/textures/terrain/treeMass'
 import { grassTuft } from 'tinker-share/shaders/environment/grassTuft'
-import {
-  bushGeometry,
-  hedgeGeometry,
-  woodlandGeometry,
-  grassClumpGeometry,
-} from 'tinker-share/models/environments/vegetation'
+import { bushGeometry } from 'tinker-share/models/environments/vegetation/bush'
+import { hedgeGeometry } from 'tinker-share/models/environments/vegetation/hedge'
+import { woodlandGeometry } from 'tinker-share/models/environments/vegetation/woodland'
+import { grassClumpGeometry } from 'tinker-share/models/environments/vegetation/grassClump'
 import {
   parkedCarGeometry,
   coachGeometry,

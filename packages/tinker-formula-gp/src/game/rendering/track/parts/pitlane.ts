@@ -379,6 +379,9 @@ export const pitlanePart = {
       this._alongTrack(sm, _q)
       _m.compose(_v, _q, _one)
       wall.setMatrixAt(i, _m)
+      const dx = sm.tangent.x * 3.05
+      const dz = sm.tangent.z * 3.05
+      this.barrierContacts.add(_v.x - dx, _v.z - dz, _v.x + dx, _v.z + dz, 0.27)
 
       const smB = c.sampleAt(sStart + (i + 1) * 6.1)
       const u0 = (i % PW_PANELS) / PW_PANELS,

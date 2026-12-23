@@ -30,7 +30,7 @@ async function init() {
   root.append(uiContainer)
   const ui = new GameUI(uiContainer)
 
-  const laps = 24
+  const laps = 3
   let game: Engine | undefined
   const raceCanvas = document.createElement('canvas')
   raceCanvas.id = 'stage'

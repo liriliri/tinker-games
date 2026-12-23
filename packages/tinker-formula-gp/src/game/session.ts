@@ -446,7 +446,6 @@ export class RaceSession {
   }
 
   private _placeOnGrid(): void {
-    if (this.engine) this.engine._autoDriver = null
     this.gridOrder.forEach((carIndex, slotIndex) => {
       const slot = this.circuit.gridSlot(slotIndex)
       const car = this.cars[carIndex]
@@ -479,10 +478,9 @@ export class RaceSession {
     const order = this.gridOrder
     this._placeOnGrid()
 
-    // The formation lap is staged over the last ~1.1 km — the part television
-    // shows — keeping it to about half a minute.
+    // Show a short approach to the grid before the start sequence.
     this.formationLaps = opts.formation === false ? 0 : 1
-    const runIn = Math.min(this.circuit.length - 40, 1150)
+    const runIn = Math.min(this.circuit.length - 40, 240)
     this._formation = {
       t: 0,
       total: runIn,
@@ -653,12 +651,12 @@ export class RaceSession {
     const total = f.total
     const remaining = total - f.dist
     const ramp = Math.min(1, 0.55 + f.t / 3.0)
-    const slow = clamp(remaining / 170, 0.1, 1)
+    const slow = clamp(remaining / 65, 0.1, 1)
     const leadSpeed = LEAD_PACE * ramp * slow
     f.dist = Math.min(total, f.dist + leadSpeed * dt)
     const toGrid = total - f.dist
     const pole = c.gridSlot(0).s
-    const spread = clamp(toGrid / 260, 0, 1)
+    const spread = clamp(toGrid / 180, 0, 1)
 
     this.gridOrder.forEach((carIndex, slotIndex) => {
       const car = this.cars[carIndex]
@@ -673,7 +671,7 @@ export class RaceSession {
         1.5 *
         clamp(remaining / total, 0, 1) *
         Math.min(1, f.t)
-      const blend = clamp((remaining - 40) / 170, 0, 1)
+      const blend = clamp((remaining - 20) / 140, 0, 1)
       const lat = lerp(slot.lateral, c.racingLineOffset(s) + weave, blend)
       this._kinematic(
         car,
@@ -897,6 +895,8 @@ export class RaceSession {
     tCross: number,
   ): void {
     const prevSector = (k + 2) % 3
+    // Backing over a timing line and crossing it again cannot advance the lap.
+    if (st.timingArmed && st.sector !== prevSector) return
 
     if (st.timingArmed && st.sectorStart > 0) {
       const t = tCross - st.sectorStart
@@ -1226,6 +1226,7 @@ export class RaceSession {
   }
 
   _buildStrategy(st: RaceCarState, laps: number): StrategyPlan {
+    if (laps < 6) return { stops: [] }
     const start = st.compound
     const stops = laps > 26 ? 2 : 1
     // Two-stoppers go softer as the fuel comes off; a one-stopper takes the
@@ -1423,7 +1424,7 @@ export class RaceSession {
             penaltyHold: Math.max(0, st.penalty - st.penaltyServed),
             t: 0,
           }
-          st.pit = true
+          st.pit = car.inPit = true
           st.pitRequested = false
           this._say('pitEntry', 'msgPitLimiter')
         }
@@ -1512,7 +1513,7 @@ export class RaceSession {
           speed: PIT_SPEED_LIMIT,
         })
         st.pitState = null
-        st.pit = false
+        st.pit = car.inPit = false
         this._setWheelOffset(car, 0)
         return
       }

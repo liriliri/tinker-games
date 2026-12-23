@@ -27,9 +27,6 @@ export class SettingsMenu extends MenuPanel {
           <div class="row"><div class="lab">${t('hud')}</div><div class="opts" data-group="hud">
             ${renderOption('1', t('hudBroadcast'), c.hud)}${renderOption('0', t('off'), !c.hud)}
           </div></div>
-          <div class="row"><div class="lab">${t('drivingAids')}</div><div class="opts" data-group="assists">
-            ${renderOption('1', t('on'), c.assists)}${renderOption('0', t('off'), !c.assists)}
-          </div></div>
           <div class="row"><div class="lab">${t('volume')}</div>
             <div class="slider"><input type="range" min="0" max="100" value="${Math.round(c.volume * 100)}" data-slider="volume">
               <div class="val num">${Math.round(c.volume * 100)}</div></div></div>

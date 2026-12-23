@@ -85,15 +85,15 @@ export class TitleScene {
     studio.dispose()
     this.car.scale.setScalar(1.15)
     this.car.rotation.y = 1.15
-    const key = new THREE.DirectionalLight(0xffeee6, 3.4)
+    const key = new THREE.DirectionalLight(0xfffaf5, 3.4)
     key.position.set(4, 7, 5)
-    const rim = new THREE.DirectionalLight(0x81acff, 3)
+    const rim = new THREE.DirectionalLight(0xcdd7e5, 3)
     rim.position.set(-4, 2, -3)
     this.scene.add(
       this.car,
       key,
       rim,
-      new THREE.HemisphereLight(0xd0dfff, 0x332335, 2),
+      new THREE.HemisphereLight(0xe4e7ec, 0x35363a, 2),
     )
     this.ready = texturesReady.then(() => {
       const entry = withLivery(fullGrid()[driver], livery)

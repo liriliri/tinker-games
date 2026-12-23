@@ -245,7 +245,6 @@ export interface RaceEngine {
   field: OpponentField
   environment: RaceEnvironment | null
   circuit: RaceCircuit
-  _autoDriver?: { launched?: boolean; launchTimer?: number } | null
   frozen?: boolean
   rig: RigLike
   hud?: HudLike | null

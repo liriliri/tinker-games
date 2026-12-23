@@ -317,6 +317,19 @@ export const tracksidePart = {
         }
 
         for (const rows of runs) {
+          for (let i = 1; i < rows.length; i++) {
+            const a = rows[i - 1]
+            const b = rows[i]
+            const aOffset = a.type === TYRES ? -1.4 * side : 0
+            const bOffset = b.type === TYRES ? -1.4 * side : 0
+            this.barrierContacts.add(
+              a.p.x + a.r.x * aOffset,
+              a.p.z + a.r.z * aOffset,
+              b.p.x + b.r.x * bOffset,
+              b.p.z + b.r.z * bOffset,
+              0.18,
+            )
+          }
           emit(
             rail,
             rows,

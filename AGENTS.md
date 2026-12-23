@@ -89,7 +89,7 @@ npm run build    # Build (dist/)
 
 - 2D games: Phaser 3
 - 3D games: Three.js
-- Build: Vite 5
+- Build: Vite 8
 - Language: TypeScript 5
 
 ## Notes

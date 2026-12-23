@@ -11,6 +11,8 @@
  * mirrored and silently corrupts `setFromRotationMatrix`.
  */
 import * as THREE from 'three'
+import { loadBroadleafTextures } from 'tinker-share/models/environments/tree/broadleafTree'
+import { BarrierContacts } from '../../../car/contact'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
 
 import type {
@@ -43,6 +45,7 @@ export class Environment {
   rng: Rng
   grandstands: THREE.Object3D[]
   barriers: THREE.Object3D[]
+  readonly barrierContacts = new BarrierContacts()
   animated: { value: number }[]
   crowd?: THREE.InstancedMesh
   readonly gantries: { dispose(): void }[] = []
@@ -97,6 +100,7 @@ export class Environment {
     this.group.add(this._buildTowers())
     this.group.add(this._buildTracksideFurniture())
     await step('loadingScenery')
+    await loadBroadleafTextures('oak', 'ash')
     this.group.add(this._buildSpectatorEstate())
     this.group.add(this._buildGrassTufts())
     this.group.add(this._buildTrees())

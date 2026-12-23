@@ -2,7 +2,6 @@ import { surfaceOptions } from '../textures/surfaceOptions'
 /** Cockpit interior — wheel, dash, mirrors and the visor aperture. */
 import * as THREE from 'three'
 import { clamp } from 'tinker-share/lib/math'
-import { isMesh, isPoints } from '../../../lib/three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { carbonFibre } from 'tinker-share/textures/materials/carbonFibre'
 import { fabric } from 'tinker-share/textures/materials/fabric'
@@ -331,7 +330,7 @@ export class CockpitInterior {
 
     for (const o of [this.group, this.visor]) {
       o.traverse((n) => {
-        if (!isMesh(n)) return
+        if (!(n instanceof THREE.Mesh)) return
         n.castShadow = false
         n.receiveShadow = n !== this.visor
         n.frustumCulled = false
@@ -572,7 +571,7 @@ export class CockpitInterior {
       this._mirrorHide = []
       const hide = this._mirrorHide
       scene.traverse((n) => {
-        if (isPoints(n)) hide.push(n)
+        if (n instanceof THREE.Points) hide.push(n)
       })
     }
     const hidden = this._mirrorHide!
@@ -697,7 +696,7 @@ export class CockpitInterior {
 
   dispose(): void {
     this.group.traverse((n) => {
-      if (isMesh(n)) n.geometry.dispose()
+      if (n instanceof THREE.Mesh) n.geometry.dispose()
     })
     this.visor.geometry.dispose()
     for (const k in this.mats) this.mats[k as keyof CockpitMaterials].dispose()

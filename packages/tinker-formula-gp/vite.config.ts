@@ -5,22 +5,22 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        onlyExplicitManualChunks: true,
-        // Keep stable rendering code cacheable across changes to race logic.
-        manualChunks(id) {
-          if (id.includes('/three/build/three.core')) return 'three-core'
-          if (id.includes('/three/build/')) return 'three-renderer'
-          if (id.includes('/three/examples/')) return 'three-addons'
-          if (id.includes('/share/src/')) return 'shared'
-          if (
-            id.includes('/tinker-formula-gp/src/game/rendering/track/') ||
-            /\/rendering\/textures\/(boardOptions|surfaceOptions|vegetationOptions)\.ts$/.test(
-              id,
-            )
-          )
-            return 'track'
+        strictExecutionOrder: true,
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          // Keep stable rendering code cacheable across changes to race logic.
+          groups: [
+            { name: 'three-core', test: /\/three\/build\/three\.core/ },
+            { name: 'three-renderer', test: /\/three\/build\// },
+            { name: 'three-addons', test: /\/three\/examples\// },
+            { name: 'shared', test: /\/share\/src\// },
+            {
+              name: 'track',
+              test: /\/tinker-formula-gp\/src\/game\/rendering\/track\/|\/rendering\/textures\/(boardOptions|surfaceOptions|vegetationOptions)\.ts$/,
+            },
+          ],
         },
       },
     },

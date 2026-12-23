@@ -14,6 +14,8 @@ import {
   type VehicleCircuitSample,
 } from './vehicle'
 
+import { HULL, circleHit, type BarrierContacts } from './contact'
+
 const CAR_HALF_WIDTH = 1.0
 const EDGE_MARGIN = 0.1 // F1 cars genuinely put a wheel on the paint
 
@@ -1156,13 +1158,8 @@ export class AIDriver {
   }
 }
 
-const HULL = [
-  { z: -2.05, r: 0.74 },
-  { z: -0.15, r: 1.0 },
-  { z: 1.8, r: 1.0 },
-]
-
 interface OpponentFieldOptions {
+  barriers?: BarrierContacts
   circuit: AICircuit
   scene: THREE.Object3D
   entries: GridEntry[]
@@ -1172,6 +1169,8 @@ interface OpponentFieldOptions {
 }
 
 export class OpponentField {
+  private readonly barriers?: BarrierContacts
+  private readonly contacts = new Set<Vehicle>()
   circuit: AICircuit
   scene: THREE.Object3D
   cars: OpponentCar[]
@@ -1188,8 +1187,10 @@ export class OpponentField {
     playerIndex = 0,
     playerLivery = 0,
     detail = 'medium',
+    barriers,
   }: OpponentFieldOptions) {
     this.circuit = circuit
+    this.barriers = barriers
     this.scene = scene
     this.cars = []
     this.playerIndex = playerIndex
@@ -1277,27 +1278,32 @@ export class OpponentField {
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i]
       const ai = c.ai
+      if (c.inPit) {
+        if (ai) this._stepPit(c, dt)
+        continue
+      }
       if (ai) {
         ai.distance = c.distance
-        if (c.inPit) {
-          this._stepPit(c, dt)
-          continue
-        }
         ai.stalledTime =
           ai.launched && c.vehicle.speed < 1 ? ai.stalledTime + dt : 0
-        if (ai.stalledTime > 3) this._recoverStalled(ai)
+        if (ai.stalledTime > 3 && this._recoverStalled(ai))
+          c.previousPosition.copy(c.vehicle.position)
         ai.update(dt, cars)
       }
       c.vehicle.step(dt)
     }
 
+    this.contacts.clear()
+    this._resolveBarriers()
     this._separate()
+    this._resolveBarriers()
+    for (const car of this.contacts) car.syncContact(dt)
     this._trackProgress(dt)
   }
 
   // A spun car can pin an entire queue against the barrier. Rejoin at the same
   // lap distance only when there is a clear lane and no fast approach.
-  private _recoverStalled(ai: AIDriver): void {
+  private _recoverStalled(ai: AIDriver): boolean {
     const v = ai.vehicle
     const edge = this.circuit.halfWidth - 1.5
     const side = Math.sign(v.trackLateral) || 1
@@ -1325,8 +1331,9 @@ export class OpponentField {
       ai.launched = false
       ai.launchTimer = ai.stalledTime = ai.tactical = 0
       ai.attackTimer = ai.defendTimer = ai._steer = ai._brake = ai._throttle = 0
-      return
+      return true
     }
+    return false
   }
 
   _trackProgress(_dt?: number): void {
@@ -1452,62 +1459,93 @@ export class OpponentField {
 
   // -- contact --------------------------------------------------------------
 
+  private _resolveBarriers(): void {
+    if (!this.barriers) return
+    for (const car of this.activeCars) {
+      if (car.inPit) continue
+      const { x, z } = car.previousPosition
+      if (this.barriers.resolve(car.vehicle, x, z))
+        this.contacts.add(car.vehicle)
+    }
+  }
+
   _separate(): void {
     const cars = this.activeCars
     for (let i = 0; i < cars.length; i++) {
-      const A = cars[i].vehicle
-      if (cars[i].inPit) continue
-      const ca = Math.cos(A.yaw),
-        sa = Math.sin(A.yaw)
+      const a = cars[i]
+      if (a.inPit) continue
+      const A = a.vehicle
+      const ca = Math.cos(A.yaw)
+      const sa = Math.sin(A.yaw)
       for (let j = i + 1; j < cars.length; j++) {
-        const B = cars[j].vehicle
-        if (cars[j].inPit) continue
-        const dxc = B.position.x - A.position.x,
-          dzc = B.position.z - A.position.z
-        if (dxc * dxc + dzc * dzc > 64) continue // 8 m broad phase
-        const cb = Math.cos(B.yaw),
-          sb = Math.sin(B.yaw)
+        const b = cars[j]
+        if (b.inPit) continue
+        const B = b.vehicle
+        if (Math.abs(B.position.y - A.position.y) > 2) continue
+        const dx = B.position.x - A.position.x
+        const dz = B.position.z - A.position.z
+        const px = b.previousPosition.x - a.previousPosition.x
+        const pz = b.previousPosition.z - a.previousPosition.z
+        if (
+          Math.min(dx, px) > 7 ||
+          Math.max(dx, px) < -7 ||
+          Math.min(dz, pz) > 7 ||
+          Math.max(dz, pz) < -7
+        )
+          continue
+        const cb = Math.cos(B.yaw)
+        const sb = Math.sin(B.yaw)
 
-        for (let m = 0; m < HULL.length; m++) {
-          const hm = HULL[m]
-          for (let k = 0; k < HULL.length; k++) {
-            const hk = HULL[k]
-            const dx = B.position.x + sb * hk.z - (A.position.x + sa * hm.z)
-            const dz = B.position.z + cb * hk.z - (A.position.z + ca * hm.z)
-            const d2 = dx * dx + dz * dz
-            const minD = hm.r + hk.r
-            if (d2 >= minD * minD) continue
-
-            const d = Math.sqrt(d2)
-            // Coincident centres need a stable separation normal as well.
-            const nx = d > 1e-4 ? dx / d : ca
-            const nz = d > 1e-4 ? dz / d : -sa
-            const push = (minD - d + 0.01) * 0.5
-            A.displace(-nx * push, -nz * push)
-            B.displace(nx * push, nz * push)
-
-            const avx = -sa * A.u + ca * A.v,
-              avz = -ca * A.u - sa * A.v
-            const bvx = -sb * B.u + cb * B.v,
-              bvz = -cb * B.u - sb * B.v
-            const vn = (bvx - avx) * nx + (bvz - avz) * nz
-            if (vn < 0) {
-              const jimp = -1.15 * vn * 0.5
-              const ax = avx - nx * jimp,
-                az = avz - nz * jimp
-              const bx = bvx + nx * jimp,
-                bz = bvz + nz * jimp
-              A.u = -sa * ax - ca * az
-              A.v = ca * ax - sa * az
-              B.u = -sb * bx - cb * bz
-              B.v = cb * bx - sb * bz
-              // m/I ratio (~0.84) — the honest value spins a car off a light rub.
-              const UPSET = 0.16
-              A.yawRate -= hm.z * jimp * (nx * ca - nz * sa) * UPSET
-              B.yawRate += hk.z * jimp * (nx * cb - nz * sb) * UPSET
-            }
+        let contact: ReturnType<typeof circleHit>
+        let armA = 0
+        let armB = 0
+        for (const hm of HULL) {
+          for (const hk of HULL) {
+            const ox = sb * hk.z - sa * hm.z
+            const oz = cb * hk.z - ca * hm.z
+            const hit = circleHit(
+              px + ox,
+              pz + oz,
+              dx + ox,
+              dz + oz,
+              hm.r + hk.r,
+              ca,
+              -sa,
+            )
+            if (
+              !hit ||
+              (contact &&
+                (hit.time > contact.time ||
+                  (hit.time === contact.time && hit.depth <= contact.depth)))
+            )
+              continue
+            contact = hit
+            armA = hm.z
+            armB = hk.z
           }
         }
+        if (!contact) continue
+
+        const { nx, nz, depth } = contact
+        const push = (depth + 0.01) * 0.5
+        A.displace(-nx * push, -nz * push)
+        B.displace(nx * push, nz * push)
+        this.contacts.add(A)
+        this.contacts.add(B)
+
+        const avx = -sa * A.u + ca * A.v
+        const avz = -ca * A.u - sa * A.v
+        const bvx = -sb * B.u + cb * B.v
+        const bvz = -cb * B.u - sb * B.v
+        const vn = (bvx - avx) * nx + (bvz - avz) * nz
+        if (vn >= 0) continue
+        const impulse = -1.15 * vn * 0.5
+        A.u += (sa * nx + ca * nz) * impulse
+        A.v -= (ca * nx - sa * nz) * impulse
+        B.u -= (sb * nx + cb * nz) * impulse
+        B.v += (cb * nx - sb * nz) * impulse
+        A.yawRate -= armA * impulse * (nx * ca - nz * sa) * 0.16
+        B.yawRate += armB * impulse * (nx * cb - nz * sb) * 0.16
       }
     }
   }

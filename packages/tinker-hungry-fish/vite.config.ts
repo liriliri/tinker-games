@@ -5,6 +5,12 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    rollupOptions: { output: { manualChunks: { three: ['three'] } } },
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: 'three', test: /\/node_modules\/three\// }],
+        },
+      },
+    },
   },
 })
