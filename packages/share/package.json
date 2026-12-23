@@ -11,6 +11,7 @@
   "exports": {
     "./textures/*": "./src/textures/*.ts",
     "./shaders/*": "./src/shaders/*.ts",
+    "./lib/debug": "./src/lib/debug.ts",
     "./lib/device": "./src/lib/device.ts",
     "./lib/gamepad": "./src/lib/gamepad.ts",
     "./lib/i18n": "./src/lib/i18n.ts",

@@ -351,6 +351,9 @@ export class BallReflection {
   private lastX = 0
   private lastY = 0
 
+  /** How long the last cube-camera refresh took, in milliseconds. */
+  lastCostMs = 0
+
   reset(x: number, y: number) {
     this.frame = 0
     this.lastX = x
@@ -381,7 +384,9 @@ export class BallReflection {
     const material = ballMesh.material as THREE.MeshStandardMaterial
     ballMesh.visible = false
     envCamera.position.copy(ballMesh.position)
+    const start = performance.now()
     envCamera.update(renderer, scene)
+    this.lastCostMs = performance.now() - start
     ballMesh.visible = true
     material.envMap = envTarget.texture
   }

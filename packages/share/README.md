@@ -8,7 +8,7 @@ belong to the game, never here.
 
 | Area            | Location                          | Examples                                                                  |
 | --------------- | --------------------------------- | ------------------------------------------------------------------------- |
-| Game utilities  | `src/lib/*.ts`                    | Device detection, gamepads, math, i18n and the render scale               |
+| Game utilities  | `src/lib/*.ts`                    | Device detection, gamepads, math, i18n, the render scale and diagnostics  |
 | Model runtime   | `src/lib/models/`                 | Kit specs, the shared asset registry, geometry merging and shadow helpers |
 | Shader runtime  | `src/lib/shaders/`                | The material patch chainer                                                |
 | Texture runtime | `src/lib/textures/`               | Baking, the worker and the shared texture primitives                      |
@@ -250,6 +250,25 @@ export const getVisibleDesignArea = scale.getVisibleDesignArea
 export const centerDesignArea = scale.centerDesignArea
 export const bindRenderScale = scale.bind
 ```
+
+## Diagnostics
+
+From `tinker-share/lib/debug`. `installDiagnostics` puts a small readout on
+the screen and holds it open while TAB is down. The frame rate and the draw
+counts come from the renderer, so a game only hands its renderer over and
+adds the rows that are its own; the shared runtime owns the key, the element,
+the row layout and the timer.
+
+```ts
+const dispose = installDiagnostics({
+  container: root,
+  renderer,
+  rows: () => [['physics', `${stats.physicsMs.toFixed(2)} ms`]],
+  style: { color: '#9fe8ff', background: 'rgba(5,8,14,.7)' },
+})
+```
+
+The returned function takes the panel down again and clears the timer.
 
 ## Model, material and shader preview
 

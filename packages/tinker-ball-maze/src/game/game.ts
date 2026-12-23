@@ -56,8 +56,29 @@ import {
   type LevelMeshes,
 } from './scene'
 
+export type GameStats = {
+  physicsMs: number
+  renderMs: number
+  envMs: number
+}
+
+/** The rows the game adds under the frame numbers. */
+export function diagnosticRows(stats: GameStats): Array<[string, string]> {
+  return [
+    ['physics', `${stats.physicsMs.toFixed(2)} ms`],
+    ['render', `${stats.renderMs.toFixed(2)} ms`],
+    ['env', `${stats.envMs.toFixed(2)} ms`],
+  ]
+}
+
 export class Game {
-  private renderer: THREE.WebGLRenderer
+  readonly stats: GameStats = {
+    physicsMs: 0,
+    renderMs: 0,
+    envMs: 0,
+  }
+
+  readonly renderer: THREE.WebGLRenderer
   private scene = new THREE.Scene()
   private camera: THREE.PerspectiveCamera
   private light: THREE.PointLight
@@ -103,6 +124,9 @@ export class Game {
     this.renderer.toneMappingExposure = TONE_MAPPING_EXPOSURE
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    // Three refreshes the shadow map on every render() call and the cube
+    // camera makes several of them, so the map is refreshed once per frame.
+    this.renderer.shadowMap.autoUpdate = false
     this.renderer.setSize(window.innerWidth, window.innerHeight)
     this.renderer.setPixelRatio(window.devicePixelRatio)
 
@@ -228,9 +252,7 @@ export class Game {
   }
 
   private play() {
-    this.updatePhysicsWorld()
-    this.updateRenderWorld()
-    this.renderer.render(this.scene, this.camera)
+    this.stepWorld()
 
     const cellX = Math.floor(this.levelMeshes.ballMesh.position.x + 0.5)
     const cellY = Math.floor(this.levelMeshes.ballMesh.position.y + 0.5)
@@ -254,9 +276,7 @@ export class Game {
     if (this.screenFlashPhase === 'fade-in') {
       const flash = clamp(elapsed / VICTORY_FLASH_FADE_IN_MS, 0, 1)
       this.setVictoryFlashVisuals(flash)
-      this.updatePhysicsWorld()
-      this.updateRenderWorld()
-      this.renderer.render(this.scene, this.camera)
+      this.stepWorld()
 
       if (flash >= 1) {
         this.prepareNextLevel()
@@ -313,7 +333,7 @@ export class Game {
     )
     this.updateBallReflection(true)
     this.updateMinimap()
-    this.renderer.render(this.scene, this.camera)
+    this.renderScene()
   }
 
   private finishWhiteReveal() {
@@ -471,6 +491,26 @@ export class Game {
     this.updateMinimap()
   }
 
+  private stepWorld() {
+    const physicsStart = performance.now()
+    this.updatePhysicsWorld()
+    this.stats.physicsMs = performance.now() - physicsStart
+
+    this.updateRenderWorld()
+    this.renderScene()
+  }
+
+  private renderScene() {
+    // The shadow map is refreshed here rather than at the top of the frame:
+    // the cube camera renders first, with the ball hidden, and a shadow map
+    // drawn then would leave the ball without its shadow.
+    this.renderer.shadowMap.needsUpdate = true
+
+    const start = performance.now()
+    this.renderer.render(this.scene, this.camera)
+    this.stats.renderMs = performance.now() - start
+  }
+
   private updateMinimap() {
     const ballMesh = this.levelMeshes?.ballMesh
     if (!ballMesh || !this.maze) {
@@ -489,6 +529,7 @@ export class Game {
       this.envTarget,
       force,
     )
+    this.stats.envMs = this.ballReflection.lastCostMs
   }
 
   private unlockAudio() {
