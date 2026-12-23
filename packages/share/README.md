@@ -43,6 +43,13 @@ export default shaders.sea
   `lib/shaders/chainCompile`.
 - `pass` exposes `create()` for a fresh postprocessing pass.
 
+Keep GLSL in `.glsl`, `.vert` and `.frag` files and import it with Vite's
+`?raw` suffix. Compose shared chunks with `composeShader`; templates mark
+injection points as `/*__CHUNK_NAME__*/`. Material patches that interpolate
+many per-material options or inject partial statements into Three.js shader
+chunks keep their GLSL in TypeScript.
+Run `npm run format:glsl` or `npm run check:glsl` from the repository root.
+
 `tinker-share/shaders/catalog` searches the metadata and loads entries on
 demand. Games import the individual file to keep its exact uniform types.
 

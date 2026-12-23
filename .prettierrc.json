@@ -2,5 +2,12 @@
   "semi": false,
   "singleQuote": true,
   "tabWidth": 2,
-  "trailingComma": "all"
+  "trailingComma": "all",
+  "plugins": ["prettier-plugin-glsl"],
+  "overrides": [
+    {
+      "files": ["*.frag"],
+      "options": { "parser": "glsl-parser" }
+    }
+  ]
 }

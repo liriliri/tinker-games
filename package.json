@@ -12,6 +12,10 @@
   "license": "MIT",
   "author": "surunzi",
   "type": "commonjs",
+  "scripts": {
+    "format:glsl": "prettier \"packages/*/src/**/*.{glsl,vert,frag}\" --write",
+    "check:glsl": "prettier \"packages/*/src/**/*.{glsl,vert,frag}\" --check"
+  },
   "devDependencies": {
     "@types/howler": "^2.2.13",
     "@types/three": "^0.185.4",
@@ -20,6 +24,7 @@
     "phaser": "^3.88.2",
     "planck": "^1.4.2",
     "prettier": "^3.8.1",
+    "prettier-plugin-glsl": "^0.3.1",
     "three": "^0.185.1",
     "tinker-api-types": "^0.3.0",
     "typescript": "^5.8.3",

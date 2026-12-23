@@ -38,29 +38,53 @@ function apply(
       `
     : ''
 
-  /** Vertex tread-print sampler (fragment reuses interpolated vSnowRut). */
-  const snowRutAtGlsl = useRuts
+  const snowRutStateGlsl = useRuts
     ? /* glsl */ `
       ${snowRutUniformsGlsl}
+      struct SnowRutState {
+        float strength;
+        float fade;
+        vec2 side;
+        float across;
+        float along;
+        float scale;
+      };
+      SnowRutState snowRutStateAt(vec2 xz, int i) {
+        SnowRutState state;
+        state.strength = uSnowRuts[i].w;
+        state.fade = 0.0;
+        state.side = vec2(0.0);
+        state.across = 0.0;
+        state.along = 0.0;
+        state.scale = 1.0;
+        if (state.strength < 0.01) return state;
+        float age = uTime - uSnowRuts[i].z;
+        if (age < 0.0 || age > uSnowRutLife) return state;
+        state.fade = 1.0 - age / uSnowRutLife;
+        vec2 d = xz - uSnowRuts[i].xy;
+        vec2 fwd = uSnowRutDir[i].xy;
+        state.side = vec2(fwd.y, -fwd.x);
+        state.along = abs(dot(d, fwd));
+        state.across = dot(d, state.side);
+        state.scale = max(uSnowRutDir[i].w, 0.35);
+        return state;
+      }
+      `
+    : ''
+
+  /** Vertex tread-print coverage; the fragment reuses the interpolated vSnowRut. */
+  const snowRutAtGlsl = useRuts
+    ? /* glsl */ `
       float snowRutAt(vec2 xz) {
         float sum = 0.0;
         for (int i = 0; i < ${MAX_SNOW_RUTS}; i++) {
-          float str = uSnowRuts[i].w;
-          if (str < 0.01) continue;
-          float age = uTime - uSnowRuts[i].z;
-          if (age < 0.0 || age > uSnowRutLife) continue;
-          float fade = 1.0 - age / uSnowRutLife;
-          fade = fade * fade * (3.0 - 2.0 * fade);
-          vec2 d = xz - uSnowRuts[i].xy;
-          vec2 fwd = uSnowRutDir[i].xy;
-          vec2 side = vec2(fwd.y, -fwd.x);
-          float along = abs(dot(d, fwd));
-          float across = abs(dot(d, side));
-          float ps = max(uSnowRutDir[i].w, 0.35);
+          SnowRutState state = snowRutStateAt(xz, i);
+          if (state.fade <= 0.0) continue;
+          float fade = state.fade * state.fade * (3.0 - 2.0 * state.fade);
           float print =
-            (1.0 - smoothstep(0.04 * ps, 0.085 * ps, across)) *
-            (1.0 - smoothstep(0.07 * ps, 0.16 * ps, along));
-          sum += print * str * fade;
+            (1.0 - smoothstep(0.04 * state.scale, 0.085 * state.scale, abs(state.across))) *
+            (1.0 - smoothstep(0.07 * state.scale, 0.16 * state.scale, state.along));
+          sum += print * state.strength * fade;
         }
         return clamp(sum, 0.0, 1.0);
       }
@@ -87,6 +111,7 @@ function apply(
       uniform float uSnowDisplace;
       varying vec3 vSnowWorld;
       varying float vSnowRut;
+      ${snowRutStateGlsl}
       ${snowRutAtGlsl}
       `,
       )
@@ -121,7 +146,7 @@ function apply(
       uniform float uSnowUvScale;
       varying vec3 vSnowWorld;
       varying float vSnowRut;
-      ${snowRutUniformsGlsl}
+      ${snowRutStateGlsl}
       `,
       )
 
@@ -173,21 +198,15 @@ function apply(
       if (rut > 0.02) {
         vec2 rutN = vec2(0.0);
         for (int i = 0; i < ${MAX_SNOW_RUTS}; i++) {
-          float str = uSnowRuts[i].w;
-          if (str < 0.01) continue;
-          float age = uTime - uSnowRuts[i].z;
-          if (age < 0.0 || age > uSnowRutLife) continue;
-          float fade = 1.0 - age / uSnowRutLife;
-          fade *= fade;
-          vec2 d = vSnowWorld.xz - uSnowRuts[i].xy;
-          vec2 fwd = uSnowRutDir[i].xy;
-          vec2 side = vec2(fwd.y, -fwd.x);
-          float along = abs(dot(d, fwd));
-          float across = dot(d, side);
-          float ps = max(uSnowRutDir[i].w, 0.35);
-          float alongW = 1.0 - smoothstep(0.07 * ps, 0.16 * ps, along);
-          float wall = exp(-across * across / max(2.0 * (0.05 * ps) * (0.05 * ps), 1e-5));
-          rutN += side * across * wall * alongW * str * fade;
+          SnowRutState state = snowRutStateAt(vSnowWorld.xz, i);
+          if (state.fade <= 0.0) continue;
+          float fade = state.fade * state.fade;
+          float alongW = 1.0 - smoothstep(0.07 * state.scale, 0.16 * state.scale, state.along);
+          float wall = exp(
+            -state.across * state.across /
+            max(2.0 * (0.05 * state.scale) * (0.05 * state.scale), 1e-5)
+          );
+          rutN += state.side * state.across * wall * alongW * state.strength * fade;
         }
         normal = normalize(normal + mat3(viewMatrix) * vec3(-rutN.x, 0.0, -rutN.y) * 2.4);
       }

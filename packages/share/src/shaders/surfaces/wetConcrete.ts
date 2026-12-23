@@ -78,7 +78,6 @@ function apply(material: THREE.MeshStandardMaterial, uniforms: WetUniforms) {
       float gPuddle;
       float gSoak;
       float gDamp;
-      float gFilm;
       float gWetRough;
       vec2 gNxz;
       `,
@@ -114,7 +113,6 @@ function apply(material: THREE.MeshStandardMaterial, uniforms: WetUniforms) {
         gPuddle = wsm(0.42, 0.8, basin) * uWetG;
         gSoak = wsm(0.2, 0.48, basin) * (1.0 - gPuddle) * uWetG;
         gDamp = wsm(0.05, 0.26, basin) * (1.0 - gPuddle - gSoak) * 0.42 * uWetG;
-        gFilm = clamp(gSoak * 0.5, 0.0, 1.0);
 
         // Translucent wet — multiply so cement grain stays visible.
         diffuseColor.rgb *= mix(1.0, 0.82, gDamp);
