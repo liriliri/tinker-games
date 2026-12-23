@@ -67,13 +67,12 @@ export interface BoardTexturesOptions {
   mix?: number
   sponsor?: number
   preserveArtwork?: boolean
+  wordmarkOnly?: boolean
 }
 
 export interface BoardTexturesResult {
   map: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>
-  tint: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>
-  texels: number
-  panelTexels: number
+  tint?: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>
 }
 
 export interface AerialPerspectiveOptions {
@@ -123,7 +122,6 @@ export interface MeshBucket {
 
 export interface TrackRibbonRow {
   p: THREE.Vector3
-  t: THREE.Vector3
   r: THREE.Vector3
   s: number
   sa: number
@@ -153,8 +151,11 @@ export interface StandPlacement {
   p: THREE.Vector3
   sm: EnvironmentCircuitSample
   side: number
-  s: number
+  foundationDepth: number
 }
+
+export const STAND_FRONT = 1.6
+export const STAND_BACK = 22.2
 
 export interface FlagPlacement {
   p: THREE.Vector3

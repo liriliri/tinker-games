@@ -28,7 +28,7 @@ import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 import { railMaps } from 'tinker-share/lib/models/surfaces'
 
-import { clamp, lerp } from 'tinker-share/lib/math'
+import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import {
   type EmitColumn,
   type MeshBucket,
@@ -56,8 +56,28 @@ import {
 import { UP } from '../circuit/layout'
 
 import { boardMaterial, fenceTexture } from '../environment/textures'
+import { laneLength, pitStart } from './pitlane'
 import type { Environment } from '../environment'
+
+const PIT_FENCE_SETBACK = 40 // distance beyond the racing surface, behind the garages
+const PIT_FENCE_TAPER = 70
+
 export const tracksidePart = {
+  _outerBarrierWidth(this: Environment, i: number, side: number): number {
+    const c = this.circuit
+    const width = this.corr.barrier[this._ci(i, side)]
+    if (side > 0) return width
+    const pitDistance = c.wrapS(c.samples[i].s - pitStart + PIT_FENCE_TAPER)
+    const pitShift =
+      smoothstep(0, PIT_FENCE_TAPER, pitDistance) *
+      (1 -
+        smoothstep(
+          laneLength + PIT_FENCE_TAPER,
+          laneLength + 2 * PIT_FENCE_TAPER,
+          pitDistance,
+        ))
+    return lerp(width, c.halfWidth + PIT_FENCE_SETBACK, pitShift)
+  },
   _buildTrackside(this: Environment): THREE.Group {
     const c = this.circuit
     const n = c.samples.length
@@ -225,6 +245,7 @@ export const tracksidePart = {
     )
 
     const per = Math.ceil(n / CHUNKS)
+    const ground = { height: 0, grass: 0, gravel: 0 }
     const posts: TracksidePost[] = [],
       tec: TecproPlacement[] = [],
       rails: RailPostPlacement[] = []
@@ -243,33 +264,31 @@ export const tracksidePart = {
       const frail: MeshBucket = { pos: [], uv: [], col: [], idx: [], base: 0 }
 
       for (const side of [-1, 1]) {
-        const runs: TrackRibbonRow[][] = []
-        let cur: TrackRibbonRow[] | null = null
-        let arc = 0
+        const rows: TrackRibbonRow[] = []
         for (let i = i0; i <= i1; i++) {
           const idx = i % n
           const ix = this._ci(idx, side)
           const sm = c.samples[idx]
-          if (this.corr.skip[ix]) {
-            cur = null
-            arc += c.step
-            continue
-          }
-          const lat = side * this.corr.barrier[ix]
+          // The exterior fence stays closed while the separate pit divider
+          // leaves room to turn into and out of the lane at its ends.
+          const width = this._outerBarrierWidth(idx, side)
+          const pitShifted = width > this.corr.barrier[ix]
+          const lat = side * width
           _v.copy(sm.position).addScaledVector(sm.right, lat)
-          _v.y = this._vergeY(idx, side, lat)
-          const row = {
-            p: _v.clone(),
-            t: sm.tangent,
-            r: sm.right,
-            s: arc,
-            sa: i * c.step,
-            type: this.corr.type[ix],
-            i: idx,
+          if (pitShifted) {
+            this.sampleDrivingGround(sm.s, lat, ground)
+            _v.y = ground.height - 0.04
+          } else {
+            _v.y = this._vergeY(idx, side, lat)
           }
-          if (!cur) runs.push((cur = []))
-          cur.push(row)
-          arc += c.step
+          rows.push({
+            p: _v.clone(),
+            r: sm.right,
+            s: (i - i0) * c.step,
+            sa: i * c.step,
+            type: pitShifted ? WALL : this.corr.type[ix],
+            i: idx,
+          })
         }
 
         const emit = (
@@ -316,116 +335,114 @@ export const tracksidePart = {
           target.base += rows.length * nc
         }
 
-        for (const rows of runs) {
-          for (let i = 1; i < rows.length; i++) {
-            const a = rows[i - 1]
-            const b = rows[i]
-            const aOffset = a.type === TYRES ? -1.4 * side : 0
-            const bOffset = b.type === TYRES ? -1.4 * side : 0
-            this.barrierContacts.add(
-              a.p.x + a.r.x * aOffset,
-              a.p.z + a.r.z * aOffset,
-              b.p.x + b.r.x * bOffset,
-              b.p.z + b.r.z * bOffset,
-              0.18,
-            )
-          }
-          emit(
-            rail,
-            rows,
-            (row: TrackRibbonRow) => {
-              const src = row.type === WALL ? wall : ARMCO_PROFILE
-              return src.map((p) => [p[0], p[1], 1.6, p[1] * 3.2])
-            },
-            true,
+        for (let i = 1; i < rows.length; i++) {
+          const a = rows[i - 1]
+          const b = rows[i]
+          const aOffset = a.type === TYRES ? -1.4 * side : 0
+          const bOffset = b.type === TYRES ? -1.4 * side : 0
+          this.barrierContacts.add(
+            a.p.x + a.r.x * aOffset,
+            a.p.z + a.r.z * aOffset,
+            b.p.x + b.r.x * bOffset,
+            b.p.z + b.r.z * bOffset,
+            0.18,
           )
-          // Keep the boards in front of the rail profile, with readable UVs on both sides.
-          const uAd = (side > 0 ? -1 : 1) / HOARD_REPEAT
-          const boardBottom = 0.16
-          const boardOffset = -0.035
-          for (let start = 0; start < rows.length - 1;) {
-            const section = Math.floor(rows[start].i / sponsorSamples)
-            let end = start + 1
-            while (
-              end < rows.length - 1 &&
-              Math.floor(rows[end].i / sponsorSamples) === section
-            ) {
-              end++
-            }
-            emit(
-              ads[section % ads.length],
-              rows.slice(start, end + 1),
-              () => [
-                [boardOffset, boardBottom, uAd, 0, true],
-                [boardOffset, boardBottom + HOARD_H, uAd, 1, true],
-              ],
-              false,
-            )
-            start = end
+        }
+        emit(
+          rail,
+          rows,
+          (row: TrackRibbonRow) => {
+            const src = row.type === WALL ? wall : ARMCO_PROFILE
+            return src.map((p) => [p[0], p[1], 1.6, p[1] * 3.2])
+          },
+          true,
+        )
+        // Keep the boards in front of the rail profile, with readable UVs on both sides.
+        const uAd = (side > 0 ? -1 : 1) / HOARD_REPEAT
+        const boardBottom = 0.16
+        const boardOffset = -0.035
+        for (let start = 0; start < rows.length - 1;) {
+          const section = Math.floor(rows[start].i / sponsorSamples)
+          let end = start + 1
+          while (
+            end < rows.length - 1 &&
+            Math.floor(rows[end].i / sponsorSamples) === section
+          ) {
+            end++
           }
-          const uF = 1 / FENCE_TILE
-          const y0 = 1.14
           emit(
-            fen,
-            rows,
+            ads[section % ads.length],
+            rows.slice(start, end + 1),
             () => [
-              [0.09, y0, uF, y0 / FENCE_TILE],
-              [0.09, 4.62, uF, 4.62 / FENCE_TILE],
-              [-0.62, 5.92, uF, 6.3 / FENCE_TILE],
+              [boardOffset, boardBottom, uAd, 0, true],
+              [boardOffset, boardBottom + HOARD_H, uAd, 1, true],
             ],
             false,
           )
-          // Each is a 45 mm chamfered ribbon standing 30 mm proud of the mesh.
-          for (const [ho, hy] of [
-            [0.115, y0 + 0.05],
-            [0.115, 4.6],
-            [-0.6, 5.88],
-          ]) {
-            emit(
-              frail,
-              rows,
-              () => [
-                [ho, hy - 0.024, 1.0, 0, true],
-                [ho + 0.03, hy, 1.0, 0.5, true],
-                [ho, hy + 0.024, 1.0, 1, true],
-              ],
-              false,
-            )
-          }
+          start = end
+        }
+        const uF = 1 / FENCE_TILE
+        const y0 = 1.14
+        emit(
+          fen,
+          rows,
+          () => [
+            [0.09, y0, uF, y0 / FENCE_TILE],
+            [0.09, 4.62, uF, 4.62 / FENCE_TILE],
+            [-0.62, 5.92, uF, 6.3 / FENCE_TILE],
+          ],
+          false,
+        )
+        // Each is a 45 mm chamfered ribbon standing 30 mm proud of the mesh.
+        for (const [ho, hy] of [
+          [0.115, y0 + 0.05],
+          [0.115, 4.6],
+          [-0.6, 5.88],
+        ]) {
+          emit(
+            frail,
+            rows,
+            () => [
+              [ho, hy - 0.024, 1.0, 0, true],
+              [ho + 0.03, hy, 1.0, 0.5, true],
+              [ho, hy + 0.024, 1.0, 1, true],
+            ],
+            false,
+          )
+        }
 
-          for (const row of rows) {
-            const sArc = row.i * c.step
-            if (sArc % FENCE_POST_SPACING < c.step)
-              posts.push({ p: row.p, sm: c.samples[row.i], side })
-            // Armco line posts on a 2 m pitch — one InstancedMesh, and the only
-            // `gate` marks the marshal opening every ~34 m: a real run is broken
-            // by gates.
-            if (row.type !== WALL && sArc % 2.0 < c.step) {
-              rails.push({
+        for (const row of rows) {
+          const sArc = row.i * c.step
+          if (sArc % FENCE_POST_SPACING < c.step)
+            posts.push({ p: row.p, sm: c.samples[row.i], side })
+          // Armco line posts on a 2 m pitch — one InstancedMesh, and the only
+          // `gate` marks the marshal opening every ~34 m: a real run is broken
+          // by gates.
+          if (row.type !== WALL && sArc % 2.0 < c.step) {
+            rails.push({
+              p: row.p,
+              sm: c.samples[row.i],
+              side,
+              k: row.i,
+              gate: (row.i * c.step) % 34 < c.step,
+            })
+          }
+          if (row.type === TECPRO && row.s < (i1 - i0) * c.step) {
+            const start = sArc - c.step / 2
+            const end = sArc + c.step / 2
+            // Assign each module to the nearest track sample without changing its pitch.
+            for (
+              let block = Math.ceil(start / TECPRO_BLOCK_PITCH);
+              block * TECPRO_BLOCK_PITCH < end;
+              block++
+            ) {
+              tec.push({
                 p: row.p,
                 sm: c.samples[row.i],
                 side,
-                k: row.i,
-                gate: (row.i * c.step) % 34 < c.step,
+                k: block,
+                along: block * TECPRO_BLOCK_PITCH - sArc,
               })
-            }
-            if (row.type === TECPRO && row.s < (i1 - i0) * c.step) {
-              const start = sArc - c.step / 2
-              const end = sArc + c.step / 2
-              // Assign each module to the nearest track sample without changing its pitch.
-              for (
-                let block = Math.ceil(start / TECPRO_BLOCK_PITCH);
-                block * TECPRO_BLOCK_PITCH < end;
-                block++
-              ) {
-                tec.push({
-                  p: row.p,
-                  sm: c.samples[row.i],
-                  side,
-                  k: block,
-                  along: block * TECPRO_BLOCK_PITCH - sArc,
-                })
-              }
             }
           }
         }

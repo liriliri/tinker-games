@@ -72,6 +72,7 @@ export const signagePart = {
         side *
         Math.min(this.corr.barrier[this._ci(i, side)] - 1.2, c.halfWidth + 11)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
+      if (this._inStructure(_v.x, _v.z, 3)) return
       _v.y = this._vergeY(i, side, lat)
       const q = this._faceTrack(sm, side, new THREE.Quaternion())
       let g = groups.get(key)
@@ -160,6 +161,7 @@ export const signagePart = {
       if (this.corr.skip[this._ci(idx, side)]) continue
       const lat = side * (this.corr.barrier[this._ci(idx, side)] + 3.4)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
+      if (this._inStructure(_v.x, _v.z, 3)) continue
       _v.y = this._vergeY(idx, side, lat)
       const q = this._faceTrack(sm, side, new THREE.Quaternion())
       _m.compose(_v, q, _one)
@@ -218,6 +220,7 @@ export const signagePart = {
       if (this.corr.skip[this._ci(idx, side)]) return
       const lat = side * (this.corr.barrier[this._ci(idx, side)] + 5.5)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
+      if (this._inStructure(_v.x, _v.z, 2.5)) return
       _v.y = this._vergeY(idx, side, lat)
       _m.compose(_v, this._faceTrack(sm, side, _q), _one)
       tvM.push(_m.clone())
@@ -238,16 +241,19 @@ export const signagePart = {
       pylonSpots.length,
     )
     pylons.castShadow = true
+    let pylonCount = 0
     pylonSpots.forEach((f, i) => {
       const idx = c.sampleIndex(f * c.length)
       const sm = c.samples[idx]
       const side = i % 3 === 0 ? -1 : 1
       const lat = side * (this.corr.barrier[this._ci(idx, side)] + 24)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
+      if (this._inStructure(_v.x, _v.z, 4.5)) return
       _v.y = this.terrainHeightAt(_v.x, _v.z)
       _m.compose(_v, this._faceTrack(sm, side, _q), _one)
-      pylons.setMatrixAt(i, _m)
+      pylons.setMatrixAt(pylonCount++, _m)
     })
+    pylons.count = pylonCount
     pylons.instanceMatrix.needsUpdate = true
     group.add(pylons)
     return group
@@ -272,6 +278,7 @@ export const signagePart = {
       stack: [],
     }
     const SITES = 72
+    const margins = { cabin: 4.5, marquee: 7, stack: 1.5 }
     for (let k = 0; k < SITES; k++) {
       const s = c.wrapS((k + 0.42) * (c.length / SITES) + (rng() - 0.5) * 60)
       const i = c.sampleIndex(s)
@@ -284,7 +291,7 @@ export const signagePart = {
       const roll = rng()
 
       const put = (
-        list: THREE.Matrix4[],
+        kind: keyof typeof sets,
         dx: number,
         out: number,
         extraYaw: number,
@@ -294,31 +301,32 @@ export const signagePart = {
         _v.copy(sm.position)
           .addScaledVector(sm.right, side * b)
           .add(local)
+        if (this._inStructure(_v.x, _v.z, margins[kind] * sc)) return
         _v.y = this._vergeY(i, side, side * (b + out)) + 0.02
         _q.copy(q).multiply(_qb.setFromAxisAngle(UP, extraYaw))
         _m.compose(_v, _q, _v2.set(sc, sc, sc))
-        list.push(_m.clone())
+        sets[kind].push(_m.clone())
       }
 
       if (roll < 0.34) {
         const rows = 2 + Math.floor(rng() * 2)
         for (let r = 0; r < rows; r++)
           put(
-            sets.cabin,
+            'cabin',
             (r - (rows - 1) / 2) * 6.6,
             11.5 + rng() * 1.5,
             (rng() - 0.5) * 0.05,
           )
-        put(sets.stack, -10.5, 9.2, rng())
+        put('stack', -10.5, 9.2, rng())
       } else if (roll < 0.62) {
-        put(sets.marquee, (rng() - 0.5) * 6, 14.0, (rng() - 0.5) * 0.06)
-        put(sets.cabin, 11.5, 12.0, (rng() - 0.5) * 0.1)
+        put('marquee', (rng() - 0.5) * 6, 14.0, (rng() - 0.5) * 0.06)
+        put('cabin', 11.5, 12.0, (rng() - 0.5) * 0.1)
       } else if (roll < 0.85) {
-        put(sets.stack, 7.5, 6.6, rng())
-        put(sets.cabin, -9.0, 10.5, (rng() - 0.5) * 0.1)
+        put('stack', 7.5, 6.6, rng())
+        put('cabin', -9.0, 10.5, (rng() - 0.5) * 0.1)
       } else {
         for (let r = 0; r < 3; r++)
-          put(sets.stack, (r - 1) * 2.9, 6.4 + rng() * 1.2, rng())
+          put('stack', (r - 1) * 2.9, 6.4 + rng() * 1.2, rng())
       }
     }
 

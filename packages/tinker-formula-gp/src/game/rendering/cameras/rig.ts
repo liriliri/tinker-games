@@ -1,6 +1,6 @@
 /** The camera rig: mode solvers for chase, onboard and title shots. */
 import * as THREE from 'three'
-import { clamp, lerp } from 'tinker-share/lib/math'
+import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import type {
   CameraCircuit,
   CameraMounts,
@@ -583,14 +583,20 @@ export class CameraRig {
     } else {
       this._suspRate *= Math.exp(-dt * 4)
     }
-    const speedN = clamp((t.speed ?? 0) / this.topSpeed, 0, 1)
-    const off = t.telemetry && t.telemetry.onTrack === false ? 1 : 0
-    const excite = this._suspRate * 0.85 + off * 0.55 + speedN * speedN * 0.16
+    const speed = t.speed ?? 0
+    const speedN = clamp(speed / this.topSpeed, 0, 1)
+    // Fade out road vibration as the car settles, even if the suspension
+    // still moves slightly or telemetry still marks the car as off track.
+    const suspension = this._suspRate * 0.85 * smoothstep(0.5, 2, speed)
+    const offTrack =
+      t.telemetry?.onTrack === false ? 0.55 * smoothstep(0.5, 8, speed) : 0
+    const excite = suspension + offTrack + speedN * speedN * 0.16
     this.roadShake = lerp(
       this.roadShake,
       clamp(excite, 0, 1.2),
       1 - Math.exp(-dt * 9),
     )
+    if (excite < 0.001 && this.roadShake < 0.001) this.roadShake = 0
   }
 
   _solve(

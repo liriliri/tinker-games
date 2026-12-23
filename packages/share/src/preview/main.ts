@@ -204,7 +204,9 @@ async function select(item: Entry) {
       : undefined
   ui.parameterHost.hidden = !parameterPanel
   // Keep atlases, decals and masks facing forward by default.
-  const flat = entry.catalog === 'Materials' && entry.instance.size.z === 0
+  const flat =
+    entry.instance.size.z === 0 &&
+    (entry.catalog === 'Materials' || entry.id === 'volumetric-clouds')
   setRotate(
     controls.enabled &&
       (rotateOverride ??

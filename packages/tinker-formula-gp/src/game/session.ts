@@ -3,7 +3,6 @@ import { t, tf } from 'tinker-share/lib/i18n'
 import * as THREE from 'three'
 import { formatLapTime, formatGap } from '../ui/hud'
 import type { CarDot } from '../ui/hudTypes'
-import { type TyreCompound } from 'tinker-share/models/vehicles/formula1'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
 import { clamp, lerp } from 'tinker-share/lib/math'
 import type {
@@ -28,15 +27,12 @@ import type {
   ReferenceLap,
   SessionDef,
   SessionType,
-  StrategyPlan,
-  StrategyStop,
 } from './types'
 import {
   DIFFICULTIES,
   DRS_WINDOW,
   FASTEST_LAP_POINT,
   FLAG_CELL,
-  PIT_SPEED_LIMIT,
   POINTS,
   SESSION_DEFS,
   TELEPORT_M,
@@ -44,7 +40,6 @@ import {
   TRACE_N,
   TRACK_LIMIT_HOLD,
   TRACK_LIMIT_MARGIN,
-  TYRES,
   formatDelta,
   formatRaceTime,
   forwardDelta,
@@ -175,7 +170,6 @@ export class RaceSession {
     for (const c of cars) {
       const cfg = c.vehicle.cfg
       if (cfg._baseMass == null) cfg._baseMass = cfg.mass
-      if (cfg._baseWear == null) cfg._baseWear = cfg.tyreWearRate
     }
 
     this.standings = []
@@ -231,21 +225,12 @@ export class RaceSession {
       gap: 0,
       interval: 0,
       lapped: false,
-
-      compound: c.compound ?? 'medium',
-      tyreAge: 0,
-      tyreLife: 1,
       fuel: 0,
       fuelStart: 0,
-      pit: false,
-      pitRequests: 0,
-      pitStops: 0,
-      pitState: null,
       drs: false,
       drsOpen: false,
       drsArmed: -1,
       penalty: 0,
-      penaltyServed: 0,
       penalties: [],
       warnings: 0,
       offTrackTimer: 0,
@@ -274,7 +259,7 @@ export class RaceSession {
     this._bindMarshals()
     this.setDifficulty(this.difficulty)
     // The reference lap needs the field's speed profile, which only exists now.
-    this._syncStrategy()
+    this._resetFuel()
   }
 
   /** Find the marshal-post flag instances. Only the per-instance atlas cell is rewritten, never the geometry. */
@@ -381,16 +366,14 @@ export class RaceSession {
       Object.assign(st, fresh)
       st.out = !!def.solo && i !== this.playerIndex
       const car = this.cars[i]
-      car.inPit = false
       car.vehicle.drsActive = car.vehicle.drsAvailable = false
-      if (car.ai) car.ai.pitRequested = false
     })
 
     this._syncActive()
     if (type === 'race') this._stageGrid(opts)
     else this._stageFlying()
 
-    this._syncStrategy()
+    this._resetFuel()
     this._rank()
     return this
   }
@@ -467,8 +450,6 @@ export class RaceSession {
       if (this.field) {
         car.distance = 0
         car.lastS = slot.s
-        car.lap = 1
-        car.inPit = false
       }
     })
   }
@@ -538,8 +519,6 @@ export class RaceSession {
       if (this.field) {
         car.distance = 0
         car.lastS = s
-        car.lap = 1
-        car.inPit = false
       }
     })
     this.phase = 'running'
@@ -729,20 +708,18 @@ export class RaceSession {
     this._formation!.dist = this._formation!.total
   }
 
-  /** Drive a car by pose along the circuit, for the formation lap, the pit lane and cars parked in the garage. */
+  /** Drive a car by pose along the circuit, for the formation lap and cars parked in the garage. */
   _kinematic(
     car: RaceCar,
     s: number,
     lateral: number,
     speed: number,
     dt: number,
-    lift = 0,
   ): void {
     const v = car.vehicle
     const c = this.circuit
     const sm = c.sampleAt(s)
     c.pointAt(s, lateral, 0, v.position)
-    v.position.y += lift
     v.yaw = Math.atan2(-sm.tangent.x, -sm.tangent.z)
     _q.setFromAxisAngle(_up, v.yaw)
     v.quaternion.copy(_q)
@@ -786,7 +763,6 @@ export class RaceSession {
     v._updateTelemetry?.()
   }
 
-  // Parked cars leave the active field. Only a real pit stop sets car.inPit.
   _parkInGarage(car: RaceCar, st: RaceCarState): void {
     const c = this.circuit
     st.parkS = c.wrapS(-150 + Math.floor(st.index / 2) * 15)
@@ -830,8 +806,7 @@ export class RaceSession {
       this._updateCar(this.cars[i], this.state[i], t0, dt)
     }
 
-    this._updateStrategy(dt)
-    this._updatePits(dt)
+    this._updateFuel(dt)
 
     this._rank()
     this._updateFlags(dt)
@@ -882,7 +857,6 @@ export class RaceSession {
       }
     }
 
-    st.tyreAge = st.timingArmed ? st.lapsDone - (st.tyreFittedLap ?? 0) : 0
     st.lap = clamp(st.lapsDone + 1, 1, Math.max(1, this.totalLaps))
     this._trackLimits(car, st, dt)
   }
@@ -986,7 +960,7 @@ export class RaceSession {
 
   /** All four wheels beyond the white line for more than `TRACK_LIMIT_HOLD` seconds is a violation: time trials invalidate the lap, the race gives three warnings then five seconds per further offence. */
   _trackLimits(car: RaceCar, st: RaceCarState, dt: number): void {
-    if (st.pit || st.out || this.phase === 'formation') {
+    if (st.out || this.phase === 'formation') {
       st.offTrackTimer = 0
       return
     }
@@ -1072,7 +1046,7 @@ export class RaceSession {
     const list = this.standings
     for (const st of list) st.blue = false
 
-    const live = list.filter((s) => !s.out && !s.pit)
+    const live = list.filter((s) => !s.out)
     for (const slow of live) {
       const vSlow = this.cars[slow.index].vehicle
       for (const fast of live) {
@@ -1124,7 +1098,7 @@ export class RaceSession {
     let best = null,
       bestD = Infinity
     for (const other of this.state) {
-      if (other === st || other.out || other.pit) continue
+      if (other === st || other.out) continue
       const d = forwardDelta(s, this.cars[other.index].vehicle.trackS, L)
       if (d > 0.5 && d < bestD) {
         bestD = d
@@ -1170,7 +1144,7 @@ export class RaceSession {
       const v = this.cars[st.index].vehicle
       const zone = this.circuit.drsZoneAt(v.trackS)
       const z = zone ? zones.indexOf(zone) : -1
-      st.drs = this.drsEnabled && z >= 0 && st.drsArmed === z && !st.pit
+      st.drs = this.drsEnabled && z >= 0 && st.drsArmed === z
       v.drsAvailable = st.drs
       if (!st.drs) v.drsActive = false
       // A timing tower's DRS pill means the flap is OPEN, not that the driver
@@ -1181,7 +1155,7 @@ export class RaceSession {
     }
   }
 
-  _syncStrategy(): void {
+  _resetFuel(): void {
     const laps = Math.max(1, this.totalLaps)
     // Fuel is a *load*, 0–103 units: a full tank covers the race distance plus
     // a small reserve.
@@ -1190,83 +1164,13 @@ export class RaceSession {
     this._fuelBurnRate = this._fuelPerLap / Math.max(45, ref?.lap ?? 90)
     this._fuelKgPerUnit = (laps * 1.85) / 103
 
-    const startRng = makeRng(hashSeed(`start:${this.sessionType}:${laps}`))
     for (const st of this.state) {
-      const car = this.cars[st.index]
-      const isRace = this.sessionType === 'race'
-      st.fuelStart = isRace ? 103 : 62
+      st.fuelStart = this.sessionType === 'race' ? 103 : 62
       st.fuel = st.fuelStart
-      st.compound = isRace
-        ? this._startingCompound(st, laps, startRng)
-        : (car.compound ?? car.ai?.compound ?? 'soft')
-      st.tyreFittedLap = 0
-      st.tyreLife = 1
-      st.pitStops = 0
-      st.plan = this._buildStrategy(st, laps)
-      this._applyCompound(st, st.compound, false)
-      car.vehicle.tyreWear = [0, 0, 0, 0]
     }
   }
 
-  /** What a driver starts the race on. Taking the entry list's compound gave a grid stratified in blocks (eight softs, eight mediums, four hards); a real grid correlates with qualifying without being sorted by it. */
-  _startingCompound(st: RaceCarState, laps: number, rng: Rng): TyreCompound {
-    const slot = Math.max(0, this.gridOrder.indexOf(st.index))
-    const front = slot / Math.max(1, this.gridOrder.length - 1) // 0 = pole
-    const r = rng()
-    // A short race is a sprint: almost everyone starts on the softest thing
-    // that will last, and the strategy spread collapses.
-    if (laps <= 8) return r < 0.72 ? 'soft' : 'medium'
-    // The aggressive option's chance falls and the long option's rises down the
-    // grid, but neither reaches zero, so no contiguous compound block forms.
-    const pSoft = lerp(0.34, 0.14, front)
-    const pHard = lerp(0.08, 0.42, front)
-    if (r < pSoft) return 'soft'
-    if (r > 1 - pHard) return 'hard'
-    return 'medium'
-  }
-
-  _buildStrategy(st: RaceCarState, laps: number): StrategyPlan {
-    if (laps < 6) return { stops: [] }
-    const start = st.compound
-    const stops = laps > 26 ? 2 : 1
-    // Two-stoppers go softer as the fuel comes off; a one-stopper takes the
-    // compound that will see the flag. Nobody starts and finishes on the same.
-    const ladder: TyreCompound[] =
-      start === 'soft'
-        ? ['medium', 'hard']
-        : start === 'hard'
-          ? ['medium', 'soft']
-          : ['hard', 'soft']
-    const plan: StrategyStop[] = []
-    for (let i = 1; i <= stops; i++) {
-      const lap = Math.round((laps * i) / (stops + 1) + (this.rng() - 0.5) * 3)
-      const compound: TyreCompound =
-        stops === 1 ? (laps - lap < 16 ? 'soft' : ladder[0]) : ladder[i - 1]
-      plan.push({ lap: clamp(lap, 4, laps - 2), compound })
-    }
-    return { stops: plan }
-  }
-
-  _applyCompound(st: RaceCarState, compound: TyreCompound, refit = true): void {
-    const car = this.cars[st.index]
-    st.compound = compound
-    car.compound = compound
-    car.model?.wheels?.setCompound?.(compound)
-    const d = DIFFICULTIES[this.difficulty] ?? DIFFICULTIES.pro
-    const cfg = car.vehicle.cfg
-    cfg.tyreWearRate =
-      (cfg._baseWear ?? cfg.tyreWearRate) *
-      TYRES[compound].wear *
-      (st.index === this.playerIndex ? d.wear : 1)
-    if (refit) {
-      car.vehicle.tyreWear = [0, 0, 0, 0]
-      st.tyreFittedLap = st.lapsDone
-      st.tyreLife = 1
-      car.ai?.fitTyres?.(compound)
-    }
-  }
-
-  _updateStrategy(dt: number): void {
+  _updateFuel(dt: number): void {
     const d = DIFFICULTIES[this.difficulty] ?? DIFFICULTIES.pro
     const racing = this.phase === 'green' || this.phase === 'running'
     for (const st of this.state) {
@@ -1274,22 +1178,11 @@ export class RaceSession {
       const v = car.vehicle
       if (st.out) continue
 
-      // Tyre life from the physics' own wear, scaled by what the compound can take.
-      const w = v.tyreWear
-      const mean = (w[0] + w[1] + w[2] + w[3]) * 0.25
-      st.tyreLife = clamp(1 - mean / TYRES[st.compound].life, 0.05, 1)
-      if (car.ai)
-        car.ai.tyreLife = clamp(
-          Math.min(car.ai.tyreLife as number, st.tyreLife + 0.06),
-          0.12,
-          1,
-        )
-
       // Fuel: the burn is dominated by throttle, normalised so an average lap
       // costs exactly one lap's worth of the load.
-      if (racing && !st.pit && this._fuelBurnRate) {
+      if (racing && this._fuelBurnRate) {
         const throttle = v.controls.throttle ?? 0
-        const mix = (0.34 + 0.82 * throttle) / 1.0
+        const mix = 0.34 + 0.82 * throttle
         const lean = st.index === this.playerIndex ? d.fuel : 1
         st.fuel = Math.max(0, st.fuel - this._fuelBurnRate * mix * lean * dt)
       }
@@ -1308,13 +1201,6 @@ export class RaceSession {
           v._deriveGeometry?.()
         }
       }
-      // Keep the compound in step with the field's own pit stops.
-      if (car.ai && car.compound && car.compound !== st.compound) {
-        st.compound = car.compound
-        st.tyreFittedLap = st.lapsDone
-        st.pitStops++
-      }
-
       const tel = v.telemetry
       if (tel) {
         // `st.fuel` is a 0–103 LOAD, not a mass — publishing it as `fuelKg` put
@@ -1328,212 +1214,7 @@ export class RaceSession {
           fuelPerLap > 0
             ? st.fuel / fuelPerLap - Math.max(0, this.totalLaps - st.lapsDone)
             : NaN
-        tel.compound = st.compound
-        tel.tyreAge = st.tyreAge
-        tel.tyreLife = st.tyreLife
       }
-
-      if (car.ai && this.sessionType === 'race' && racing && !st.pit) {
-        const next = st.plan?.stops?.[st.pitStops]
-        const worn = st.tyreLife < 0.3
-        if (
-          next &&
-          (st.lapsDone >= next.lap || worn) &&
-          st.lapsDone < this.totalLaps - 1
-        ) {
-          car.ai.pitRequested = true
-        }
-      }
-    }
-  }
-
-  /** Ask for a stop next time round. `index` defaults to the player. */
-  requestPit(
-    index = this.playerIndex,
-    opts: { compound?: TyreCompound } = {},
-  ): this {
-    const st = this.state[index]
-    if (!st || st.pit) return this
-    st.pitRequested = true
-    st.pitCompound = opts.compound ?? this._pickCompound(st)
-    const car = this.cars[index]
-    if (car.ai) car.ai.pitRequested = true
-    if (index === this.playerIndex)
-      this._say(
-        'boxBox',
-        tf('msgPitCall', {
-          tyre: t(TYRES[st.pitCompound].labelKey),
-        }),
-        'ok',
-      )
-    return this
-  }
-
-  _pickCompound(st: RaceCarState): TyreCompound {
-    const next = st.plan?.stops?.[st.pitStops]
-    if (next) return next.compound
-    const left = this.totalLaps - st.lapsDone
-    return left < 14 ? 'soft' : left < 30 ? 'medium' : 'hard'
-  }
-
-  /** The player stop. Opponents use `OpponentField._stepPit`; the player gets a real pit box, the limiter, a jacked-up stop and wheels coming off the car. */
-  _updatePits(dt: number): void {
-    const c = this.circuit
-    const L = c.length
-    const hw = c.halfWidth
-    const entryS = c.wrapS(-330)
-    const exitS = c.wrapS(210)
-
-    for (const st of this.state) {
-      const car = this.cars[st.index]
-      if (car.ai) {
-        st.pit = !!car.inPit
-        continue
-      } // the field owns AI stops
-      const v = car.vehicle
-
-      // Manual pit-lane speeding, when the player drives the lane themselves.
-      if (
-        !st.pitState &&
-        v.trackLateral < -(hw + 3) &&
-        this._inPitWindow(v.trackS)
-      ) {
-        if (v.speed > PIT_SPEED_LIMIT + 1.2 && !st.speedFlag) {
-          st.speedFlag = true
-          this.addPenalty(st.index, 5, 'penaltyPitLaneSpeeding')
-        }
-      } else if (v.trackLateral > -(hw + 2)) st.speedFlag = false
-
-      // Arm the stop when we reach the entry.
-      if (st.pitRequested && !st.pitState) {
-        const d = forwardDelta(v.trackS, entryS, L)
-        if (d < Math.max(20, v.speed * 0.9)) {
-          st.pitState = {
-            phase: 'in',
-            s: v.trackS,
-            lat: v.trackLateral,
-            laneLat: -(hw + 8.5),
-            boxS: c.wrapS(-150 + Math.floor(st.index / 2) * 15),
-            exitS,
-            speed: v.speed,
-            hold: 2.35 + this.rng() * 0.5,
-            work: 0,
-            lift: 0,
-            wheelOff: 0,
-            compound: st.pitCompound ?? this._pickCompound(st),
-            penaltyHold: Math.max(0, st.penalty - st.penaltyServed),
-            t: 0,
-          }
-          st.pit = car.inPit = true
-          st.pitRequested = false
-          this._say('pitEntry', 'msgPitLimiter')
-        }
-      }
-
-      if (st.pitState) this._stepPlayerPit(car, st, dt)
-    }
-  }
-
-  _inPitWindow(s: number): boolean {
-    const c = this.circuit
-    const from = c.wrapS(-430),
-      to = c.wrapS(250)
-    return from < to ? s >= from && s <= to : s >= from || s <= to
-  }
-
-  _stepPlayerPit(car: RaceCar, st: RaceCarState, dt: number): void {
-    const c = this.circuit
-    const L = c.length
-    const p = st.pitState!
-    const v = car.vehicle
-    p.t += dt
-    const distTo = (target: number): number => wrapDelta(p.s, target, L)
-
-    if (p.phase === 'in') {
-      const d = distTo(p.boxS)
-      const brakeZone = d < 55
-      p.speed = lerp(
-        p.speed,
-        brakeZone ? PIT_SPEED_LIMIT : Math.max(PIT_SPEED_LIMIT, 40),
-        1 - Math.exp(-dt * 2.0),
-      )
-      p.lat = lerp(p.lat, p.laneLat, 1 - Math.exp(-dt * (d > 60 ? 0.7 : 2.2)))
-      if (d < 9) p.phase = 'brake'
-    } else if (p.phase === 'brake') {
-      p.speed = Math.max(0, p.speed - 13 * dt)
-      p.lat = lerp(p.lat, p.laneLat + 1.7, 1 - Math.exp(-dt * 3.5))
-      if (p.speed <= 0.06 || distTo(p.boxS) < 0.4) {
-        p.speed = 0
-        p.phase = 'stop'
-        p.work = 0
-      }
-    } else if (p.phase === 'stop') {
-      p.speed = 0
-      p.work += dt
-      const total = p.hold + p.penaltyHold
-      // Jack up (0.15–0.5 s), wheels off (0.5–1.4 s), wheels on, drop.
-      const w = p.work
-      p.lift =
-        clamp((w - 0.12) / 0.3, 0, 1) *
-        clamp((total - 0.45 - w) / 0.3, 0, 1) *
-        0.075
-      p.wheelOff =
-        clamp((w - 0.32) / 0.22, 0, 1) * clamp((total - 0.85 - w) / 0.26, 0, 1)
-      if (!p.fitted && w > total * 0.55) {
-        p.fitted = true
-        this._applyCompound(st, p.compound, true)
-        st.pitStops++
-        if (p.penaltyHold > 0) {
-          st.penaltyServed += p.penaltyHold
-          this._say(
-            'penaltyServed',
-            tf('msgPenaltyServedText', { n: p.penaltyHold.toFixed(0) }),
-            'ok',
-          )
-        }
-      }
-      if (w > total) {
-        p.phase = 'out'
-        st.pitTime = w
-        this._say('pitExit', tf('msgPitStop', { n: w.toFixed(2) }), 'ok')
-      }
-    } else if (p.phase === 'out') {
-      p.speed = Math.min(PIT_SPEED_LIMIT, p.speed + 8.5 * dt)
-      p.lat = lerp(p.lat, p.laneLat, 1 - Math.exp(-dt * 2.4))
-      p.lift = Math.max(0, p.lift - dt * 0.4)
-      p.wheelOff = 0
-      if (
-        wrapDelta(p.s, p.exitS, L) < 0.5 &&
-        wrapDelta(p.s, p.exitS, L) > -30
-      ) {
-        // Hand the car back to physics on the pit-exit line.
-        v.reset({
-          s: p.s,
-          lateral: -(c.halfWidth - 1.9),
-          speed: PIT_SPEED_LIMIT,
-        })
-        st.pitState = null
-        st.pit = car.inPit = false
-        this._setWheelOffset(car, 0)
-        return
-      }
-    }
-
-    p.s = c.wrapS(p.s + p.speed * dt)
-    this._kinematic(car, p.s, p.lat, p.speed, dt, p.lift)
-    this._setWheelOffset(car, p.wheelOff)
-  }
-
-  /** Pull the wheels off their uprights during a stop (visual only). */
-  _setWheelOffset(car: RaceCar, t: number): void {
-    const set = car.model?.wheels?.wheels
-    if (!set) return
-    if (car._wheelOff === t) return
-    car._wheelOff = t
-    for (let i = 0; i < set.length; i++) {
-      const g = set[i].spinGroup
-      if (!g) continue
-      g.position.x = (i % 2 === 0 ? -1 : 1) * t * 0.42
     }
   }
 
@@ -1583,7 +1264,7 @@ export class RaceSession {
     const rows: ClassificationRow[] = (
       this.def.solo ? [this.state[this.playerIndex]] : this.state
     ).map((st) => {
-      const outstanding = Math.max(0, st.penalty - st.penaltyServed)
+      const outstanding = st.penalty
       const elapsed = st.finished
         ? st.finishTime - this.raceStart + outstanding
         : Infinity
@@ -1600,8 +1281,6 @@ export class RaceSession {
         elapsed,
         penalty: outstanding,
         out: st.out,
-        stops: st.pitStops,
-        compound: st.compound,
         warnings: st.warnings,
       }
     })
@@ -1888,13 +1567,10 @@ export class RaceSession {
             ? 'leader'
             : s.gapText
           : s.gapText
-      row.compound = s.compound
-      row.tyreAge = s.tyreAge
-      row.pit = !!s.pit
       row.drs = !!s.drsOpen
       row.blue = !!s.blue
       row.out = s.out
-      row.penalty = Math.max(0, s.penalty - s.penaltyServed)
+      row.penalty = s.penalty
     }
     return {
       phase: this.phase,
@@ -1940,11 +1616,8 @@ export class RaceSession {
       lights: this.lights,
       banner: this.banner ?? (msg ? msg.title : null),
       message: msg ?? null,
-      penalty: Math.max(0, st.penalty - st.penaltyServed),
+      penalty: st.penalty,
       warnings: st.warnings,
-      pitting: !!st.pitState || !!st.pit,
-      pitPhase: st.pitState?.phase ?? (st.pit ? 'in' : null),
-      pitLimiter: !!st.pitState,
       classification: this.classification,
       standings: rows,
     }

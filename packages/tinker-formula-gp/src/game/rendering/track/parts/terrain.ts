@@ -3,9 +3,10 @@
  */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
+import { GRANDSTAND_WIDTH } from 'tinker-share/models/environments/trackside/grandstandModule'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
-import { surfaceOptions, trackAsphalt } from '../../textures/surfaceOptions'
-import { grass } from 'tinker-share/textures/terrain/grass'
+import { trackAsphalt } from '../../textures/surfaceOptions'
+import { grassGround } from 'tinker-share/textures/terrain/grassGround'
 import { gravel } from 'tinker-share/textures/terrain/gravel'
 import {
   makeRng,
@@ -27,6 +28,8 @@ import {
   type PaintBucket,
   ARMCO,
   CARVE_DEPTH,
+  STAND_BACK,
+  STAND_FRONT,
   TECPRO,
   TYRES,
   VERGE_DROP,
@@ -37,11 +40,71 @@ import {
   _m2,
   _v,
 } from '../environment/common'
-import { UP } from '../circuit/layout'
+import { UP, VERGE } from '../circuit/layout'
 
 import { turfGrade } from 'tinker-share/shaders/surfaces/turfGrade'
 import { SPONSORS, trackPaintTexture } from '../environment/textures'
 import type { Environment } from '../environment'
+import type { VehicleGroundSample } from '../../../car/vehicle'
+import { laneLength, pitStart, pitSurfaceY } from './pitlane'
+
+const drivingSample = {
+  s: 0,
+  position: new THREE.Vector3(),
+  tangent: new THREE.Vector3(),
+  right: new THREE.Vector3(),
+  up: new THREE.Vector3(),
+  curvature: 0,
+  banking: 0,
+  racing: 0,
+  width: 0,
+  corner: -1,
+}
+
+export interface TerrainGrid {
+  mesh: THREE.Mesh
+  x: number[]
+  z: number[]
+}
+
+function grassGroundMaps() {
+  return assets.maps('env/grassGroundMaps', () =>
+    grassGround.create({ anisotropy: 8 }),
+  )
+}
+
+export function terrainCell(axis: number[], value: number): number {
+  let lo = 0
+  let hi = axis.length - 1
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >>> 1
+    if (axis[mid] <= value) lo = mid
+    else hi = mid
+  }
+  return lo
+}
+
+export function sampleTerrainHeight(
+  grid: TerrainGrid,
+  x: number,
+  z: number,
+): number {
+  const i = terrainCell(grid.x, x)
+  const j = terrainCell(grid.z, z)
+  const u = clamp((x - grid.x[i]) / (grid.x[i + 1] - grid.x[i]), 0, 1)
+  const v = clamp((z - grid.z[j]) / (grid.z[j + 1] - grid.z[j]), 0, 1)
+  const stride = grid.x.length
+  const a = j * stride + i
+  const positions = grid.mesh.geometry.getAttribute('position')
+  const right = positions.getY(a + 1)
+  const back = positions.getY(a + stride)
+  return u + v <= 1
+    ? positions.getY(a) * (1 - u - v) + right * u + back * v
+    : positions.getY(a + stride + 1) * (u + v - 1) +
+        right * (1 - v) +
+        back * (1 - u)
+}
+
 export const terrainPart = {
   /**
    * Quaternion for a trackside object that must face the racing surface.
@@ -276,6 +339,69 @@ export const terrainPart = {
     )
     return this._edgeY(sm, lat) - 0.015 - VERGE_DROP * t * t * t
   },
+  sampleDrivingGround(
+    this: Environment,
+    s: number,
+    lateral: number,
+    out: VehicleGroundSample,
+  ): void {
+    const c = this.circuit
+    const hw = c.halfWidth
+    const a = Math.abs(lateral)
+    const sm = c.sampleAt(s, drivingSample)
+    out.height = this._edgeY(sm, lateral)
+    out.gravel = 0
+    out.grass = 0
+    if (a <= hw) return
+    if (a <= hw + VERGE + 0.5) {
+      const shoulder = clamp((a - hw) / VERGE, 0, 1)
+      out.height =
+        sm.position.y +
+        sm.banking * lateral * 0.5 -
+        (a / hw) * 0.1 -
+        (VERGE / 22) * 0.85 * shoulder -
+        0.045 * clamp((a - hw - VERGE) / 0.5, 0, 1)
+      return
+    }
+
+    if (
+      lateral <= -(hw + 3.4) &&
+      a <= hw + 21 &&
+      c.wrapS(s - pitStart) <= laneLength
+    ) {
+      out.height = pitSurfaceY(this, sm, lateral)
+      return
+    }
+
+    const side = Math.sign(lateral)
+    const row = sm.s / c.step
+    const i = c.sampleIndex(s)
+    const from = this._ci(i, side)
+    const to = this._ci((i + 1) % this.corr.n, side)
+    const t = row - Math.floor(row)
+    const { runoff, barrier, tail, gravel } = this.corr
+    const width = lerp(runoff[from], runoff[to], t)
+    const inner = hw + 1.15 + width
+    const outer = lerp(barrier[from] + tail[from], barrier[to] + tail[to], t)
+    const gravelMask =
+      lerp(gravel[from], gravel[to], t) *
+      smoothstep(0.3, 0.52, (a - hw - 1.15) / width)
+    out.grass = smoothstep(inner - 0.25, inner + 0.25, a)
+    out.gravel = smoothstep(0.42, 0.58, gravelMask) * (1 - out.grass)
+    if (a > inner) {
+      const drop = clamp((a - inner) / Math.max(0.5, outer - inner), 0, 1)
+      out.height -= 0.015 * out.grass + VERGE_DROP * drop ** 3
+    }
+    if (a > outer - 3) {
+      const x = sm.position.x + sm.right.x * lateral
+      const z = sm.position.z + sm.right.z * lateral
+      out.height = lerp(
+        out.height,
+        this.terrainHeightAt(x, z),
+        smoothstep(outer - 3, outer, a),
+      )
+    }
+  },
   /**
    * Coarse (30 m) field of track-influenced elevation + distance to the track,
    * so the fine terrain grid needs only a handful of `circuit.nearest` calls.
@@ -302,16 +428,21 @@ export const terrainPart = {
     }
     this._field = { x0, z0, step, nx, nz, y, d }
   },
-  _inStructure(this: Environment, x: number, z: number): boolean {
+  _inStructure(this: Environment, x: number, z: number, margin = 0): boolean {
     const list = this._stands
     if (!list) return false
     for (let i = 0; i < list.length; i++) {
       const st = list[i]
-      const cxp = st.p.x + st.sm.right.x * st.side * 13
-      const czp = st.p.z + st.sm.right.z * st.side * 13
-      const dx = x - cxp,
-        dz = z - czp
-      if (dx * dx + dz * dz < 26 * 26) return true
+      const dx = x - st.p.x
+      const dz = z - st.p.z
+      const along = dx * st.sm.tangent.x + dz * st.sm.tangent.z
+      const outward = (dx * st.sm.right.x + dz * st.sm.right.z) * st.side
+      if (
+        Math.abs(along) <= GRANDSTAND_WIDTH / 2 + margin &&
+        outward >= -STAND_FRONT - margin &&
+        outward <= STAND_BACK + margin
+      )
+        return true
     }
     return false
   },
@@ -363,6 +494,7 @@ export const terrainPart = {
     const f = this._sampleField(x, z)
     if (f.d < 150)
       return this._carvedHeight(this.circuit.nearest(_v.set(x, 0, z)), x, z)
+    if (this.terrain) return sampleTerrainHeight(this.terrain, x, z)
     const blend = clamp((f.d - 150) / 260, 0, 1)
     return lerp(f.y - CARVE_DEPTH, f.y + this._relief(x, z), blend * blend)
   },
@@ -406,7 +538,7 @@ export const terrainPart = {
     }
     return left.concat(arr, right)
   },
-  _buildTerrain(this: Environment): THREE.Mesh {
+  _buildTerrain(this: Environment): TerrainGrid {
     const b = this.bounds
     const ax = this._axis(b.minX, b.maxX)
     const az = this._axis(b.minZ, b.maxZ)
@@ -485,13 +617,10 @@ export const terrainPart = {
     g.setIndex(idx)
     g.computeVertexNormals()
 
-    const maps = assets.get('env/grassMaps', () =>
-      setRepeat(cloneMaps(grass.create(surfaceOptions.grass)), 1, 1),
-    )
     const mat = assets.material('env/grass', () =>
       turfGrade.apply(
         new THREE.MeshStandardMaterial({
-          ...mapsToMaterial(maps),
+          ...grassGroundMaps(),
           vertexColors: true,
           roughness: 1,
           metalness: 0,
@@ -500,6 +629,7 @@ export const terrainPart = {
         }),
         {
           key: 'field',
+          albedoRetention: 0.8,
           shadow: 0x252c22,
           mid: 0x414b3b,
           dry: 0x6c6f58,
@@ -520,7 +650,7 @@ export const terrainPart = {
     const mesh = new THREE.Mesh(g, mat)
     mesh.name = 'Terrain'
     mesh.receiveShadow = true
-    return mesh
+    return { mesh, x: ax, z: az }
   },
   _buildRunOff(this: Environment): THREE.Mesh {
     const c = this.circuit
@@ -817,13 +947,10 @@ varying float vEdge;`,
     g.setIndex(idx)
     g.computeVertexNormals()
 
-    const maps = assets.get('env/vergeMaps', () =>
-      setRepeat(cloneMaps(grass.create(surfaceOptions.verge)), 1, 1),
-    )
     const mat = assets.material('env/verge', () =>
       turfGrade.apply(
         new THREE.MeshStandardMaterial({
-          ...mapsToMaterial(maps),
+          ...grassGroundMaps(),
           vertexColors: true,
           roughness: 1,
           metalness: 0,
@@ -835,6 +962,7 @@ varying float vEdge;`,
         }),
         {
           key: 'verge',
+          albedoRetention: 0.8,
           shadow: 0x232b22,
           mid: 0x404b3b,
           dry: 0x6a6e57,

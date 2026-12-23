@@ -1,24 +1,13 @@
 import type { QualityTier } from './rendering/quality'
-/** Race session data types: cars, timing, strategy and control state. */
+/** Race session data types: cars, timing and control state. */
 import * as THREE from 'three'
-import { type TyreCompound } from 'tinker-share/models/vehicles/formula1'
 import type { VehicleResetOptions } from './car/vehicle'
-
-export interface TyreSpec {
-  labelKey: string
-  letter: string
-  pace: number
-  wear: number
-  life: number
-  colour: string
-}
 
 export interface DifficultyDef {
   labelKey: string
   ai: number
   assists: { tc: number; abs: number; stability: number }
   fuel: number
-  wear: number
 }
 
 export type SessionType = 'race' | 'timeTrial'
@@ -65,9 +54,7 @@ export interface RaceCircuit {
 
 interface VehicleConfigLike {
   mass: number
-  tyreWearRate: number
   _baseMass?: number | null
-  _baseWear?: number | null
   wheelRadius?: number
   redline?: number
 }
@@ -85,9 +72,6 @@ interface VehicleTelemetryLike {
   fuelKg?: number
   fuelLaps?: number
   fuelLapsMargin?: number
-  compound?: TyreCompound
-  tyreAge?: number
-  tyreLife?: number
 }
 
 interface VehicleAssistOverrides {
@@ -128,7 +112,6 @@ interface RaceVehicle {
   wheelZVel: number[]
   suspension: number[]
   lockup: number[]
-  tyreWear: number[]
   telemetry?: VehicleTelemetryLike | null
   drsActive?: boolean
   drsAvailable?: boolean
@@ -148,28 +131,11 @@ interface AiPersona {
 
 export interface RaceCarAi {
   persona?: AiPersona
-  compound?: TyreCompound | null
-  tyreLife?: number
   lateralBias?: number
   launched?: boolean
   launchTimer?: number
   mode?: string
   blueFlag?: boolean
-  pitRequested?: boolean
-  fitTyres?(compound: string): void
-}
-
-interface WheelView {
-  spinGroup?: THREE.Object3D | null
-}
-
-interface WheelsView {
-  setCompound?(compound: string): void
-  wheels?: WheelView[]
-}
-
-interface CarModelView {
-  wheels?: WheelsView | null
 }
 
 interface CarEntryView {
@@ -183,13 +149,8 @@ export interface RaceCar {
   entry: CarEntryView
   vehicle: RaceVehicle
   ai?: RaceCarAi | null
-  model?: CarModelView | null
-  compound?: TyreCompound | null
-  inPit?: boolean
   distance?: number
   lastS?: number
-  lap?: number
-  _wheelOff?: number
 }
 
 export interface OpponentField {
@@ -279,33 +240,6 @@ interface TraceRing {
   last: number
 }
 
-interface PitState {
-  phase: 'in' | 'brake' | 'stop' | 'out'
-  s: number
-  lat: number
-  laneLat: number
-  boxS: number
-  exitS: number
-  speed: number
-  hold: number
-  work: number
-  lift: number
-  wheelOff: number
-  compound: TyreCompound
-  penaltyHold: number
-  t: number
-  fitted?: boolean
-}
-
-export interface StrategyStop {
-  lap: number
-  compound: TyreCompound
-}
-
-export interface StrategyPlan {
-  stops: StrategyStop[]
-}
-
 interface PenaltyRecord {
   seconds: number
   reason: string
@@ -384,20 +318,12 @@ export interface RaceCarState {
   interval: number
   lapped: boolean
 
-  compound: TyreCompound
-  tyreAge: number
-  tyreLife: number
   fuel: number
   fuelStart: number
-  pit: boolean
-  pitRequests: number
-  pitStops: number
-  pitState: PitState | null
   drs: boolean
   drsOpen: boolean
   drsArmed: number
   penalty: number
-  penaltyServed: number
   penalties: PenaltyRecord[]
   warnings: number
   offTrackTimer: number
@@ -417,15 +343,9 @@ export interface RaceCarState {
   lineTime?: number
   offFlagged?: boolean
   offSide?: number
-  pitRequested?: boolean
-  pitCompound?: TyreCompound
-  tyreFittedLap?: number
-  plan?: StrategyPlan
   gapText?: string
   heldSectors?: number[]
   _massTimer?: number
-  speedFlag?: boolean
-  pitTime?: number
   drsDetectGap?: number
 }
 
@@ -450,8 +370,6 @@ export interface ClassificationRow {
   elapsed: number
   penalty: number
   out: boolean
-  stops: number
-  compound: TyreCompound
   warnings: number
   position?: number
   gap?: number
@@ -471,9 +389,6 @@ export interface StandingSnapshot {
   gap: number | null
   interval: number | null
   gapText?: string
-  compound: TyreCompound
-  tyreAge: number
-  pit: boolean
   drs: boolean
   blue: boolean
   out: boolean
@@ -509,9 +424,6 @@ export interface RaceSnapshot {
   message: RaceControlMessage | null
   penalty: number
   warnings: number
-  pitting: boolean
-  pitPhase: string | null
-  pitLimiter: boolean
   classification: ClassificationRow[] | null
   standings: StandingSnapshot[]
 }

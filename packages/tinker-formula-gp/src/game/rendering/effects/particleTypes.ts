@@ -1,7 +1,6 @@
-/** Particle contracts: surface kinds, spawn options and the car view they read. */
+/** Particle contracts: spawn options and the car view they read. */
 import * as THREE from 'three'
-
-export type ParticleSurface = 'track' | 'kerb' | 'runoff' | 'gravel' | 'grass'
+import type { VehicleSurface } from '../../car/vehicle'
 
 export interface ParticlesOptions {
   playerIndex?: number
@@ -29,7 +28,7 @@ export interface LockupHazeOptions {
 }
 
 export interface DustOptions {
-  surface?: ParticleSurface
+  surface?: VehicleSurface
   colour?: readonly number[]
   size?: number
   grow?: number
@@ -81,11 +80,10 @@ export interface ParticlesPostFX {
   } | null
 }
 
-interface ParticleCircuit {
+export interface ParticleCircuit {
   halfWidth: number
   readonly samples?: ReadonlyArray<{ readonly width: number }>
   sampleIndex(s: number): number
-  curvatureAt(s: number): number
 }
 
 interface ParticleVehicle {
@@ -100,12 +98,12 @@ interface ParticleVehicle {
   readonly slipAngle: ArrayLike<number>
   readonly brakeTemp: ArrayLike<number>
   readonly lockup: ArrayLike<number>
+  readonly wheelSurface: ReadonlyArray<VehicleSurface>
   readonly suspension: ArrayLike<number>
   readonly controls: {
     readonly brake: number
     readonly throttle: number
   }
-  readonly circuit?: ParticleCircuit | null
 }
 
 export interface ParticleCar {

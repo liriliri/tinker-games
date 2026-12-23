@@ -8,6 +8,7 @@ import { wavingFlag } from 'tinker-share/shaders/environment/wavingFlag'
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import {
+  GRANDSTAND_WIDTH,
   grandstandMaterial,
   grandstandModuleGeometry,
 } from 'tinker-share/models/environments/trackside/grandstandModule'
@@ -26,6 +27,8 @@ import {
   type CrowdSeat,
   type FlagPlacement,
   type StandPlacement,
+  STAND_BACK,
+  STAND_FRONT,
   _col,
   _m,
   _one,
@@ -44,6 +47,7 @@ import {
 } from 'tinker-share/models/characters/people'
 import { boardMaterial, flagTexture } from '../environment/textures'
 import type { Environment } from '../environment'
+import { sampleTerrainHeight } from './terrain'
 export const standsPart = {
   _standModuleGeometry(this: Environment): THREE.BufferGeometry {
     return assets.geometry('env/standModule', grandstandModuleGeometry)
@@ -83,26 +87,73 @@ export const standsPart = {
       { f: 0.665, mods: 3 },
       { f: 0.845, mods: 4 },
     ]
-    const out = []
+    const out: StandPlacement[] = []
+    const ground = { height: 0, grass: 0, gravel: 0 }
+    const point = new THREE.Vector3()
+    const halfWidth = GRANDSTAND_WIDTH / 2
+    const groundAcross = [
+      -halfWidth,
+      -halfWidth / 2,
+      0,
+      halfWidth / 2,
+      halfWidth,
+    ]
+    const groundDepth = [-STAND_FRONT, 0, STAND_BACK / 2, STAND_BACK]
     for (const spot of spots) {
       const s0 = c.wrapS(spot.s !== undefined ? spot.s : spot.f * L)
       const sm0 = c.sampleAt(s0)
+      const sm = { ...sm0, tangent: sm0.tangent.clone().setY(0).normalize() }
       const side =
         spot.side ??
         (Math.abs(sm0.curvature) > 0.001 ? -Math.sign(sm0.curvature) : 1)
+      const outward = sm.right.clone().multiplyScalar(side)
+      const halfSpan = (spot.mods * GRANDSTAND_WIDTH) / 2
+      let edge = 0
+      // Keep the whole straight row outside the curved barrier, including
+      // the ends of its outermost modules.
+      for (
+        let offset = -halfSpan - 15;
+        offset <= halfSpan + 15;
+        offset += c.step
+      ) {
+        const i = c.sampleIndex(s0 + offset)
+        const sample = c.samples[i]
+        const barrier = this._outerBarrierWidth(i, side)
+        point
+          .copy(sample.position)
+          .addScaledVector(sample.right, side * barrier)
+        edge = Math.max(edge, point.sub(sm.position).dot(outward))
+      }
+      const centre = sm.position
+        .clone()
+        .addScaledVector(outward, edge + 9 + (spot.out ?? 0))
+      const row: StandPlacement[] = []
+      let base = -Infinity
       for (let m = 0; m < spot.mods; m++) {
-        // 29.2, not 30.4: the module is exactly 30 m wide and modules are
-        // spaced
-        // along ARC length while their walls are chords, so 30.4 left a 40 cm
-        // gap.
-        const s = c.wrapS(s0 + (m - (spot.mods - 1) / 2) * 29.2)
-        const i = c.sampleIndex(s)
-        const sm = c.samples[i]
-        const dist =
-          this.corr.barrier[this._ci(i, side)] + 9.0 + (spot.out ?? 0)
-        _v.copy(sm.position).addScaledVector(sm.right, side * dist)
-        _v.y = this._vergeY(i, side, side * dist)
-        out.push({ p: _v.clone(), sm, side, s })
+        const offset = (m - (spot.mods - 1) / 2) * GRANDSTAND_WIDTH
+        const p = centre.clone().addScaledVector(sm.tangent, offset)
+        let bottom = Infinity
+        for (const dx of groundAcross) {
+          for (const dz of groundDepth) {
+            point
+              .copy(p)
+              .addScaledVector(sm.tangent, dx)
+              .addScaledVector(outward, dz)
+            const near = c.nearest(point, s0 + offset + dx)
+            this.sampleDrivingGround(near.s, near.lateral, ground)
+            const meshHeight = this.terrain
+              ? sampleTerrainHeight(this.terrain, point.x, point.z)
+              : ground.height
+            base = Math.max(base, Math.max(meshHeight, ground.height) + 0.08)
+            bottom = Math.min(bottom, Math.min(meshHeight, ground.height) - 0.5)
+          }
+        }
+        row.push({ p, sm, side, foundationDepth: bottom })
+      }
+      for (const stand of row) {
+        stand.p.y = base
+        stand.foundationDepth = base - stand.foundationDepth
+        out.push(stand)
       }
     }
     return out
@@ -117,6 +168,16 @@ export const standsPart = {
     // Audio keeps one invisible proxy per stand while the renderer partitions
     // the visible instances into cells.
     const stands = new THREE.InstancedMesh(geo, mat, this._stands.length)
+    const foundations = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(GRANDSTAND_WIDTH, 1, STAND_BACK + STAND_FRONT),
+      assets.material(
+        'env/standFoundation',
+        () => new THREE.MeshStandardMaterial({ color: 0x92979c, roughness: 1 }),
+      ),
+      this._stands.length,
+    )
+    foundations.name = 'StandFoundations'
+    foundations.castShadow = foundations.receiveShadow = true
     stands.name = 'StandModules'
     stands.castShadow = true
     stands.receiveShadow = true
@@ -124,6 +185,13 @@ export const standsPart = {
       this._faceTrack(st.sm, st.side, _q)
       _m.compose(st.p, _q, _one)
       stands.setMatrixAt(i, _m)
+      _v.copy(st.p).addScaledVector(
+        st.sm.right,
+        (st.side * (STAND_BACK - STAND_FRONT)) / 2,
+      )
+      _v.y -= st.foundationDepth / 2
+      _m.compose(_v, _q, _v2.set(1, st.foundationDepth, 1))
+      foundations.setMatrixAt(i, _m)
       const proxy = new THREE.Object3D()
       proxy.position.copy(st.p)
       proxy.quaternion.copy(_q)
@@ -135,17 +203,24 @@ export const standsPart = {
       this.grandstands.push(proxy)
     })
     stands.instanceMatrix.needsUpdate = true
-    group.add(stands)
+    foundations.instanceMatrix.needsUpdate = true
+    group.add(stands, foundations)
 
     const ROWS = 20,
       RISE = 0.48
     const roofY = 2.2 + ROWS * RISE * 1.5 + 1.4 + 0.95
-    const bannerGeo = new THREE.PlaneGeometry(30, 1.6)
+    const bannerGeo = new THREE.PlaneGeometry(GRANDSTAND_WIDTH - 0.16, 1.56)
+    const advertSurface = {
+      roughness: 0.55,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }
     const bannerMat = boardMaterial(
       'env/standBanner',
       'env/boardStand',
       boardOptions['env/boardStand'],
-      { roughness: 0.55 },
+      advertSurface,
     )
     const banners = new THREE.InstancedMesh(
       bannerGeo,
@@ -163,12 +238,12 @@ export const standsPart = {
     banners.instanceMatrix.needsUpdate = true
     group.add(banners)
 
-    const frontGeo = new THREE.PlaneGeometry(30, 0.86)
+    const frontGeo = new THREE.PlaneGeometry(GRANDSTAND_WIDTH, 1.02)
     const frontMat = boardMaterial(
       'env/standFront',
       'env/boardStandFront',
       boardOptions['env/boardStandFront'],
-      { roughness: 0.55 },
+      advertSurface,
     )
     const fronts = new THREE.InstancedMesh(
       frontGeo,
@@ -178,8 +253,8 @@ export const standsPart = {
     this._stands.forEach((st, i) => {
       this._faceTrack(st.sm, st.side, _q)
       _v.copy(st.p)
-        .addScaledVector(UP, 2.74)
-        .addScaledVector(st.sm.right, -st.side * 0.42)
+        .addScaledVector(UP, 2.72)
+        .addScaledVector(st.sm.right, -st.side * 0.43)
       _m.compose(_v, _q, _one)
       fronts.setMatrixAt(i, _m)
     })
@@ -208,6 +283,7 @@ export const standsPart = {
     for (const st of screenSpots) {
       const q = this._faceTrack(st.sm, st.side, new THREE.Quaternion())
       _v.copy(st.p).addScaledVector(st.sm.right, -st.side * 26)
+      if (this._inStructure(_v.x, _v.z, 7.5)) continue
       _v.y = this.terrainHeightAt(_v.x, _v.z) + 6.4
       const frame = new THREE.Mesh(screenGeo, screenMat)
       frame.position.copy(_v)
@@ -280,6 +356,7 @@ export const standsPart = {
           side * (this.corr.barrier[this._ci(i, side)] + 2.5 + rng() * 12)
         _v.copy(sm.position).addScaledVector(sm.right, lat)
         _v.addScaledVector(sm.tangent, (rng() - 0.5) * c.step)
+        if (this._inStructure(_v.x, _v.z, 0.5)) continue
         _v.y = this._vergeY(i, side, lat) + 0.02
         seats.push({
           p: _v.clone(),

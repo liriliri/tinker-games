@@ -11,7 +11,6 @@ import {
   liveryTextureKey,
   flakeNormalMap,
   bodySurfaceMaps,
-  COMPOUNDS,
   tyreMaps,
   steeringDisplay,
   sleeveMap,
@@ -89,9 +88,7 @@ export type BakedTexture =
   | {
       kind: 'board'
       map: TexturePixels
-      tint: TexturePixels
-      texels: number
-      panelTexels: number
+      tint?: TexturePixels
     }
   | {
       kind: 'carbon'
@@ -175,13 +172,11 @@ function board(key: string, options: BoardTexturesOptions): TextureJob {
   return {
     key: cacheKey,
     bake() {
-      const { map, tint, texels, panelTexels } = boardTextures(key, options)
+      const { map, tint } = boardTextures(key, options)
       return {
         kind: 'board',
         map: packTexture(map),
-        tint: packTexture(tint),
-        texels,
-        panelTexels,
+        tint: tint && packTexture(tint),
       }
     },
     install(result) {
@@ -190,9 +185,8 @@ function board(key: string, options: BoardTexturesOptions): TextureJob {
         cacheKey,
         () => ({
           map: unpackTexture(result.map) as THREE.CanvasTexture,
-          tint: unpackTexture(result.tint) as THREE.CanvasTexture,
-          texels: result.texels,
-          panelTexels: result.panelTexels,
+          tint:
+            result.tint && (unpackTexture(result.tint) as THREE.CanvasTexture),
         }),
         disposeBoardTextures,
       )
@@ -274,7 +268,7 @@ function textureImages(
     case 'maps':
       return Object.values(result.maps)
     case 'board':
-      return [result.map, result.tint]
+      return result.tint ? [result.map, result.tint] : [result.map]
     case 'carbon':
       return result.maps
   }
@@ -324,8 +318,6 @@ export const fixedTextureJobs: TextureJob[] = [
   ...Object.entries(trackAsphalt).map(([name, options]) =>
     surface(asphalt, options, `asphalt/${name}`),
   ),
-  surface(grass, surfaceOptions.grass, 'grass'),
-  surface(grass, surfaceOptions.verge, 'verge'),
   surface(grass, surfaceOptions.astro, 'astroturf'),
   surface(gravel, {}, 'gravel'),
   surface(concrete, surfaceOptions.city, 'city'),
@@ -353,9 +345,7 @@ export const fixedTextureJobs: TextureJob[] = [
   ),
   texture('flake normal', flakeNormalMap, 'mat:flakeNormal'),
   maps('livery/bodySurface', () => ({ ...bodySurfaceMaps() })),
-  ...COMPOUNDS.map((compound) =>
-    maps(`wheels/tyremaps/${compound}`, () => ({ ...tyreMaps(compound) })),
-  ),
+  maps('wheels/tyremaps/soft', () => ({ ...tyreMaps('soft') })),
   texture('track/detail', asphaltDetail.create),
   texture('track/gridAtlas', gridBox.create),
   texture('env/facade', facade.create),

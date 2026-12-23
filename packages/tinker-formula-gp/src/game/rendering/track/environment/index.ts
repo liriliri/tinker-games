@@ -13,6 +13,7 @@
 import * as THREE from 'three'
 import { loadBroadleafTextures } from 'tinker-share/models/environments/tree/broadleafTree'
 import { BarrierContacts } from '../../../car/contact'
+import type { VehicleGroundSample } from '../../../car/vehicle'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
 
 import type {
@@ -32,7 +33,7 @@ import type {
   TecproPlacement,
   TracksidePost,
 } from './common'
-import { terrainPart } from '../parts/terrain'
+import { terrainPart, type TerrainGrid } from '../parts/terrain'
 import { tracksidePart } from '../parts/trackside'
 import { standsPart } from '../parts/stands'
 import { pitlanePart } from '../parts/pitlane'
@@ -59,6 +60,7 @@ export class Environment {
   pitFrom!: number
   pitTo!: number
   _field!: BaseField
+  terrain?: TerrainGrid
   _stands?: StandPlacement[]
   _people: PersonPlacement[]
   _time: number
@@ -82,7 +84,9 @@ export class Environment {
     this._computeCorridor()
     this._buildBaseField()
 
-    this.group.add(this._buildTerrain())
+    const terrain = this._buildTerrain()
+    this.terrain = terrain
+    this.group.add(terrain.mesh)
     this.group.add(this._buildRunOff())
     this.group.add(this._buildVerge())
     this.group.add(this._buildServiceRoad())
@@ -101,11 +105,11 @@ export class Environment {
     this.group.add(this._buildTracksideFurniture())
     await step('loadingScenery')
     await loadBroadleafTextures('oak', 'ash')
+    this.group.add(this._buildDistantBuildings(terrain))
     this.group.add(this._buildSpectatorEstate())
     this.group.add(this._buildGrassTufts())
     this.group.add(this._buildTrees())
     this.group.add(this._buildFarLandscape())
-    this.group.add(this._buildDistantBuildings())
     this.group.add(this._buildPeople())
     return this.group
   }
@@ -140,18 +144,24 @@ interface EnvironmentParts {
   _edgeY(sm: EnvironmentCircuitSample, lat: number): number
   _vergeY(i: number, side: number, lat: number): number
   _buildBaseField(): void
-  _inStructure(x: number, z: number): boolean
+  _inStructure(x: number, z: number, margin?: number): boolean
   _sampleField(x: number, z: number): { y: number; d: number }
   _relief(x: number, z: number): number
   terrainHeightAt(x: number, z: number): number
+  sampleDrivingGround(
+    s: number,
+    lateral: number,
+    out: VehicleGroundSample,
+  ): void
   _carvedHeight(near: EnvironmentCircuitNearest, x: number, z: number): number
   _axis(minV: number, maxV: number): number[]
-  _buildTerrain(): THREE.Mesh
+  _buildTerrain(): TerrainGrid
   _buildRunOff(): THREE.Mesh
   _buildVerge(): THREE.Mesh
   _buildServiceRoad(): THREE.Mesh
   _buildRunOffPaint(): THREE.Group
   _buildTrackside(): THREE.Group
+  _outerBarrierWidth(i: number, side: number): number
   _railPosts(list: RailPostPlacement[]): THREE.Group
   _fencePosts(list: TracksidePost[]): THREE.InstancedMesh
   _tecpro(list: TecproPlacement[]): THREE.InstancedMesh
@@ -190,7 +200,7 @@ interface EnvironmentParts {
   _buildTrees(): THREE.Group
   _buildSpectatorEstate(): THREE.Group
   _buildFarLandscape(): THREE.Group
-  _buildDistantBuildings(): THREE.Group
+  _buildDistantBuildings(terrain: TerrainGrid): THREE.Group
 }
 
 export interface Environment extends EnvironmentParts {}

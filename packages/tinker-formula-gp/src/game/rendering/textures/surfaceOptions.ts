@@ -28,8 +28,6 @@ export const trackKerbs = {
 } satisfies Record<string, KerbStripeOptions>
 
 export const surfaceOptions = {
-  grass: { dry: 0.34 },
-  verge: { dry: 0.16, key: 'verge' },
   astro: { size: 512, dry: 0.02, key: 'track/astro' },
   city: { stain: 0.4, key: 'city' },
   negativeKerb: { size: 512, stain: 0.6, key: 'track/neg-concrete' },
@@ -42,8 +40,8 @@ export const lookOptions = {
   contrast: 1.22,
   pivot: 0.4,
   shadowTint: [-0.016, 0.0, 0.02],
-  highlightTint: [0.034, 0.011, -0.028],
-  saturation: 1.24,
+  highlightTint: [0.015, 0.005, -0.01],
+  saturation: 1.14,
   lift: 0.0,
   toe: 0.2,
   shoulder: 0.1,

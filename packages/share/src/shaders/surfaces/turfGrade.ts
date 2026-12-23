@@ -18,6 +18,7 @@ export interface TurfGradeOptions {
   parcelMetres?: number
   parcelAmount?: number
   fine?: number
+  albedoRetention?: number
   key?: string
 }
 /**
@@ -51,7 +52,8 @@ function apply<T extends THREE.Material>(mat: T, o: TurfGradeOptions = {}): T {
   const parcelM = o.parcelMetres ?? 0
   const parcelAmt = o.parcelAmount ?? 0.0
   const fine = o.fine ?? 0.1
-  const key = `turf-${o.key ?? 'a'}`
+  const albedoRetention = THREE.MathUtils.clamp(o.albedoRetention ?? 0, 0, 1)
+  const key = `turf-${o.key ?? 'a'}-${albedoRetention}`
 
   chainCompile(mat, key, (shader) => {
     shader.uniforms.uTurfShadow = { value: shadow }
@@ -141,7 +143,7 @@ ${
 `
     : ''
 }
-  diffuseColor.rgb = turf;
+  diffuseColor.rgb = mix( turf, diffuseColor.rgb, ${albedoRetention.toFixed(3)} );
 ${
   stripeM > 0
     ? `

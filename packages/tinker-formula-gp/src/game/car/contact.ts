@@ -58,14 +58,21 @@ export class BarrierContacts {
     }
   }
 
-  resolve(car: Vehicle, previousX: number, previousZ: number): boolean {
+  resolve(
+    car: Vehicle,
+    previousX: number,
+    previousZ: number,
+    previousYaw = car.yaw,
+  ): boolean {
     const sa = Math.sin(car.yaw)
     const ca = Math.cos(car.yaw)
+    const previousSin = Math.sin(previousYaw)
+    const previousCos = Math.cos(previousYaw)
     let hit: Hit | undefined
     for (const wheelbase of HULL) {
       const { z, r } = wheelbase
-      const ax = previousX + sa * z
-      const az = previousZ + ca * z
+      const ax = previousX + previousSin * z
+      const az = previousZ + previousCos * z
       const bx = car.position.x + sa * z
       const bz = car.position.z + ca * z
       for (
@@ -131,17 +138,31 @@ function barrierHit(
   const start = Math.abs(signedStart)
   const end = (bx - edge.x) * nx + (bz - edge.z) * nz
   const width = radius + edge.halfWidth
-  if (end >= width) return
-  const time = start > width ? (start - width) / (start - end) : 0
-  const along =
-    (x + (bx - ax) * time) * edge.tx + (z + (bz - az) * time) * edge.tz
-  if (along >= 0 && along <= edge.length)
-    return { time, nx, nz, depth: width - end }
+  const alongStart = x * edge.tx + z * edge.tz
+  const alongEnd = (bx - edge.x) * edge.tx + (bz - edge.z) * edge.tz
+  const alongMin = Math.min(alongStart, alongEnd)
+  const alongMax = Math.max(alongStart, alongEnd)
+  let hit: Hit | undefined
+  if (end < width) {
+    const time = start > width ? (start - width) / (start - end) : 0
+    const along = alongStart + (alongEnd - alongStart) * time
+    if (along >= 0 && along <= edge.length)
+      hit = { time, nx, nz, depth: width - end }
+  }
 
-  const offset = along < 0 ? 0 : edge.length
-  const ex = edge.x + edge.tx * offset
-  const ez = edge.z + edge.tz * offset
-  return circleHit(ax - ex, az - ez, bx - ex, bz - ez, width, nx, nz)
+  // Even if the final position clears the rail face, the swept hull can
+  // clip an exposed end, such as the tip of the pit divider.
+  if (alongMin < width && alongMax > -width) {
+    const first = circleHit(x, z, bx - edge.x, bz - edge.z, width, nx, nz)
+    if (first && (!hit || first.time < hit.time)) hit = first
+  }
+  if (alongMin < edge.length + width && alongMax > edge.length - width) {
+    const ex = edge.x + edge.tx * edge.length
+    const ez = edge.z + edge.tz * edge.length
+    const last = circleHit(ax - ex, az - ez, bx - ex, bz - ez, width, nx, nz)
+    if (last && (!hit || last.time < hit.time)) hit = last
+  }
+  return hit
 }
 
 /** Contact between two moving circles, expressed in their relative frame. */

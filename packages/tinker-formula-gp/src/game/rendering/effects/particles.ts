@@ -13,13 +13,14 @@ import type {
   LockupHazeOptions,
   MarblesOptions,
   ParticleCar,
-  ParticleSurface,
+  ParticleCircuit,
   ParticlesOptions,
   ParticlesPostFX,
   SmokeOptions,
   SparksOptions,
 } from './particleTypes'
 import { Pool } from './particlePool'
+import type { VehicleSurface } from '../../car/vehicle'
 
 // -- Shaders --
 
@@ -208,12 +209,18 @@ const _res = new THREE.Vector2()
 const _amb = new THREE.Color()
 
 /** Dust/dirt albedo per surface, multiplied by scene lighting in the shader. */
-const SURFACE_DUST: Record<ParticleSurface, readonly number[]> = {
+const SURFACE_DUST: Record<VehicleSurface, readonly number[]> = {
   track: [0.3, 0.295, 0.285],
   kerb: [0.36, 0.34, 0.33],
   runoff: [0.44, 0.42, 0.39],
   gravel: [0.62, 0.48, 0.32],
-  grass: [0.33, 0.36, 0.19],
+  grass: [0.38, 0.33, 0.27],
+}
+
+const OFF_TRACK_DUST = {
+  runoff: { rate: 0.34, density: 0.85, rise: 1 },
+  gravel: { rate: 0.55, density: 1.15, rise: 1 },
+  grass: { rate: 0.1, density: 0.45, rise: 0.4 },
 }
 /**
  * SKID-BLOCK STATIONS — where an F1 car actually throws sparks. The titanium
@@ -284,7 +291,7 @@ const SKID_MAX = 1.6
 /** A kerb stands this far proud of the tarmac, so it bites that much earlier. 11 mm was under a quarter of a real sawtooth kerb's 40-50 mm rise: the `chase` capture had the car straddling the inside kerb of a right-hander with 1.8 mm of right-hand travel (-4.6 mm of intrusion), so the most reliable spark source threw nothing. 20 mm puts that frame 6.4 mm inside the bite. */
 const KERB_PROUD = 0.02
 
-const SURFACE_CHIP: Record<ParticleSurface, readonly number[]> = {
+const SURFACE_CHIP: Record<VehicleSurface, readonly number[]> = {
   track: [0.1, 0.1, 0.11],
   kerb: [0.24, 0.23, 0.23],
   runoff: [0.34, 0.33, 0.31],
@@ -854,7 +861,7 @@ export class Particles {
   // -- car-driven emission -------------------------------------------------
 
   /** Reads a car's physics state and emits everything it should be producing. */
-  driveFromCar(car: ParticleCar, dt: number): void {
+  driveFromCar(car: ParticleCar, dt: number, circuit: ParticleCircuit): void {
     if (!this.enabled) return
     const v = car.vehicle
     const speed = v.speed
@@ -907,24 +914,13 @@ export class Particles {
     _fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw))
     _rgt.set(Math.cos(yaw), 0, -Math.sin(yaw))
 
-    const circuit = v.circuit
     // THE TRACK EDGE IS LOCAL, NOT GLOBAL. Every corner carries its own
     // `sample.width` (6.2-7.6 m) and circuit.js lays the kerb, the verge and
     // the run-off against that local edge; the global maximum reported the car
     // 1.1 m from the edge.
-    let hw = 6.7
-    if (circuit) {
-      hw = circuit.halfWidth
-      const smp = circuit.samples?.[circuit.sampleIndex(v.trackS ?? 0)]
-      if (smp && smp.width > 0) hw = smp.width
-    }
+    const sample = circuit.samples?.[circuit.sampleIndex(v.trackS)]
+    const hw = sample && sample.width > 0 ? sample.width : circuit.halfWidth
     const lat = Math.abs(v.trackLateral ?? 0)
-    const kerbBand = lat > hw - 0.2 && lat < hw + 1.5
-    let surface: ParticleSurface = 'track'
-    if (lat > hw + 1.5) {
-      const k = circuit ? Math.abs(circuit.curvatureAt(v.trackS)) : 0
-      surface = lat < hw + 7 ? 'runoff' : k > 0.0045 ? 'gravel' : 'grass'
-    } else if (kerbBand) surface = 'kerb'
 
     const groundY = v.position.y
     const speedFade = clamp((speed - 8) / 18, 0, 1)
@@ -932,6 +928,7 @@ export class Particles {
 
     // --- rear tyres: wheelspin, scrub haze, marbles, surface dirt ------------
     for (let i = 2; i < 4; i++) {
+      const surface = v.wheelSurface[i]
       const side = i === 2 ? -1 : 1
       _p.copy(v.position)
         .addScaledVector(_fwd, -1.98)
@@ -992,10 +989,14 @@ export class Particles {
           )
         }
       } else {
-        const off = speed * (surface === 'gravel' ? 0.55 : 0.34) * lod * dt * 60
+        const { rate, density, rise } = OFF_TRACK_DUST[surface]
+        const dustLift =
+          surface === 'grass' ? 0.15 + 0.85 * clamp(heat, 0, 1) : 1
+        const off = speed * rate * dustLift * lod * dt * 60
         this.emitDust(_p, _v, off, {
           surface,
-          density: surface === 'gravel' ? 1.15 : 0.85,
+          density,
+          rise,
         })
         if (surface === 'gravel' || surface === 'grass') {
           this.emitDebris(_p, _v, speed * 0.1 * lod * dt * 60, {
@@ -1028,6 +1029,7 @@ export class Particles {
 
     // --- front tyres: lockups (the money shot) -------------------------------
     for (let i = 0; i < 2; i++) {
+      const surface = v.wheelSurface[i]
       const side = i === 0 ? -1 : 1
       const lock = v.lockup[i]
       _p.copy(v.position)

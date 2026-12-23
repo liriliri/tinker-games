@@ -20,6 +20,13 @@ export default {
     type: 'shader',
   },
   sky: { id: 'sky', name: 'Sky', category: 'environment', type: 'shader' },
+  volumetricClouds: {
+    id: 'volumetric-clouds',
+    name: 'Volumetric Clouds',
+    category: 'environment',
+    type: 'shader',
+    tags: ['sky', 'weather', 'perlin-worley'],
+  },
   canopy: {
     id: 'canopy',
     name: 'Tree Canopy',

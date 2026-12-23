@@ -51,10 +51,10 @@ import { breakTiling } from 'tinker-share/shaders/surfaces/breakTiling'
 import { boardMaterial } from '../environment/textures'
 import type { Environment } from '../environment'
 
-const pitStart = -420
-const laneLength = 640
+export const pitStart = -420
+export const laneLength = 640
 
-function pitSurfaceY(
+export function pitSurfaceY(
   env: Environment,
   sm: EnvironmentCircuitSample,
   lat: number,
@@ -357,7 +357,8 @@ export const pitlanePart = {
 
     const wallGeo = assets.geometry('env/pitwall', pitWallGeometry)
     const wallMat = assets.material('env/pitwall', pitWallMaterial)
-    const wallCount = Math.floor(laneLength / 6.1)
+    const wallModuleWidth = 6.1
+    const wallCount = Math.floor(laneLength / wallModuleWidth)
     const wall = new THREE.InstancedMesh(wallGeo, wallMat, wallCount)
     // An instanced quad can only show the WHOLE texture, so every segment wore
     // all of it; the ad panel is sliced into 8 u ranges instead.
@@ -370,20 +371,38 @@ export const pitlanePart = {
     const apos: number[] = [],
       auv: number[] = [],
       aidx: number[] = []
+    const wallStart = new THREE.Vector3()
+    const wallEnd = new THREE.Vector3()
+    const wallChord = new THREE.Vector3()
+    const localX = new THREE.Vector3(1, 0, 0)
+    const lat = -(hw + 1.6)
     wall.castShadow = wall.receiveShadow = true
     for (let i = 0; i < wallCount; i++) {
-      const sm = c.sampleAt(sStart + i * 6.1)
-      const lat = -(hw + 1.6)
-      _v.copy(sm.position).addScaledVector(sm.right, lat)
-      _v.y = this._edgeY(sm, lat)
-      this._alongTrack(sm, _q)
-      _m.compose(_v, _q, _one)
+      const sm = c.sampleAt(sStart + i * wallModuleWidth)
+      const smB = c.sampleAt(sStart + (i + 1) * wallModuleWidth)
+      wallStart.copy(sm.position).addScaledVector(sm.right, lat)
+      wallEnd.copy(smB.position).addScaledVector(smB.right, lat)
+      wallStart.y = this._edgeY(sm, lat)
+      wallEnd.y = this._edgeY(smB, lat)
+      wallChord.subVectors(wallEnd, wallStart)
+      _q.setFromAxisAngle(UP, Math.atan2(-wallChord.z, wallChord.x))
+      _q.multiply(
+        _qb.setFromAxisAngle(
+          localX,
+          Math.atan2(wallChord.y, Math.hypot(wallChord.x, wallChord.z)),
+        ),
+      )
+      _v.copy(wallStart).lerp(wallEnd, 0.5)
+      _m.compose(_v, _q, _v2.set(wallChord.length() / wallModuleWidth, 1, 1))
       wall.setMatrixAt(i, _m)
-      const dx = sm.tangent.x * 3.05
-      const dz = sm.tangent.z * 3.05
-      this.barrierContacts.add(_v.x - dx, _v.z - dz, _v.x + dx, _v.z + dz, 0.27)
+      this.barrierContacts.add(
+        wallStart.x,
+        wallStart.z,
+        wallEnd.x,
+        wallEnd.z,
+        0.27,
+      )
 
-      const smB = c.sampleAt(sStart + (i + 1) * 6.1)
       const u0 = (i % PW_PANELS) / PW_PANELS,
         u1 = u0 + 1 / PW_PANELS
       const b = apos.length / 3

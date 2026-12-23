@@ -21,7 +21,8 @@ import {
   type WheelSet,
 } from 'tinker-share/models/vehicles/formula1'
 import { Input } from '../lib/input'
-import { Sky } from './rendering/environment/sky'
+import { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
+import { installAerialPerspective } from 'tinker-share/shaders/environment/aerialFog'
 import { Lighting } from './rendering/lighting'
 import { PostFX } from './rendering/postfx'
 import { Circuit } from './rendering/track/circuit'
@@ -46,7 +47,6 @@ import type { GameUI } from '../ui/gameUI'
 import type { CarDot } from '../ui/hudTypes'
 
 import { Particles } from './rendering/effects/particles'
-import type { ParticleCar } from './rendering/effects/particleTypes'
 
 import { EngineAudio } from '../lib/audio'
 import { RaceSession } from './session'
@@ -676,11 +676,6 @@ interface EngineStats {
   castersGated: number
 }
 
-/** `fx/particles.ts` reads `sampleIndex`/`curvatureAt` off the circuit, which `physics/vehicle.ts` does not model; the runtime object is the full Circuit. */
-function asParticleCar(c: OpponentCar): ParticleCar {
-  return c as unknown as ParticleCar
-}
-
 export class Engine {
   container: HTMLElement
   opts: EngineOptions
@@ -789,6 +784,7 @@ export class Engine {
   }
 
   async init(config?: FrontEndConfig): Promise<this> {
+    installAerialPerspective()
     await this.ui.loadingStep('loadingRenderer')
     if (config) this.quality = config.quality
     const width = this.container.clientWidth || window.innerWidth
@@ -832,8 +828,16 @@ export class Engine {
     await this.ui.loadingStep('loadingLighting')
     this.sky = new Sky({
       timeOfDay: this.opts.timeOfDay ?? 15.2,
+      northOffset: 118,
       cloudCoverage: 0.4,
+      cloudThickness: 2350,
+      cloudDensity: 0.8,
+      cloudGain: 0.36,
+      cloudContrast: 2.6,
+      cirrusAmount: 0.24,
+      cirrusOpacity: 0.26,
     })
+    this.sky.mesh.userData.excludeFromGBuffer = true
     this.scene.add(this.sky.mesh)
     this.lighting = new Lighting(this.renderer, this.scene, this.sky, {
       shadowRadius: 52,
@@ -887,6 +891,7 @@ export class Engine {
     this.selectedLivery = config?.livery ?? 0
     this.field = new OpponentField({
       barriers: this.environment.barrierContacts,
+      groundProbe: this.environment.sampleDrivingGround.bind(this.environment),
       circuit: this.circuit,
       scene: this.scene,
       entries: this.entries,
@@ -1127,7 +1132,7 @@ export class Engine {
     this.session.update(dt)
 
     for (const c of this.field.activeCars)
-      this.particles.driveFromCar(asParticleCar(c), dt)
+      this.particles.driveFromCar(c, dt, this.circuit)
     this.particles.update(dt)
 
     this.simTime += dt

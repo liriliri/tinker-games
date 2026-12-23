@@ -3,7 +3,7 @@
  * model consumes: steer -1..+1, throttle/brake/clutch 0..1, drs/ers booleans
  * (edge-triggered actions live in `actions`).
  * Keyboard input is ramped so it behaves like an analog axis; a gamepad axis
- * bypasses the ramp and is used raw (deadzone + gamma curve).
+ * uses a deadzone and response curve.
  */
 import clamp from 'licia/clamp'
 import { gamepads, type GamepadState } from 'tinker-share/lib/gamepad'
@@ -32,7 +32,7 @@ interface InputActions {
 
 /** Keyboard/gamepad tuning knobs accepted by the `Input` constructor. */
 interface InputOptions {
-  /** Units/s toward the key target. */
+  /** Keyboard steering response rates in inverse seconds. */
   steerRate?: number
   steerReturn?: number
   pedalRate?: number
@@ -86,8 +86,8 @@ export class Input {
     this.keys = new Set<string>()
     this.enabled = true
 
-    this.steerRate = opts.steerRate ?? 3.4 // units/s toward the key target
-    this.steerReturn = opts.steerReturn ?? 6.0
+    this.steerRate = opts.steerRate ?? 3.2
+    this.steerReturn = opts.steerReturn ?? 12
     this.pedalRate = opts.pedalRate ?? 6.0
     this.deadzone = opts.deadzone ?? 0.08
 
@@ -189,17 +189,14 @@ export class Input {
       this._padUp = pad.R1
       this._padDown = pad.L1
     } else {
-      // Keyboard: ramp toward the commanded value so it feels analog.
+      // Smooth the key target and center the wheel faster on release.
       const want =
-        (this.isDown('right') ? 1 : 0) - (this.isDown('left') ? 1 : 0)
-      if (want !== 0) {
-        s.steer +=
-          Math.sign(want - s.steer) *
-          Math.min(Math.abs(want - s.steer), this.steerRate * dt)
-      } else {
-        const d = Math.min(Math.abs(s.steer), this.steerReturn * dt)
-        s.steer -= Math.sign(s.steer) * d
-      }
+        Number(this.isDown('right') || this._pressed('right')) -
+        Number(this.isDown('left') || this._pressed('left'))
+      const returning = want === 0 || want * s.steer < 0
+      const rate = returning ? this.steerReturn : this.steerRate
+      s.steer += (want - s.steer) * (1 - Math.exp(-rate * dt))
+      if (want === 0 && Math.abs(s.steer) < 0.001) s.steer = 0
       const tTarget = this.isDown('throttle') ? 1 : 0
       const bTarget = this.isDown('brake') ? 1 : 0
       s.throttle +=

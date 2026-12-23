@@ -1,4 +1,4 @@
-/** FORMULA GP — vehicle dynamics: a planar rigid body (surge / sway / yaw) coupled to a heave / pitch / roll model of the sprung mass over four unsprung masses, driven by Pacejka tyres with combined slip, a ground-effect aero map, a fuel-flow-limited V6 hybrid, a sequential box, a clutch-pack LSD, carbon brakes and tyre state. INTEGRATION: `step(dt)` runs at the sim rate (1/60) and substeps at a fixed 240 Hz, with damper and tyre-carcass forces — the two stiff terms — integrated with implicit damping so the vertical model cannot ring or explode no matter how hard the car hits a kerb; FRAME (matches car/chassis.js): F = forward = (-sin psi, 0, -cos psi), R = right = (cos psi, 0, -sin psi), u = velocity along F, v = velocity along R, r = yaw rate (+ve = LEFT), steer angle delta > 0 turns the wheels to the RIGHT, wheel order is ALWAYS [FL, FR, RL, RR], and `vehicle.position` is the MODEL origin (what the renderer consumes) while the dynamics run at the real centre of gravity, `cgBehind` metres further back, so the car carries a proper 45/55 rearward weight split while the chassis mesh stays where chassis.js put it. */
+/** FORMULA GP — vehicle dynamics: a planar rigid body (surge / sway / yaw) coupled to a heave / pitch / roll model of the sprung mass over four unsprung masses, driven by Pacejka tyres with combined slip, a ground-effect aero map, a fuel-flow-limited V6 hybrid, a sequential box, a clutch-pack LSD, carbon brakes and tyre temperatures. INTEGRATION: `step(dt)` runs at the sim rate (1/60) and substeps at a fixed 240 Hz, with damper and tyre-carcass forces — the two stiff terms — integrated with implicit damping so the vertical model cannot ring or explode no matter how hard the car hits a kerb; FRAME (matches car/chassis.js): F = forward = (-sin psi, 0, -cos psi), R = right = (cos psi, 0, -sin psi), u = velocity along F, v = velocity along R, r = yaw rate (+ve = LEFT), steer angle delta > 0 turns the wheels to the RIGHT, wheel order is ALWAYS [FL, FR, RL, RR], and `vehicle.position` is the MODEL origin (what the renderer consumes) while the dynamics run at the real centre of gravity, `cgBehind` metres further back, so the car carries a proper 45/55 rearward weight split while the chassis mesh stays where chassis.js put it. */
 
 import * as THREE from 'three'
 import { clamp, lerp } from 'tinker-share/lib/math'
@@ -93,8 +93,6 @@ interface VehicleConfig {
   tyreColdGrip: number
   tyrePressureCold: number
   tyrePressureOpt: number
-  tyreWearRate: number
-  compoundGrip: number
   muBase: number
 
   // ---- powertrain ceiling --------------------------------------------------
@@ -203,20 +201,25 @@ interface VehiclePose {
   quaternion: THREE.Quaternion
 }
 
-interface SurfaceProbeResult {
-  grip?: number
-  drag?: number
-}
-
-type SurfaceProbe = (
-  worldPos: THREE.Vector3,
-) => SurfaceProbeResult | null | undefined
-
 export interface VehicleCircuitSample {
   tangent: THREE.Vector3
   banking: number
   curvature: number
 }
+
+export interface VehicleGroundSample {
+  height: number
+  grass: number
+  gravel: number
+}
+
+export type VehicleSurface = 'track' | 'kerb' | 'runoff' | 'gravel' | 'grass'
+
+export type VehicleGroundProbe = (
+  s: number,
+  lateral: number,
+  out: VehicleGroundSample,
+) => void
 
 interface VehicleNearestResult {
   s: number
@@ -241,6 +244,7 @@ interface VehicleOptions {
   circuit?: VehicleCircuit | null
   config?: VehicleConfigInput
   id?: number
+  groundProbe?: VehicleGroundProbe
 }
 
 export interface VehicleResetOptions {
@@ -275,11 +279,8 @@ interface VehicleTelemetry {
   slipRatio: number[]
   slipAngle: number[]
   tyreTemp: number[]
-  tyreCore: number[]
   tyreCarcass: number[]
   tyrePressure: number[]
-  tyreWear: number[]
-  tyreLoad: number[]
   wheelLoad: number[]
   brakeTemp: number[]
   lockup: number[]
@@ -303,6 +304,8 @@ interface VehicleTelemetry {
 }
 
 const G = 9.81
+const PLAYER_STEER_LATERAL_ACCEL = 22 // m/s², reference for the steering envelope
+const PLAYER_STEER_UNDERSTEER = 0.00065 // s²/m, allowance for tyre slip
 
 const DEFAULT_CONFIG: VehicleConfig = {
   // ---- mass and geometry ---------------------------------------------------
@@ -383,9 +386,7 @@ const DEFAULT_CONFIG: VehicleConfig = {
   tyreColdGrip: 0.8,
   tyrePressureCold: 1.55, // bar
   tyrePressureOpt: 1.85,
-  tyreWearRate: 3.2e-8, // per joule of frictional work
-  compoundGrip: 1.0,
-  muBase: 1.0, // global grip scale — the knob the AI's tyre-life
+  muBase: 1.0, // global grip scale
 
   // ---- powertrain ceiling --------------------------------------------------
   maxTorque: 605,
@@ -583,6 +584,7 @@ interface WheelSurface {
   grip: number
   drag: number
   kerb: number
+  kind: VehicleSurface
 }
 
 const _F = new THREE.Vector3()
@@ -594,10 +596,10 @@ const _defl = [0, 0, 0, 0]
 const _deflVel = [0, 0, 0, 0]
 const _brakeT = [0, 0, 0, 0]
 const _wheelSurf: WheelSurface[] = [
-  { h: 0, grip: 1, drag: 0, kerb: 0 },
-  { h: 0, grip: 1, drag: 0, kerb: 0 },
-  { h: 0, grip: 1, drag: 0, kerb: 0 },
-  { h: 0, grip: 1, drag: 0, kerb: 0 },
+  { h: 0, grip: 1, drag: 0, kerb: 0, kind: 'track' },
+  { h: 0, grip: 1, drag: 0, kerb: 0, kind: 'track' },
+  { h: 0, grip: 1, drag: 0, kerb: 0, kind: 'track' },
+  { h: 0, grip: 1, drag: 0, kerb: 0, kind: 'track' },
 ]
 const _sample: TrackSample = {
   position: new THREE.Vector3(),
@@ -678,8 +680,6 @@ export class Vehicle {
   tyreCore = [80, 80, 80, 80]
   tyreCarcass = [70, 70, 70, 70]
   tyrePressure!: number[]
-  tyreWear = [0, 0, 0, 0] // 0 = new, 1 = gone
-  tyreLoadNorm = [0.25, 0.25, 0.25, 0.25]
   brakeTemp = [320, 320, 320, 320]
   lockup = [0, 0, 0, 0]
   suspension = [0, 0, 0, 0] // compression, metres (visual)
@@ -696,7 +696,16 @@ export class Vehicle {
   airborne = false
   lastShift: ShiftEvent | null = null
 
-  surfaceProbe: SurfaceProbe | null = null
+  private readonly groundProbe?: VehicleGroundProbe
+  private readonly groundWheels = Array.from({ length: 4 }, () => ({
+    height: 0,
+    grass: 0,
+    gravel: 0,
+  }))
+  private groundHeight: number | undefined
+  private groundPitch = 0
+  private groundRoll = 0
+  readonly wheelSurface: VehicleSurface[] = ['track', 'track', 'track', 'track']
 
   telemetry: VehicleTelemetry = {} as VehicleTelemetry
   _mfLat: MfCalibration
@@ -706,7 +715,6 @@ export class Vehicle {
   private reverseHold = 0
   _tcCut = 0
   _absRelease = [0, 0, 0, 0]
-  _headingErr = 0
   _lastS = 0
   _downforce = 0
   _drag = 0
@@ -724,13 +732,17 @@ export class Vehicle {
   _ersDeploying = false
   _trackHeading: number | undefined = undefined
   _slope: number | undefined = undefined
-  _banking: number | undefined = undefined
   _curvature: number | undefined = undefined
   _halfWidth: number | undefined = undefined
-  _kerbHere: number | undefined = undefined
   _kerbFade = 0
 
-  constructor({ circuit, config = {}, id = 0 }: VehicleOptions = {}) {
+  constructor({
+    circuit,
+    config = {},
+    id = 0,
+    groundProbe,
+  }: VehicleOptions = {}) {
+    this.groundProbe = groundProbe
     this.circuit = circuit
     this.cfg = { ...DEFAULT_CONFIG, ...config } as VehicleConfig
     this.cfg.assists = {
@@ -821,6 +833,7 @@ export class Vehicle {
     this._lastS = this.trackS
     this.trackLateral = lateral
     this.setControls(NEUTRAL_CONTROLS)
+    this.wheelSurface.fill('track')
     this.reverseHold = 0
 
     this.heave = 0
@@ -854,8 +867,10 @@ export class Vehicle {
     this.gLong = 0
     this.gVert = 1
     this._shiftTimer = 0
-    this._headingErr = 0
     this._updateCg()
+    this._trackHeading = this.yaw
+    this._curvature = sm.curvature
+    this.sampleGround()
     this._syncPose(sm)
     this._updateTelemetry()
     return this
@@ -867,13 +882,24 @@ export class Vehicle {
 
   setPlayerControls(controls: VehicleControls, dt: number): void {
     this.setControls(controls)
+    const speed = this.speed
+    const speedSquared = speed * speed
+    // Convert a lateral acceleration target into a road-wheel angle. The
+    // wheelbase term leaves full steering lock available at low speed.
+    const playerLock = Math.atan(
+      PLAYER_STEER_LATERAL_ACCEL *
+        (this.cfg.wheelbase / Math.max(1, speedSquared) +
+          PLAYER_STEER_UNDERSTEER),
+    )
+    const lock = this.steerLock(speed)
+    if (playerLock < lock) this.controls.steer *= playerLock / lock
     const { autoGearbox, throttle, brake } = controls
     if (!autoGearbox) {
       this.reverseHold = 0
       return
     }
 
-    const stopped = this.speed <= 0.5
+    const stopped = speed <= 0.5
     if (this.gear > 0) {
       this.reverseHold =
         stopped && brake > 0.15 && throttle < 0.05 ? this.reverseHold + dt : 0
@@ -904,10 +930,14 @@ export class Vehicle {
     return this.speed * 3.6
   }
 
-  steerAngle(): number {
+  steerLock(speed: number): number {
     const cfg = this.cfg
-    const speedFactor = 1 - cfg.steerSpeedFalloff * clamp(this.speed / 85, 0, 1)
-    return this.controls.steer * cfg.maxSteerAngle * speedFactor
+    const speedFactor = 1 - cfg.steerSpeedFalloff * clamp(speed / 85, 0, 1)
+    return cfg.maxSteerAngle * speedFactor
+  }
+
+  steerAngle(): number {
+    return this.controls.steer * this.steerLock(this.speed)
   }
 
   // -- integration -----------------------------------------------------------
@@ -919,6 +949,7 @@ export class Vehicle {
     const h = dt / n
 
     this._beginStep()
+    this.sampleGround()
     for (let i = 0; i < n; i++) this._substep(h)
     this._endStep(dt)
   }
@@ -927,7 +958,6 @@ export class Vehicle {
     const c = this.circuit
     if (!c) {
       this._slope = 0
-      this._kerbHere = 0
       this._kerbFade = 0
       return
     }
@@ -938,12 +968,9 @@ export class Vehicle {
     const heading = Math.atan2(-sm.tangent.x, -sm.tangent.z)
     this._trackHeading = heading
     this._slope = Math.asin(clamp(sm.tangent.y, -1, 1))
-    this._banking = sm.banking
     this._curvature = sm.curvature
     this._halfWidth = c.halfWidth
-    this._headingErr = this._wrapAngle(this.yaw - heading)
     // Does this part of the circuit have kerbs? circuit.js lays them wherever
-    this._kerbHere = Math.abs(sm.curvature) > 0.0038 ? 1 : 0
     this._kerbFade = clamp((Math.abs(sm.curvature) - 0.0038) / 0.004, 0, 1)
   }
 
@@ -953,7 +980,57 @@ export class Vehicle {
     return a
   }
 
-  _surfaceAt(s: number, lat: number, out: WheelSurface): WheelSurface {
+  private sampleGround(): void {
+    this.groundHeight = undefined
+    const probe = this.groundProbe
+    const c = this.circuit
+    if (!probe || !c || Math.abs(this.trackLateral) < c.halfWidth - 2.5) return
+
+    const yaw = this.yaw - (this._trackHeading ?? this.yaw)
+    const cos = Math.cos(yaw)
+    const sin = Math.sin(yaw)
+    const arcScale = Math.max(
+      0.5,
+      1 - (this._curvature ?? 0) * this.trackLateral,
+    )
+    for (let i = 0; i < 4; i++) {
+      const x = this.cornerX[i]
+      const z = this.cornerZ[i] - this.cfg.cgBehind
+      probe(
+        this.trackS + (z * cos + x * sin) / arcScale,
+        this.trackLateral + x * cos - z * sin,
+        this.groundWheels[i],
+      )
+    }
+
+    const [fl, fr, rl, rr] = this.groundWheels
+    const front = (fl.height + fr.height) * 0.5
+    const rear = (rl.height + rr.height) * 0.5
+    const pitch = (front - rear) / this.cfg.wheelbase
+    const roll =
+      ((fr.height - fl.height) / this.cfg.trackFront +
+        (rr.height - rl.height) / this.cfg.trackRear) *
+      0.5
+    const height = rear + pitch * this.cfg.rearAxle
+    this.groundHeight = height
+    this.groundPitch = Math.atan(pitch)
+    this.groundRoll = Math.atan(roll)
+
+    // The suspension integrates the small deviations from the local ground plane.
+    for (let i = 0; i < 4; i++) {
+      this.groundWheels[i].height -=
+        height +
+        pitch * (this.cornerZ[i] - this.cfg.cgBehind) +
+        roll * this.cornerX[i]
+    }
+  }
+
+  _surfaceAt(
+    s: number,
+    lat: number,
+    out: WheelSurface,
+    ground?: VehicleGroundSample,
+  ): WheelSurface {
     const cfg = this.cfg
     const hw = this._halfWidth ?? 7
     const absLat = Math.abs(lat)
@@ -969,38 +1046,64 @@ export class Vehicle {
     let grip = 1
     let drag = 12
     let kerb = 0
+    let kind: VehicleSurface = 'track'
 
     if (absLat > hw) {
       const t = absLat - hw
-      if (this._kerbHere && t < cfg.kerbWidth + 0.35) {
+      if (
+        this._kerbFade > 0 &&
+        t < cfg.kerbWidth + 0.35 &&
+        !ground?.grass &&
+        !ground?.gravel
+      ) {
         const rib = Math.sin(s * 12.6) * 0.5 + Math.sin(s * 25.1) * 0.25
         h +=
           (kerbHeight(t) + rib * 0.01 * clamp(t / 0.4, 0, 1)) * this._kerbFade
         grip = cfg.kerbGrip
         drag = 55
         kerb = clamp(t / cfg.kerbWidth, 0, 1)
+        kind = 'kerb'
+      } else if (ground) {
+        grip =
+          cfg.runoffGrip * (1 - ground.grass - ground.gravel) +
+          cfg.grassGrip * ground.grass +
+          cfg.gravelGrip * ground.gravel
+        drag = 90 + 330 * ground.grass + 810 * ground.gravel
+        h +=
+          bumpAt((sNorm * 3.1) % 1, band) *
+          (0.01 + 0.018 * ground.grass + 0.025 * ground.gravel)
+        kind =
+          ground.grass + ground.gravel < 0.5
+            ? 'runoff'
+            : ground.grass >= ground.gravel
+              ? 'grass'
+              : 'gravel'
       } else {
-        const off = t - (this._kerbHere ? cfg.kerbWidth : 0)
+        const off = t - (this._kerbFade > 0 ? cfg.kerbWidth : 0)
         h -= clamp(off, 0, 2) * 0.045 // the road drops away
         if (off < 8) {
+          kind = 'runoff'
           grip = cfg.runoffGrip
           drag = 90
           h += bumpAt((sNorm * 3.1) % 1, band) * 0.01
         } else if (off < 16) {
+          kind = 'gravel'
           grip = cfg.gravelGrip
           drag = 900
           h += bumpAt((sNorm * 17.3) % 1, band) * 0.035
         } else {
+          kind = 'grass'
           grip = cfg.grassGrip
           drag = 420
           h += bumpAt((sNorm * 11.7) % 1, band) * 0.028
         }
       }
     }
-    out.h = h
+    out.h = h + (ground?.height ?? 0)
     out.grip = grip
     out.drag = drag
     out.kerb = kerb
+    out.kind = kind
     return out
   }
 
@@ -1016,29 +1119,25 @@ export class Vehicle {
       sy = Math.sin(dyaw)
     let kerbTouch = 0
     let surfaceDrag = 0
+    let averageGrip = 0
     for (let i = 0; i < 4; i++) {
       const bx = this.cornerX[i],
         bz = this.cornerZ[i]
-      const ds = bz * cy - bx * sy
-      const dl = bz * sy + bx * cy
+      const z = bz - cfg.cgBehind
+      const ds = z * cy + bx * sy
+      const dl = bx * cy - z * sy
       const s = (this.trackS ?? 0) + ds
       const lat = (this.trackLateral ?? 0) + dl
-      const info = this._surfaceAt(s, lat, _wheelSurf[i])
+      const ground =
+        this.groundHeight === undefined ? undefined : this.groundWheels[i]
+      const info = this._surfaceAt(s, lat, _wheelSurf[i], ground)
       this.surfaceGrip[i] = info.grip
+      this.wheelSurface[i] = info.kind
+      averageGrip += info.grip * 0.25
       surfaceDrag += info.drag * 0.25
       kerbTouch = Math.max(kerbTouch, info.kerb)
     }
     this.kerbContact = kerbTouch
-
-    let probeGrip = 1
-    const probe = this.surfaceProbe
-    if (probe) {
-      const p = probe(this.position)
-      if (p) {
-        probeGrip = p.grip ?? 1
-        surfaceDrag += p.drag ?? 0
-      }
-    }
 
     // ---- aerodynamics ------------------------------------------------------
     this._aero(h)
@@ -1105,7 +1204,7 @@ export class Vehicle {
       let fx = 0,
         fy = 0
       if (Fz > 1) {
-        const mu = this._muAt(i, Fz) * this.surfaceGrip[i] * probeGrip
+        const mu = this._muAt(i, Fz) * this.surfaceGrip[i]
 
         const nx = kappa / cfg.peakSlipRatio
         const ny = tanA / cfg.peakSlipAngle
@@ -1157,13 +1256,20 @@ export class Vehicle {
     }
 
     // ---- resistances -------------------------------------------------------
-    const speedSign = Math.sign(this.u) || 1
     sumFx -= this._drag
-    sumFx -= surfaceDrag * speedSign * clamp(Math.abs(this.u) / 3, 0, 1)
-    sumFx -= m * G * Math.sin(this._slope ?? 0) // gravity along the road
+    const resistance = surfaceDrag / Math.max(3, this.speed)
+    sumFx -= resistance * this.u
+    sumFy -= resistance * this.v
+    if (this.groundHeight !== undefined) {
+      sumFx -= m * G * Math.sin(this.groundPitch)
+      sumFy -= m * G * Math.sin(this.groundRoll)
+    } else {
+      sumFx -= m * G * Math.sin(this._slope ?? 0)
+    }
 
     // ---- electronic stability control --------------------------------------
-    sumMz += this._stability(delta)
+    const stability = this._stability(delta)
+    if (!this.airborne) sumMz += stability * averageGrip
 
     // ---- rigid-body update -------------------------------------------------
     const ax = sumFx / m // body-frame accel
@@ -1202,9 +1308,9 @@ export class Vehicle {
 
     if (this.circuit) {
       const dyaw2 = this._wrapAngle(this.yaw - (this._trackHeading ?? this.yaw))
-      this.trackS += (this.u * Math.cos(dyaw2) - this.v * Math.sin(dyaw2)) * h
+      this.trackS += (this.u * Math.cos(dyaw2) + this.v * Math.sin(dyaw2)) * h
       this.trackLateral +=
-        (this.u * Math.sin(dyaw2) + this.v * Math.cos(dyaw2)) * h
+        (-this.u * Math.sin(dyaw2) + this.v * Math.cos(dyaw2)) * h
     }
   }
 
@@ -1390,7 +1496,6 @@ export class Vehicle {
       this.wheelZ[i] = clamp(this.wheelZ[i], -0.12, 0.14)
 
       this.suspension[i] = clamp(-d[i], -cfg.droopLimit, 0.06)
-      this.tyreLoadNorm[i] = clamp(total / 9000, 0, 1)
     }
     this.airborne = contact === 0
 
@@ -1671,19 +1776,13 @@ export class Vehicle {
   _muAt(i: number, Fz: number): number {
     const cfg = this.cfg
     const ratio = clamp(Fz / this.loadRef[i], 0.25, 4)
-    let mu =
-      this.muNominal[i] *
-      Math.pow(ratio, -cfg.loadExponent) *
-      cfg.compoundGrip *
-      cfg.muBase
+    let mu = this.muNominal[i] * Math.pow(ratio, -cfg.loadExponent) * cfg.muBase
 
     const dT = (this.tyreTemp[i] - cfg.tyreOptTemp) / cfg.tyreTempWindow
     mu *= lerp(cfg.tyreColdGrip, 1, clamp(1 - dT * dT, 0, 1))
 
     const dp = (this.tyrePressure[i] - cfg.tyrePressureOpt) / 0.45
     mu *= clamp(1 - 0.16 * dp * dp, 0.7, 1)
-
-    mu *= 1 - 0.22 * this.tyreWear[i]
 
     mu *= 1 - cfg.camberGain * Math.abs(this.rollBody) * 0.5
 
@@ -1732,13 +1831,6 @@ export class Vehicle {
 
     this.tyrePressure[i] =
       (cfg.tyrePressureCold * (this.tyreCarcass[i] + 273)) / (25 + 273)
-
-    const hot = 1 + clamp((this.tyreTemp[i] - cfg.tyreOptTemp - 25) / 45, 0, 2)
-    this.tyreWear[i] = clamp(
-      this.tyreWear[i] + slidePower * h * cfg.tyreWearRate * hot,
-      0,
-      1,
-    )
 
     const brakePower = Math.abs(brakeTorque * this.wheelOmega[i])
     const cool = (this.brakeTemp[i] - air) * (0.16 + this.speed * 0.0075)
@@ -1800,13 +1892,20 @@ export class Vehicle {
 
   _endStep(dt: number): void {
     const sm = this.circuit ? this.circuit.sampleAt(this.trackS, _sample) : null
+    if (sm) {
+      this._trackHeading = Math.atan2(-sm.tangent.x, -sm.tangent.z)
+      this._curvature = sm.curvature
+    }
+    this.sampleGround()
     this._syncPose(sm, dt)
     this._updateTelemetry()
   }
 
   _syncPose(sm: VehicleCircuitSample | null, dt: number = 1 / 60): void {
     const circuit = this.circuit
-    if (circuit) {
+    if (this.groundHeight !== undefined) {
+      this.position.y = this.groundHeight + this.heave
+    } else if (circuit) {
       circuit.pointAt(this.trackS, this.trackLateral, 0, _surf)
       this.position.y = _surf.y + this.heave
     }
@@ -1819,8 +1918,12 @@ export class Vehicle {
       cross = sm.banking * 0.5 - (Math.sign(lat) * 0.1) / circuit.halfWidth
     }
 
-    const targetPitch = slope + this.pitchBody
-    const targetRoll = Math.atan(cross) - this.rollBody
+    const targetPitch =
+      (this.groundHeight === undefined ? slope : this.groundPitch) +
+      this.pitchBody
+    const targetRoll =
+      (this.groundHeight === undefined ? Math.atan(cross) : this.groundRoll) -
+      this.rollBody
     const k = 1 - Math.exp(-dt * 26)
     this.pitch = lerp(this.pitch, targetPitch, k)
     this.roll = lerp(this.roll, targetRoll, k)
@@ -1856,11 +1959,8 @@ export class Vehicle {
     t.slipRatio = this.slipRatio
     t.slipAngle = this.slipAngle
     t.tyreTemp = this.tyreTemp
-    t.tyreCore = this.tyreCore
     t.tyreCarcass = this.tyreCarcass
     t.tyrePressure = this.tyrePressure
-    t.tyreWear = this.tyreWear
-    t.tyreLoad = this.tyreLoadNorm
     t.wheelLoad = this.wheelLoad
     t.brakeTemp = this.brakeTemp
     t.lockup = this.lockup
@@ -1909,8 +2009,7 @@ export class Vehicle {
       Math.pow(clamp(rear / cfg.loadRefRear, 0.25, 4), -cfg.loadExponent)
     const mu =
       (muF * this.frontMassFraction + muR * (1 - this.frontMassFraction)) *
-      cfg.muBase *
-      cfg.compoundGrip
+      cfg.muBase
     return (mu * total * 0.97 * cfg.gripEffectiveProfile) / cfg.mass
   }
 }

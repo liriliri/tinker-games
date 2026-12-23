@@ -4,12 +4,9 @@ import lpad from 'licia/lpad'
 import { t } from 'tinker-share/lib/i18n'
 import type { StandingSnapshot as Standing } from '../game/types'
 import { clamp, lerp } from 'tinker-share/lib/math'
-/** The heads-up display: instruments, timing tower, tyres and the minimap. */
+/** The heads-up display: instruments, timing tower and the minimap. */
 import {
   C,
-  COMPOUNDS,
-  COMPOUND_CYCLE,
-  CORNERS,
   F_NUM,
   F_UI,
   LABEL_SIZE,
@@ -21,7 +18,6 @@ import {
   approach,
   isFiniteNumber,
 } from './hudTheme'
-import type { CompoundStyle } from './hudTheme'
 import type {
   BarOptions,
   CarDot,
@@ -71,7 +67,6 @@ export class HUD {
   _prevLap = 0
   _toasts: Toast[]
   _personalBest = Infinity
-  _wear = [0, 0, 0, 0]
   _shownSpeed = 0
   _shownRpm = 0
   _shownErs = 0
@@ -135,7 +130,6 @@ export class HUD {
     this._prevLap = 0
     this._toasts = [] // the ONE contextual slot's queue
     this._personalBest = Infinity
-    this._wear = [0, 0, 0, 0]
     this._shownSpeed = 0
     this._shownRpm = 0
     this._shownErs = 0
@@ -786,19 +780,11 @@ export class HUD {
       font: F_UI,
     })
 
-    // Tyre compound — the same filled disc as the tyre panel's badge.
-    const comp =
-      COMPOUNDS[e.compound ?? compoundFor(e.index)] ?? COMPOUNDS.medium
-    this._compound(x + 108, mid, 6.8, comp)
-
-    // DRS / PIT state — only when it is actually happening, as on TV.
-    const inPit = e.pit ?? false
-    if (inPit || e.drs) {
-      const col = inPit ? C.amber : C.green
+    if (e.drs) {
       this._chip(x + 122, ry + 4.5, 28, rowH - 10)
-      c.fillStyle = hexA(col, 0.92)
+      c.fillStyle = hexA(C.green, 0.92)
       c.fill()
-      this._text(inPit ? 'PIT' : 'DRS', x + 136, mid, {
+      this._text('DRS', x + 136, mid, {
         size: 10,
         weight: 700,
         align: 'center',
@@ -821,21 +807,6 @@ export class HUD {
       align: 'right',
       font: F_NUM,
       colour: (e.position ?? i + 1) === 1 || isPlayer ? C.text : C.dim,
-    })
-  }
-
-  /** The one compound badge: filled disc, dark letter. Tower and tyre panel. */
-  _compound(cx: number, cy: number, r: number, comp: CompoundStyle): void {
-    const c = this.ctx
-    c.beginPath()
-    c.arc(cx, cy, r, 0, Math.PI * 2)
-    c.fillStyle = comp.colour
-    c.fill()
-    this._text(comp.letter, cx, cy + 0.5, {
-      size: r * 1.45,
-      weight: 700,
-      align: 'center',
-      colour: C.ink,
     })
   }
 
@@ -1325,177 +1296,6 @@ export class HUD {
     return h
   }
 
-  // ── tyres ─────────────────────────────────────────────────────────────────
-
-  /**
-   * Four corners, ONE tyre silhouette each — a rounded slab seen head-on —
-   * with ONE temperature fill, a wear ring stroked outside and the numeral in
-   * white; NOT THREE BANDS, because the old version had a 1 px seam through
-   * every corner and 4 x 74 x 32 px of the frame's most chromatic pixels
-   * out-shouted the speed and gear.
-   */
-  _tyres(x: number, y: number, tel: Telemetry, race: RaceSnapshot): void {
-    const c = this.ctx
-    const w = LAYOUT.tyreW,
-      h = LAYOUT.tyreH
-    this._panel('tyres', x, y, w, h, { cut: { tl: LAYOUT.cut } })
-
-    const compound = tel.compound ?? 'soft'
-    const comp = COMPOUNDS[compound] ?? COMPOUNDS.soft
-    this._label('tyres', x + 12, y + 15)
-    this._compound(x + w - 22, y + 15, 8.5, comp)
-    const age = tel.tyreAge ?? Math.max(0, (race.lap ?? 1) - 1)
-    this._text(`${age}L`, x + w - 36, y + 15, {
-      size: 15,
-      weight: 700,
-      align: 'right',
-      font: F_NUM,
-      colour: C.dim,
-    })
-
-    const wear = tel.tyreWear ?? this._estimateWear(tel)
-    const cw = (w - 24 - LAYOUT.U) / 2,
-      ch = 38,
-      gy = 2
-    const ox = x + 12
-    const oy = y + 28
-
-    // Steering tells us which shoulder is loading (positive steer = right, so a
-    // right-hander loads the car's LEFT shoulders).
-    const shoulder = -clamp((tel.steer ?? 0) * 2.4, -1, 1)
-    const work = clamp(Math.abs(tel.gLat ?? 0) / 3.2, 0, 1)
-
-    for (let i = 0; i < 4; i++) {
-      const tx = ox + (i % 2) * (cw + LAYOUT.U)
-      const ty = oy + (i < 2 ? 0 : ch + gy)
-      const core = tel.tyreCore?.[i] ?? tel.tyreTemp?.[i] ?? 92
-      const longHeat = i < 2 ? (tel.brake ?? 0) * 5 : (tel.throttle ?? 0) * 4
-      const load = clamp(tel.tyreLoad?.[i] ?? 1, 0, 2)
-      const side = i % 2 === 0 ? 1 : -1 // which side loads first
-      const surf = core + longHeat + (load - 1) * 4 + side * shoulder * work * 9
-      const life = 1 - clamp(wear[i] ?? 0, 0, 1)
-
-      this._tyreGlyph(tx + 3, ty + 2, 21, ch - 6, tyreTempColour(surf), life)
-
-      this._text(CORNERS[i], tx + 34, ty + 10, {
-        size: 12,
-        weight: 700,
-        spacing: 0.7,
-        colour: C.faint,
-      })
-      const temp = String(Math.round(core))
-      this._text(temp, tx + 34, ty + 33, {
-        size: 21,
-        weight: 700,
-        font: F_NUM,
-        baseline: 'alphabetic',
-        colour: C.text,
-      })
-      // The degree mark is DRAWN, not set: at 13 px a `°` renders as a 2 px
-      // blob, so `85°` read as `85.`. A stroked ring at cap height is
-      // unambiguous.
-      const degW = this._measure(temp, { size: 21, weight: 700, font: F_NUM })
-      const dcx = this._snap(tx + 37.5 + degW),
-        dcy = this._snap(ty + 33 - 12.6)
-      c.beginPath()
-      c.arc(dcx, dcy, 2.4, 0, Math.PI * 2)
-      c.strokeStyle = hexA(C.slate, 0.72)
-      c.lineWidth = Math.max(this._dev(1), 1.3)
-      c.stroke()
-    }
-  }
-
-  /**
-   * One tyre: a rounded slab of rubber with a temperature fill, and the wear
-   * ring stroked outside as a dashed perimeter (dash = life).
-   */
-  _tyreGlyph(
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    tempCol: string,
-    life: number,
-  ): void {
-    const c = this.ctx
-    const r = 6
-    const round = (
-      rx: number,
-      ry: number,
-      rw: number,
-      rh: number,
-      rr: number,
-    ): Path2D => {
-      const p = new Path2D()
-      p.moveTo(rx + rr, ry)
-      p.lineTo(rx + rw - rr, ry)
-      p.arcTo(rx + rw, ry, rx + rw, ry + rr, rr)
-      p.lineTo(rx + rw, ry + rh - rr)
-      p.arcTo(rx + rw, ry + rh, rx + rw - rr, ry + rh, rr)
-      p.lineTo(rx + rr, ry + rh)
-      p.arcTo(rx, ry + rh, rx, ry + rh - rr, rr)
-      p.lineTo(rx, ry + rr)
-      p.arcTo(rx, ry, rx + rr, ry, rr)
-      p.closePath()
-      return p
-    }
-
-    // Carcass + temperature fill. A vertical shade keeps it reading as rubber,
-    // not as a flat swatch, and adds no chroma.
-    const body = round(x, y, w, h, r)
-    const g = c.createLinearGradient(x, y, x + w, y)
-    g.addColorStop(0, hexA(tempCol, 0.55))
-    g.addColorStop(0.42, hexA(tempCol, 0.98))
-    g.addColorStop(1, hexA(tempCol, 0.62))
-    c.save()
-    c.fillStyle = 'rgba(6,9,13,0.9)'
-    c.fill(body)
-    c.fillStyle = g
-    c.fill(body)
-    // Tread grooves: two dark hairlines down the crown, and what stops the
-    // shape reading as a rounded rectangle.
-    c.clip(body)
-    c.fillStyle = 'rgba(6,10,14,0.30)'
-    c.fillRect(x + w * 0.36, y, this._dev(1), h)
-    c.fillRect(x + w * 0.64, y, this._dev(1), h)
-    c.restore()
-
-    // Wear ring: dash length = the tyre's remaining life, the rest is dark
-    // track.
-    const ir = 2.5
-    const ring = round(x - ir, y - ir, w + ir * 2, h + ir * 2, r + ir)
-    const perim =
-      2 * (w + ir * 2 - 2 * (r + ir)) +
-      2 * (h + ir * 2 - 2 * (r + ir)) +
-      2 * Math.PI * (r + ir)
-    c.save()
-    c.lineWidth = this._dev(1.6)
-    c.strokeStyle = 'rgba(255,255,255,0.10)'
-    c.stroke(ring)
-    // A fresh tyre is not news: the ring only brightens as it is used up.
-    c.strokeStyle =
-      life < 0.2
-        ? C.red
-        : life < 0.4
-          ? C.amber
-          : hexA(C.slate, 0.28 + (1 - life) * 0.5)
-    c.setLineDash([perim * clamp(life, 0, 1), perim])
-    c.lineDashOffset = 0
-    c.stroke(ring)
-    c.setLineDash([])
-    c.restore()
-  }
-
-  _estimateWear(tel: Telemetry): number[] {
-    const slipR = tel.slipRatio,
-      slipA = tel.slipAngle
-    for (let i = 0; i < 4; i++) {
-      const s = Math.abs(slipR?.[i] ?? 0) + Math.abs(slipA?.[i] ?? 0) * 1.6
-      this._wear[i] = clamp(this._wear[i] + (0.0004 + s * 0.0022) / 60, 0, 1)
-    }
-    return this._wear
-  }
-
   // ── minimap ───────────────────────────────────────────────────────────────
 
   /**
@@ -1931,12 +1731,6 @@ export class HUD {
       playerIndex,
       race,
     )
-    this._tyres(
-      this.uw - L.inset - L.tyreW,
-      this.uh - L.inset - L.tyreH,
-      tel,
-      race,
-    )
     this._cluster(tel, dt, flag)
     this._slot(frame, race, dt)
 
@@ -1997,42 +1791,6 @@ function sectorColour(status: string): string {
       : status === 'yellow'
         ? 'rgba(255,255,255,0.55)'
         : 'rgba(255,255,255,0.13)'
-}
-
-/**
- * Cold blue → working green → amber → red, keyed to real slick temperatures.
- * DESATURATED 40 % toward luminance: at full chroma they out-shouted the speed
- * and gear group.
- */
-const DESAT = 0.4
-const TEMP_STOPS: Array<[number, number, number, number]> = (
-  [
-    [55, 60, 130, 235],
-    [80, 62, 200, 190],
-    [95, 46, 214, 96],
-    [108, 214, 196, 40],
-    [118, 255, 148, 26],
-    [132, 255, 58, 44],
-  ] as Array<[number, number, number, number]>
-).map(([t, r, g, b]) => {
-  const y = 0.2126 * r + 0.7152 * g + 0.0722 * b
-  const m = (v: number): number => Math.round(v + (y - v) * DESAT)
-  return [t, m(r), m(g), m(b)] as [number, number, number, number]
-})
-function tyreTempColour(temp: number): string {
-  const s = TEMP_STOPS
-  if (temp <= s[0][0]) return `rgb(${s[0][1]},${s[0][2]},${s[0][3]})`
-  for (let i = 1; i < s.length; i++) {
-    if (temp <= s[i][0] || i === s.length - 1) {
-      const u = clamp((temp - s[i - 1][0]) / (s[i][0] - s[i - 1][0]), 0, 1)
-      return `rgb(${Math.round(lerp(s[i - 1][1], s[i][1], u))},${Math.round(lerp(s[i - 1][2], s[i][2], u))},${Math.round(lerp(s[i - 1][3], s[i][3], u))})`
-    }
-  }
-  return '#ffffff'
-}
-
-function compoundFor(index: number): string {
-  return COMPOUND_CYCLE[(index * 7 + 3) % COMPOUND_CYCLE.length]
 }
 
 function parseGap(text: string | undefined): number {

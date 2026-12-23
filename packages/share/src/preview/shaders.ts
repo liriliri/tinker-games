@@ -485,6 +485,31 @@ async function program(entry: Entry) {
     return cards(entry.id, mat)
   if (entry.id === 'explosion') return explosion(mat)
   const uSunDir = uniform(new T.Vector3(-0.35, 0.65, 0.75).normalize())
+  if (entry.id === 'volumetric-clouds') {
+    const { Sky } = await import('../shaders/environment/atmosphericSky')
+    const sky = new Sky({
+      timeOfDay: 15.2,
+      northOffset: 118,
+      cloudCoverage: 0.46,
+      cloudThickness: 2350,
+      cloudGain: 0.36,
+      cloudContrast: 2.6,
+      cirrusAmount: 0.24,
+      cirrusOpacity: 0.26,
+    })
+    mat.side = T.FrontSide
+    mat.uniforms = sky.uniforms
+    mat.defines = sky.material.defines
+    let previousTime = 0
+    return sample(
+      new T.Mesh(new T.PlaneGeometry(3.4, 1.7), mat),
+      () => sky.dispose(),
+      (t) => {
+        sky.update(t - previousTime)
+        previousTime = t
+      },
+    )
+  }
   if (entry.id === 'sky') {
     mat.side = T.FrontSide
     mat.uniforms = {
@@ -571,7 +596,10 @@ export function shaderPreviews(environment: () => T.Texture): Model[] {
       category: 'Shaders',
       group: category[0].toUpperCase() + category.slice(1),
       search,
-      preview: { elevation: flat ? 0.92 : 0.12 },
+      preview:
+        id === 'volumetric-clouds'
+          ? { elevation: 0 }
+          : { elevation: flat ? 0.92 : 0.12 },
       async create() {
         if (type === 'pass') return graded(entry)
         if (type === 'shader') return program(entry)

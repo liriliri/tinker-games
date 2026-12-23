@@ -388,9 +388,6 @@ export class GameUI extends Component {
     }
     if (!this.visible) {
       if (!this.engine) return
-      if (e.code === 'KeyB') {
-        this.session.requestPit()
-      }
       if (e.code === 'Space' && this.session.phase === 'formation')
         this.session.skipFormation()
       return

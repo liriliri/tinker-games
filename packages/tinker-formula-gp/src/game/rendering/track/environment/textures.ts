@@ -272,6 +272,7 @@ function drawSponsorPanel(
   sp: Sponsor,
   layout: number,
   rng: Rng | null,
+  wordmarkOnly = false,
 ): void {
   ctx.save()
   ctx.beginPath()
@@ -304,7 +305,11 @@ function drawSponsorPanel(
     return size
   }
 
-  if (layout === 0) {
+  if (wordmarkOnly) {
+    const radius = h * 0.31
+    drawMark(ctx, sp.mark, g + radius, h * 0.5, radius, sp.fg, sp.ac)
+    text(sp.n, g + h * 0.85, h * 0.75, 900, h * 0.72, 0.015, sp.fg)
+  } else if (layout === 0) {
     ctx.save()
     ctx.globalAlpha = 0.1
     ctx.fillStyle = sp.fg
@@ -564,10 +569,10 @@ export function boardTextures(
           adIdx = 0
         for (let i = 0; i < panels; i++) {
           const pwi = mult[i] * pw
+          if (!opts.preserveArtwork) bounds.push([x, x + pwi])
           if (mix && rng() < mix && i > 0 && i < panels - 1) {
             drawUtilityPanel(ctx, x, 0, pwi, height, Math.floor(rng() * 4), rng)
             used.push(-1)
-            bounds.push([x, x + pwi])
             x += pwi
             continue
           }
@@ -579,8 +584,17 @@ export function boardTextures(
           let lay = Math.floor(rng() * 6)
           if (lay === used[i - 1]) lay = (lay + 1 + Math.floor(rng() * 5)) % 6
           used.push(lay)
-          drawSponsorPanel(ctx, x, 0, pwi, height, sp, lay, rng)
-          bounds.push([x, x + pwi])
+          drawSponsorPanel(
+            ctx,
+            x,
+            0,
+            pwi,
+            height,
+            sp,
+            lay,
+            rng,
+            opts.wordmarkOnly,
+          )
           x += pwi
         }
       }
@@ -684,6 +698,8 @@ export function boardTextures(
       map.generateMipmaps = false
       map.needsUpdate = true
 
+      if (opts.preserveArtwork) return { map }
+
       const TW = 1024
       const tv = makeCanvas(TW, 4)
       const tctx = ctx2d(tv)
@@ -706,7 +722,7 @@ export function boardTextures(
       tint.magFilter = THREE.LinearFilter
       tint.needsUpdate = true
 
-      return { map, tint, texels: W, panelTexels: W / panels }
+      return { map, tint }
     },
     disposeBoardTextures,
   )
@@ -714,7 +730,7 @@ export function boardTextures(
 
 export function disposeBoardTextures({ map, tint }: BoardTexturesResult): void {
   map.dispose()
-  tint.dispose()
+  tint?.dispose()
 }
 
 export function boardMaterial(
@@ -733,7 +749,7 @@ export function boardMaterial(
       side: THREE.FrontSide,
       ...extra,
     })
-    if (opts.preserveArtwork) return m
+    if (!b.tint) return m
     m.onBeforeCompile = (shader) => {
       shader.uniforms.uBoardTint = { value: b.tint }
       shader.uniforms.uBoardPanels = { value: opts.panels ?? 8 }

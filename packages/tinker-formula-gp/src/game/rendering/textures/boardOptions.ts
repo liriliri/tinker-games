@@ -7,15 +7,20 @@ export const trackBoardKeys = [
   'env/boardTrackC',
 ] as const
 const trackBoard = { panels: 1, aspect: 4, height: 192, preserveArtwork: true }
+const standBoard = { panels: 3, preserveArtwork: true, wordmarkOnly: true }
 
 export const boardOptions = {
-  'env/boardStand': { panels: 5, aspect: 3.75, seed: 19, height: 192 },
+  'env/boardStand': {
+    ...standBoard,
+    aspect: 6.25,
+    seed: 19,
+    height: 192,
+  },
   'env/boardStandFront': {
-    panels: 7,
-    aspect: 4.3,
+    ...standBoard,
+    aspect: 10,
     seed: 53,
-    height: 160,
-    mix: 0.14,
+    height: 120,
   },
   'env/boardPitwall': { panels: 8, aspect: 6.1 / 0.95, seed: 41, height: 176 },
   'env/boardGantry': {

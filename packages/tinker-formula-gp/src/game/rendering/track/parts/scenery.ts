@@ -40,6 +40,10 @@ import { UP } from '../circuit/layout'
 import { aerialPerspective, treeMassTexture } from '../environment/foliage'
 import { addTrees } from '../environment/trees'
 import type { Environment } from '../environment'
+import { sampleTerrainHeight, terrainCell, type TerrainGrid } from './terrain'
+
+const MAX_PLOT_EARTHWORK = 28 // metres, skip sites that would cut deeply into a hillside
+
 export const sceneryPart = {
   _buildGrassTufts(this: Environment): THREE.Group {
     const group = new THREE.Group()
@@ -183,7 +187,8 @@ export const sceneryPart = {
         const radius = lerp(5, 21, treeRng())
         const x = centreX + Math.cos(angle) * radius
         const z = centreZ + Math.sin(angle) * radius
-        if (this._sampleField(x, z).d < 100 || this._inStructure(x, z)) continue
+        if (this._sampleField(x, z).d < 100 || this._inStructure(x, z, 12))
+          continue
         const species = treeRng() < 0.62 ? 'oak' : 'ash'
         const height = lerp(0.78, 1.55, treeRng())
         const width =
@@ -327,7 +332,7 @@ export const sceneryPart = {
           const x = cx + ca * u - sa * vv
           const z = cz + sa * u + ca * vv
           const f = this._sampleField(x, z)
-          if (f.d < 38) continue // never inside the circuit envelope
+          if (f.d < 38 || this._inStructure(x, z, coach ? 8 : 3)) continue
           _v.set(x, this.terrainHeightAt(x, z) - 0.05, z)
           _q.setFromAxisAngle(
             UP,
@@ -586,10 +591,10 @@ export const sceneryPart = {
     setShadows(group, false, false)
     return group
   },
-  _buildDistantBuildings(this: Environment): THREE.Group {
+  _buildDistantBuildings(this: Environment, terrain: TerrainGrid): THREE.Group {
     const group = new THREE.Group()
     group.name = 'Skyline'
-    const rng = this.rng
+    const rng = makeRng(hashSeed('environment/buildings'))
 
     const facade = assets.texture('env/facade', facadeTexture.create)
     const cityMaps = assets.get('env/cityMaps', () =>
@@ -655,6 +660,43 @@ export const sceneryPart = {
     ]
     const c = this.circuit
     const nS = c.samples.length
+    const { mesh, x, z } = terrain
+    const positions = mesh.geometry.getAttribute('position')
+    const reserved = new Uint8Array(positions.count)
+    const footprint = new THREE.Box3()
+
+    const levelPlot = (bounds: THREE.Box3): number | undefined => {
+      // Level every triangle beneath the footprint. Adjacent triangles form
+      // the transition to the hillside, so there is no separate slab or seam.
+      const i0 = terrainCell(x, bounds.min.x - 1)
+      const i1 = terrainCell(x, bounds.max.x + 1) + 1
+      const j0 = terrainCell(z, bounds.min.z - 1)
+      const j1 = terrainCell(z, bounds.max.z + 1) + 1
+      const height = sampleTerrainHeight(terrain, _v.x, _v.z)
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const index = j * x.length + i
+          if (
+            reserved[index] ||
+            Math.abs(positions.getY(index) - height) > MAX_PLOT_EARTHWORK ||
+            this._sampleField(x[i], z[j]).d < 150
+          )
+            return
+        }
+      }
+
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const index = j * x.length + i
+          positions.setY(index, height)
+          reserved[index] = 1
+        }
+      }
+      return height
+    }
+
+    const cityGeometry = (kind: number): THREE.BufferGeometry =>
+      assets.geometry(`env/city-${kind}`, () => buildingGeometry(kind))
 
     for (let bi = 0; bi < bands.length; bi++) {
       const b = bands[bi]
@@ -687,7 +729,6 @@ export const sceneryPart = {
             this.centre.z + Math.sin(a) * r,
           )
         }
-        _v.y = this.terrainHeightAt(_v.x, _v.z) - 2.5
         const s = lerp(b.s0, b.s1, Math.pow(rng(), 1.4))
         _v2.set(
           s * (0.82 + rng() * 0.42),
@@ -696,17 +737,25 @@ export const sceneryPart = {
         )
         _q.setFromAxisAngle(UP, rng() * Math.PI * 2)
         _m.compose(_v, _q, _v2)
+        const g = b.tone[0] + rng() * b.tone[1]
+        const cool = 0.94 + rng() * 0.16
+        const geometry = cityGeometry(kind)
+        if (!geometry.boundingBox) geometry.computeBoundingBox()
+        const bounds = geometry.boundingBox!
+        footprint.copy(bounds).applyMatrix4(_m)
+        const height = levelPlot(footprint)
+        if (height === undefined) continue
+        _v.y = height - 0.03
+        _m.setPosition(_v)
         let list = buckets.get(kind)
         if (!list) buckets.set(kind, (list = { m: [], c: [] }))
         list.m.push(_m.clone())
 
-        const g = b.tone[0] + rng() * b.tone[1]
-        const cool = 0.94 + rng() * 0.16
         list.c.push(g * (2.0 - cool) * 0.98, g, g * cool)
       }
       for (const [kind, list] of buckets) {
         const inst = new THREE.InstancedMesh(
-          assets.geometry(`env/city-${kind}`, () => buildingGeometry(kind)),
+          cityGeometry(kind),
           mat,
           list.m.length,
         )
@@ -721,6 +770,10 @@ export const sceneryPart = {
         group.add(inst)
       }
     }
+    positions.needsUpdate = true
+    mesh.geometry.computeVertexNormals()
+    mesh.geometry.computeBoundingBox()
+    mesh.geometry.computeBoundingSphere()
     setShadows(group, false, false)
     return group
   },

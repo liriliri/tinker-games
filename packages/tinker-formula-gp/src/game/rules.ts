@@ -1,8 +1,7 @@
-/** Session rules, points, tyre compounds and the pure helpers race control shares. */
+/** Session rules, points and the pure helpers race control shares. */
 import isFinite from 'licia/isFinite'
 import lpad from 'licia/lpad'
-import { type TyreCompound } from 'tinker-share/models/vehicles/formula1'
-import type { DifficultyDef, SessionDef, TyreSpec, SessionType } from './types'
+import type { DifficultyDef, SessionDef, SessionType } from './types'
 
 export const POINTS: number[] = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]
 export const FASTEST_LAP_POINT = 1
@@ -18,72 +17,36 @@ export const STARTING_GRID_OPTIONS: ReadonlyArray<readonly [number, string]> = [
 ]
 export const LIVERY_LABELS = ['liveryWorks', 'liveryHeritage', 'liverySpecial']
 
-/** 80 km/h, the pit-lane limit. */
-export const PIT_SPEED_LIMIT = 80 / 3.6
-
-/** Tyre compounds as race control sees them: relative pace, a wear multiplier on the physics `tyreWearRate`, and how far they will go. */
-export const TYRES: Record<TyreCompound, TyreSpec> = {
-  soft: {
-    labelKey: 'tyreSoft',
-    letter: 'C5',
-    pace: 1.014,
-    wear: 1.85,
-    life: 0.55,
-    colour: '#ff2d37',
-  },
-  medium: {
-    labelKey: 'tyreMedium',
-    letter: 'C3',
-    pace: 1.0,
-    wear: 1.2,
-    life: 0.78,
-    colour: '#ffd21e',
-  },
-  hard: {
-    labelKey: 'tyreHard',
-    letter: 'C1',
-    pace: 0.985,
-    wear: 0.85,
-    life: 1.0,
-    colour: '#eef2f6',
-  },
-}
-
 export const DIFFICULTIES: Record<string, DifficultyDef> = {
   rookie: {
     labelKey: 'difficultyRookie',
     ai: 0.86,
     assists: { tc: 1.0, abs: 1.0, stability: 1.0 },
     fuel: 0.7,
-    wear: 0.55,
   },
   amateur: {
     labelKey: 'difficultyAmateur',
     ai: 0.905,
     assists: { tc: 0.7, abs: 0.8, stability: 0.6 },
     fuel: 0.85,
-    wear: 0.75,
   },
   pro: {
     labelKey: 'difficultyPro',
     ai: 0.945,
     assists: { tc: 0.35, abs: 0.5, stability: 0.3 },
     fuel: 1.0,
-    wear: 1.0,
   },
   expert: {
     labelKey: 'difficultyExpert',
     ai: 0.975,
     assists: { tc: 0.1, abs: 0.2, stability: 0.1 },
     fuel: 1.0,
-    wear: 1.15,
   },
   legend: {
     labelKey: 'difficultyLegend',
     ai: 1.0,
     assists: { tc: 0, abs: 0, stability: 0 },
     fuel: 1.0,
-    wear: 1.3,
   },
 }
 

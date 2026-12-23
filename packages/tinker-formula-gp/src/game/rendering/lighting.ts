@@ -6,7 +6,8 @@ import {
   type CSMShader as CSMShaderChunks,
 } from 'three/addons/csm/CSMShader.js'
 
-import { Sky, aerialUniforms } from './environment/sky'
+import type { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
+import { aerialUniforms } from 'tinker-share/shaders/environment/aerialFog'
 
 // @types/three declares CSMShader as an interface only; the addon exports the runtime chunk object under the same name.
 declare module 'three/addons/csm/CSMShader.js' {
@@ -629,7 +630,7 @@ export class Lighting {
   _rescueKey(): boolean {
     if (!this.keyRescue || !this._camera) return false
     const s = this.sky
-    if ((s.uniforms?.uNight?.value ?? 0) > 0.3) return false
+    if (s.uniforms.uNight.value > 0.3) return false
     const el = s.elevation,
       az = s.azimuth
     if (!(el > KEY_RESCUE_MIN_ELEVATION)) return false
@@ -724,9 +725,7 @@ export class Lighting {
 
     const ev100 = Math.log2((Math.max(sceneLuminance, 1e-5) * 100) / 12.5)
     const target =
-      this.referenceEV +
-      (ev100 - this.referenceEV) * this.adaptation -
-      (s.exposureCompensation ?? 0)
+      this.referenceEV + (ev100 - this.referenceEV) * this.adaptation
     this.ev100 = target
 
     const e = this.exposureBias / (1.2 * Math.pow(2, target))
@@ -1040,7 +1039,6 @@ export class Lighting {
     aerialUniforms.params[0] = this.aerialStrength
     aerialUniforms.params[1] = this.aerialHeightScale
     aerialUniforms.params[2] = this.aerialSunGlow * Math.max(0, d.y + 0.12)
-    aerialUniforms.params[3] = 1
     // Read-back for the harness: proves the shared uniform array this file writes is the one the materials sample.
     this.aerialApplied = aerialUniforms.params[0]
   }

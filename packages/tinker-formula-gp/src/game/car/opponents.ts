@@ -1,4 +1,4 @@
-/** FORMULA GP — AI drivers, racecraft and the opponent field. THE PIPELINE: `buildRacingLine` turns the track corridor into a driveable line by minimising the line's own curvature inside the width constraint, then warping the apex later wherever a long straight follows the exit; `buildSpeedProfile` runs the classic quasi-steady-state solve over that line — cornering limit -> backward (braking) pass -> forward (traction and power limited) pass, all on a friction ellipse so a corner exit is limited by whatever grip the lateral load has left over — and `AIDriver` drives it through the SAME `Vehicle` the player uses, with nothing scripted: steering is pure pursuit, braking comes from a predictive scan of the profile, and every overtake is a real lateral objective; WHAT MAKES THE FIELD FEEL ALIVE: personalities (skill / aggression / consistency / racecraft), braking-point variance, slipstream + dirty air, DRS trains, dive bombs, one-move defence, side-by-side awareness, blue flags, lock-ups and wide exits under pressure, tyre life with a real grip falloff, pit stops, off-track recovery, and a standing start with per-driver reaction times and wheelspin. */
+/** FORMULA GP — AI drivers, racecraft and the opponent field. THE PIPELINE: `buildRacingLine` turns the track corridor into a driveable line by minimising the line's own curvature inside the width constraint, then warping the apex later wherever a long straight follows the exit; `buildSpeedProfile` runs the classic quasi-steady-state solve over that line — cornering limit -> backward (braking) pass -> forward (traction and power limited) pass, all on a friction ellipse so a corner exit is limited by whatever grip the lateral load has left over — and `AIDriver` drives it through the SAME `Vehicle` the player uses, with nothing scripted: steering is pure pursuit, braking comes from a predictive scan of the profile, and every overtake is a real lateral objective; WHAT MAKES THE FIELD FEEL ALIVE: personalities (skill / aggression / consistency / racecraft), braking-point variance, slipstream + dirty air, DRS trains, dive bombs, one-move defence, side-by-side awareness, blue flags, lock-ups and wide exits under pressure, off-track recovery, and a standing start with per-driver reaction times and wheelspin. */
 
 import * as THREE from 'three'
 import { clamp, lerp } from 'tinker-share/lib/math'
@@ -12,26 +12,13 @@ import {
   Vehicle,
   type VehicleCircuit,
   type VehicleCircuitSample,
+  type VehicleGroundProbe,
 } from './vehicle'
 
 import { HULL, circleHit, type BarrierContacts } from './contact'
 
 const CAR_HALF_WIDTH = 1.0
 const EDGE_MARGIN = 0.1 // F1 cars genuinely put a wheel on the paint
-
-type Compound = 'soft' | 'medium' | 'hard'
-
-interface CompoundSpec {
-  pace: number
-  life: number
-  colour: Compound
-}
-
-const COMPOUND_SPECS: Record<Compound, CompoundSpec> = {
-  soft: { pace: 1.014, life: 320, colour: 'soft' },
-  medium: { pace: 1.0, life: 520, colour: 'medium' },
-  hard: { pace: 0.985, life: 760, colour: 'hard' },
-}
 
 interface AICircuitSample extends VehicleCircuitSample {
   readonly position: THREE.Vector3
@@ -110,32 +97,16 @@ export interface OpponentCar {
   model: CarModel
   previousPosition: THREE.Vector3
   previousRotation: THREE.Quaternion
+  previousYaw: number
   previousSpeed: number
   ai: AIDriver | null
   index: number
   distance: number
   lastS: number
-  lap: number
   position: number
-  inPit: boolean
-  compound: Compound
 }
 
 type Rival = Vehicle | OpponentCar
-
-/** The kinematic state of a car driving down the pit lane. Named apart from race control's own `PitState` in game/race.ts: that one is what the timing screen sees, this one is what the AI's lane-follower drives. */
-interface AIPitState {
-  phase: 'in' | 'brake' | 'stop' | 'out'
-  s: number
-  lat: number
-  laneLat: number
-  entryS: number
-  boxS: number
-  exitS: number
-  speed: number
-  hold: number
-  next: Compound
-}
 
 const _lineCache = new WeakMap<AICircuit, RacingLine>()
 
@@ -428,8 +399,7 @@ const BRAKE_SCAN = (() => {
   return a
 })()
 
-type AIDriverMode =
-  'race' | 'launch' | 'recover' | 'pitIn' | 'pitBox' | 'pitOut'
+type AIDriverMode = 'race' | 'launch' | 'recover'
 
 interface AIDriverOptions {
   vehicle: Vehicle
@@ -463,7 +433,6 @@ export class AIDriver {
 
   baseCdA: number
   baseClA: number
-  baseMu: number
 
   lineLimit: number
 
@@ -494,20 +463,12 @@ export class AIDriver {
   mistakeCooldown: number
   lockup: number
 
-  compound: Compound
-  tyreLife: number
-  stintStart: number
-  pitRequested: boolean
-  pitDone: number
-  lap: number
-
   launched: boolean
   launchTimer: number
   launchJump: number
   stalledTime = 0
   raceTime: number
 
-  _pit: AIPitState | null
   distance?: number
 
   constructor({
@@ -543,13 +504,12 @@ export class AIDriver {
 
     this.baseCdA = vehicle.cfg.cdA
     this.baseClA = vehicle.cfg.clA
-    this.baseMu = vehicle.cfg.muBase
 
     this.lineLimit = this.line.limit ?? circuit.halfWidth - CAR_HALF_WIDTH
 
     // --- live state ---------------------------------------------------------
     this.time = 0
-    this.mode = 'race' // race | launch | recover | pitIn | pitBox | pitOut
+    this.mode = 'race'
     this.lateralBias = vehicle.trackLateral
     this.targetLateral = this.lateralBias
     this.tactical = 0 // smoothed tactical offset from the line
@@ -573,19 +533,10 @@ export class AIDriver {
     this.mistakeCooldown = 3 + this.rng() * 6
     this.lockup = 0
 
-    this.compound = 'medium'
-    this.tyreLife = 1 // 1 = new, 0 = gone
-    this.stintStart = 0
-    this.pitRequested = false
-    this.pitDone = 0
-    this.lap = 1
-
     this.launched = vehicle.speed > 3
     this.launchTimer = 0
     this.launchJump = this.rng() < 0.12 ? -0.06 : 0 // the odd driver anticipates
     this.raceTime = 0
-
-    this._pit = null
   }
 
   // -- sampling helpers -----------------------------------------------------
@@ -609,14 +560,7 @@ export class AIDriver {
   }
 
   get paceScale(): number {
-    const p = this.persona
-    const wear = 1 - this.tyreLife
-    return (
-      p.paceScale *
-      COMPOUND_SPECS[this.compound].pace *
-      (1 - wear * 0.034) *
-      (this.blueFlag ? 0.93 : 1)
-    )
+    return this.persona.paceScale * (this.blueFlag ? 0.93 : 1)
   }
 
   brakeCapacity(v: number): number {
@@ -638,18 +582,10 @@ export class AIDriver {
     const circuit = this.circuit
     this.time += dt
 
-    if (
-      this.mode === 'pitIn' ||
-      this.mode === 'pitBox' ||
-      this.mode === 'pitOut'
-    )
-      return
-
     const s = veh.trackS
     const speed = veh.speed
     const hw = circuit.halfWidth
 
-    this._updateTyres(dt)
     const ctx = this._scanRivals(rivals, s, speed)
 
     // --- standing start ------------------------------------------------------
@@ -733,7 +669,6 @@ export class AIDriver {
     const rDesired = -(veh.u * Math.tan(delta)) / veh.cfg.wheelbase
     delta += clamp((veh.yawRate - rDesired) * 0.055, -0.06, 0.06)
 
-    const speedFactor = 1 - veh.cfg.steerSpeedFalloff * clamp(speed / 85, 0, 1)
     const noise =
       Math.sin(this.time * 1.9 + this.errorPhase) *
       (1 - this.persona.consistency) *
@@ -743,9 +678,7 @@ export class AIDriver {
         ? Math.sin(this.time * 17) * 0.22 * this.mistake.strength
         : 0
     const raw = clamp(
-      delta / Math.max(0.05, veh.cfg.maxSteerAngle * speedFactor) +
-        noise +
-        snap,
+      delta / Math.max(0.05, veh.steerLock(speed)) + noise + snap,
       -1,
       1,
     )
@@ -795,8 +728,7 @@ export class AIDriver {
 
     // Traffic: never plan to arrive faster than the car in front is going.
     vLimit = Math.min(vLimit, ctx.aheadSpeedLimit)
-    if (this.mode === 'recover')
-      vLimit = Math.min(vLimit, 26 + this.tyreLife * 6)
+    if (this.mode === 'recover') vLimit = Math.min(vLimit, 32)
     if (this.blueFlag) vLimit *= 0.94
 
     const err = vLimit - speed
@@ -1055,12 +987,8 @@ export class AIDriver {
     if (this.mistakeCooldown > 0) return
 
     const p = this.persona
-    const wear = 1 - this.tyreLife
     const rate =
-      (1 - p.consistency) * 0.11 +
-      ctx.pressure * 0.07 +
-      wear * 0.06 +
-      this.attackTimer * 0.05
+      (1 - p.consistency) * 0.11 + ctx.pressure * 0.07 + this.attackTimer * 0.05
     if (this.rng() > rate * dt * 60 * 0.016) return
 
     const braking = this._brake > 0.35
@@ -1082,34 +1010,6 @@ export class AIDriver {
       side: this.rng() < 0.5 ? -1 : 1,
     }
     if (type === 'lockup') this.lockup = 1
-  }
-
-  // -- tyres and strategy ---------------------------------------------------
-
-  _updateTyres(dt: number): void {
-    const veh = this.vehicle
-    const load = clamp(
-      Math.abs(veh.gLat) * 0.5 + Math.abs(veh.gLong) * 0.22,
-      0,
-      2.2,
-    )
-    const rate = (0.35 + load) / COMPOUND_SPECS[this.compound].life
-    this.tyreLife = clamp(this.tyreLife - rate * dt, 0.12, 1)
-    veh.cfg.muBase = this.baseMu * (1 - (1 - this.tyreLife) * 0.075)
-  }
-
-  onLapComplete(lap: number): void {
-    this.lap = lap
-    if (!this.pitRequested && this.tyreLife < 0.42 + this.rng() * 0.12)
-      this.pitRequested = true
-  }
-
-  fitTyres(compound: Compound): void {
-    this.compound = compound
-    this.tyreLife = 1
-    this.pitRequested = false
-    this.pitDone++
-    this.vehicle.cfg.muBase = this.baseMu
   }
 
   // -- standing start -------------------------------------------------------
@@ -1160,6 +1060,7 @@ export class AIDriver {
 
 interface OpponentFieldOptions {
   barriers?: BarrierContacts
+  groundProbe?: VehicleGroundProbe
   circuit: AICircuit
   scene: THREE.Object3D
   entries: GridEntry[]
@@ -1188,6 +1089,7 @@ export class OpponentField {
     playerLivery = 0,
     detail = 'medium',
     barriers,
+    groundProbe,
   }: OpponentFieldOptions) {
     this.circuit = circuit
     this.barriers = barriers
@@ -1201,11 +1103,8 @@ export class OpponentField {
     this.line = racingLineFor(circuit)
     this.profile = speedProfileFor(circuit, probe, { line: this.line })
 
-    const startCompound = (i: number): Compound =>
-      i < 8 ? 'soft' : i < 16 ? 'medium' : 'hard'
-
     entries.forEach((entry, i) => {
-      const vehicle = new Vehicle({ circuit, id: i })
+      const vehicle = new Vehicle({ circuit, id: i, groundProbe })
       const slot = circuit.gridSlot(i)
       vehicle.reset({ s: slot.s, lateral: slot.lateral })
 
@@ -1232,28 +1131,19 @@ export class OpponentField {
               gridIndex: i,
               fieldSize: entries.length,
             })
-      const compound = startCompound(i)
-      if (ai) {
-        ai.compound = compound
-        ai.distance = 0
-      }
-      model.wheels.setCompound(compound)
-
       this.cars.push({
         entry,
         vehicle,
         model,
         previousPosition: vehicle.position.clone(),
         previousRotation: vehicle.quaternion.clone(),
+        previousYaw: vehicle.yaw,
         previousSpeed: vehicle.speed,
         ai,
         index: i,
         distance: 0,
         lastS: vehicle.trackS,
-        lap: 1,
         position: i + 1,
-        inPit: false,
-        compound,
       })
     })
     this.activeCars.push(...this.cars)
@@ -1278,16 +1168,14 @@ export class OpponentField {
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i]
       const ai = c.ai
-      if (c.inPit) {
-        if (ai) this._stepPit(c, dt)
-        continue
-      }
       if (ai) {
         ai.distance = c.distance
         ai.stalledTime =
           ai.launched && c.vehicle.speed < 1 ? ai.stalledTime + dt : 0
-        if (ai.stalledTime > 3 && this._recoverStalled(ai))
+        if (ai.stalledTime > 3 && this._recoverStalled(ai)) {
           c.previousPosition.copy(c.vehicle.position)
+          c.previousYaw = c.vehicle.yaw
+        }
         ai.update(dt, cars)
       }
       c.vehicle.step(dt)
@@ -1298,7 +1186,7 @@ export class OpponentField {
     this._separate()
     this._resolveBarriers()
     for (const car of this.contacts) car.syncContact(dt)
-    this._trackProgress(dt)
+    this._trackProgress()
   }
 
   // A spun car can pin an entire queue against the barrier. Rejoin at the same
@@ -1317,7 +1205,7 @@ export class OpponentField {
     ]) {
       const clear = this.activeCars.every((car) => {
         const other = car.vehicle
-        if (other === v || car.inPit) return true
+        if (other === v) return true
         let ds = other.trackS - v.trackS
         if (ds > length / 2) ds -= length
         if (ds < -length / 2) ds += length
@@ -1336,7 +1224,7 @@ export class OpponentField {
     return false
   }
 
-  _trackProgress(_dt?: number): void {
+  _trackProgress(): void {
     const L = this.circuit.length
     for (const c of this.activeCars) {
       const s = c.vehicle.trackS
@@ -1345,116 +1233,7 @@ export class OpponentField {
       else if (ds > L * 0.5) ds -= L
       c.distance += ds
       c.lastS = s
-      const lap = Math.floor(c.distance / L) + 1
-      if (lap !== c.lap) {
-        c.lap = lap
-        c.ai?.onLapComplete(lap)
-        if (c.ai?.pitRequested && !c.inPit) this._enterPit(c)
-      }
     }
-  }
-
-  // -- pit lane -------------------------------------------------------------
-
-  /** Pit stops run kinematically. The pit lane sits ~11 m outside the racing surface, where the tyre model would see gravel-grade grip and the car would simply stop — so for the length of the stop the field drives the car along the lane itself and hands it back to physics at the exit. */
-  _enterPit(car: OpponentCar): void {
-    const hw = this.circuit.halfWidth
-    const laneLat = -(hw + 8.5)
-    const boxIndex = Math.floor(car.index / 2)
-    car.inPit = true
-    const ai = car.ai
-    if (!ai) return
-    ai.mode = 'pitIn'
-    ai._pit = {
-      phase: 'in',
-      s: car.vehicle.trackS,
-      lat: car.vehicle.trackLateral,
-      laneLat,
-      entryS: this.circuit.wrapS(-330),
-      boxS: this.circuit.wrapS(-150 + boxIndex * 15),
-      exitS: this.circuit.wrapS(210),
-      speed: Math.max(car.vehicle.speed, 20),
-      hold: 2.2 + ai.rng() * 1.1,
-      next: ai.tyreLife < 0.5 && car.lap > 6 ? 'soft' : 'medium',
-    }
-  }
-
-  _stepPit(car: OpponentCar, dt: number): void {
-    const veh = car.vehicle
-    const ai = car.ai
-    const pit = ai?._pit
-    if (!ai || !pit) return
-    const c = this.circuit
-    const LIMIT = 22.2 // 80 km/h
-
-    const distTo = (target: number): number => {
-      let d = target - pit.s
-      const L = c.length
-      if (d < -L * 0.5) d += L
-      else if (d > L * 0.5) d -= L
-      return d
-    }
-
-    if (pit.phase === 'in') {
-      const d = distTo(pit.entryS)
-      pit.speed = lerp(
-        pit.speed,
-        d > 40 ? Math.max(LIMIT, 45) : LIMIT,
-        1 - Math.exp(-dt * 1.6),
-      )
-      pit.lat = lerp(
-        pit.lat,
-        pit.laneLat,
-        1 - Math.exp(-dt * (d > 40 ? 0.5 : 1.6)),
-      )
-      if (distTo(pit.boxS) < 6) pit.phase = 'brake'
-    } else if (pit.phase === 'brake') {
-      pit.speed = Math.max(0, pit.speed - 14 * dt)
-      pit.lat = lerp(pit.lat, pit.laneLat + 1.6, 1 - Math.exp(-dt * 3))
-      if (pit.speed <= 0.05) {
-        pit.phase = 'stop'
-        ai.mode = 'pitBox'
-      }
-    } else if (pit.phase === 'stop') {
-      pit.speed = 0
-      pit.hold -= dt
-      if (pit.hold <= 0) {
-        ai.fitTyres(pit.next)
-        car.compound = pit.next
-        car.model.wheels.setCompound(pit.next)
-        pit.phase = 'out'
-        ai.mode = 'pitOut'
-      }
-    } else {
-      pit.speed = Math.min(LIMIT, pit.speed + 9 * dt)
-      pit.lat = lerp(pit.lat, pit.laneLat, 1 - Math.exp(-dt * 2))
-      if (distTo(pit.exitS) < 0) {
-        car.inPit = false
-        ai.mode = 'race'
-        ai._pit = null
-        veh.reset({ s: pit.s, lateral: -(c.halfWidth - 1.8), speed: LIMIT })
-        ai.launched = true
-        return
-      }
-    }
-
-    pit.s = c.wrapS(pit.s + pit.speed * dt)
-    const sm = c.sampleAt(pit.s)
-    c.pointAt(pit.s, pit.lat, 0, veh.position)
-    veh.yaw = Math.atan2(-sm.tangent.x, -sm.tangent.z)
-    veh.u = pit.speed
-    veh.v = 0
-    veh.yawRate = 0
-    veh.trackS = pit.s
-    veh.trackLateral = pit.lat
-    veh.quaternion.setFromEuler(new THREE.Euler(0, veh.yaw, 0, 'YXZ'))
-    for (let i = 0; i < 4; i++) {
-      veh.wheelOmega[i] = pit.speed / veh.cfg.wheelRadius
-      veh.wheelSpin[i] += veh.wheelOmega[i] * dt
-    }
-    veh.controls.throttle = pit.speed > 1 ? 0.25 : 0
-    veh.controls.brake = pit.phase === 'brake' ? 0.8 : 0
-    veh._updateTelemetry?.()
   }
 
   // -- contact --------------------------------------------------------------
@@ -1462,9 +1241,8 @@ export class OpponentField {
   private _resolveBarriers(): void {
     if (!this.barriers) return
     for (const car of this.activeCars) {
-      if (car.inPit) continue
       const { x, z } = car.previousPosition
-      if (this.barriers.resolve(car.vehicle, x, z))
+      if (this.barriers.resolve(car.vehicle, x, z, car.previousYaw))
         this.contacts.add(car.vehicle)
     }
   }
@@ -1473,13 +1251,11 @@ export class OpponentField {
     const cars = this.activeCars
     for (let i = 0; i < cars.length; i++) {
       const a = cars[i]
-      if (a.inPit) continue
       const A = a.vehicle
       const ca = Math.cos(A.yaw)
       const sa = Math.sin(A.yaw)
       for (let j = i + 1; j < cars.length; j++) {
         const b = cars[j]
-        if (b.inPit) continue
         const B = b.vehicle
         if (Math.abs(B.position.y - A.position.y) > 2) continue
         const dx = B.position.x - A.position.x
@@ -1556,6 +1332,7 @@ export class OpponentField {
     for (const c of this.activeCars) {
       c.previousPosition.copy(c.vehicle.position)
       c.previousRotation.copy(c.vehicle.quaternion)
+      c.previousYaw = c.vehicle.yaw
       c.previousSpeed = c.vehicle.speed
     }
   }
@@ -1589,7 +1366,6 @@ export class OpponentField {
       const v = c.vehicle
       const far = c.model.far
       const m = far?.group.visible ? far : c.model
-      m.wheels.setCompound(c.compound)
       const steer = v.steerAngle()
       if (m === far) {
         m.wheels.setSteer(steer)

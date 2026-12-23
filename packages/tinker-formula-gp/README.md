@@ -1,6 +1,6 @@
 # tinker-formula-gp
 
-Race a 20-car grid at full speed - DRS, ERS, tyre wear and live weather, with every pixel generated in code. A procedural 3D Formula racing game for [TINKER](https://github.com/liriliri/tinker).
+Race a 20-car grid at full speed - DRS, ERS and live weather on a procedural circuit. A procedural 3D Formula racing game for [TINKER](https://github.com/liriliri/tinker).
 
 ![Screenshot](https://raw.githubusercontent.com/liriliri/tinker-games/master/packages/tinker-formula-gp/screenshot.png)
 
@@ -8,7 +8,7 @@ Race a 20-car grid at full speed - DRS, ERS, tyre wear and live weather, with ev
 
 - **Two ways to race** - Quick Race with a full grid or a solo Time Trial
 - **20 cars, 10 teams** - every car carries its own procedurally painted livery, race number and helmet
-- **Real race mechanics** - DRS, ERS deployment, gearbox, brake temperatures, fuel burn, tyre wear and pit stops under an 80 km/h limiter
+- **Real race mechanics** - DRS, ERS deployment, gearbox, brake temperatures and fuel burn
 - **Weather that changes the race** - dry, light cloud, overcast, light rain, heavy rain or drying, with the grip following the track
 - **Camera views** - high chase, chase, cockpit and bumper, with post-processing and synthesised audio
 - **Nothing to download** - cars, liveries, circuit, sky and audio are all built in code
@@ -38,7 +38,6 @@ Play directly in [browser](https://tinker.liriliri.io/games/formula-gp/), or ins
 | Change camera      | `C`                               | —                                      |
 | Look back          | `V`                               | —                                      |
 | Recover car        | `X`                               | —                                      |
-| Request pit stop   | `B`                               | —                                      |
 | Skip formation lap | `Space`                           | —                                      |
 | Pause              | `P` or `Esc`                      | —                                      |
 

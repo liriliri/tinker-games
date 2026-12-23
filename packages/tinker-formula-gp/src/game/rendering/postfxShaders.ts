@@ -854,7 +854,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
     // Anamorphic streak + two-lobe halo.
     float streak = exp( -abs( d.x ) * 7.0 ) * exp( -abs( d.y ) * 300.0 );
     float glow = exp( -dist * 14.0 ) * 0.22 + exp( -dist * 46.0 ) * 0.55;
-    vec3 flare = vec3( 1.0, 0.84, 0.60 ) * glow;
+    vec3 flare = vec3( 1.0, 0.91, 0.78 ) * glow;
     flare += vec3( 0.45, 0.68, 1.0 ) * streak * 0.55;
 
     // Ghosts marching along the sun -> centre axis, alternating warm/cool.

@@ -38,16 +38,8 @@ export interface Telemetry {
   ersDeployedLap?: number
   fuelKg?: number
   fuelLapsMargin?: number
-  compound?: string
-  tyreAge?: number
-  tyreWear?: number[]
-  tyreCore?: number[]
-  tyreTemp?: number[]
-  tyreLoad?: number[]
   steer?: number
   gLat?: number
-  slipRatio?: number[]
-  slipAngle?: number[]
 }
 
 export type RaceSnapshot = Partial<import('../game/types').RaceSnapshot>

@@ -25,7 +25,7 @@ export class RaceResults extends MenuPanel {
             <thead><tr><th></th><th class="r">${t('pos')}</th><th>${t('driver')}</th><th>${t('team')}</th>
               <th class="r">${t(race ? 'timeGap' : 'bestLap')}</th>
               <th class="r">${t(race ? 'bestLap' : 'gap')}</th>
-              <th class="r">${t(race ? 'stops' : 'laps')}</th><th class="r">${t('pts')}</th></tr></thead>
+              <th class="r">${t('laps')}</th><th class="r">${t('pts')}</th></tr></thead>
             <tbody>
               ${rows
                 .map(
@@ -37,7 +37,7 @@ export class RaceResults extends MenuPanel {
                   <td style="color:rgba(223,233,243,.55);font-size:11px;letter-spacing:1.1px">${r.team.toUpperCase()}</td>
                   <td class="t">${r.timeText}</td>
                   <td class="t ${fl && fl.index === r.index ? 'purple' : ''}">${race ? r.bestText : r.position! === 1 ? '—' : isFinite(r.gap!) ? `+${r.gap!.toFixed(3)}` : '—'}${fl && fl.index === r.index ? '<span class="fl"></span>' : ''}</td>
-                  <td class="t">${race ? r.stops : r.laps}</td>
+                  <td class="t">${r.laps}</td>
                   <td class="pts">${r.points || ''}</td>
                 </tr>`,
                 )

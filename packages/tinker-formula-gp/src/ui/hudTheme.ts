@@ -57,29 +57,7 @@ export const LAYOUT = {
   gaugeSize: 132,
   gaugeGap: 64,
   mini: 168,
-  tyreW: 188,
-  tyreH: 114,
 }
-
-export interface CompoundStyle {
-  colour: string
-  letter: string
-}
-
-export const COMPOUNDS: Record<string, CompoundStyle> = {
-  soft: { colour: '#ff2d37', letter: 'S' },
-  medium: { colour: '#ffd21e', letter: 'M' },
-  hard: { colour: '#eef2f6', letter: 'H' },
-}
-export const COMPOUND_CYCLE = [
-  'soft',
-  'medium',
-  'hard',
-  'medium',
-  'soft',
-  'hard',
-]
-export const CORNERS = ['FL', 'FR', 'RL', 'RR']
 
 /** Frame-rate independent approach: fraction of the remaining distance per second. */
 export const approach = (
