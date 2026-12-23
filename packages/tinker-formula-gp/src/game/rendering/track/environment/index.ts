@@ -48,12 +48,10 @@ export class Environment {
   barriers: THREE.Object3D[]
   readonly barrierContacts = new BarrierContacts()
   animated: { value: number }[]
-  crowd?: THREE.InstancedMesh
   readonly gantries: { dispose(): void }[] = []
   setStartLights?: (count: number) => void
   corr!: CorridorData
   trackBox!: Bounds2D
-  meanY!: number
   bounds!: Bounds2D
   centre!: THREE.Vector3
   radius!: number

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { TEAMS } from '../../../car/teams'
 import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 import { canvasTexture, DISPLAY, fitFont } from './textures'
+import { clipTo } from './common'
 
 export const BOX_ROWS = 10
 
@@ -59,11 +60,7 @@ export function pitBoxTexture() {
       for (let i = 0; i < BOX_ROWS; i++) {
         const t = TEAMS[i % TEAMS.length]
         const y0 = i * RH
-        ctx.save()
-        ctx.beginPath()
-        ctx.rect(0, y0, w, RH)
-        ctx.clip()
-        ctx.translate(0, y0)
+        clipTo(ctx, 0, y0, w, RH)
         ctx.fillStyle = 'rgba(196,198,192,0.20)'
         ctx.fillRect(w * 0.06, RH * 0.05, w * 0.88, RH * 0.9)
         const paint = '#c3c2ba'

@@ -15,13 +15,14 @@ import {
 } from 'tinker-share/lib/textures/surface'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 
-import { KERB_TILE, VERGE } from './layout'
+import { KERB_TILE, VERGE, vergeDroop } from './layout'
+import { ribbonGeometry } from '../geometry'
+import { emptySample } from './sample'
 import type {
   KerbProfilePoint,
   KerbRow,
   RibbonBuffer,
   RibbonProfilePoint,
-  Sample,
 } from './types'
 import type { Circuit } from '.'
 export const circuitKerbsPart = {
@@ -60,23 +61,11 @@ export const circuitKerbsPart = {
     }
     const astro: RibbonBuffer = { pos: [], uv: [], col: [], idx: [], base: 0 }
     const tmp = new THREE.Vector3()
-    const scratch: Sample = {
-      s: 0,
-      position: new THREE.Vector3(),
-      tangent: new THREE.Vector3(),
-      right: new THREE.Vector3(),
-      up: new THREE.Vector3(),
-      curvature: 0,
-      banking: 0,
-      racing: 0,
-      width: 0,
-      corner: -1,
-    }
+    const scratch = emptySample()
 
     // Must match `_buildRoad`'s `droop`, or the kerb's outer flange floats
     // above the asphalt and you can see under it at grazing angles.
-    const droopAt = (al: number): number =>
-      clamp(VERGE / 22, 0, 1) * 0.85 * clamp((al - hw) / VERGE, 0, 1)
+    const droopAt = (al: number): number => vergeDroop(hw, al)
 
     /**
      * Extrude `profile` (lateral offset from the track edge, height above it)
@@ -575,13 +564,9 @@ export const circuitKerbsPart = {
       cast = true,
     ): THREE.Mesh | null => {
       if (!buf.idx.length) return null
-      const g = new THREE.BufferGeometry()
-      g.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3))
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uv, 2))
-      g.setAttribute('color', new THREE.Float32BufferAttribute(buf.col, 3))
-      g.setIndex(buf.idx)
-      g.computeVertexNormals()
-      g.computeBoundingSphere()
+      const g = ribbonGeometry(buf.pos, buf.uv, buf.col, buf.idx, {
+        boundingSphere: true,
+      })
       const mesh = new THREE.Mesh(g, mat)
       mesh.name = name
       mesh.castShadow = cast

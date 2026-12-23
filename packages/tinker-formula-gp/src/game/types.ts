@@ -157,7 +157,6 @@ export interface OpponentField {
   setActive(indices: number[]): void
   cars: RaceCar[]
   profile?: ArrayLike<number> | null
-  drsEnabled?: boolean
   syncModels(): void
 }
 
@@ -440,5 +439,3 @@ export interface FrontEndConfig {
   assists: boolean
   quality: QualityTier
 }
-
-/** Championship points for the top ten, plus the fastest-lap bonus. */

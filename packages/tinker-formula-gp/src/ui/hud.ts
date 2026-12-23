@@ -1,9 +1,8 @@
 import isFinite from 'licia/isFinite'
 import isStr from 'licia/isStr'
-import lpad from 'licia/lpad'
 import { t } from 'tinker-share/lib/i18n'
-import type { StandingSnapshot as Standing } from '../game/types'
-import { clamp, lerp } from 'tinker-share/lib/math'
+import { formatDelta, formatLapTime } from '../game/rules'
+import { clamp } from 'tinker-share/lib/math'
 /** The heads-up display: instruments, timing tower and the minimap. */
 import {
   C,
@@ -51,8 +50,6 @@ export class HUD {
 
   visible = true
   private readonly supportsGlass: boolean
-  w = 0
-  h = 0
   dpr = 1
   k = 1
   uw = 1600
@@ -108,34 +105,17 @@ export class HUD {
     if (!ctx) throw new Error('HUD: 2D canvas context unavailable')
     this.ctx = ctx
 
-    this.visible = true
     this.supportsGlass = !!(
       typeof CSS !== 'undefined' &&
       (CSS.supports('backdrop-filter', 'blur(4px)') ||
         CSS.supports('-webkit-backdrop-filter', 'blur(4px)'))
     )
-    this.w = 0
-    this.h = 0
-    this.dpr = 1
-    this.k = 1
-    this.uw = 1600
-    this.uh = 900
-    this.time = 0
 
     this._glassPool = new Map()
     this._glassUsed = new Set()
     this._rows = new Map() // driver index -> tower row animation
     this._prevSectors = ['', '', '']
-    this._sectorMark = 0
-    this._prevLap = 0
     this._toasts = [] // the ONE contextual slot's queue
-    this._personalBest = Infinity
-    this._shownSpeed = 0
-    this._shownRpm = 0
-    this._shownErs = 0
-    this._deltaSmooth = 0
-    this._drsGlow = 0
-    this._slotOpen = 0 // 0..1 reveal of the contextual chip
     this._miniPath = null
 
     this.resize(container.clientWidth || 1600, container.clientHeight || 900, 1)
@@ -163,8 +143,6 @@ export class HUD {
     height: number,
     dpr: number = Math.min(devicePixelRatio || 1, 2),
   ): void {
-    this.w = width
-    this.h = height
     this.dpr = dpr
     this.canvas.width = Math.max(1, Math.floor(width * dpr))
     this.canvas.height = Math.max(1, Math.floor(height * dpr))
@@ -648,13 +626,7 @@ export class HUD {
     )
 
     // Row animation: rows chase their slot, and flash on a place change.
-    const order: Array<{
-      e: Standing
-      r: RowAnim
-      i: number
-      gap: number
-      prev: number
-    }> = []
+    const order: TowerRowItem[] = []
     for (let i = 0; i < rows.length; i++) {
       const e = rows[i]
       const targetY = top + i * rowH
@@ -1093,7 +1065,6 @@ export class HUD {
     x: number,
     y: number,
     race: RaceSnapshot,
-    frame: HUDFrame,
     dt: number,
   ): number {
     const c = this.ctx
@@ -1258,7 +1229,7 @@ export class HUD {
     this._label('delta', x + 12, y + h - 17)
     if (live) {
       this._text(
-        `${d >= 0 ? '+' : '-'}${Math.abs(d).toFixed(3)}`,
+        formatDelta(d),
         x + w - 12,
         y + h - 16,
         {
@@ -1722,7 +1693,7 @@ export class HUD {
     const flag = frame.flag ?? race.flag ?? 'green'
 
     this._tower(L.inset, L.inset, race, playerIndex, dt)
-    this._timing(this.uw - L.inset - L.timingW, L.inset, race, frame, dt)
+    this._timing(this.uw - L.inset - L.timingW, L.inset, race, dt)
     this._minimap(
       L.inset,
       this.uh - L.inset - L.mini,
@@ -1815,16 +1786,3 @@ function hexA(hex: string, a: number): string {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`
 }
 
-/** mm:ss.mmm — the canonical lap-time format used across the HUD and race UI. */
-export function formatLapTime(seconds: number): string {
-  if (!isFinite(seconds) || seconds <= 0) return '--:--.---'
-  const m = Math.floor(seconds / 60)
-  const s = seconds - m * 60
-  return `${m}:${lpad(s.toFixed(3), 6, '0')}`
-}
-
-export function formatGap(seconds: number): string {
-  if (!isFinite(seconds)) return '--'
-  if (seconds === 0) return 'leader'
-  return `+${seconds.toFixed(3)}`
-}

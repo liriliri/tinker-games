@@ -335,7 +335,6 @@ export class Lighting {
       this.cascadeLights.push(l)
     }
 
-    // The key light.
     this.sun = this.cascadeLights[0]
 
     this.fill = new THREE.HemisphereLight(0x9fc0ff, 0x2a2622, 0.35)

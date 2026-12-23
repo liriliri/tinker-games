@@ -13,6 +13,39 @@ import type {
   SurfaceProbe,
 } from './types'
 import type { Circuit } from '.'
+import { emptySample } from './sample'
+
+/** Squared XZ distance from `p` to the sample at `i`. */
+function sampleDist2(samples: Sample[], i: number, p: THREE.Vector3): number {
+  const q = samples[i].position
+  return (q.x - p.x) ** 2 + (q.z - p.z) ** 2
+}
+
+/**
+ * Index of the sample closest to `p` in the XZ plane, scanning `count`
+ * samples from `start` and wrapping around the end of the track.
+ */
+function closestSample(
+  samples: Sample[],
+  start: number,
+  count: number,
+  p: THREE.Vector3,
+): number {
+  const n = samples.length
+  const from = ((start % n) + n) % n
+  let best = from
+  let bestD = Infinity
+  for (let k = 0; k < count; k++) {
+    const i = (from + k) % n
+    const dd = sampleDist2(samples, i, p)
+    if (dd < bestD) {
+      bestD = dd
+      best = i
+    }
+  }
+  return best
+}
+
 export const circuitQueryPart = {
   /** Wrap an arc-length value into [0, length). */
 
@@ -38,18 +71,7 @@ export const circuitQueryPart = {
     const t = f - Math.floor(f)
     const a = this.samples[i],
       b = this.samples[(i + 1) % n]
-    const o: Sample = out ?? {
-      s: 0,
-      position: new THREE.Vector3(),
-      tangent: new THREE.Vector3(),
-      right: new THREE.Vector3(),
-      up: new THREE.Vector3(),
-      curvature: 0,
-      banking: 0,
-      racing: 0,
-      width: 0,
-      corner: -1,
-    }
+    const o: Sample = out ?? emptySample()
     o.s = w
     o.position.copy(a.position).lerp(b.position, t)
     o.tangent.copy(a.tangent).lerp(b.tangent, t).normalize()
@@ -61,9 +83,6 @@ export const circuitQueryPart = {
     o.width = lerp(a.width, b.width, t)
     o.corner = a.corner
     return o
-  },
-  frameAt(this: Circuit, s: number): Sample {
-    return this.sampleAt(s)
   },
   /** World point at (arc length, lateral offset, height above the surface). */
 
@@ -87,41 +106,6 @@ export const circuitQueryPart = {
   },
   racingLineOffset(this: Circuit, s: number): number {
     return this.sampleAt(s).racing
-  },
-  racingLinePoint(
-    this: Circuit,
-    s: number,
-    lift = 0,
-    out = new THREE.Vector3(),
-  ): THREE.Vector3 {
-    const sm = this.sampleAt(s)
-    return this.pointAt(s, sm.racing, lift, out)
-  },
-  /** Half-width of the racing surface at `s`, metres. */
-
-  widthAt(this: Circuit, s: number): number {
-    return this.sampleAt(s).width
-  },
-  /** Centreline elevation at `s`, metres. */
-
-  elevationAt(this: Circuit, s: number): number {
-    return this.sampleAt(s).position.y
-  },
-  /** Longitudinal gradient at `s` (rise over run; +ve = uphill). */
-
-  gradientAt(this: Circuit, s: number): number {
-    const t = this.sampleAt(s).tangent
-    return t.y / Math.max(1e-4, Math.hypot(t.x, t.z))
-  },
-  /** 0..1 braking demand at `s` from the quasi-static speed profile. */
-
-  brakingAt(this: Circuit, s: number): number {
-    return this.brakeProfile ? this.brakeProfile[this.sampleIndex(s)] : 0
-  },
-  /** Reference speed at `s`, m/s (the line an ideal car would run). */
-
-  speedAt(this: Circuit, s: number): number {
-    return this.speedProfile ? this.speedProfile[this.sampleIndex(s)] : 80
   },
   /**
    * What is under the wheels.
@@ -158,21 +142,6 @@ export const circuitQueryPart = {
     }
     return null
   },
-  /** The next corner at or after `s`. */
-
-  nextCorner(this: Circuit, s: number): CornerInfo | null {
-    const w = this.wrapS(s)
-    let best: CornerInfo | null = null,
-      bestD = Infinity
-    for (const c of this.corners) {
-      const d = this.wrapS(c.sIn - w)
-      if (d < bestD) {
-        bestD = d
-        best = c
-      }
-    }
-    return best
-  },
   /**
    * Project a world position onto the track.
    * @param {THREE.Vector3} p
@@ -181,25 +150,19 @@ export const circuitQueryPart = {
 
   nearest(this: Circuit, p: THREE.Vector3, hintS?: number): NearestResult {
     const n = this.samples.length
-    let bestI = 0,
-      bestD = Infinity
+    let bestI = 0
 
     if (hintS !== undefined) {
+      // A hint makes the search O(1): only the samples around the previous
+      // position are candidates.
       const centre = this.sampleIndex(hintS)
       const span = 40 // +-80 m
-      for (let d = -span; d <= span; d++) {
-        const i = (centre + d + n) % n
-        const q = this.samples[i].position
-        const dd = (q.x - p.x) ** 2 + (q.z - p.z) ** 2
-        if (dd < bestD) {
-          bestD = dd
-          bestI = i
-        }
-      }
+      bestI = closestSample(this.samples, centre - span, span * 2 + 1, p)
     } else {
       const cx = Math.floor(p.x / this._cell),
         cz = Math.floor(p.z / this._cell)
       let found = false
+      let bestD = Infinity
       for (let r = 0; r <= 4 && !found; r++) {
         for (let dz = -r; dz <= r; dz++) {
           for (let dx = -r; dx <= r; dx++) {
@@ -207,8 +170,7 @@ export const circuitQueryPart = {
             const arr = this._grid.get(`${cx + dx},${cz + dz}`)
             if (!arr) continue
             for (const i of arr) {
-              const q = this.samples[i].position
-              const dd = (q.x - p.x) ** 2 + (q.z - p.z) ** 2
+              const dd = sampleDist2(this.samples, i, p)
               if (dd < bestD) {
                 bestD = dd
                 bestI = i
@@ -218,16 +180,8 @@ export const circuitQueryPart = {
           }
         }
       }
-      if (!found) {
-        for (let i = 0; i < n; i++) {
-          const q = this.samples[i].position
-          const dd = (q.x - p.x) ** 2 + (q.z - p.z) ** 2
-          if (dd < bestD) {
-            bestD = dd
-            bestI = i
-          }
-        }
-      }
+      // The grid holds nothing near: fall back to every sample.
+      if (!found) bestI = closestSample(this.samples, 0, n, p)
     }
 
     // Refine within the segment for a continuous s.

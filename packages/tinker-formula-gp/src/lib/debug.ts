@@ -36,6 +36,9 @@ export function installAudit() {
   })
 }
 
+/** The post-processing passes the `?fx` and per-pass flags switch. */
+const POST_PASSES = ['ao', 'dof', 'bloom', 'smaa', 'look', 'preGrade'] as const
+
 /** Query-string overrides for isolating a subsystem while debugging; every flag is documented at its branch below. `?fx=0` bypasses the whole post stack, `?ao=0&bloom=0&look=0&smaa=0&dof=0` switches one pass each. */
 export function applyDebugFlags(engine: Engine): void {
   const q = new URLSearchParams(location.search)
@@ -43,16 +46,16 @@ export function applyDebugFlags(engine: Engine): void {
   const num = (k: string, d: number): number =>
     q.has(k) ? parseFloat(q.get(k) as string) : d
   if (q.get('fx') === '0') {
-    for (const name of ['ao', 'dof', 'bloom', 'smaa', 'look', 'preGrade'])
-      engine.postfx.enable(name, false)
+    for (const name of POST_PASSES) engine.postfx.enable(name, false)
   }
-  for (const name of ['ao', 'dof', 'bloom', 'smaa', 'look', 'preGrade']) {
+  for (const name of POST_PASSES) {
     if (q.has(name)) engine.postfx.enable(name, q.get(name) !== '0')
   }
   // `?env=<float>` — the IBL intensity.
   if (q.has('env')) {
-    engine.lighting.baseEnvironmentIntensity = num('env', 1)
-    engine.lighting.setEnvironmentIntensity(num('env', 1))
+    const env = num('env', 1)
+    engine.lighting.baseEnvironmentIntensity = env
+    engine.lighting.setEnvironmentIntensity(env)
   }
   if (q.has('exposure'))
     engine.renderer.toneMappingExposure = num('exposure', 0.95)

@@ -12,14 +12,12 @@ import { gamepads, type GamepadState } from 'tinker-share/lib/gamepad'
 interface ControlState {
   /** -1 (full left) .. +1 (full right). */
   steer: number
-  /** throttle / brake / clutch: 0 .. 1. */
+  /** throttle / brake: 0 .. 1. */
   throttle: number
   brake: number
-  clutch: number
   drs: boolean
   ers: boolean
   lookBack: boolean
-  gamepad: boolean
 }
 
 /** Edge-triggered actions, cleared at the end of every update(). */
@@ -28,15 +26,6 @@ interface InputActions {
   shiftDown: boolean
   camera: boolean
   reset: boolean
-}
-
-/** Keyboard/gamepad tuning knobs accepted by the `Input` constructor. */
-interface InputOptions {
-  /** Keyboard steering response rates in inverse seconds. */
-  steerRate?: number
-  steerReturn?: number
-  pedalRate?: number
-  deadzone?: number
 }
 
 type InputListener = () => void
@@ -54,6 +43,12 @@ const KEYMAP: Readonly<Record<string, readonly string[] | undefined>> = {
   reset: ['KeyX'],
   look: ['KeyV'],
 }
+
+/** Keyboard steering response rates, in inverse seconds. */
+const STEER_RATE = 3.2
+const STEER_RETURN = 12
+const PEDAL_RATE = 6.0
+const DEADZONE = 0.08
 
 export class Input {
   target: EventTarget
@@ -81,25 +76,23 @@ export class Input {
   _onKeyUp: (e: Event) => void
   _onBlur: () => void
 
-  constructor(target: EventTarget = window, opts: InputOptions = {}) {
+  constructor(target: EventTarget = window) {
     this.target = target
     this.keys = new Set<string>()
     this.enabled = true
 
-    this.steerRate = opts.steerRate ?? 3.2
-    this.steerReturn = opts.steerReturn ?? 12
-    this.pedalRate = opts.pedalRate ?? 6.0
-    this.deadzone = opts.deadzone ?? 0.08
+    this.steerRate = STEER_RATE
+    this.steerReturn = STEER_RETURN
+    this.pedalRate = PEDAL_RATE
+    this.deadzone = DEADZONE
 
     this.state = {
       steer: 0,
       throttle: 0,
       brake: 0,
-      clutch: 0,
       drs: false,
       ers: false,
       lookBack: false,
-      gamepad: false,
     }
 
     this.actions = {
@@ -174,7 +167,6 @@ export class Input {
     const s = this.state
 
     const pad = this._readGamepad()
-    s.gamepad = !!pad
 
     if (pad) {
       s.steer = this._curve(pad.leftStick.x)

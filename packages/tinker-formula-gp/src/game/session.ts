@@ -1,7 +1,6 @@
 import { t, tf } from 'tinker-share/lib/i18n'
 /** Race control — the authoritative session state for one session. */
 import * as THREE from 'three'
-import { formatLapTime, formatGap } from '../ui/hud'
 import type { CarDot } from '../ui/hudTypes'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
 import { clamp, lerp } from 'tinker-share/lib/math'
@@ -41,6 +40,8 @@ import {
   TRACK_LIMIT_HOLD,
   TRACK_LIMIT_MARGIN,
   formatDelta,
+  formatGap,
+  formatLapTime,
   formatRaceTime,
   forwardDelta,
   wrapDelta,
@@ -1136,7 +1137,6 @@ export class RaceSession {
         : this.phase === 'running'
     const blocked = this.flag === 'yellow' || this.flag === 'double'
     this.drsEnabled = armed && !blocked
-    if (this.field) this.field.drsEnabled = this.drsEnabled
 
     const zones = this.circuit.drsZones
     for (const st of this.state) {
@@ -1642,5 +1642,3 @@ export class RaceSession {
     return out
   }
 }
-
-/** The attract shot's orbit angle, framed by eye. See `_enterAttract`. */

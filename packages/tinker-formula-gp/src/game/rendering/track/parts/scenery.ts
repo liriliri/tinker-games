@@ -28,6 +28,7 @@ import { clamp, lerp } from 'tinker-share/lib/math'
 import {
   type CityBand,
   type MassBand,
+  instancedMesh,
   _col,
   _m,
   _one,
@@ -260,11 +261,10 @@ export const sceneryPart = {
       }
     }
     if (bushes.length) {
-      const bush = new THREE.InstancedMesh(bushGeo, bushMat, bushes.length)
-      bush.name = 'Bushes'
-      bush.castShadow = true
-      bushes.forEach((m, i) => bush.setMatrixAt(i, m))
-      bush.instanceMatrix.needsUpdate = true
+      const bush = instancedMesh(bushGeo, bushMat, bushes, {
+        name: 'Bushes',
+        castShadow: true,
+      })
       group.add(bush)
     }
     return group
@@ -357,16 +357,11 @@ export const sceneryPart = {
       [coachGeo, coaches, ctints, 'Coaches'],
     ] as const) {
       if (!list.length) continue
-      const inst = new THREE.InstancedMesh(geo, bodyMat, list.length)
-      inst.instanceColor = new THREE.InstancedBufferAttribute(
-        new Float32Array(tint),
-        3,
-      )
-      list.forEach((m, k) => inst.setMatrixAt(k, m))
-      inst.instanceMatrix.needsUpdate = true
-      inst.instanceColor.needsUpdate = true
-      inst.castShadow = true
-      inst.name = name
+      const inst = instancedMesh(geo, bodyMat, list, {
+        name,
+        castShadow: true,
+        colours: tint,
+      })
       group.add(inst)
     }
     return group
@@ -443,11 +438,10 @@ export const sceneryPart = {
       layHedge(x0 * P, jz, x1 * P, jz)
     }
     if (hedges.length) {
-      const inst = new THREE.InstancedMesh(hedgeGeo, hedgeMat, hedges.length)
-      hedges.forEach((m, i) => inst.setMatrixAt(i, m))
-      inst.instanceMatrix.needsUpdate = true
-      inst.castShadow = true
-      inst.name = 'Hedgerows'
+      const inst = instancedMesh(hedgeGeo, hedgeMat, hedges, {
+        name: 'Hedgerows',
+        castShadow: true,
+      })
       group.add(inst)
     }
 
@@ -754,19 +748,10 @@ export const sceneryPart = {
         list.c.push(g * (2.0 - cool) * 0.98, g, g * cool)
       }
       for (const [kind, list] of buckets) {
-        const inst = new THREE.InstancedMesh(
-          cityGeometry(kind),
-          mat,
-          list.m.length,
-        )
-        inst.instanceColor = new THREE.InstancedBufferAttribute(
-          new Float32Array(list.c),
-          3,
-        )
-        list.m.forEach((m, i) => inst.setMatrixAt(i, m))
-        inst.instanceMatrix.needsUpdate = true
-        inst.instanceColor.needsUpdate = true
-        inst.name = `City${bi}-${kind}`
+        const inst = instancedMesh(cityGeometry(kind), mat, list.m, {
+          name: `City${bi}-${kind}`,
+          colours: list.c,
+        })
         group.add(inst)
       }
     }

@@ -313,7 +313,6 @@ interface CarState {
 export class Particles {
   scene: THREE.Scene
   rng: Rng
-  enabled: boolean
   time: number
   windX: number
   windZ: number
@@ -355,7 +354,6 @@ export class Particles {
   constructor(scene: THREE.Scene, o: ParticlesOptions = {}) {
     this.scene = scene
     this.rng = makeRng(hashSeed('particles'))
-    this.enabled = true
     this.time = 0
     this.windX = 0.9
     this.windZ = -0.4
@@ -862,7 +860,6 @@ export class Particles {
 
   /** Reads a car's physics state and emits everything it should be producing. */
   driveFromCar(car: ParticleCar, dt: number, circuit: ParticleCircuit): void {
-    if (!this.enabled) return
     const v = car.vehicle
     const speed = v.speed
 

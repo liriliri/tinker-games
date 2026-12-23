@@ -44,6 +44,7 @@ import {
   TECPRO,
   TYRES,
   WALL,
+  instancedMesh,
   _col,
   _m,
   _one,
@@ -54,6 +55,7 @@ import {
   _v2,
 } from '../environment/common'
 import { UP } from '../circuit/layout'
+import { ribbonGeometry } from '../geometry'
 
 import { boardMaterial, fenceTexture } from '../environment/textures'
 import { laneLength, pitStart } from './pitlane'
@@ -457,13 +459,12 @@ export const tracksidePart = {
         alsoMat: THREE.Material | null = null,
       ): void => {
         if (!t.idx.length) return
-        const g = new THREE.BufferGeometry()
-        g.setAttribute('position', new THREE.Float32BufferAttribute(t.pos, 3))
-        g.setAttribute('uv', new THREE.Float32BufferAttribute(t.uv, 2))
-        if (colour)
-          g.setAttribute('color', new THREE.Float32BufferAttribute(t.col!, 3))
-        g.setIndex(t.idx)
-        g.computeVertexNormals()
+        const g = ribbonGeometry(
+          t.pos,
+          t.uv,
+          colour ? t.col! : null,
+          t.idx,
+        )
         const mesh = new THREE.Mesh(g, mat)
         mesh.name = name
         mesh.castShadow = shadow
@@ -571,7 +572,7 @@ export const tracksidePart = {
       _q.multiply(_qb.setFromAxisAngle(UP, (rng() - 0.5) * 0.015))
       _v.copy(o.p)
         .addScaledVector(o.sm.right, -o.side * (0.44 + (rng() - 0.5) * 0.055))
-        .addScaledVector(o.sm.tangent, o.along ?? 0)
+        .addScaledVector(o.sm.tangent, o.along)
       _m.compose(_v, _q, _one)
       inst.setMatrixAt(i, _m)
       // Each block is sun-bleached by its own amount; colour runs in blocks of
@@ -645,25 +646,21 @@ export const tracksidePart = {
     }
 
     if (stacks.length) {
-      const inst = new THREE.InstancedMesh(geo, mat, stacks.length)
-      inst.castShadow = inst.receiveShadow = true
-      stacks.forEach((m, i) => inst.setMatrixAt(i, m))
-      inst.instanceMatrix.needsUpdate = true
+      const inst = instancedMesh(geo, mat, stacks, {
+        castShadow: true,
+        receiveShadow: true,
+      })
       group.add(inst)
       this.barriers.push(inst)
     }
     if (belts.length) {
-      const inst = new THREE.InstancedMesh(beltGeo, beltMat, belts.length)
-      inst.castShadow = inst.receiveShadow = true
-      belts.forEach((m, i) => inst.setMatrixAt(i, m))
-      inst.instanceMatrix.needsUpdate = true
       // `instanceColor`, not a custom attribute: the belt geometry's only
       // vertex attribute is a colour.
-      inst.instanceColor = new THREE.InstancedBufferAttribute(
-        new Float32Array(beltCols),
-        3,
-      )
-      inst.instanceColor.needsUpdate = true
+      const inst = instancedMesh(beltGeo, beltMat, belts, {
+        castShadow: true,
+        receiveShadow: true,
+        colours: beltCols,
+      })
       group.add(inst)
     }
     group.add(this._stagedTyres(geo, mat))
@@ -724,24 +721,20 @@ export const tracksidePart = {
       }
     }
     if (stacks.length) {
-      const inst = new THREE.InstancedMesh(geo, mat, stacks.length)
-      inst.castShadow = inst.receiveShadow = true
-      inst.name = 'StagedTyreStacks'
-      stacks.forEach((m, i) => inst.setMatrixAt(i, m))
-      inst.instanceMatrix.needsUpdate = true
+      const inst = instancedMesh(geo, mat, stacks, {
+        name: 'StagedTyreStacks',
+        castShadow: true,
+        receiveShadow: true,
+      })
       group.add(inst)
     }
     if (belts.length) {
-      const inst = new THREE.InstancedMesh(bandGeo, bandMat, belts.length)
-      inst.castShadow = inst.receiveShadow = true
-      inst.name = 'StagedTyreBands'
-      belts.forEach((m, i) => inst.setMatrixAt(i, m))
-      inst.instanceMatrix.needsUpdate = true
-      inst.instanceColor = new THREE.InstancedBufferAttribute(
-        new Float32Array(cols),
-        3,
-      )
-      inst.instanceColor.needsUpdate = true
+      const inst = instancedMesh(bandGeo, bandMat, belts, {
+        name: 'StagedTyreBands',
+        castShadow: true,
+        receiveShadow: true,
+        colours: cols,
+      })
       group.add(inst)
     }
     return group

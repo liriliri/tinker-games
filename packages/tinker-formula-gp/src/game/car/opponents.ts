@@ -80,7 +80,6 @@ interface RaceContext {
   behindGap: number
   behindLat: number
   behindSpeed: number
-  gapAheadTime: number
   aheadSpeedLimit: number
   /** Lateral offset we must apply to avoid contact, metres. */
   avoidLateral: number
@@ -110,36 +109,23 @@ type Rival = Vehicle | OpponentCar
 
 const _lineCache = new WeakMap<AICircuit, RacingLine>()
 
-function racingLineFor(
-  circuit: AICircuit,
-  opts?: RacingLineOptions,
-): RacingLine {
+function racingLineFor(circuit: AICircuit): RacingLine {
   let line = _lineCache.get(circuit)
   if (!line) {
-    line = buildRacingLine(circuit, opts)
+    line = buildRacingLine(circuit)
     _lineCache.set(circuit, line)
   }
   return line
 }
 
-interface RacingLineOptions {
-  iterations?: number
-  relax?: number
-  smoothBlend?: number
-  lateApex?: number
-}
-
-function buildRacingLine(
-  circuit: AICircuit,
-  o: RacingLineOptions = {},
-): RacingLine {
+function buildRacingLine(circuit: AICircuit): RacingLine {
   const n = circuit.samples.length
   const step = circuit.step
   const limit = Math.max(0.6, circuit.halfWidth - CAR_HALF_WIDTH + EDGE_MARGIN)
-  const iterations = o.iterations ?? 900
-  const relax = o.relax ?? 0.45
-  const blend = o.smoothBlend ?? 0.32
-  const lateShift = o.lateApex ?? 13 // metres of apex delay on a corner onto a straight
+  const iterations = 900
+  const relax = 0.45
+  const blend = 0.32
+  const lateShift = 13 // metres of apex delay on a corner onto a straight
 
   // Flatten the geometry we need into plain arrays — this loop runs ~1.3M times.
   const cx = new Float64Array(n),
@@ -262,10 +248,6 @@ function speedProfileFor(
 
 interface SpeedProfileOptions {
   line?: RacingLine
-  safety?: number
-  rearTraction?: number
-  power?: number
-  topSpeed?: number
 }
 
 function buildSpeedProfile(
@@ -276,10 +258,9 @@ function buildSpeedProfile(
   const line = o.line ?? racingLineFor(circuit)
   const cfg = vehicle.cfg
   const n = circuit.samples.length
-  const grip = o.safety ?? 0.965 // fraction of peak the profile plans for
-  const rearTraction = o.rearTraction ?? 0.66
+  const grip = 0.965 // fraction of peak the profile plans for
+  const rearTraction = 0.66
   const power =
-    o.power ??
     cfg.maxTorque *
       ((2 * Math.PI * cfg.redline * 0.8) / 60) *
       cfg.driveEfficiency
@@ -317,10 +298,10 @@ function buildSpeedProfile(
   const kSmooth = gaussianBlurRing(kappa, 3, 2)
 
   const dragAccel = (v: number, cd: number): number =>
-    (0.5 * cfg.rho * cd * v * v) / cfg.mass
+    dragDecel(cfg, cd, v)
   const totalGrip = (v: number): number => vehicle.corneringLimit(v) * grip
 
-  let vCap = o.topSpeed ?? 0
+  let vCap = 0
   if (!vCap) {
     const cd = cfg.cdA * (1 - cfg.drsDragDrop)
     vCap = Math.cbrt((2 * (power + cfg.ersPowerW)) / (cfg.rho * cd))
@@ -392,6 +373,46 @@ function makePersona(rng: Rng, gridIndex: number, count: number): Persona {
 const _v = new THREE.Vector3()
 const _t = new THREE.Vector3()
 
+/**
+ * A profile array sampled at arc length `s`: the value at the nearest
+ * sample, linearly interpolated towards the next one.
+ */
+function sampleProfile(arr: ArrayLike<number>, s: number, step: number): number {
+  const n = arr.length
+  const f = s / step
+  const i = Math.floor(f) % n
+  return lerp(arr[i], arr[(i + 1) % n], f - Math.floor(f))
+}
+
+/** Aerodynamic drag deceleration at speed `v` for a drag area `cd`. */
+function dragDecel(
+  cfg: { rho: number; mass: number },
+  cd: number,
+  v: number,
+): number {
+  return (0.5 * cfg.rho * cd * v * v) / cfg.mass
+}
+
+/**
+ * Pure pursuit: the steering angle that points the car at a target, measured
+ * in the car's own frame. `minDistance` keeps the geometry stable when the
+ * target is right on top of the car.
+ */
+function pursuitAngle(
+  veh: Vehicle,
+  target: THREE.Vector3,
+  minDistance: number,
+): number {
+  _t.subVectors(target, veh.position)
+  const cy = Math.cos(veh.yaw),
+    sy = Math.sin(veh.yaw)
+  const localX = _t.x * cy - _t.z * sy // dot with right = (cos, 0, -sin)
+  const localZ = Math.max(1, -_t.x * sy - _t.z * cy)
+  const alpha = Math.atan2(localX, localZ)
+  const Ld = Math.max(minDistance, Math.hypot(localX, localZ))
+  return Math.atan2(2 * veh.cfg.wheelbase * Math.sin(alpha), Ld)
+}
+
 const BRAKE_SCAN = (() => {
   const a = []
   for (let d = 0; d <= 60; d += 4) a.push(d)
@@ -409,7 +430,6 @@ interface AIDriverOptions {
   skill?: number
   seed?: number
   name?: string
-  entry?: GridEntry | null
   gridIndex?: number
   fieldSize?: number
 }
@@ -419,20 +439,11 @@ export class AIDriver {
   circuit: AICircuit
   profile: SpeedProfile
   line: RacingLine
-  name: string
-  entry: GridEntry | null
   gridIndex: number
 
   /** The driver's own random stream — never `Math.random`. */
   rng: Rng
   persona: Persona
-  /** Raw pace, mirrored from the persona for convenience. */
-  skill: number
-  /** Aggression, mirrored from the persona for convenience. */
-  aggression: number
-
-  baseCdA: number
-  baseClA: number
 
   lineLimit: number
 
@@ -453,15 +464,12 @@ export class AIDriver {
   attackTimer: number
   defendSide: number
   defendTimer: number
-  sideContact: number
   towStrength: number
-  dirtyAir: number
   blueFlag: boolean
 
   mistake: Mistake | null
   /** Seconds until the next mistake is considered. */
   mistakeCooldown: number
-  lockup: number
 
   launched: boolean
   launchTimer: number
@@ -479,7 +487,6 @@ export class AIDriver {
     skill,
     seed = 1,
     name = 'AI',
-    entry = null,
     gridIndex = 0,
     fieldSize = 20,
   }: AIDriverOptions) {
@@ -487,8 +494,6 @@ export class AIDriver {
     this.circuit = circuit
     this.profile = profile ?? speedProfileFor(circuit, vehicle)
     this.line = line ?? this.profile.line ?? racingLineFor(circuit)
-    this.name = name
-    this.entry = entry
     this.gridIndex = gridIndex
 
     this.rng = makeRng(hashSeed(`ai:${name}:${seed}`))
@@ -499,12 +504,6 @@ export class AIDriver {
       this.persona.paceScale = clamp(0.955 + skill * 0.045, 0.94, 1.0)
       this.persona.consistency = clamp(0.5 + skill * 0.5, 0.2, 0.99)
     }
-    this.skill = this.persona.skill
-    this.aggression = this.persona.aggression
-
-    this.baseCdA = vehicle.cfg.cdA
-    this.baseClA = vehicle.cfg.clA
-
     this.lineLimit = this.line.limit ?? circuit.halfWidth - CAR_HALF_WIDTH
 
     // --- live state ---------------------------------------------------------
@@ -524,14 +523,11 @@ export class AIDriver {
     this.attackTimer = 0
     this.defendSide = 0
     this.defendTimer = 0
-    this.sideContact = 0
     this.towStrength = 0
-    this.dirtyAir = 0
     this.blueFlag = false
 
     this.mistake = null
     this.mistakeCooldown = 3 + this.rng() * 6
-    this.lockup = 0
 
     this.launched = vehicle.speed > 3
     this.launchTimer = 0
@@ -542,21 +538,11 @@ export class AIDriver {
   // -- sampling helpers -----------------------------------------------------
 
   rawSpeedAt(s: number): number {
-    const p = this.profile,
-      n = p.length,
-      st = this.circuit.step
-    const f = this.circuit.wrapS(s) / st
-    const i = Math.floor(f) % n
-    return lerp(p[i], p[(i + 1) % n], f - Math.floor(f))
+    return sampleProfile(this.profile, this.circuit.wrapS(s), this.circuit.step)
   }
 
   lineAt(s: number): number {
-    const l = this.line,
-      n = l.length,
-      st = this.circuit.step
-    const f = this.circuit.wrapS(s) / st
-    const i = Math.floor(f) % n
-    return lerp(l[i], l[(i + 1) % n], f - Math.floor(f))
+    return sampleProfile(this.line, this.circuit.wrapS(s), this.circuit.step)
   }
 
   get paceScale(): number {
@@ -566,8 +552,7 @@ export class AIDriver {
   brakeCapacity(v: number): number {
     const cfg = this.vehicle.cfg
     return (
-      this.vehicle.corneringLimit(v) * 0.97 +
-      (0.5 * cfg.rho * cfg.cdA * v * v) / cfg.mass
+      this.vehicle.corneringLimit(v) * 0.97 + dragDecel(cfg, cfg.cdA, v)
     )
   }
 
@@ -603,7 +588,6 @@ export class AIDriver {
 
     // --- aerodynamic interaction --------------------------------------------
     this.towStrength = lerp(this.towStrength, ctx.tow, 1 - Math.exp(-dt * 4))
-    this.dirtyAir = lerp(this.dirtyAir, ctx.dirty, 1 - Math.exp(-dt * 5))
 
     // --- mistakes ------------------------------------------------------------
     this._updateMistakes(dt, ctx)
@@ -656,14 +640,7 @@ export class AIDriver {
 
     // --- pure pursuit steering -----------------------------------------------
     circuit.pointAt(s + lookahead, this.lateralBias, 0, _v)
-    _t.subVectors(_v, veh.position)
-    const cy = Math.cos(veh.yaw),
-      sy = Math.sin(veh.yaw)
-    const localX = _t.x * cy - _t.z * sy // dot with right = (cos, 0, -sin)
-    const localZ = Math.max(1, -_t.x * sy - _t.z * cy)
-    const alpha = Math.atan2(localX, localZ)
-    const Ld = Math.max(5, Math.hypot(localX, localZ))
-    let delta = Math.atan2(2 * veh.cfg.wheelbase * Math.sin(alpha), Ld)
+    let delta = pursuitAngle(veh, _v, 5)
 
     // Yaw-rate damping: catch the slide instead of chasing the target through it.
     const rDesired = -(veh.u * Math.tan(delta)) / veh.cfg.wheelbase
@@ -785,7 +762,6 @@ export class AIDriver {
       behindGap: Infinity,
       behindLat: 0,
       behindSpeed: 0,
-      gapAheadTime: 0,
       aheadSpeedLimit: Infinity,
       avoidLateral: 0,
       minLateral: -Infinity,
@@ -881,9 +857,6 @@ export class AIDriver {
               : 1
         sidePush += preferred * urgency * 2.4
       }
-      ctx.gapAheadTime = ctx.aheadGap / Math.max(20, speed)
-    } else if (ctx.ahead) {
-      ctx.gapAheadTime = ctx.aheadGap / Math.max(20, speed)
     }
 
     ctx.avoidLateral = clamp(sidePush, -4.5, 4.5)
@@ -1009,7 +982,6 @@ export class AIDriver {
       strength: 1,
       side: this.rng() < 0.5 ? -1 : 1,
     }
-    if (type === 'lockup') this.lockup = 1
   }
 
   // -- standing start -------------------------------------------------------
@@ -1027,15 +999,7 @@ export class AIDriver {
     )
     this.lateralBias = lerp(this.lateralBias, target, 1 - Math.exp(-dt * 4))
     this.circuit.pointAt(s + 16, this.lateralBias, 0, _v)
-    _t.subVectors(_v, veh.position)
-    const cy = Math.cos(veh.yaw),
-      sy = Math.sin(veh.yaw)
-    const localX = _t.x * cy - _t.z * sy
-    const localZ = Math.max(1, -_t.x * sy - _t.z * cy)
-    const delta = Math.atan2(
-      2 * veh.cfg.wheelbase * Math.sin(Math.atan2(localX, localZ)),
-      Math.max(6, Math.hypot(localX, localZ)),
-    )
+    const delta = pursuitAngle(veh, _v, 6)
     const steer = clamp(delta / veh.cfg.maxSteerAngle, -1, 1)
 
     if (veh.speed >= ctx.aheadSpeedLimit) {
@@ -1077,7 +1041,6 @@ export class OpponentField {
   cars: OpponentCar[]
   playerIndex: number
   time: number
-  drsEnabled: boolean
   line: RacingLine
   profile: SpeedProfile
 
@@ -1097,7 +1060,6 @@ export class OpponentField {
     this.cars = []
     this.playerIndex = playerIndex
     this.time = 0
-    this.drsEnabled = true
 
     const probe = new Vehicle({ circuit })
     this.line = racingLineFor(circuit)
@@ -1127,7 +1089,6 @@ export class OpponentField {
               line: this.line,
               seed: entry.index,
               name: entry.driver.code,
-              entry,
               gridIndex: i,
               fieldSize: entries.length,
             })

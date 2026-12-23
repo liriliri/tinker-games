@@ -4,13 +4,13 @@
 import * as THREE from 'three'
 import { clamp, lerp } from 'tinker-share/lib/math'
 import {
-  CROWN,
   LAYOUT,
   SAMPLE_STEP,
   START_BEFORE,
   START_CORNER,
   TRACK_WIDTH,
   UP,
+  crossSlope,
   filletPolygon,
   smoothLoop,
 } from './layout'
@@ -24,7 +24,6 @@ export const circuitPathPart = {
     // junctions into a transition spiral.
     const ctrl = pts.map((p) => new THREE.Vector3(p.x, 0, p.y))
     const curve = new THREE.CatmullRomCurve3(ctrl, true, 'centripetal', 0.5)
-    this.curve = curve
 
     // Uniform arc-length resampling.
     const probe = 12000
@@ -65,16 +64,15 @@ export const circuitPathPart = {
     }
 
     this._assignCorners(samples, pts, owner, cum, perimeter)
-    this._buildElevation(samples, corners)
+    this._buildElevation(samples)
     this._buildFrames(samples)
     this._buildWidthAndBanking(samples, corners)
 
     this.samples = samples
-    this._rotateStart(corners)
+    this._rotateStart()
     this._buildCornerTable(corners)
     this._buildSpatialIndex()
 
-    this.sectorLengths = [this.length / 3, this.length / 3, this.length / 3]
     this.sectorStarts = [0, this.length / 3, (2 * this.length) / 3]
   },
   /**
@@ -120,11 +118,7 @@ export const circuitPathPart = {
    * crests and compressions are rounded the way earth-moving actually does.
    */
 
-  _buildElevation(
-    this: Circuit,
-    samples: Sample[],
-    corners: FilletCorner[],
-  ): void {
+  _buildElevation(this: Circuit, samples: Sample[]): void {
     const n = samples.length
     // Arc position of each corner = the midpoint of the samples it owns.
     const keyS: number[] = new Array<number>(LAYOUT.length).fill(0)
@@ -144,7 +138,6 @@ export const circuitPathPart = {
           : ((first + last) / 2) * this.step
       keyY[c] = LAYOUT[c].y
     }
-    void corners
 
     const raw = new Float32Array(n)
     for (let i = 0; i < n; i++) {
@@ -227,7 +220,7 @@ export const circuitPathPart = {
    * first braking zone land where the layout intends.
    */
 
-  _rotateStart(this: Circuit, corners: FilletCorner[]): void {
+  _rotateStart(this: Circuit): void {
     const s = this.samples
     const n = s.length
     let first = -1
@@ -243,8 +236,6 @@ export const circuitPathPart = {
     const rotated = s.slice(offset).concat(s.slice(0, offset))
     for (let i = 0; i < n; i++) rotated[i].s = i * this.step
     this.samples = rotated
-    this.startIndexOffset = offset
-    void corners
   },
   /** Named corner table: arc-length extents, apex, radius and turn direction. */
 
@@ -315,9 +306,6 @@ export const circuitPathPart = {
    */
 
   _crossSlope(this: Circuit, sample: Sample, lateral: number): number {
-    return (
-      -Math.abs(lateral / this.halfWidth) * CROWN +
-      sample.banking * lateral * 0.5
-    )
+    return crossSlope(this.halfWidth, sample.banking, lateral)
   },
 }

@@ -8,7 +8,7 @@ import type { LayoutVertex, FilletCorner, FilletResult } from './types'
 export const UP = new THREE.Vector3(0, 1, 0)
 
 /** Track crown: the drop from the centreline to the edge, in metres. */
-export const CROWN = 0.1
+const CROWN = 0.1
 
 /**
  * The layout. Order = direction of travel; the loop closes from the last entry
@@ -198,6 +198,30 @@ export const TRACK_WIDTH = 15.2 // widest racing surface (= 2 * halfWidth)
 export const SAMPLE_STEP = 2.0 // metres between stored samples
 export const VERGE = 1.1 // paved shoulder outside halfWidth
 export const KERB_TILE = 4.0 // metres per kerbStripe tile (worldSize)
+
+/**
+ * The height of the racing surface relative to the centreline: the crown
+ * drops away towards the edge and the banking tilts it. The road, the kerbs
+ * and the terrain all read the surface through this one expression.
+ */
+export function crossSlope(
+  halfWidth: number,
+  banking: number,
+  lateral: number,
+): number {
+  return -Math.abs(lateral / halfWidth) * CROWN + banking * lateral * 0.5
+}
+
+/**
+ * The drop from the road edge out across the paved shoulder. The road mesh,
+ * the kerb flange and the carved terrain all share it, so the kerb cannot
+ * float above the asphalt.
+ */
+export function vergeDroop(halfWidth: number, lateralAbs: number): number {
+  return (
+    clamp(VERGE / 22, 0, 1) * 0.85 * clamp((lateralAbs - halfWidth) / VERGE, 0, 1)
+  )
+}
 
 /**
  * Rounds every vertex of a closed polygon with a tangent circular fillet.

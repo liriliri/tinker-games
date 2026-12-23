@@ -417,7 +417,6 @@ export const standsPart = {
       inst.instanceMatrix.needsUpdate = true
       inst.frustumCulled = false
       inst.name = 'Spectators'
-      this.crowd = inst
       group.add(inst)
     }
 

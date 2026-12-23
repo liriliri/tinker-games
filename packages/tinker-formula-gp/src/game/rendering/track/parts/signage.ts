@@ -28,6 +28,7 @@ import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 import {
   type FlagPlacement,
   type SignFace,
+  instancedMesh,
   _m,
   _one,
   _q,
@@ -184,10 +185,10 @@ export const signagePart = {
         )
       }
     }
-    const inst = new THREE.InstancedMesh(postGeo, mat, mats.length)
-    inst.castShadow = inst.receiveShadow = true
-    mats.forEach((m, i) => inst.setMatrixAt(i, m))
-    inst.instanceMatrix.needsUpdate = true
+    const inst = instancedMesh(postGeo, mat, mats, {
+      castShadow: true,
+      receiveShadow: true,
+    })
     group.add(inst)
     if (flags.length)
       group.add(this._flagField(flags, 1.15, 0.75, 1.85, 3.72, 2, 0.3))
@@ -226,10 +227,7 @@ export const signagePart = {
       tvM.push(_m.clone())
     })
     if (tvM.length) {
-      const tv = new THREE.InstancedMesh(tvGeo, metalMat, tvM.length)
-      tv.castShadow = true
-      tvM.forEach((m, i) => tv.setMatrixAt(i, m))
-      tv.instanceMatrix.needsUpdate = true
+      const tv = instancedMesh(tvGeo, metalMat, tvM, { castShadow: true })
       group.add(tv)
     }
 
@@ -337,11 +335,11 @@ export const signagePart = {
     ] as const) {
       const list = sets[name]
       if (!list.length) continue
-      const inst = new THREE.InstancedMesh(geo, material, list.length)
-      inst.castShadow = inst.receiveShadow = true
-      list.forEach((m, idx) => inst.setMatrixAt(idx, m))
-      inst.instanceMatrix.needsUpdate = true
-      inst.name = `Furniture-${name}`
+      const inst = instancedMesh(geo, material, list, {
+        name: `Furniture-${name}`,
+        castShadow: true,
+        receiveShadow: true,
+      })
       group.add(inst)
     }
     return group

@@ -47,12 +47,9 @@ export class Circuit {
   length: number
   step!: number
   drsZones: DrsZone[]
-  sectorLengths!: number[]
   sectorStarts!: number[]
   speedProfile?: Float32Array
   brakeProfile?: Float32Array
-  curve?: THREE.CatmullRomCurve3
-  startIndexOffset?: number
   _grid: Map<string, number[]>
   _cell!: number
   _built: boolean
@@ -102,10 +99,10 @@ interface CircuitParts {
     cum: Float32Array,
     perimeter: number,
   ): void
-  _buildElevation(samples: Sample[], corners: FilletCorner[]): void
+  _buildElevation(samples: Sample[]): void
   _buildFrames(samples: Sample[]): void
   _buildWidthAndBanking(samples: Sample[], corners: FilletCorner[]): void
-  _rotateStart(corners: FilletCorner[]): void
+  _rotateStart(): void
   _buildCornerTable(corners: FilletCorner[]): void
   _buildSpatialIndex(): void
   _crossSlope(sample: Sample, lateral: number): number
@@ -120,7 +117,6 @@ interface CircuitParts {
   wrapS(s: number): number
   sampleIndex(s: number): number
   sampleAt(s: number, out?: Sample): Sample
-  frameAt(s: number): Sample
   pointAt(
     s: number,
     lateral?: number,
@@ -129,15 +125,8 @@ interface CircuitParts {
   ): THREE.Vector3
   curvatureAt(s: number): number
   racingLineOffset(s: number): number
-  racingLinePoint(s: number, lift?: number, out?: THREE.Vector3): THREE.Vector3
-  widthAt(s: number): number
-  elevationAt(s: number): number
-  gradientAt(s: number): number
-  brakingAt(s: number): number
-  speedAt(s: number): number
   surfaceAt(s: number, lateral: number): SurfaceProbe
   cornerAt(s: number, slack?: number): CornerInfo | null
-  nextCorner(s: number): CornerInfo | null
   nearest(p: THREE.Vector3, hintS?: number): NearestResult
   onTrack(lateral: number, s?: number): boolean
   sectorOf(s: number): number

@@ -170,11 +170,9 @@ interface VehicleControls {
   shiftUp: boolean
   shiftDown: boolean
   autoGearbox: boolean
-  clutch?: number
 }
 
 const NEUTRAL_CONTROLS: VehicleControls = {
-  clutch: 0,
   steer: 0,
   throttle: 0,
   brake: 0,
@@ -188,12 +186,6 @@ const NEUTRAL_CONTROLS: VehicleControls = {
 interface VehicleWake {
   dirty: number
   tow: number
-  gap: number
-}
-
-interface ShiftEvent {
-  dir: number
-  at: number
 }
 
 interface VehiclePose {
@@ -304,6 +296,11 @@ interface VehicleTelemetry {
 }
 
 const G = 9.81
+
+/** The four wheels, front pair then rear pair: one value per axle. */
+function perWheel(front: number, rear: number): number[] {
+  return [front, front, rear, rear]
+}
 const PLAYER_STEER_LATERAL_ACCEL = 22 // m/s², reference for the steering envelope
 const PLAYER_STEER_UNDERSTEER = 0.00065 // s²/m, allowance for tyre slip
 
@@ -664,7 +661,7 @@ export class Vehicle {
   drsAvailable = false
   drsActive = false
   drsBlend = 0
-  wake: VehicleWake = { dirty: 0, tow: 0, gap: Infinity }
+  wake: VehicleWake = { dirty: 0, tow: 0 }
 
   controls: VehicleControls = { ...NEUTRAL_CONTROLS }
 
@@ -694,7 +691,6 @@ export class Vehicle {
   trackLateral = 0
   onTrack = true
   airborne = false
-  lastShift: ShiftEvent | null = null
 
   private readonly groundProbe?: VehicleGroundProbe
   private readonly groundWheels = Array.from({ length: 4 }, () => ({
@@ -708,7 +704,6 @@ export class Vehicle {
   readonly wheelSurface: VehicleSurface[] = ['track', 'track', 'track', 'track']
 
   telemetry: VehicleTelemetry = {} as VehicleTelemetry
-  _mfLat: MfCalibration
   _mfLong: MfCalibration
   _shiftTimer = 0
   _shiftLock = 0
@@ -722,13 +717,10 @@ export class Vehicle {
   _aeroRear = 0
   _rideFront!: number
   _rideRear!: number
-  _surfaceScale = 1
-  _extraDrag = 0
 
   _aeroBalance: number | undefined = undefined
   _yawDamp: number | undefined = undefined
   _mgukPower: number | undefined = undefined
-  _crankTorque: number | undefined = undefined
   _ersDeploying = false
   _trackHeading: number | undefined = undefined
   _slope: number | undefined = undefined
@@ -766,7 +758,6 @@ export class Vehicle {
       this.cfg.tyrePressureOpt,
       this.cfg.tyrePressureOpt,
     ]
-    this._mfLat = calibrateMF(this.cfg.pacejka)
     this._mfLong = calibrateMF(this.cfg.pacejka)
     this._rideFront = this.cfg.rideHeightFront
     this._rideRear = this.cfg.rideHeightRear
@@ -787,21 +778,11 @@ export class Vehicle {
       c.trackRear / 2,
     ]
     this.cornerZ = [this.af, this.af, -this.ar, -this.ar]
-    this.springRate = [c.springFront, c.springFront, c.springRear, c.springRear]
-    this.tyreRate = [
-      c.tyreRateFront,
-      c.tyreRateFront,
-      c.tyreRateRear,
-      c.tyreRateRear,
-    ]
-    this.arbRate = [c.arbFront, c.arbFront, c.arbRear, c.arbRear]
-    this.muNominal = [c.muFront, c.muFront, c.muRear, c.muRear]
-    this.loadRef = [
-      c.loadRefFront,
-      c.loadRefFront,
-      c.loadRefRear,
-      c.loadRefRear,
-    ]
+    this.springRate = perWheel(c.springFront, c.springRear)
+    this.tyreRate = perWheel(c.tyreRateFront, c.tyreRateRear)
+    this.arbRate = perWheel(c.arbFront, c.arbRear)
+    this.muNominal = perWheel(c.muFront, c.muRear)
+    this.loadRef = perWheel(c.loadRefFront, c.loadRefRear)
 
     const wf = this.frontMassFraction
     this.staticLoad = [
@@ -904,12 +885,12 @@ export class Vehicle {
       this.reverseHold =
         stopped && brake > 0.15 && throttle < 0.05 ? this.reverseHold + dt : 0
       if (this.reverseHold < 0.3) return
-      this._engageGear(-1, -1)
+      this._engageGear(-1)
       this.reverseHold = 0
     }
 
     if (throttle > 0.05 && brake < 0.05 && stopped) {
-      this._engageGear(1, 1)
+      this._engageGear(1)
     } else if (throttle > 0.05) {
       this.controls.throttle = 0
       this.controls.brake = Math.max(throttle, brake)
@@ -1565,11 +1546,10 @@ export class Vehicle {
       0,
       1,
     )
-    const pedal = 1 - clamp(this.controls.clutch ?? 0, 0, 1)
     // feeding a clutch does. Measured without the ramp: 0.62 of ~600 Nm through
     // car smoked its rears at 15 km/h.
     const rolling = clamp(this.speed / 9, 0, 1)
-    const clutch = Math.max(lock, throttle * pedal * (0.22 + 0.42 * rolling))
+    const clutch = Math.max(lock, throttle * (0.22 + 0.42 * rolling))
     const target = Math.max(cfg.idleRpm * (throttle > 0.2 ? 1 : 0.86), geared)
     this.rpm = lerp(
       this.rpm,
@@ -1683,7 +1663,6 @@ export class Vehicle {
     } else this._tcCut = 0
 
     const crank = ice * (1 - this._tcCut * 0.97)
-    this._crankTorque = crank
     return crank * ratio * cfg.driveEfficiency * clutch
   }
 
@@ -1695,14 +1674,13 @@ export class Vehicle {
     const next = changesDirection
       ? -this.gear
       : clamp(this.gear + dir, -1, this.cfg.gearRatios.length)
-    if (next !== this.gear) this._engageGear(next, dir)
+    if (next !== this.gear) this._engageGear(next)
   }
 
-  private _engageGear(next: number, dir: number): void {
+  private _engageGear(next: number): void {
     this.gear = next
     this._shiftTimer = this.cfg.shiftTime
     this._shiftLock = this.cfg.shiftTime + 0.06
-    this.lastShift = { dir, at: this.trackS }
   }
 
   /** Clutch-pack LSD: preload plus a torque-sensitive ramp, different on power and on the overrun. Returns the torque added to the LEFT rear and removed from the right, so the diff can only move torque across the axle. */
@@ -2035,12 +2013,10 @@ export function applyWakes(
     if (gap === Infinity) {
       v.wake.dirty = 0
       v.wake.tow = 0
-      v.wake.gap = Infinity
       continue
     }
     const near = clamp(1 - (gap - 3) / 55, 0, 1)
     v.wake.dirty = Math.pow(near, 1.35) * align
     v.wake.tow = clamp(1 - (gap - 3) / 30, 0, 1) * align
-    v.wake.gap = gap
   }
 }

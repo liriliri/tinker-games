@@ -14,7 +14,8 @@ import {
 import isFn from 'licia/isFn'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 
-import { UP, VERGE } from './layout'
+import { UP, VERGE, vergeDroop } from './layout'
+import { ribbonGeometry, stripGeometry } from '../geometry'
 import {
   ASPHALT_FRAG_AO,
   ASPHALT_FRAG_MAIN,
@@ -163,8 +164,7 @@ export const circuitSurfacePart = {
         // where environment.js picks the surface up; the overhang column sits
         // lower so it always loses the depth test to the environment.
         const droop =
-          clamp(VERGE / 22, 0, 1) * 0.85 * clamp((al - hw) / VERGE, 0, 1) +
-          (al > hw + VERGE ? 0.045 : 0)
+          vergeDroop(hw, al) + (al > hw + VERGE ? 0.045 : 0)
         tmp.y += this._crossSlope(sm, lat) - droop
         pos[pi++] = tmp.x
         pos[pi++] = tmp.y
@@ -220,14 +220,8 @@ export const circuitSurfacePart = {
       }
     }
 
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3))
-    g.setAttribute('aWear', new THREE.BufferAttribute(wear, 4))
-    g.setIndex(idx)
-    g.computeVertexNormals()
-    g.computeBoundingSphere()
+    const g = ribbonGeometry(pos, uv, col, idx, { boundingSphere: true })
+    g.setAttribute('aWear', new THREE.Float32BufferAttribute(wear, 4))
 
     const mesh = new THREE.Mesh(g, this._trackMaterial())
     mesh.name = 'TrackSurface'
@@ -367,13 +361,9 @@ export const circuitSurfacePart = {
       1,
     )
 
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3))
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uv, 2))
-    g.setAttribute('color', new THREE.Float32BufferAttribute(buf.col, 3))
-    g.setIndex(buf.idx)
-    g.computeVertexNormals()
-    g.computeBoundingSphere()
+    const g = ribbonGeometry(buf.pos, buf.uv, buf.col, buf.idx, {
+      boundingSphere: true,
+    })
 
     const mat = assets.material('track/line', () => {
       const maps = assets.get('track/lineMaps', () => {
@@ -437,11 +427,7 @@ export const circuitSurfacePart = {
           idx.push(a, b, d, b, e, d)
         }
       }
-      const geo = new THREE.BufferGeometry()
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-      geo.setIndex(idx)
-      geo.computeVertexNormals()
+      const geo = stripGeometry(pos, uv, idx)
       const mat = assets.material(
         'track/startline',
         () =>
@@ -503,11 +489,7 @@ export const circuitSurfacePart = {
         }
         base += ROWS * COLS
       }
-      const geo = new THREE.BufferGeometry()
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-      geo.setIndex(idx)
-      geo.computeVertexNormals()
+      const geo = stripGeometry(pos, uv, idx)
       const mat = assets.material(
         'track/gridbox',
         () =>

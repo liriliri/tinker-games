@@ -3,6 +3,64 @@ import { type TreeMassOptions } from 'tinker-share/textures/terrain/treeMass'
  * Shared types, constants and scratch objects for the environment builder.
  */
 import * as THREE from 'three'
+import type { Ctx2D } from 'tinker-share/lib/textures/canvas'
+
+/**
+ * Clip the canvas to a rectangle and move the origin to its top-left, so the
+ * drawing inside it can work in panel-local coordinates.
+ */
+export function clipTo(
+  ctx: Ctx2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(x, y, w, h)
+  ctx.clip()
+  ctx.translate(x, y)
+}
+
+/**
+ * An instanced mesh over a list of composed transforms.
+ *
+ * `options.colours` writes the per-instance colour attribute; the shadow
+ * flags and the name are the usual per-batch settings.
+ */
+export function instancedMesh(
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  matrices: readonly THREE.Matrix4[],
+  options: {
+    name?: string
+    castShadow?: boolean
+    receiveShadow?: boolean
+    colours?: readonly number[]
+  } = {},
+): THREE.InstancedMesh {
+  const inst = new THREE.InstancedMesh(geometry, material, matrices.length)
+  if (options.name !== undefined) inst.name = options.name
+  if (options.castShadow) inst.castShadow = true
+  if (options.receiveShadow) inst.receiveShadow = true
+  matrices.forEach((m, i) => inst.setMatrixAt(i, m))
+  inst.instanceMatrix.needsUpdate = true
+  if (options.colours) {
+    inst.instanceColor = new THREE.InstancedBufferAttribute(
+      new Float32Array(options.colours),
+      3,
+    )
+    inst.instanceColor.needsUpdate = true
+  }
+  return inst
+}
+
+/** The dark rule down the right-hand edge of a board panel. */
+export function panelEdge(ctx: Ctx2D, w: number, h: number): void {
+  ctx.fillStyle = 'rgba(0,0,0,0.42)'
+  ctx.fillRect(w - Math.max(2, w * 0.006), 0, Math.max(2, w * 0.006), h)
+}
 
 export interface EnvironmentCircuitSample {
   s: number

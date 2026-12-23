@@ -40,7 +40,9 @@ import {
   _m2,
   _v,
 } from '../environment/common'
-import { UP, VERGE } from '../circuit/layout'
+import { UP, VERGE, crossSlope, vergeDroop } from '../circuit/layout'
+import { ribbonGeometry, stripGeometry } from '../geometry'
+import { emptySample } from '../circuit/sample'
 
 import { turfGrade } from 'tinker-share/shaders/surfaces/turfGrade'
 import { SPONSORS, trackPaintTexture } from '../environment/textures'
@@ -48,18 +50,7 @@ import type { Environment } from '../environment'
 import type { VehicleGroundSample } from '../../../car/vehicle'
 import { laneLength, pitStart, pitSurfaceY } from './pitlane'
 
-const drivingSample = {
-  s: 0,
-  position: new THREE.Vector3(),
-  tangent: new THREE.Vector3(),
-  right: new THREE.Vector3(),
-  up: new THREE.Vector3(),
-  curvature: 0,
-  banking: 0,
-  racing: 0,
-  width: 0,
-  corner: -1,
-}
+const drivingSample = emptySample()
 
 export interface TerrainGrid {
   mesh: THREE.Mesh
@@ -148,7 +139,6 @@ export const terrainPart = {
       sumY += s.position.y
     }
     this.trackBox = { minX, maxX, minZ, maxZ }
-    this.meanY = sumY / this.circuit.samples.length
     const pad = 300
     this.bounds = {
       minX: minX - pad,
@@ -321,7 +311,7 @@ export const terrainPart = {
     const a = Math.abs(lat)
     const clamped = Math.min(a, hw + 1.1)
     const sgn = lat < 0 ? -1 : 1
-    const camber = -(clamped / hw) * 0.1 + sm.banking * sgn * clamped * 0.5
+    const camber = crossSlope(hw, sm.banking, sgn * clamped)
     const verge = 0.09 * clamp((a - hw) / 1.1, 0, 1)
     return (
       sm.position.y + camber - verge - this._apron(Math.max(0, a - (hw + 1.1)))
@@ -354,12 +344,10 @@ export const terrainPart = {
     out.grass = 0
     if (a <= hw) return
     if (a <= hw + VERGE + 0.5) {
-      const shoulder = clamp((a - hw) / VERGE, 0, 1)
       out.height =
         sm.position.y +
-        sm.banking * lateral * 0.5 -
-        (a / hw) * 0.1 -
-        (VERGE / 22) * 0.85 * shoulder -
+        crossSlope(hw, sm.banking, lateral) -
+        vergeDroop(hw, a) -
         0.045 * clamp((a - hw - VERGE) / 0.5, 0, 1)
       return
     }
@@ -610,12 +598,7 @@ export const terrainPart = {
       }
     }
 
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3))
-    g.setIndex(idx)
-    g.computeVertexNormals()
+    const g = ribbonGeometry(pos, uv, col, idx)
 
     const mat = assets.material('env/grass', () =>
       turfGrade.apply(
@@ -743,14 +726,9 @@ export const terrainPart = {
       base += rows * COLS
     }
 
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+    const g = ribbonGeometry(pos, uv, col, idx)
     g.setAttribute('aBlend', new THREE.Float32BufferAttribute(blend, 4))
     g.setAttribute('aEdge', new THREE.Float32BufferAttribute(edge, 1))
-    g.setIndex(idx)
-    g.computeVertexNormals()
 
     const asphaltMaps = assets.get('env/runoffMaps', () =>
       setRepeat(cloneMaps(asphalt.create(trackAsphalt.runoff)), 1, 1),
@@ -1136,11 +1114,7 @@ varying float vEdge;`,
 
     for (const [key, b] of byTex) {
       if (!b.idx.length) continue
-      const g = new THREE.BufferGeometry()
-      g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3))
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2))
-      g.setIndex(b.idx)
-      g.computeVertexNormals()
+      const g = stripGeometry(b.pos, b.uv, b.idx)
       const mat = assets.material(
         `${key}-mat`,
         () =>

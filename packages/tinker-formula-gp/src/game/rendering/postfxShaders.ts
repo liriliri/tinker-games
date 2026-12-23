@@ -529,7 +529,6 @@ export const MOTION_BLUR_FRAG = /* glsl */ `
     return uMaxPixelsFrac * uResolution.y * k;
   }
 
-  /** Clamp a uv-space velocity to maxPx screen pixels, returning uv. */
   vec2 clampVel( vec2 v, float maxPx ) {
     vec2 px = v * uResolution;
     float l = length( px );

@@ -766,11 +766,9 @@ export class Engine {
       worldChunks: 0,
       castersGated: 0,
     }
-    /** Screen-size car LOD. `?lod=0` disables it for A/B measurement. */
     this.carLod = new CarLOD()
     this.lodEnabled = true
 
-    /** Previous frame's camera position — the motion-blur / TAA cut detector. */
     this._prevCamPos = new THREE.Vector3()
     this._camCut = true
 
@@ -1005,7 +1003,6 @@ export class Engine {
           line: this.field.line,
           seed: entry.index,
           name: entry.driver.code,
-          entry,
           gridIndex: i,
           fieldSize: grid.length,
         })
@@ -1111,7 +1108,6 @@ export class Engine {
           steer: s.steer,
           throttle: s.throttle,
           brake: s.brake,
-          clutch: s.clutch ?? 0,
           drs: s.drs,
           ers: s.ers,
           autoGearbox: !this._manualGearbox,

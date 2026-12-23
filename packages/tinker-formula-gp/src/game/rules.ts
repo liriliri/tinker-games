@@ -101,12 +101,27 @@ export function formatDelta(d: number): string {
   return `${d >= 0 ? '+' : '-'}${Math.abs(d).toFixed(3)}`
 }
 
-/** A race distance, not a lap. `formatLapTime` has no hours field, so a full grand prix reads "63:12.480" instead of "1:03:12.480". */
+/** mm:ss.mmm — the canonical lap-time format used across the HUD and race UI. */
+export function formatLapTime(seconds: number): string {
+  if (!isFinite(seconds) || seconds <= 0) return '--:--.---'
+  const m = Math.floor(seconds / 60)
+  const s = seconds - m * 60
+  return `${m}:${lpad(s.toFixed(3), 6, '0')}`
+}
+
+/** The gap to the leader, in seconds. Zero reads as "leader". */
+export function formatGap(seconds: number): string {
+  if (!isFinite(seconds)) return '--'
+  if (seconds === 0) return 'leader'
+  return `+${seconds.toFixed(3)}`
+}
+
+/** A race distance, not a lap. `formatLapTime` has no hours field, so a full grand prix reads "1:03:12.480" instead of "63:12.480". */
 export function formatRaceTime(seconds: number): string {
   if (!isFinite(seconds) || seconds <= 0) return '--:--.---'
   const h = Math.floor(seconds / 3600)
+  if (h <= 0) return formatLapTime(seconds)
   const m = Math.floor((seconds - h * 3600) / 60)
   const s = seconds - h * 3600 - m * 60
-  const mm = h > 0 ? lpad(String(m), 2, '0') : `${m}`
-  return `${h > 0 ? `${h}:` : ''}${mm}:${lpad(s.toFixed(3), 6, '0')}`
+  return `${h}:${lpad(String(m), 2, '0')}:${lpad(s.toFixed(3), 6, '0')}`
 }

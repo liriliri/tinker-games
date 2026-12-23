@@ -14,10 +14,12 @@ import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
 
 import { clamp, lerp } from 'tinker-share/lib/math'
 
-import type {
-  BoardTexturesOptions,
-  BoardTexturesResult,
-  Sponsor,
+import {
+  clipTo,
+  panelEdge,
+  type BoardTexturesOptions,
+  type BoardTexturesResult,
+  type Sponsor,
 } from './common'
 
 export const SPONSORS: Sponsor[] = [
@@ -263,6 +265,16 @@ export function fitFont(
   return size
 }
 
+/** The layout-2 accent wedge: a diagonal band down the right of the panel. */
+function wedgePath(ctx: Ctx2D, w: number, h: number): void {
+  ctx.beginPath()
+  ctx.moveTo(w * 0.58, 0)
+  ctx.lineTo(w, 0)
+  ctx.lineTo(w, h)
+  ctx.lineTo(w * 0.42, h)
+  ctx.closePath()
+}
+
 function drawSponsorPanel(
   ctx: Ctx2D,
   x: number,
@@ -274,11 +286,7 @@ function drawSponsorPanel(
   rng: Rng | null,
   wordmarkOnly = false,
 ): void {
-  ctx.save()
-  ctx.beginPath()
-  ctx.rect(x, y, w, h)
-  ctx.clip()
-  ctx.translate(x, y)
+  clipTo(ctx, x, y, w, h)
   ctx.textBaseline = 'alphabetic'
   ctx.textAlign = 'left'
 
@@ -339,22 +347,12 @@ function drawSponsorPanel(
   } else if (layout === 2) {
     ctx.fillStyle = sp.ac
     ctx.globalAlpha = 0.92
-    ctx.beginPath()
-    ctx.moveTo(w * 0.58, 0)
-    ctx.lineTo(w, 0)
-    ctx.lineTo(w, h)
-    ctx.lineTo(w * 0.42, h)
-    ctx.closePath()
+    wedgePath(ctx, w, h)
     ctx.fill()
     ctx.globalAlpha = 1
     text(sp.n, g, h * 0.64, 800, h * 0.46, 0.005, sp.fg)
     ctx.save()
-    ctx.beginPath()
-    ctx.moveTo(w * 0.58, 0)
-    ctx.lineTo(w, 0)
-    ctx.lineTo(w, h)
-    ctx.lineTo(w * 0.42, h)
-    ctx.closePath()
+    wedgePath(ctx, w, h)
     ctx.clip()
     drawMark(ctx, sp.mark, w * 0.78, h * 0.5, h * 0.3, sp.bg, sp.fg)
     ctx.restore()
@@ -411,8 +409,7 @@ function drawSponsorPanel(
     ctx.fillStyle = `rgba(0,0,0,${(0.02 + rng() * 0.05).toFixed(3)})`
     ctx.fillRect(0, 0, w, h)
   }
-  ctx.fillStyle = 'rgba(0,0,0,0.42)'
-  ctx.fillRect(w - Math.max(2, w * 0.006), 0, Math.max(2, w * 0.006), h)
+  panelEdge(ctx, w, h)
   ctx.fillStyle = 'rgba(0,0,0,0.30)'
   ctx.fillRect(0, h - Math.max(2, h * 0.03), w, Math.max(2, h * 0.03))
   ctx.restore()
@@ -431,11 +428,7 @@ function drawUtilityPanel(
   kind: number,
   rng: Rng,
 ): void {
-  ctx.save()
-  ctx.beginPath()
-  ctx.rect(x, y, w, h)
-  ctx.clip()
-  ctx.translate(x, y)
+  clipTo(ctx, x, y, w, h)
   if (kind === 0) {
     const g = ctx.createLinearGradient(0, 0, 0, h)
     g.addColorStop(0, '#9ba2a8')
@@ -520,8 +513,7 @@ function drawUtilityPanel(
   grad.addColorStop(1, 'rgba(0,0,0,0.22)')
   ctx.fillStyle = grad
   ctx.fillRect(0, 0, w, h)
-  ctx.fillStyle = 'rgba(0,0,0,0.42)'
-  ctx.fillRect(w - Math.max(2, w * 0.006), 0, Math.max(2, w * 0.006), h)
+  panelEdge(ctx, w, h)
   ctx.restore()
 }
 

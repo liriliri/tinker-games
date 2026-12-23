@@ -1,7 +1,7 @@
 /** Camera contracts: the circuit slice, telemetry and mode options. */
 import * as THREE from 'three'
 
-export interface CameraCircuitSample {
+interface CameraCircuitSample {
   position: THREE.Vector3
   right: THREE.Vector3
   curvature: number

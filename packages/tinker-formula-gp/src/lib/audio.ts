@@ -5,6 +5,16 @@ import { rngFor, type Rng } from 'tinker-share/lib/textures/noise'
 
 const SPEED_OF_SOUND = 343
 
+/**
+ * A parameter ramp bound to the frame clock: `set(param, value, timeConstant)`.
+ * Every updater needs the same one-liner, so it is built once here.
+ */
+const rampTo =
+  (t: number) =>
+  (p: AudioParam, x: number, tau: number): void => {
+    p.setTargetAtTime(x, t, tau)
+  }
+
 /** Even-fire 90 deg V6 on a split-pin crank: six blasts, 120 deg apart. */
 const V6_FIRING_ANGLES = [0, 120, 240, 360, 480, 600]
 
@@ -52,26 +62,12 @@ const MIX_MODES: Record<string, MixProfile> = {
     tone: 12000,
     width: 0.75,
   },
-  external: {
-    engine: 0.78,
-    intake: 0.6,
-    turbo: 0.75,
-    gearbox: 0.4,
-    tyre: 0.9,
-    surface: 0.6,
-    wind: 0.25,
-    opponents: 0.95,
-    reverb: 0.8,
-    tone: 8800,
-    width: 0.9,
-  },
 }
 
 const MODE_TO_MIX: Record<string, string> = {
   cockpit: 'onboard',
   highChase: 'chase',
   chase: 'chase',
-  menu: 'external',
 }
 
 type EarlyTap = readonly [number, number]
@@ -127,23 +123,6 @@ const SPACES: Record<string, SpaceProfile> = {
       [0.044, 0.15],
     ],
   },
-  tunnel: {
-    seconds: 2.8,
-    decay: 1.9,
-    predelay: 0.004,
-    damping: 1.1,
-    gain: 1.25,
-    early: [
-      [0.006, 0.62],
-      [0.012, 0.55],
-      [0.018, 0.48],
-      [0.024, 0.42],
-      [0.03, 0.36],
-      [0.036, 0.31],
-      [0.042, 0.26],
-      [0.048, 0.22],
-    ],
-  },
 }
 
 interface Vec3Like {
@@ -152,21 +131,21 @@ interface Vec3Like {
   z: number
 }
 
-interface VehicleConfigLike {
+interface AudioVehicleConfig {
   redline: number
   wheelRadius?: number
 }
 
-interface VehicleControlsLike {
+interface AudioVehicleControls {
   throttle?: number
   brake?: number
   ers?: boolean | number
 }
 
 interface VehicleLike {
-  cfg?: VehicleConfigLike | null
+  cfg?: AudioVehicleConfig | null
   rpm?: number
-  controls?: VehicleControlsLike | null
+  controls?: AudioVehicleControls | null
   gLong?: number
   ers?: number
   gear?: number
@@ -521,8 +500,6 @@ function worldBox(mesh: MeshLike): Aabb | null {
 }
 
 class CarVoice {
-  audio: EngineAudio
-  index: number
   car: FieldCarLike | null
   muteUntil: number
   _px: number
@@ -546,8 +523,6 @@ class CarVoice {
 
   constructor(audio: EngineAudio, index: number) {
     const ctx = audio.ctx!
-    this.audio = audio
-    this.index = index
     this.car = null
     this.muteUntil = 0
     this._px = 0
@@ -657,7 +632,6 @@ export class EngineAudio {
 
   mix: string
   space: string
-  _mixTrim: MixProfile
 
   _rng: Rng
   _boost: number
@@ -665,7 +639,6 @@ export class EngineAudio {
   _popTimer: number
   _grainTimer: number
   _onKerb: boolean
-  _offTrack: number
   _t: number
   _ersBlend: number
   _lastDrs: boolean
@@ -797,9 +770,7 @@ export class EngineAudio {
 
   _lastGate?: number
   _spaceCheck?: number
-  _rpmN?: number
   _load?: number
-  _spool?: number
 
   constructor(o: EngineAudioOptions = {}) {
     this.ctx = o.context ?? null
@@ -820,7 +791,6 @@ export class EngineAudio {
 
     this.mix = 'chase'
     this.space = 'open'
-    this._mixTrim = { ...MIX_MODES.chase }
 
     this._rng = rngFor('audio/runtime')
     this._boost = 0
@@ -828,7 +798,6 @@ export class EngineAudio {
     this._popTimer = 0
     this._grainTimer = 0
     this._onKerb = false
-    this._offTrack = 0
     this._t = 0
     this._ersBlend = 0
     this._lastDrs = false
@@ -921,6 +890,33 @@ export class EngineAudio {
     src.loop = true
     src.start(0, (offset % 1) * 1.9)
     return src
+  }
+
+  /**
+   * A noise source through one filter into a muted gain, wired to `bus`.
+   * The tyre, surface and wind layers are all exactly this chain.
+   */
+  _noiseBand(
+    offset: number,
+    bus: AudioNode,
+    type: BiquadFilterType,
+    frequency: number,
+    q: number,
+  ): {
+    source: AudioBufferSourceNode
+    filter: BiquadFilterNode
+    gain: GainNode
+  } {
+    const ctx = this.ctx!
+    const source = this._noiseSource(offset)
+    const filter = ctx.createBiquadFilter()
+    filter.type = type
+    filter.frequency.value = frequency
+    filter.Q.value = q
+    const gain = ctx.createGain()
+    gain.gain.value = 0
+    source.connect(filter).connect(gain).connect(bus)
+    return { source, filter, gain }
   }
 
   _buildMaster(): void {
@@ -1203,17 +1199,10 @@ export class EngineAudio {
   _buildTyres(): void {
     const ctx = this.ctx!
 
-    this.scrub = this._noiseSource(0.37)
-    this.scrubBP = ctx.createBiquadFilter()
-    this.scrubBP.type = 'bandpass'
-    this.scrubBP.frequency.value = 1300
-    this.scrubBP.Q.value = 1.1
-    this.scrubGain = ctx.createGain()
-    this.scrubGain.gain.value = 0
-    this.scrub
-      .connect(this.scrubBP)
-      .connect(this.scrubGain)
-      .connect(this.busTyre)
+    const scrub = this._noiseBand(0.37, this.busTyre, 'bandpass', 1300, 1.1)
+    this.scrub = scrub.source
+    this.scrubBP = scrub.filter
+    this.scrubGain = scrub.gain
 
     this.squeal = this._noiseSource(0.71)
     this.squealBP = ctx.createBiquadFilter()
@@ -1237,29 +1226,15 @@ export class EngineAudio {
       .connect(this.squealGain)
       .connect(this.busTyre)
 
-    this.lockNoise = this._noiseSource(0.17)
-    this.lockBP = ctx.createBiquadFilter()
-    this.lockBP.type = 'bandpass'
-    this.lockBP.frequency.value = 1650
-    this.lockBP.Q.value = 1.6
-    this.lockGain = ctx.createGain()
-    this.lockGain.gain.value = 0
-    this.lockNoise
-      .connect(this.lockBP)
-      .connect(this.lockGain)
-      .connect(this.busTyre)
+    const lock = this._noiseBand(0.17, this.busTyre, 'bandpass', 1650, 1.6)
+    this.lockNoise = lock.source
+    this.lockBP = lock.filter
+    this.lockGain = lock.gain
 
-    this.brakeNoise = this._noiseSource(0.83)
-    this.brakeBP = ctx.createBiquadFilter()
-    this.brakeBP.type = 'bandpass'
-    this.brakeBP.frequency.value = 2700
-    this.brakeBP.Q.value = 22
-    this.brakeGain = ctx.createGain()
-    this.brakeGain.gain.value = 0
-    this.brakeNoise
-      .connect(this.brakeBP)
-      .connect(this.brakeGain)
-      .connect(this.busTyre)
+    const brake = this._noiseBand(0.83, this.busTyre, 'bandpass', 2700, 22)
+    this.brakeNoise = brake.source
+    this.brakeBP = brake.filter
+    this.brakeGain = brake.gain
   }
 
   _buildSurfaces(): void {
@@ -1289,45 +1264,22 @@ export class EngineAudio {
       .connect(this.kerbGain)
       .connect(this.busSurface)
 
-    this.roughNoise = this._noiseSource(0.91)
-    this.roughBP = ctx.createBiquadFilter()
-    this.roughBP.type = 'bandpass'
-    this.roughBP.frequency.value = 1100
-    this.roughBP.Q.value = 0.6
-    this.roughGain = ctx.createGain()
-    this.roughGain.gain.value = 0
-    this.roughNoise
-      .connect(this.roughBP)
-      .connect(this.roughGain)
-      .connect(this.busSurface)
+    const rough = this._noiseBand(0.91, this.busSurface, 'bandpass', 1100, 0.6)
+    this.roughNoise = rough.source
+    this.roughBP = rough.filter
+    this.roughGain = rough.gain
   }
 
   _buildAero(): void {
-    const ctx = this.ctx!
+    const windLow = this._noiseBand(0.05, this.busWind, 'bandpass', 240, 0.5)
+    this.windLow = windLow.source
+    this.windLowBP = windLow.filter
+    this.windLowGain = windLow.gain
 
-    this.windLow = this._noiseSource(0.05)
-    this.windLowBP = ctx.createBiquadFilter()
-    this.windLowBP.type = 'bandpass'
-    this.windLowBP.frequency.value = 240
-    this.windLowBP.Q.value = 0.5
-    this.windLowGain = ctx.createGain()
-    this.windLowGain.gain.value = 0
-    this.windLow
-      .connect(this.windLowBP)
-      .connect(this.windLowGain)
-      .connect(this.busWind)
-
-    this.windHi = this._noiseSource(0.59)
-    this.windHiBP = ctx.createBiquadFilter()
-    this.windHiBP.type = 'bandpass'
-    this.windHiBP.frequency.value = 2200
-    this.windHiBP.Q.value = 0.45
-    this.windHiGain = ctx.createGain()
-    this.windHiGain.gain.value = 0
-    this.windHi
-      .connect(this.windHiBP)
-      .connect(this.windHiGain)
-      .connect(this.busWind)
+    const windHi = this._noiseBand(0.59, this.busWind, 'bandpass', 2200, 0.45)
+    this.windHi = windHi.source
+    this.windHiBP = windHi.filter
+    this.windHiGain = windHi.gain
   }
 
   _buildSpace(): void {
@@ -1410,7 +1362,6 @@ export class EngineAudio {
     set(this.busOpponents, m.opponents)
     this.reverbReturn?.gain.setTargetAtTime(m.reverb, t, tau)
     this.airLP?.frequency.setTargetAtTime(m.tone, t, tau)
-    this._mixTrim = m
     return this
   }
 
@@ -1566,7 +1517,7 @@ export class EngineAudio {
     this._updateDriveline(t)
     this._updateTyres(t)
     this._updateSurfaces(dt, t)
-    this._updateAero(dt, t)
+    this._updateAero(t)
     this._updateOpponents(dt, t)
     this._updateSpace(dt, t)
   }
@@ -1624,13 +1575,11 @@ export class EngineAudio {
     const rpm = v.rpm ?? 0
     const rpmN = clamp(rpm / cfg.redline, 0, 1.08)
     const load = clamp(v.controls?.throttle ?? 0, 0, 1)
-    const brake = clamp(v.controls?.brake ?? 0, 0, 1)
     const decel = clamp(-(v.gLong ?? 0), 0, 3)
 
     // Cycle frequency: 720 deg of crank = two revolutions, so the wave puts the
     const cycle = clamp(rpm / 120, 12, 160)
-    const set = (p: AudioParam, x: number, tau: number) =>
-      p.setTargetAtTime(x, t, tau)
+    const set = rampTo(t)
     set(this.oscLow.osc.frequency, cycle, 0.012)
     set(this.oscMid.osc.frequency, cycle, 0.012)
     set(this.oscHigh.osc.frequency, cycle, 0.012)
@@ -1710,7 +1659,7 @@ export class EngineAudio {
     // MGU-K deploy: 8 x crank order, present only while energy is going in.
     const deploying =
       (v.controls?.ers || load > 0.9) && (v.ers ?? 0) > 0 && rpm > 5000 ? 1 : 0
-    this._ersBlend = lerp(this._ersBlend ?? 0, deploying, 1 - Math.exp(-dt * 6))
+    this._ersBlend = lerp(this._ersBlend, deploying, 1 - Math.exp(-dt * 6))
     const mgukF = clamp((rpm / 60) * 8, 200, 12000)
     set(this.mguk.frequency, mgukF, 0.04)
     set(this.mgukBP.frequency, mgukF, 0.04)
@@ -1779,17 +1728,13 @@ export class EngineAudio {
       this._lastDrs = drs
     }
 
-    void brake
-    this._rpmN = rpmN
     this._load = load
-    this._spool = spool
   }
 
   _updateDriveline(t: number): void {
     const v = this.vehicle!
     const speed = v.speed ?? 0
-    const set = (p: AudioParam, x: number, tau: number) =>
-      p.setTargetAtTime(x, t, tau)
+    const set = rampTo(t)
     const wheelR = v.cfg?.wheelRadius ?? 0.36
 
     const wheelRps = speed / (2 * Math.PI * wheelR)
@@ -1806,8 +1751,7 @@ export class EngineAudio {
 
   _updateTyres(t: number): void {
     const v = this.vehicle!
-    const set = (p: AudioParam, x: number, tau: number) =>
-      p.setTargetAtTime(x, t, tau)
+    const set = rampTo(t)
     const sa = v.slipAngle ?? [0, 0, 0, 0]
     const sr = v.slipRatio ?? [0, 0, 0, 0]
     const lk = v.lockup ?? [0, 0, 0, 0]
@@ -1870,8 +1814,7 @@ export class EngineAudio {
 
   _updateSurfaces(dt: number, t: number): void {
     const v = this.vehicle!
-    const set = (p: AudioParam, x: number, tau: number) =>
-      p.setTargetAtTime(x, t, tau)
+    const set = rampTo(t)
     const speed = v.speed ?? 0
     const hw = this.world?.circuit?.halfWidth ?? 6.7
     const lat = Math.abs(v.trackLateral ?? 0)
@@ -1900,13 +1843,11 @@ export class EngineAudio {
         gravel * clamp(speed / 30, 0.2, 1) * (0.4 + this._rng() * 0.6),
       )
     }
-    this._offTrack = Math.max(grass, gravel)
   }
 
-  _updateAero(dt: number, t: number): void {
+  _updateAero(t: number): void {
     const v = this.vehicle!
-    const set = (p: AudioParam, x: number, tau: number) =>
-      p.setTargetAtTime(x, t, tau)
+    const set = rampTo(t)
     const speed = v.speed ?? 0
     const q = clamp(speed / 92, 0, 1.15)
     const wind = q * q
@@ -1996,8 +1937,7 @@ export class EngineAudio {
     const rpmN = clamp((v.rpm ?? 0) / cfg.redline, 0, 1.08)
     const load = clamp(v.controls?.throttle ?? 0, 0, 1)
     const cycle = clamp((v.rpm ?? 0) / 120, 12, 160) * doppler
-    const set = (param: AudioParam, x: number, tau: number) =>
-      param.setTargetAtTime(x, t, tau)
+    const set = rampTo(t)
 
     set(voice.osc.frequency, cycle, 0.02)
     set(voice.oscGain.gain, (0.16 + rpmN * 0.55) * (0.35 + load * 0.65), 0.05)

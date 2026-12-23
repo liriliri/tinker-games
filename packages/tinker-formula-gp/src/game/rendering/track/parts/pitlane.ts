@@ -33,6 +33,7 @@ import {
 import { TEAMS } from '../../../car/teams'
 import {
   type EnvironmentCircuitSample,
+  instancedMesh,
   _col,
   _fb,
   _m,
@@ -45,6 +46,7 @@ import {
   _v3,
 } from '../environment/common'
 import { UP } from '../circuit/layout'
+import { ribbonGeometry, stripGeometry } from '../geometry'
 
 import { GARAGE_SIGN_ROWS, garageSignTexture } from '../environment/garage'
 import { breakTiling } from 'tinker-share/shaders/surfaces/breakTiling'
@@ -108,12 +110,7 @@ export const pitlanePart = {
         idx.push(a, bb, d, bb, e, d)
       }
     }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
-    g.setIndex(idx)
-    g.computeVertexNormals()
+    const g = ribbonGeometry(pos, uv, col, idx)
 
     const maps = assets.get('env/pitMaps', () =>
       setRepeat(cloneMaps(asphalt.create(trackAsphalt.pit)), 1, 1),
@@ -179,10 +176,7 @@ export const pitlanePart = {
         }
         lb += (steps + 1) * 2
       }
-      const lg = new THREE.BufferGeometry()
-      lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3))
-      lg.setIndex(li)
-      lg.computeVertexNormals()
+      const lg = stripGeometry(lp, null, li)
       group.add(new THREE.Mesh(lg, lineMat))
     }
 
@@ -236,11 +230,7 @@ export const pitlanePart = {
       }
       bidx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2)
     }
-    const bg = new THREE.BufferGeometry()
-    bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3))
-    bg.setAttribute('uv', new THREE.Float32BufferAttribute(buv, 2))
-    bg.setIndex(bidx)
-    bg.computeVertexNormals()
+    const bg = stripGeometry(bp, buv, bidx)
     const boxes = new THREE.Mesh(bg, boxMat)
     boxes.name = 'PitBoxes'
     group.add(boxes)
@@ -346,11 +336,7 @@ export const pitlanePart = {
       if (rngG() < 0.6)
         place((rngG() - 0.5) * 12, outer + 2.0 + rngG() * 3.0, pick())
     }
-    const sg = new THREE.BufferGeometry()
-    sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3))
-    sg.setAttribute('uv', new THREE.Float32BufferAttribute(suv, 2))
-    sg.setIndex(sidx)
-    sg.computeVertexNormals()
+    const sg = stripGeometry(sp, suv, sidx)
     const signs = new THREE.Mesh(sg, signMat)
     signs.name = 'GarageSigns'
     group.add(...createGarageInstances(garageTransforms), signs)
@@ -419,11 +405,7 @@ export const pitlanePart = {
       aidx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3)
     }
     wall.instanceMatrix.needsUpdate = true
-    const pwG = new THREE.BufferGeometry()
-    pwG.setAttribute('position', new THREE.Float32BufferAttribute(apos, 3))
-    pwG.setAttribute('uv', new THREE.Float32BufferAttribute(auv, 2))
-    pwG.setIndex(aidx)
-    pwG.computeVertexNormals()
+    const pwG = stripGeometry(apos, auv, aidx)
     group.add(wall, new THREE.Mesh(pwG, pwAdMat))
 
     const stackGeo = assets.geometry('env/pitstack', pitStackGeometry)
@@ -472,18 +454,14 @@ export const pitlanePart = {
         trolleyM.push(_m.clone())
       }
     }
-    const stacks = new THREE.InstancedMesh(stackGeo, kitMat, stackM.length)
-    stacks.castShadow = stacks.receiveShadow = true
-    stackM.forEach((m, i) => stacks.setMatrixAt(i, m))
-    stacks.instanceMatrix.needsUpdate = true
-    const trolleys = new THREE.InstancedMesh(
-      trolleyGeo,
-      kitMat,
-      trolleyM.length,
-    )
-    trolleys.castShadow = trolleys.receiveShadow = true
-    trolleyM.forEach((m, i) => trolleys.setMatrixAt(i, m))
-    trolleys.instanceMatrix.needsUpdate = true
+    const stacks = instancedMesh(stackGeo, kitMat, stackM, {
+      castShadow: true,
+      receiveShadow: true,
+    })
+    const trolleys = instancedMesh(trolleyGeo, kitMat, trolleyM, {
+      castShadow: true,
+      receiveShadow: true,
+    })
     group.add(stacks, trolleys)
     const blankets = new THREE.InstancedMesh(
       blanketGeo,

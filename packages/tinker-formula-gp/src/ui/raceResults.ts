@@ -1,5 +1,5 @@
 import { t } from 'tinker-share/lib/i18n'
-import { formatLapTime } from './hud'
+import { formatLapTime } from '../game/rules'
 import type { RaceSession } from '../game/session'
 import { MenuPanel, type MenuActions } from './menuPanel'
 
