@@ -1,7 +1,7 @@
 import { Game, diagnosticRows } from './game/game'
 import { GameUI } from './ui/gameUI'
 import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'
-import { installDiagnostics } from 'tinker-share/lib/debug'
+import { installDiagnostics, isDev } from 'tinker-share/lib/debug'
 import enUS from './i18n/en-US.json'
 import zhCN from './i18n/zh-CN.json'
 import './ui/style.css'
@@ -19,6 +19,7 @@ async function init() {
   const ui = new GameUI(uiContainer)
   const game = new Game(canvas, ui)
   game.start()
+  if (isDev()) Object.assign(window, { game })
 
   installDiagnostics({
     container: root,

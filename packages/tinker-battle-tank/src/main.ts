@@ -4,6 +4,7 @@ import { preloadEagleModel } from './game/rendering/models'
 import { GameUI } from './ui/gameUI'
 import { preloadMenuAssets } from './ui/mainMenu'
 import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'
+import { installDiagnostics, isDev } from 'tinker-share/lib/debug'
 import enUS from './i18n/en-US.json'
 import zhCN from './i18n/zh-CN.json'
 import './ui/style.css'
@@ -27,10 +28,9 @@ async function init() {
   const ui = new GameUI(uiContainer)
   const game = new Game(canvas, ui, textures)
   game.start()
+  installDiagnostics({ container: root, renderer: game.renderer })
 
-  if (import.meta.env.DEV) {
-    ;(window as unknown as { __battleTank?: Game }).__battleTank = game
-  }
+  if (isDev()) Object.assign(window, { game })
 }
 
 init()

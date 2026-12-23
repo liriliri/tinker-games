@@ -1,5 +1,9 @@
 import type { WebGLRenderer } from 'three'
 
+export function isDev(): boolean {
+  return import.meta.env.DEV
+}
+
 /** How often the panel content is refreshed. */
 const REFRESH_MS = 250
 
@@ -8,6 +12,8 @@ export type DiagnosticsOptions = {
   container: HTMLElement
   /** The renderer the frame numbers are read from. */
   renderer: WebGLRenderer
+  /** The game's own frame-rate measurement, if available. */
+  fps?: () => number
   /** Extra rows the game adds under the frame numbers. */
   rows?: () => Array<[string, string]>
   /** Overrides for the panel's inline style. */
@@ -23,7 +29,7 @@ function renderRows(rows: Array<[string, string]>) {
 }
 
 /**
- * A small on-screen readout, held open with TAB.
+ * A development-only on-screen readout toggled with Tab.
  *
  * The frame rate and the draw counts come from the renderer, so a game only
  * has to hand its renderer over and add the rows that are its own.
@@ -33,6 +39,8 @@ function renderRows(rows: Array<[string, string]>) {
  * that was just drawn.
  */
 export function installDiagnostics(options: DiagnosticsOptions): () => void {
+  if (!isDev()) return () => {}
+
   const panel = document.createElement('div')
   Object.assign(panel.style, {
     position: 'fixed',
@@ -51,25 +59,14 @@ export function installDiagnostics(options: DiagnosticsOptions): () => void {
   })
   options.container.appendChild(panel)
 
-  const show = () => {
-    panel.style.display = 'block'
-  }
-  const hide = () => {
-    panel.style.display = 'none'
-  }
-
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.code !== 'Tab') return
     event.preventDefault()
-    show()
-  }
-  const onKeyUp = (event: KeyboardEvent) => {
-    if (event.code === 'Tab') hide()
+    if (event.repeat) return
+    panel.style.display = panel.style.display === 'none' ? 'block' : 'none'
   }
 
   window.addEventListener('keydown', onKeyDown)
-  window.addEventListener('keyup', onKeyUp)
-  window.addEventListener('blur', hide)
 
   let raf = 0
   let frames = 0
@@ -91,7 +88,7 @@ export function installDiagnostics(options: DiagnosticsOptions): () => void {
     const render = options.renderer.info.render
     const canvas = options.renderer.domElement
     const rows: Array<[string, string]> = [
-      ['fps', fps.toFixed(1)],
+      ['fps', (options.fps?.() ?? fps).toFixed(1)],
       ['draws', String(render.calls)],
       ['tris', `${(render.triangles / 1000).toFixed(0)}k`],
       [
@@ -107,8 +104,6 @@ export function installDiagnostics(options: DiagnosticsOptions): () => void {
 
   return () => {
     window.removeEventListener('keydown', onKeyDown)
-    window.removeEventListener('keyup', onKeyUp)
-    window.removeEventListener('blur', hide)
     cancelAnimationFrame(raf)
     panel.remove()
   }

@@ -1,9 +1,10 @@
 import { initLanguage, locale, registerI18n } from 'tinker-share/lib/i18n'
+import { installDiagnostics } from 'tinker-share/lib/debug'
 import type { Engine } from './game/game'
 import type { FrontEndConfig } from './game/types'
 import enUS from './i18n/en-US.json'
 import zhCN from './i18n/zh-CN.json'
-import { installAudit, installDiagnostics } from './lib/debug'
+import { installAudit } from './lib/debug'
 import { GameUI } from './ui/gameUI'
 import './ui/style.css'
 
@@ -49,7 +50,25 @@ async function init() {
     }
     game = engine
     window.FORMULA_ENGINE = game
-    installDiagnostics(game, root)
+    const removeDiagnostics = installDiagnostics({
+      container: root,
+      renderer: engine.renderer,
+      fps: () => engine.fps,
+      rows: () => [
+        ['sim', `${engine.stats.simMs.toFixed(2)} ms`],
+        ['render', `${engine.stats.renderMs.toFixed(2)} ms`],
+        ['camera', engine.rig.mode],
+      ],
+      style: {
+        position: 'absolute',
+        zIndex: '20',
+        color: '#9fe8ff',
+        background: 'rgba(5,8,14,.7)',
+      },
+    })
+    engine.lifetime.signal.addEventListener('abort', removeDiagnostics, {
+      once: true,
+    })
   }
 
   try {

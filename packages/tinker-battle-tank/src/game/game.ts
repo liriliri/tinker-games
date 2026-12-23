@@ -174,6 +174,10 @@ export class Game {
     this.ui.showMenu()
   }
 
+  get renderer() {
+    return this.scene.renderer
+  }
+
   start() {
     this.lastFrame = performance.now()
     requestAnimationFrame(this.loop)
@@ -375,6 +379,7 @@ export class Game {
     }
 
     this.update(dt)
+    this.renderer.info.reset()
     // Skip rendering the empty battlefield under the solid menu.
     if (this.phase !== 'menu') this.scene.render(dt, this.clock)
   }

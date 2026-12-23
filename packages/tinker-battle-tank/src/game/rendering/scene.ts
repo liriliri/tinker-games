@@ -186,7 +186,7 @@ function directionRotation(direction: Direction) {
 export class BattleScene {
   readonly scene = new THREE.Scene()
   readonly camera: THREE.OrthographicCamera
-  private readonly renderer: THREE.WebGLRenderer
+  readonly renderer: THREE.WebGLRenderer
   private readonly composer: EffectComposer
   /** Grade + tone map + sRGB in a single full-screen pass. */
   private readonly gradePass: ReturnType<typeof grade.create>
@@ -249,6 +249,7 @@ export class BattleScene {
     this.textures = textures
     this.treeFoliage = createTreeMaterial(textures.foliage)
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+    this.renderer.info.autoReset = false
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     // Tone mapping happens in OutputPass after the saltline-style grade.
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
