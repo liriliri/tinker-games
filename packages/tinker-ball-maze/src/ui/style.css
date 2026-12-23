@@ -188,9 +188,13 @@ canvas {
   border-left: 2px solid rgba(184, 135, 74, 0.72);
 }
 
-#level .level-label {
+#level .level-label,
+#level-number {
   font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Microsoft YaHei',
     Arial, sans-serif;
+}
+
+#level .level-label {
   font-size: 9px;
   font-weight: 600;
   line-height: 1;
@@ -200,8 +204,6 @@ canvas {
 }
 
 #level-number {
-  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Microsoft YaHei',
-    Arial, sans-serif;
   font-size: 20px;
   font-weight: 700;
   line-height: 1;

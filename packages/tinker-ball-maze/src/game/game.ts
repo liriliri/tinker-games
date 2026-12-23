@@ -5,7 +5,7 @@ import clamp from 'licia/clamp'
 import {
   AMBIENT_LIGHT_INTENSITY,
   BALL_RADIUS,
-  CAMERA_LIGHT_HEIGHT,
+  CAMERA_FOV,
   ENV_MAP_SIZE,
   HIT_SOUND_COOLDOWN_MS,
   HIT_SOUND_MAX_IMPULSE,
@@ -59,8 +59,8 @@ import {
 export class Game {
   private renderer: THREE.WebGLRenderer
   private scene = new THREE.Scene()
-  private camera!: THREE.PerspectiveCamera
-  private light!: THREE.PointLight
+  private camera: THREE.PerspectiveCamera
+  private light: THREE.PointLight
   private sideLight: THREE.DirectionalLight
   private sideLightTarget: THREE.Object3D
   private levelMeshes!: LevelMeshes
@@ -107,6 +107,17 @@ export class Game {
     this.renderer.setPixelRatio(window.devicePixelRatio)
 
     this.scene.add(new THREE.AmbientLight(0xffffff, AMBIENT_LIGHT_INTENSITY))
+
+    this.camera = new THREE.PerspectiveCamera(
+      CAMERA_FOV,
+      window.innerWidth / window.innerHeight,
+      1,
+      1000,
+    )
+    this.scene.add(this.camera)
+
+    this.light = new THREE.PointLight(0xfff8f0, PLAY_LIGHT_INTENSITY)
+    this.scene.add(this.light)
 
     this.sideLightTarget = new THREE.Object3D()
     this.scene.add(this.sideLightTarget)
@@ -194,7 +205,7 @@ export class Game {
 
     this.createPhysicsWorld()
 
-    const built = buildLevelScene({
+    this.levelMeshes = buildLevelScene({
       scene: this.scene,
       maze: this.maze,
       layout: this.levelLayout,
@@ -205,15 +216,10 @@ export class Game {
       camera: this.camera,
       light: this.light,
     })
-    this.camera = built.camera
-    this.light = built.light
-    this.levelMeshes = built.meshes
 
     updateShadowCamera(this.sideLight, this.mazeDimension)
 
     const { startX, startY } = this.levelLayout
-    this.camera.position.set(startX, startY, getCameraDistance())
-    this.light.position.set(startX, startY, CAMERA_LIGHT_HEIGHT)
     this.ui.setLevel(level)
     this.ballReflection.reset(startX, startY)
     this.shadowWarmUpFrames = 0
@@ -226,10 +232,10 @@ export class Game {
     this.updateRenderWorld()
     this.renderer.render(this.scene, this.camera)
 
-    const mazeX = Math.floor(this.levelMeshes.ballMesh.position.x + 0.5)
-    const mazeY = Math.floor(this.levelMeshes.ballMesh.position.y + 0.5)
+    const cellX = Math.floor(this.levelMeshes.ballMesh.position.x + 0.5)
+    const cellY = Math.floor(this.levelMeshes.ballMesh.position.y + 0.5)
     const { escapeX, escapeY } = this.levelLayout!
-    if (mazeX === escapeX && mazeY === escapeY) {
+    if (cellX === escapeX && cellY === escapeY) {
       this.mazeDimension += 2
       this.startVictoryFlash()
     }
@@ -317,7 +323,6 @@ export class Game {
     this.shadowWarmUpFrames = 0
     this.shadowsReady = false
     this.screenFlashPhase = 'fade-in'
-    this.light.intensity = PLAY_LIGHT_INTENSITY
     this.gameState = 'play'
   }
 
@@ -530,10 +535,8 @@ export class Game {
 
   private onResize() {
     this.renderer.setSize(window.innerWidth, window.innerHeight)
-    if (this.camera) {
-      this.camera.aspect = window.innerWidth / window.innerHeight
-      this.camera.position.z = getCameraDistance(this.camera.aspect)
-      this.camera.updateProjectionMatrix()
-    }
+    this.camera.aspect = window.innerWidth / window.innerHeight
+    this.camera.position.z = getCameraDistance(this.camera.aspect)
+    this.camera.updateProjectionMatrix()
   }
 }

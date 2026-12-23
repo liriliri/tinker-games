@@ -2,9 +2,14 @@ import clamp from 'licia/clamp'
 import isFn from 'licia/isFn'
 import once from 'licia/once'
 import { gamepads } from 'tinker-share/lib/gamepad'
-import type { TouchStick } from '../ui/touchStick'
 
 type Axis = [number, number]
+
+type StickControl = {
+  show(x: number, y: number): void
+  setOffset(x: number, y: number): void
+  hide(): void
+}
 
 const STICK_DEADZONE = 0.15
 const TOUCH_STICK_RADIUS = 56
@@ -91,7 +96,7 @@ export class AxisInput {
   private orientationAxis: Axis = [0, 0]
   private orientationBase: { beta: number; gamma: number } | null = null
 
-  constructor(private readonly stick: TouchStick) {
+  constructor(private readonly stick: StickControl) {
     window.addEventListener('keydown', this.onKeyDown)
     window.addEventListener('keyup', this.onKeyUp)
     window.addEventListener('blur', this.onBlur)

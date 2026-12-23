@@ -6,7 +6,6 @@ import { grassGround } from 'tinker-share/textures/terrain/grassGround'
 import type { PhotoSurface } from 'tinker-share/textures/types'
 import {
   BALL_RADIUS,
-  CAMERA_FOV,
   CAMERA_LIGHT_HEIGHT,
   ENV_MAP_MOVE_THRESHOLD,
   ENV_MAP_UPDATE_INTERVAL,
@@ -38,6 +37,11 @@ function configureRepeatTexture(texture: THREE.Texture, repeat: number) {
   texture.magFilter = THREE.LinearFilter
 }
 
+function configureRepeat(surface: PhotoSurface, repeat: number) {
+  configureRepeatTexture(surface.map, repeat)
+  configureRepeatTexture(surface.normalMap, repeat)
+}
+
 export function loadGameTextures(anisotropy: number): GameTextures {
   const options = { anisotropy }
   return {
@@ -49,8 +53,7 @@ export function loadGameTextures(anisotropy: number): GameTextures {
 }
 
 export function createWallMaterial(textures: GameTextures) {
-  configureRepeatTexture(textures.brick.map, 0.5)
-  configureRepeatTexture(textures.brick.normalMap, 0.5)
+  configureRepeat(textures.brick, 0.5)
 
   const material = new THREE.MeshLambertMaterial({
     map: textures.brick.map,
@@ -218,38 +221,27 @@ function generateMazeMeshes(
   return { mazeMesh, wallContactMesh }
 }
 
-export function disposeLevelMeshes(
-  scene: THREE.Scene,
-  meshes: Partial<LevelMeshes>,
-) {
-  if (meshes.mazeMesh) {
-    scene.remove(meshes.mazeMesh)
-    meshes.mazeMesh.geometry.dispose()
-  }
+function disposeMesh(scene: THREE.Scene, mesh: THREE.Mesh) {
+  scene.remove(mesh)
+  mesh.geometry.dispose()
 
-  if (meshes.wallContactMesh) {
-    scene.remove(meshes.wallContactMesh)
-    meshes.wallContactMesh.geometry.dispose()
-    ;(meshes.wallContactMesh.material as THREE.Material).dispose()
+  const material = mesh.material
+  if (Array.isArray(material)) {
+    material.forEach((entry) => entry.dispose())
+    return
   }
+  material.dispose()
+}
 
-  if (meshes.planeMesh) {
-    scene.remove(meshes.planeMesh)
-    meshes.planeMesh.geometry.dispose()
-    ;(meshes.planeMesh.material as THREE.Material).dispose()
-  }
+export function disposeLevelMeshes(scene: THREE.Scene, meshes: LevelMeshes) {
+  // The wall material is shared by every level, so only its geometry goes.
+  scene.remove(meshes.mazeMesh)
+  meshes.mazeMesh.geometry.dispose()
 
-  if (meshes.grassMesh) {
-    scene.remove(meshes.grassMesh)
-    meshes.grassMesh.geometry.dispose()
-    ;(meshes.grassMesh.material as THREE.Material).dispose()
-  }
-
-  if (meshes.ballMesh) {
-    scene.remove(meshes.ballMesh)
-    meshes.ballMesh.geometry.dispose()
-    ;(meshes.ballMesh.material as THREE.Material).dispose()
-  }
+  disposeMesh(scene, meshes.wallContactMesh)
+  disposeMesh(scene, meshes.grassMesh)
+  disposeMesh(scene, meshes.planeMesh)
+  disposeMesh(scene, meshes.ballMesh)
 }
 
 type BuildLevelArgs = {
@@ -260,22 +252,28 @@ type BuildLevelArgs = {
   textures: GameTextures
   wallMaterial: THREE.MeshLambertMaterial
   envMap: THREE.Texture
-  camera?: THREE.PerspectiveCamera
-  light?: THREE.PointLight
+  camera: THREE.PerspectiveCamera
+  light: THREE.PointLight
 }
 
-export function buildLevelScene(args: BuildLevelArgs) {
-  const { scene, maze, layout, mazeDimension, textures, wallMaterial, envMap } =
-    args
+export function buildLevelScene(args: BuildLevelArgs): LevelMeshes {
+  const {
+    scene,
+    maze,
+    layout,
+    mazeDimension,
+    textures,
+    wallMaterial,
+    envMap,
+    camera,
+    light,
+  } = args
   const { startX, startY } = layout
 
-  const light =
-    args.light ?? new THREE.PointLight(0xfff8f0, PLAY_LIGHT_INTENSITY)
-  if (!args.light) {
-    scene.add(light)
-  }
-  light.intensity = PLAY_LIGHT_INTENSITY
-  light.position.set(startX, startY, CAMERA_LIGHT_HEIGHT)
+  const aspect = window.innerWidth / window.innerHeight
+  camera.aspect = aspect
+  camera.updateProjectionMatrix()
+  placeCameraAndLight(layout, camera, light)
 
   const ballMesh = new THREE.Mesh(
     new THREE.SphereGeometry(BALL_RADIUS, 48, 32),
@@ -287,23 +285,11 @@ export function buildLevelScene(args: BuildLevelArgs) {
   ballMesh.receiveShadow = true
   scene.add(ballMesh)
 
-  const aspect = window.innerWidth / window.innerHeight
-  const camera =
-    args.camera ?? new THREE.PerspectiveCamera(CAMERA_FOV, aspect, 1, 1000)
-  if (!args.camera) {
-    scene.add(camera)
-  } else {
-    camera.aspect = aspect
-    camera.updateProjectionMatrix()
-  }
-  camera.position.set(startX, startY, getCameraDistance(aspect))
-
   const { mazeMesh, wallContactMesh } = generateMazeMeshes(maze, wallMaterial)
   scene.add(mazeMesh)
   scene.add(wallContactMesh)
 
-  configureRepeatTexture(textures.grass.map, mazeDimension * 2.4)
-  configureRepeatTexture(textures.grass.normalMap, mazeDimension * 2.4)
+  configureRepeat(textures.grass, mazeDimension * 2.4)
 
   const grassSize = mazeDimension * 10
   const grassMesh = new THREE.Mesh(
@@ -325,8 +311,7 @@ export function buildLevelScene(args: BuildLevelArgs) {
   grassMesh.receiveShadow = true
   scene.add(grassMesh)
 
-  configureRepeatTexture(textures.floor.map, mazeDimension * 0.32)
-  configureRepeatTexture(textures.floor.normalMap, mazeDimension * 0.32)
+  configureRepeat(textures.floor, mazeDimension * 0.32)
 
   const planeMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(
@@ -353,15 +338,11 @@ export function buildLevelScene(args: BuildLevelArgs) {
   scene.add(planeMesh)
 
   return {
-    camera,
-    light,
-    meshes: {
-      ballMesh,
-      mazeMesh,
-      wallContactMesh,
-      grassMesh,
-      planeMesh,
-    },
+    ballMesh,
+    mazeMesh,
+    wallContactMesh,
+    grassMesh,
+    planeMesh,
   }
 }
 
@@ -420,6 +401,26 @@ export function rollBallMesh(
   ballMesh.rotateOnWorldAxis(rollAxis, distance / BALL_RADIUS)
 }
 
+function placeCameraAndLight(
+  layout: LevelLayout,
+  camera: THREE.PerspectiveCamera,
+  light: THREE.PointLight,
+) {
+  light.intensity = PLAY_LIGHT_INTENSITY
+  light.position.set(layout.startX, layout.startY, CAMERA_LIGHT_HEIGHT)
+  camera.position.set(layout.startX, layout.startY, getCameraDistance())
+}
+
+function placeSideLight(
+  x: number,
+  y: number,
+  sideLight: THREE.DirectionalLight,
+  sideLightTarget: THREE.Object3D,
+) {
+  sideLight.position.set(x - 9, y + 6, 12)
+  sideLightTarget.position.set(x, y, 0.5)
+}
+
 export function setInitialSceneLighting(
   layout: LevelLayout,
   camera: THREE.PerspectiveCamera,
@@ -427,11 +428,8 @@ export function setInitialSceneLighting(
   sideLight: THREE.DirectionalLight,
   sideLightTarget: THREE.Object3D,
 ) {
-  light.intensity = PLAY_LIGHT_INTENSITY
-  light.position.set(layout.startX, layout.startY, CAMERA_LIGHT_HEIGHT)
-  camera.position.set(layout.startX, layout.startY, getCameraDistance())
-  sideLight.position.set(layout.startX - 9, layout.startY + 6, 12)
-  sideLightTarget.position.set(layout.startX, layout.startY, 0.5)
+  placeCameraAndLight(layout, camera, light)
+  placeSideLight(layout.startX, layout.startY, sideLight, sideLightTarget)
 }
 
 export function updateFollowLighting(
@@ -450,8 +448,12 @@ export function updateFollowLighting(
   light.position.y = camera.position.y
   light.position.z = CAMERA_LIGHT_HEIGHT
 
-  sideLight.position.set(ballMesh.position.x - 9, ballMesh.position.y + 6, 12)
-  sideLightTarget.position.set(ballMesh.position.x, ballMesh.position.y, 0.5)
+  placeSideLight(
+    ballMesh.position.x,
+    ballMesh.position.y,
+    sideLight,
+    sideLightTarget,
+  )
 }
 
 export function updateShadowCamera(

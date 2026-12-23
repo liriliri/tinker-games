@@ -124,6 +124,7 @@ function getOutwardDirection(
   return [0, -1]
 }
 
+// The escape cell is one step outside the maze, so the ball must roll out through the gap.
 function carveExit(field: MazeGrid, exitX: number, exitY: number) {
   const dimension = field.dimension
   const [dx, dy] = getOutwardDirection(exitX, exitY, dimension)
@@ -136,14 +137,14 @@ function carveExit(field: MazeGrid, exitX: number, exitY: number) {
   }
   if (dx < 0) {
     field[0][exitY] = false
-    return { escapeX: 0, escapeY: exitY }
+    return { escapeX: -1, escapeY: exitY }
   }
   if (dy > 0) {
     field[exitX][dimension - 1] = false
     return { escapeX: exitX, escapeY: dimension }
   }
   field[exitX][0] = false
-  return { escapeX: exitX, escapeY: 0 }
+  return { escapeX: exitX, escapeY: -1 }
 }
 
 export function pickLevelLayout(field: MazeGrid): LevelLayout {
