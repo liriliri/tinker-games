@@ -115,7 +115,7 @@ export class Inspector extends Component {
       'jade',
       'graphite',
     ]) {
-      const url = new URL(`./matcaps/${name}.png`, import.meta.url).href
+      const url = new URL(`./matcaps/${name}.jpg`, import.meta.url).href
       const button = choice('#caps div', name, () => {
         if (!textures.has(name)) {
           const texture = loader.load(url, invalidate)
