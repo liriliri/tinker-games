@@ -5,7 +5,6 @@ import models from './models'
 import { defineProp } from '../../defineModel'
 import { furnitureMaterial } from './share/materials'
 
-/** Spare tyre stack — the race spare on a low stand. */
 export function spareTyresGeometry(): THREE.BufferGeometry {
   const k = new Kit(1.2)
   for (let r = 0; r < 3; r++) {

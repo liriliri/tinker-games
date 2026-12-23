@@ -12,7 +12,7 @@ const railOffset = 0.55
 const railSize = 0.2
 const legH = trussY - railOffset - railSize / 2
 
-export function startGantryGeometry(
+function startGantryGeometry(
   span: number,
   footingY?: GantryOptions['footingY'],
 ): THREE.BufferGeometry {
@@ -62,7 +62,7 @@ export function startGantryGeometry(
   return k.build()
 }
 
-export function startGantryMaterial(): THREE.MeshStandardMaterial {
+function startGantryMaterial(): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
     ...mapsToMaterial(railMaps()),
     vertexColors: true,
@@ -113,11 +113,11 @@ function startLightMaterial(): THREE.MeshStandardMaterial {
   return m
 }
 
-export const DEFAULT_GANTRY_SPAN = 37.2
+const DEFAULT_GANTRY_SPAN = 37.2
 const columns = 5
 const defaultLit = 2
 
-export interface GantryOptions {
+interface GantryOptions {
   span?: number
   /** Omit the light assembly for DRS zones. */
   frameOnly?: boolean

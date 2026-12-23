@@ -5,7 +5,7 @@ import { makeRng } from '../../../lib/textures/noise'
 import { createInstance, defineModel } from '../../defineModel'
 import type { ModelInfo } from '../../types'
 
-export interface TreeProfile {
+interface TreeProfile {
   seed: number
   crownBase: number
   spread: number
@@ -281,19 +281,28 @@ export function createTreeSpecies(
   }
 
   function geometries() {
+    let far: ReturnType<typeof bakeTree> | undefined
     return assets.get(
       `model/tree/${info.id}`,
       () => {
         const { limbs, crown } = growTree(profile)
         const near = bakeTree(limbs, crown, false)
-        const far = bakeTree(limbs, crown, true)
         const scale = heightScale(near, height)
         scaleTree(near, scale)
-        scaleTree(far, scale)
-        return { near, far }
+        return {
+          near,
+          get far() {
+            if (!far) {
+              far = bakeTree(limbs, crown, true)
+              scaleTree(far, scale)
+            }
+            return far
+          },
+        }
       },
-      ({ near, far }) => {
-        for (const { branches, leaves } of [near, far]) {
+      ({ near }) => {
+        const baked = far ? [near, far] : [near]
+        for (const { branches, leaves } of baked) {
           branches.dispose()
           leaves.dispose()
         }

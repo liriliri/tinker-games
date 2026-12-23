@@ -5,7 +5,6 @@ import models from './models'
 import { defineProp } from '../../defineModel'
 import { towerMaterial } from './share/materials'
 
-/** Camera pylon — a tall open lattice mast carrying a camera. */
 export function pylonGeometry(): THREE.BufferGeometry {
   const k = new Kit(0.4)
   const H = 36

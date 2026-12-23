@@ -5,7 +5,6 @@ import models from './models'
 import { defineProp } from '../../defineModel'
 import { pitKitMaterial } from './share/materials'
 
-/** Pit trolley — the wheeled bench with a worktop. */
 export function trolleyGeometry(): THREE.BufferGeometry {
   const k = new Kit(0.8)
   k.box(1.52, 0.6, 0.66, { y: 0.52, colour: 0xc9ced3 })

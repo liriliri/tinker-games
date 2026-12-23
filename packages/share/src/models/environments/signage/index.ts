@@ -1,12 +1,7 @@
-export { signPost, signPostGeometry, signPostMaterial } from './signPost'
-export {
-  marshalPost,
-  marshalPostGeometry,
-  marshalPostMaterial,
-} from './marshalPost'
-export { timingTower, timingTowerGeometry } from './timingTower'
-export { pylon, pylonGeometry } from './pylon'
-export { marshalCabin, marshalCabinGeometry } from './marshalCabin'
-export { marquee, marqueeGeometry, marqueeMaterial } from './marquee'
-export { spareTyres, spareTyresGeometry } from './spareTyres'
-export { furnitureMaterial, towerMaterial } from './share/materials'
+export { signPost } from './signPost'
+export { marshalPost } from './marshalPost'
+export { timingTower } from './timingTower'
+export { pylon } from './pylon'
+export { marshalCabin } from './marshalCabin'
+export { marquee } from './marquee'
+export { spareTyres } from './spareTyres'

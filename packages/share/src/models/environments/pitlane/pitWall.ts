@@ -6,7 +6,6 @@ import models from './models'
 import { defineProp } from '../../defineModel'
 import { concreteMaps } from '../../../lib/models/surfaces'
 
-/** Pit wall — the barrier between the pit lane and the working area. */
 export function pitWallGeometry(): THREE.BufferGeometry {
   return new Kit(0.5)
     .box(6.1, 1.06, 0.44, { y: 0.53, colour: 0xe4e7ea })

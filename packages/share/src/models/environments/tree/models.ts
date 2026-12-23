@@ -1,28 +1,13 @@
 import type { ModelInfo } from '../../types'
 
+const trees = {
+  category: 'Environments',
+  group: 'Trees',
+}
+
 export default {
-  oakTree: {
-    id: 'oak-tree',
-    name: 'Oak Tree',
-    category: 'Environments',
-    group: 'Trees',
-  },
-  ashTree: {
-    id: 'ash-tree',
-    name: 'Ash Tree',
-    category: 'Environments',
-    group: 'Trees',
-  },
-  aspenTree: {
-    id: 'aspen-tree',
-    name: 'Aspen Tree',
-    category: 'Environments',
-    group: 'Trees',
-  },
-  pineTree: {
-    id: 'pine-tree',
-    name: 'Pine Tree',
-    category: 'Environments',
-    group: 'Trees',
-  },
+  oakTree: { ...trees, id: 'oak-tree', name: 'Oak Tree' },
+  ashTree: { ...trees, id: 'ash-tree', name: 'Ash Tree' },
+  aspenTree: { ...trees, id: 'aspen-tree', name: 'Aspen Tree' },
+  pineTree: { ...trees, id: 'pine-tree', name: 'Pine Tree' },
 } satisfies Record<string, ModelInfo>

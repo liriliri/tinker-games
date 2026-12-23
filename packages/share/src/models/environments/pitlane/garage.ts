@@ -7,29 +7,19 @@ import { assets } from '../../../lib/models/assets'
 import { concreteMaps } from '../../../lib/models/surfaces'
 import models from './models'
 
-/**
- * Standard pit-bay dimensions, metres. One bay of the pit building.
- */
+/** Standard pit-bay dimensions in metres. */
 export const GARAGE = {
-  /** Bay pitch — the width of one bay. */
   width: 17.0,
-  /** Bay depth. */
   depth: 15.0,
-  /** Eaves height. */
   eaves: 7.4,
-  /** Door opening width. */
   openingWidth: 11.6,
-  /** Door opening height. */
   openingHeight: 4.7,
-  /** Depth of the lit working bay. */
   bayDepth: 7.2,
 } as const
 
-/** Interior width — the opening plus a little slack on each side. */
-export const GARAGE_INTERIOR_WIDTH = GARAGE.openingWidth + 1.0
+const GARAGE_INTERIOR_WIDTH = GARAGE.openingWidth + 1.0
 
-/** Pit garage shell — the bay structure with its door opening. */
-export function garageShellGeometry(): THREE.BufferGeometry {
+function garageShellGeometry(): THREE.BufferGeometry {
   const k = new Kit(0.4)
   // Leave a narrow joint between neighbouring garage shells.
   const width = GARAGE.width - 0.08
@@ -190,7 +180,7 @@ export function garageShellGeometry(): THREE.BufferGeometry {
   return k.build()
 }
 
-export function garageMaterial(): THREE.MeshStandardMaterial {
+function garageMaterial(): THREE.MeshStandardMaterial {
   const concrete = concreteMaps()
   return new THREE.MeshStandardMaterial({
     ...mapsToMaterial(concrete),
@@ -206,8 +196,7 @@ export function garageMaterial(): THREE.MeshStandardMaterial {
   })
 }
 
-/** Pit garage interior — the lit working bay. */
-export function garageInteriorGeometry(): THREE.BufferGeometry {
+function garageInteriorGeometry(): THREE.BufferGeometry {
   const k = new Kit(1)
   const zc = -(GARAGE.bayDepth / 2 + 0.55)
   const H: [number, number] = [0.5, 0.5]
@@ -241,30 +230,61 @@ export function garageInteriorGeometry(): THREE.BufferGeometry {
   return k.build()
 }
 
-export function garageInteriorMaterial(): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({
-    map: assets.texture('env/garageInteriorSheet', garageInteriorSheet.create),
-    emissive: 0xffffff,
-    emissiveIntensity: 1.0,
-    roughness: 0.86,
-    metalness: 0.0,
-    envMapIntensity: 0.5,
-  })
+function garageFillMaterial(
+  parameters: THREE.MeshStandardMaterialParameters,
+  cacheKey: string,
+  lampBoost = false,
+): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial(parameters)
+  const fill = lampBoost
+    ? `totalEmissiveRadiance = diffuseColor.rgb * vec3( 0.142, 0.135, 0.118 )
+                                  * ( 1.0 + 3.0 * vApexLamp )
+                                  + vec3( 0.0140, 0.0128, 0.0106 );`
+    : `totalEmissiveRadiance = diffuseColor.rgb * vec3( 0.142, 0.135, 0.118 )
+                                  + vec3( 0.0140, 0.0128, 0.0106 );`
   m.onBeforeCompile = (shader) => {
+    if (lampBoost) {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nattribute float aMask;\nvarying float vApexLamp;',
+        )
+        .replace(
+          '#include <color_vertex>',
+          '#include <color_vertex>\nvApexLamp = aMask;',
+        )
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <common>',
+        '#include <common>\nvarying float vApexLamp;',
+      )
+    }
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
-      `
-            #include <emissivemap_fragment>
-            totalEmissiveRadiance = diffuseColor.rgb * vec3( 0.142, 0.135, 0.118 )
-                                  + vec3( 0.0140, 0.0128, 0.0106 );`,
+      `#include <emissivemap_fragment>\n${fill}`,
     )
   }
-  m.customProgramCacheKey = () => 'apex-garage-interior-fill'
+  m.customProgramCacheKey = () => cacheKey
   return m
 }
 
-/** Pit garage fitout — the equipment a team carries into the bay. */
-export function garageFitoutGeometry(): THREE.BufferGeometry {
+function garageInteriorMaterial(): THREE.MeshStandardMaterial {
+  return garageFillMaterial(
+    {
+      map: assets.texture(
+        'env/garageInteriorSheet',
+        garageInteriorSheet.create,
+      ),
+      emissive: 0xffffff,
+      emissiveIntensity: 1.0,
+      roughness: 0.86,
+      metalness: 0.0,
+      envMapIntensity: 0.5,
+    },
+    'apex-garage-interior-fill',
+  )
+}
+
+function garageFitoutGeometry(): THREE.BufferGeometry {
   const k = new Kit(0.7)
   k.box(GARAGE_INTERIOR_WIDTH - 0.4, 0.16, 0.3, {
     y: GARAGE.openingHeight - 0.55,
@@ -283,7 +303,7 @@ export function garageFitoutGeometry(): THREE.BufferGeometry {
       z: -3.9,
       colour: 0x9ba1a7,
     })
-  // Strip lights: the only genuinely bright thing in the room, and what
+  // aMask marks the strip lights for the emissive boost in garageFitoutMaterial.
   for (const z of [-1.9, -4.4, -6.9])
     k.box(GARAGE_INTERIOR_WIDTH - 2.2, 0.1, 0.26, {
       y: GARAGE.openingHeight - 0.16,
@@ -303,18 +323,13 @@ export function garageFitoutGeometry(): THREE.BufferGeometry {
       z: -GARAGE.bayDepth + 0.15,
       colour: 0x8f959b,
     })
-  k.box(1.05, 1.55, 0.62, {
-    x: -GARAGE_INTERIOR_WIDTH / 2 + 0.9,
-    y: 0.78,
-    z: -5.9,
-    colour: 0x5b626a,
-  })
-  k.box(1.05, 1.55, 0.62, {
-    x: GARAGE_INTERIOR_WIDTH / 2 - 0.9,
-    y: 0.78,
-    z: -5.9,
-    colour: 0x5b626a,
-  })
+  for (const sx of [-1, 1])
+    k.box(1.05, 1.55, 0.62, {
+      x: sx * (GARAGE_INTERIOR_WIDTH / 2 - 0.9),
+      y: 0.78,
+      z: -5.9,
+      colour: 0x5b626a,
+    })
   k.box(0.85, 0.95, 0.55, {
     x: GARAGE_INTERIOR_WIDTH / 2 - 1.1,
     y: 0.48,
@@ -348,42 +363,20 @@ export function garageFitoutGeometry(): THREE.BufferGeometry {
   return k.build()
 }
 
-export function garageFitoutMaterial(): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({
-    color: 0xf2f4f6,
-    vertexColors: true,
-    roughness: 0.8,
-    metalness: 0.15,
-    emissive: 0xffffff,
-    emissiveIntensity: 1.0,
-    envMapIntensity: 0.4,
-  })
-  m.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nattribute float aMask;\nvarying float vApexLamp;',
-      )
-      .replace(
-        '#include <color_vertex>',
-        '#include <color_vertex>\nvApexLamp = aMask;',
-      )
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nvarying float vApexLamp;',
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        `
-            #include <emissivemap_fragment>
-            totalEmissiveRadiance = diffuseColor.rgb * vec3( 0.142, 0.135, 0.118 )
-                                  * ( 1.0 + 3.0 * vApexLamp )
-                                  + vec3( 0.0140, 0.0128, 0.0106 );`,
-      )
-  }
-  m.customProgramCacheKey = () => 'apex-garage-fitout-fill'
-  return m
+function garageFitoutMaterial(): THREE.MeshStandardMaterial {
+  return garageFillMaterial(
+    {
+      color: 0xf2f4f6,
+      vertexColors: true,
+      roughness: 0.8,
+      metalness: 0.15,
+      emissive: 0xffffff,
+      emissiveIntensity: 1.0,
+      envMapIntensity: 0.4,
+    },
+    'apex-garage-fitout-fill',
+    true,
+  )
 }
 
 function createGarageParts<T extends THREE.Mesh>(

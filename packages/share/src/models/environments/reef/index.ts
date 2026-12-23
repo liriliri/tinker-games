@@ -4,7 +4,7 @@ import { gardens } from './garden'
 import { shoal } from './shoal'
 import models from './models'
 
-export interface ReefView {
+interface ReefView {
   width: number
   x: number
   y: number

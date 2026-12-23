@@ -1,35 +1,15 @@
-import { Mesh } from 'three'
 import { assets } from '../../../lib/models/assets'
-import { createInstance } from '../../defineModel'
-import { armcoGateGeometry } from './armcoGate'
-import { armcoPostGeometry, armcoPostMaterial } from './armcoPost'
-import {
-  debrisFencePostGeometry,
-  debrisFencePostMaterial,
-} from './debrisFencePost'
+import { armcoGateSpec } from './armcoGate'
+import { armcoPostSpec } from './armcoPost'
+import { debrisFencePostGeometry, debrisFencePostSpec } from './debrisFencePost'
 
 const variants = {
-  armco: {
-    geometryKey: 'env/railpost',
-    geometry: armcoPostGeometry,
-    materialKey: 'env/railpost',
-    material: armcoPostMaterial,
-  },
-  'armco-gate': {
-    geometryKey: 'env/railgate',
-    geometry: armcoGateGeometry,
-    materialKey: 'env/railpost',
-    material: armcoPostMaterial,
-  },
-  'debris-fence': {
-    geometryKey: 'env/fencepost',
-    geometry: debrisFencePostGeometry,
-    materialKey: 'env/fencepost',
-    material: debrisFencePostMaterial,
-  },
+  armco: { spec: armcoPostSpec },
+  'armco-gate': { spec: armcoGateSpec },
+  'debris-fence': { spec: debrisFencePostSpec },
 } as const
 
-export type TracksidePostType = keyof typeof variants
+type TracksidePostType = keyof typeof variants
 
 export interface TracksidePostOptions {
   type: TracksidePostType
@@ -49,10 +29,13 @@ export function tracksidePostParts({
   const variant = variants[type]
   const compact = type === 'debris-fence' && detail === 'compact'
   const geometry = assets.geometry(
-    compact ? 'env/fencepost/compact' : variant.geometryKey,
-    () => variant.geometry(compact),
+    compact ? 'env/fencepost/compact' : variant.spec.geometryKey,
+    () => (compact ? debrisFencePostGeometry(true) : variant.spec.build()),
   )
-  const material = assets.material(variant.materialKey, variant.material)
+  const material = assets.material(
+    variant.spec.materialKey,
+    variant.spec.surface,
+  )
   if (height === undefined) return { geometry, material, owned: false }
 
   geometry.computeBoundingBox()
@@ -61,14 +44,4 @@ export function tracksidePostParts({
     .clone()
     .scale(1, height / (bounds.max.y - bounds.min.y), 1)
   return { geometry: resized, material, owned: true }
-}
-
-export function createTracksidePost(options: TracksidePostOptions) {
-  const { geometry, material, owned } = tracksidePostParts(options)
-  const mesh = new Mesh(geometry, material)
-  mesh.castShadow = mesh.receiveShadow = true
-  return createInstance(mesh, {
-    origin: 'ground',
-    owned: () => (owned ? [geometry] : []),
-  })
 }

@@ -4,6 +4,7 @@ import { clamp } from '../../../lib/math'
 
 import models from './models'
 import { defineProp } from '../../defineModel'
+import { applyInstanceMaskTint } from '../share/materials'
 
 const HEIGHT = 1.2
 const HALF_WIDTH = 0.29
@@ -144,26 +145,17 @@ export function tecProBlockGeometry(): THREE.BufferGeometry {
 }
 
 export function tecProMaterial(): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    vertexColors: true,
-    roughness: 0.62,
-    metalness: 0.0,
-    envMapIntensity: 0.7,
-  })
-  m.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nattribute vec3 aTec;\nattribute float aMask;',
-      )
-      .replace(
-        '#include <color_vertex>',
-        '#include <color_vertex>\nvColor.xyz *= mix( vec3( 1.0 ), aTec, aMask );',
-      )
-  }
-  m.customProgramCacheKey = () => 'apex-tecpro-mask'
-  return m
+  return applyInstanceMaskTint(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.62,
+      metalness: 0.0,
+      envMapIntensity: 0.7,
+    }),
+    'aTec',
+    'apex-tecpro-mask',
+  )
 }
 
 /** TecPro impact block — the red/blue interlocking barrier element. */

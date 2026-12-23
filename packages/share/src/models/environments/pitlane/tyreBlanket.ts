@@ -3,6 +3,7 @@ import { Kit } from '../../../lib/models/kit'
 
 import models from './models'
 import { defineProp } from '../../defineModel'
+import { applyInstanceMaskTint } from '../share/materials'
 
 export function tyreBlanketGeometry(): THREE.BufferGeometry {
   const k = new Kit(0.8)
@@ -73,26 +74,17 @@ export function tyreBlanketGeometry(): THREE.BufferGeometry {
 }
 
 export function pitBlanketMaterial(): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    vertexColors: true,
-    roughness: 0.85,
-    metalness: 0.02,
-    envMapIntensity: 0.6,
-  })
-  m.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nattribute vec3 aBlanket;\nattribute float aMask;',
-      )
-      .replace(
-        '#include <color_vertex>',
-        '#include <color_vertex>\nvColor.xyz *= mix( vec3( 1.0 ), aBlanket, aMask );',
-      )
-  }
-  m.customProgramCacheKey = () => 'apex-pit-blanket'
-  return m
+  return applyInstanceMaskTint(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.85,
+      metalness: 0.02,
+      envMapIntensity: 0.6,
+    }),
+    'aBlanket',
+    'apex-pit-blanket',
+  )
 }
 
 /** Tyre blanket — the cover that goes over a warm tyre. */

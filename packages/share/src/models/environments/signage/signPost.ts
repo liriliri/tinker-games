@@ -4,7 +4,6 @@ import { Kit } from '../../../lib/models/kit'
 import models from './models'
 import { defineProp } from '../../defineModel'
 
-/** Trackside signpost — a post with a sponsor panel. */
 export function signPostGeometry(): THREE.BufferGeometry {
   return new Kit(0.6)
     .box(0.1, 2.5, 0.1, { x: -0.55, y: 1.25, colour: 0x8d9298 })

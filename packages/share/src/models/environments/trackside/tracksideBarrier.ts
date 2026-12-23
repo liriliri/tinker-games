@@ -19,20 +19,28 @@ import {
   type ModelDefinition,
 } from '../../defineModel'
 import { ARMCO_PROFILE } from './armcoProfile'
+import { ARMCO_POST_HEIGHT } from './armcoPost'
+import { ARMCO_GATE_HEIGHT } from './armcoGate'
 import {
   DEBRIS_FENCE_CLEATS,
   DEBRIS_FENCE_POST_HEIGHT,
 } from './debrisFencePost'
 import { tracksidePostParts, type TracksidePostOptions } from './tracksidePost'
 
-export interface TracksideBarrierOptions extends TracksidePostOptions {
+interface TracksideBarrierOptions extends TracksidePostOptions {
   length?: number
 }
 
-export function createTracksideBarrier(options: TracksideBarrierOptions) {
+const barrierDefaults = {
+  armco: { length: 6, height: ARMCO_POST_HEIGHT },
+  'armco-gate': { length: 9, height: ARMCO_GATE_HEIGHT },
+  'debris-fence': { length: 12, height: DEBRIS_FENCE_POST_HEIGHT },
+} as const
+
+function createTracksideBarrier(options: TracksideBarrierOptions) {
   const fence = options.type === 'debris-fence'
   const gate = options.type === 'armco-gate'
-  const length = options.length ?? (fence ? 12 : gate ? 9 : 6)
+  const length = options.length ?? barrierDefaults[options.type].length
   if (!Number.isFinite(length) || length <= 0) {
     throw new RangeError('Invalid trackside barrier length')
   }
@@ -45,7 +53,7 @@ export function createTracksideBarrier(options: TracksideBarrierOptions) {
         height:
           options.height === undefined
             ? undefined
-            : options.height * (1.24 / 1.62),
+            : options.height * (ARMCO_POST_HEIGHT / ARMCO_GATE_HEIGHT),
       })
     : post
   const half = length / 2
@@ -144,7 +152,7 @@ export function createTracksideBarrier(options: TracksideBarrierOptions) {
       roughness: 0.55,
     })
     resources.add(material)
-    const railHeight = height / (gate ? 1.62 : 1.24)
+    const railHeight = height / (gate ? ARMCO_GATE_HEIGHT : ARMCO_POST_HEIGHT)
     // Offset the shared profile so the back of the beam sits against the spacers.
     const skin = ARMCO_PROFILE.map(([offset, y]) => [
       offset - 0.25,
@@ -200,23 +208,22 @@ export function withTracksideBarrierPreview<Options>(
   Options,
   Pick<TracksideBarrierOptions, 'length' | 'height'>
 > {
-  const fence = type === 'debris-fence'
-  const gate = type === 'armco-gate'
+  const defaults = barrierDefaults[type]
   return defineModel({
     ...model,
     parameters: {
       length: {
         label: 'Section length',
-        initial: fence ? 12 : gate ? 9 : 6,
+        initial: defaults.length,
         min: 3,
         max: 24,
         step: 0.5,
       },
       height: {
         label: 'Post height',
-        initial: fence ? 5.94 : gate ? 1.62 : 1.24,
-        min: fence ? 2 : 0.6,
-        max: fence ? 8 : 3,
+        initial: defaults.height,
+        min: type === 'debris-fence' ? 2 : 0.6,
+        max: type === 'debris-fence' ? 8 : 3,
         step: 0.01,
       },
     },

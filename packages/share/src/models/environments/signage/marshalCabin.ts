@@ -5,7 +5,6 @@ import models from './models'
 import { defineProp } from '../../defineModel'
 import { furnitureMaterial } from './share/materials'
 
-/** Marshal cabin — the small building beside the flag post. */
 export function marshalCabinGeometry(): THREE.BufferGeometry {
   const k = new Kit(0.35)
   const W = 6.0,

@@ -5,7 +5,6 @@ import models from './models'
 import { defineProp } from '../../defineModel'
 import { towerMaterial } from './share/materials'
 
-/** Broadcast camera scaffold — galvanised tube, dark deck, open guard rail. */
 export function timingTowerGeometry(): THREE.BufferGeometry {
   const k = new Kit(0.5)
   const H = 11
