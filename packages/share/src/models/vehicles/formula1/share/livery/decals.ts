@@ -1,6 +1,4 @@
 import { assets } from '../assets'
-import { loft } from '../../../../../lib/models/geometry'
-import { haloCurve, haloProfile } from '../chassis/halo'
 import {
   ctx2d,
   makeCanvas,
@@ -11,7 +9,6 @@ import * as THREE from 'three'
 
 export interface TeamDecalMaterials {
   extra: THREE.Material[]
-  haloTip: THREE.Material
 }
 
 export function buildTeamDecals(
@@ -42,43 +39,6 @@ export function buildTeamDecals(
     m.receiveShadow = true
     group.add(m)
   }
-
-  const haloGeo = assets.geometry('livery/haloTip', () => {
-    const full = haloCurve()
-    const T0 = 0.42,
-      T1 = 0.58
-    const N = 44
-    const up = new THREE.Vector3(0, 1, 0)
-    const T = new THREE.Vector3(),
-      Nv = new THREE.Vector3(),
-      B = new THREE.Vector3()
-    const sections: THREE.Vector3[][] = []
-    for (let i = 0; i <= N; i++) {
-      const f = i / N
-      const t = T0 + f * (T1 - T0)
-      const grow = 0.0006 + 0.0024 * Math.pow(Math.sin(Math.PI * f), 0.4)
-      const p = full.getPointAt(t)
-      full.getTangentAt(t, T)
-      Nv.crossVectors(up, T).normalize()
-      B.crossVectors(T, Nv).normalize()
-      sections.push(
-        haloProfile(16, grow).map(
-          (q) =>
-            new THREE.Vector3(
-              p.x + Nv.x * q.x + B.x * q.y,
-              p.y + Nv.y * q.x + B.y * q.y,
-              p.z + Nv.z * q.x + B.z * q.y,
-            ),
-        ),
-      )
-    }
-    const g = loft(sections, { closed: true, caps: true })
-    g.computeVertexNormals()
-    return g
-  })
-  const halo = new THREE.Mesh(haloGeo, materials.haloTip)
-  halo.castShadow = true
-  group.add(halo)
 
   return group
 }

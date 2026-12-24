@@ -26,7 +26,6 @@ import { kerbStripe } from 'tinker-share/textures/road/kerbStripe'
 import { paintedLine } from 'tinker-share/textures/road/paintedLine'
 import { grass } from 'tinker-share/textures/terrain/grass'
 import { gravel } from 'tinker-share/textures/terrain/gravel'
-import { carbonFibre } from 'tinker-share/textures/materials/carbonFibre'
 import { fabric } from 'tinker-share/textures/materials/fabric'
 import { rubber } from 'tinker-share/textures/materials/rubber'
 import { brushedMetal } from 'tinker-share/textures/materials/brushedMetal'
@@ -327,7 +326,6 @@ export const fixedTextureJobs: TextureJob[] = [
   surface(kerbStripe, trackKerbs.flat, 'flat kerb'),
   surface(kerbStripe, trackKerbs.sausage, 'sausage kerb'),
   surface(paintedLine, surfaceOptions.lines, 'track lines'),
-  surface(carbonFibre, surfaceOptions.cockpitWeave, 'cockpit weave'),
   surface(fabric, surfaceOptions.cockpitKnit, 'cockpit knit'),
   surface(rubber, { scuff: 0.35 }, 'tyre rubber'),
   surface(

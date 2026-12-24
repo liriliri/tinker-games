@@ -97,7 +97,9 @@ function buildChassisGeometry(
     const rw = buildRearWing(D)
     add('carbon', rw.gloss)
     add('carbonMatte', rw.matte)
-    add('carbon', buildMirrors(D))
+    const mirrors = buildMirrors(D)
+    add('paint', mirrors.shells)
+    add('carbon', mirrors.supports)
 
     add('carbonMatte', buildFloor(D))
     add('carbonMatte', buildUnderbodyCloseout(D))
@@ -105,10 +107,9 @@ function buildChassisGeometry(
     add('carbonMatte', buildRearEnd(D))
     add('carbonMatte', buildFloorFences(D))
     add('carbonMatte', buildBargeboards(D))
-    add(
-      kit.inlet === 'vertical' ? 'paintSecondary' : 'carbonMatte',
-      buildHalo(D),
-    )
+    const halo = buildHalo(D)
+    add('paint', halo.paint)
+    add('cockpitTrim', halo.trim)
     const susp = buildSuspensionFairings(D)
     add('carbonMatte', susp.carbon)
 
@@ -129,9 +130,7 @@ function buildChassisGeometry(
 
     add('cockpitTrim', cockpit.trim)
     add('carbonMatte', cockpit.carbon)
-    if (D.extras) {
-      add('glass', buildMirrorGlass())
-    }
+    add('glass', buildMirrorGlass())
 
     const pipe = new THREE.CylinderGeometry(
       0.052,

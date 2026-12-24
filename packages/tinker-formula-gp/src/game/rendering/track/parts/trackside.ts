@@ -10,18 +10,7 @@ import {
   tecProBlockGeometry,
   tecProMaterial,
 } from 'tinker-share/models/environments/trackside/tecProBlock'
-import {
-  tyreBandGeometry,
-  tyreBandMaterial,
-} from 'tinker-share/models/environments/trackside/tyreBand'
-import {
-  tyreBeltGeometry,
-  tyreBeltMaterial,
-} from 'tinker-share/models/environments/trackside/tyreBelt'
-import {
-  tyreStackGeometry,
-  tyreWallMaterial,
-} from 'tinker-share/models/environments/trackside/tyreStack'
+import { tyreStackPart } from 'tinker-share/models/environments/trackside/tyreStack'
 import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 import { railMaps } from 'tinker-share/lib/models/surfaces'
@@ -66,6 +55,67 @@ const TECPRO_INSET = 0.56
 const TYRE_INSET = 0.56
 const TYRE_ROW_SPACING = 0.74
 const _railNext = new THREE.Vector3()
+
+const TYRE_DETAIL_DISTANCE = 18
+const TYRE_LOD_CHUNK_LENGTH = 8
+
+function addTyreLod(
+  parent: THREE.Group,
+  stacks: readonly THREE.Matrix4[],
+  bands?: { matrices: readonly THREE.Matrix4[]; colours: readonly number[] },
+) {
+  const lod = new THREE.LOD()
+  const bounds = new THREE.Box3()
+  const position = new THREE.Vector3()
+  for (const matrix of stacks) {
+    bounds.expandByPoint(position.setFromMatrixPosition(matrix))
+  }
+  bounds.getCenter(lod.position)
+
+  const localize = (matrices: readonly THREE.Matrix4[]) =>
+    matrices.map((matrix) =>
+      matrix
+        .clone()
+        .setPosition(position.setFromMatrixPosition(matrix).sub(lod.position)),
+    )
+  const localStacks = localize(stacks)
+  const shadow = { castShadow: true, receiveShadow: true }
+  const low = new THREE.Group()
+  const high = new THREE.Group()
+  const compact = tyreStackPart('compact')
+  const detailed = tyreStackPart(bands ? 'detailedUnpaintedTyres' : 'detailed')
+  low.add(
+    instancedMesh(compact.geometry, compact.material, localStacks, shadow),
+  )
+  high.add(
+    instancedMesh(detailed.geometry, detailed.material, localStacks, shadow),
+  )
+  if (bands) {
+    const band = tyreStackPart('band')
+    const paintedTyre = tyreStackPart('detailedPaintedTyre')
+    const options = { ...shadow, colours: bands.colours }
+    low.add(
+      instancedMesh(
+        band.geometry,
+        band.material,
+        localize(bands.matrices),
+        options,
+      ),
+    )
+    high.add(
+      instancedMesh(
+        paintedTyre.geometry,
+        paintedTyre.material,
+        localStacks,
+        options,
+      ),
+    )
+  }
+  lod.addLevel(high, 0)
+  lod.addLevel(low, TYRE_DETAIL_DISTANCE, 0.1)
+  high.visible = false
+  parent.add(lod)
+}
 
 /** Align a module to the same segment as the rail, including changes in setback. */
 function placeBarrierModule(
@@ -596,20 +646,22 @@ export const tracksidePart = {
     const group = new THREE.Group()
     group.name = 'TyreWalls'
 
-    const geo = assets.geometry('env/tyrestack/compact', () =>
-      tyreStackGeometry(true),
-    )
-    const mat = assets.material('env/tyrewall', tyreWallMaterial)
-    const beltGeo = assets.geometry('env/tyrebelt', tyreBeltGeometry)
-    const beltMat = assets.material('env/tyrebeltMat', tyreBeltMaterial)
+    const { geometry: beltGeo, material: beltMat } = tyreStackPart('belt')
 
-    const stacks: THREE.Matrix4[] = [],
-      belts: THREE.Matrix4[] = [],
+    const belts: THREE.Matrix4[] = [],
       beltCols: number[] = []
     const beltRng = makeRng(hashSeed('tyrebelt'))
     const BELT = [0xd8dbd6, 0x2f63b0, 0xc23a3c, 0xd8dbd6, 0x2f63b0]
     for (const side of [-1, 1]) {
+      let chunk = -1
+      let stacks: THREE.Matrix4[] = []
       for (let i = 0; i < n; i++) {
+        const nextChunk = Math.floor((i * c.step) / TYRE_LOD_CHUNK_LENGTH)
+        if (nextChunk !== chunk) {
+          if (stacks.length) addTyreLod(group, stacks)
+          stacks = []
+          chunk = nextChunk
+        }
         const ix = this._ci(i, side)
         if (this.corr.type[ix] !== TYRES) continue
         // A tyre wall is stacks touching, so fill each sample step end to end:
@@ -647,15 +699,9 @@ export const tracksidePart = {
           beltCols.push(_col.r, _col.g, _col.b)
         }
       }
+      if (stacks.length) addTyreLod(group, stacks)
     }
 
-    if (stacks.length) {
-      const inst = instancedMesh(geo, mat, stacks, {
-        castShadow: true,
-        receiveShadow: true,
-      })
-      group.add(inst)
-    }
     if (belts.length) {
       // `instanceColor`, not a custom attribute: the belt geometry's only vertex attribute is colour.
       const inst = instancedMesh(beltGeo, beltMat, belts, {
@@ -665,25 +711,16 @@ export const tracksidePart = {
       })
       group.add(inst)
     }
-    group.add(this._stagedTyres(geo, mat))
+    group.add(this._stagedTyres())
     return group
   },
-  _stagedTyres(
-    this: Environment,
-    geo: THREE.BufferGeometry,
-    mat: THREE.Material,
-  ): THREE.Group {
+  _stagedTyres(this: Environment): THREE.Group {
     const c = this.circuit
     const group = new THREE.Group()
     group.name = 'StagedTyres'
     const rng = makeRng(hashSeed('staged-tyres'))
 
-    const bandGeo = assets.geometry('env/tyreband', tyreBandGeometry)
-    const bandMat = assets.material('env/tyrebandMat', tyreBandMaterial)
     const BELT = [0x2a568f, 0x9e3335, 0xb9bcb8, 0xb3872a]
-    const stacks: THREE.Matrix4[] = [],
-      belts: THREE.Matrix4[] = [],
-      cols: number[] = []
     const PITCH = 88 // metres between clumps
     for (const side of [-1, 1]) {
       for (let s = 0; s < c.length; s += PITCH) {
@@ -696,6 +733,9 @@ export const tracksidePart = {
         const sm = c.samples[i]
         const q = this._faceTrack(sm, side, new THREE.Quaternion())
         const cell = Math.floor(rng() * BELT.length)
+        const stacks: THREE.Matrix4[] = []
+        const belts: THREE.Matrix4[] = []
+        const cols: number[] = []
         const rows = 2,
           per = 3 + Math.floor(rng() * 3)
         for (let r = 0; r < rows; r++) {
@@ -720,24 +760,8 @@ export const tracksidePart = {
             cols.push(_col.r, _col.g, _col.b)
           }
         }
+        addTyreLod(group, stacks, { matrices: belts, colours: cols })
       }
-    }
-    if (stacks.length) {
-      const inst = instancedMesh(geo, mat, stacks, {
-        name: 'StagedTyreStacks',
-        castShadow: true,
-        receiveShadow: true,
-      })
-      group.add(inst)
-    }
-    if (belts.length) {
-      const inst = instancedMesh(bandGeo, bandMat, belts, {
-        name: 'StagedTyreBands',
-        castShadow: true,
-        receiveShadow: true,
-        colours: cols,
-      })
-      group.add(inst)
     }
     return group
   },

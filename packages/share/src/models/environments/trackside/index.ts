@@ -11,8 +11,6 @@ export const debrisFencePost = withTracksideBarrierPreview(
 )
 export { tecProBlock } from './tecProBlock'
 export { tyreStack } from './tyreStack'
-export { tyreBelt } from './tyreBelt'
-export { tyreBand } from './tyreBand'
 export { grandstandModule } from './grandstandModule'
 export { grandstandScreen } from './grandstandScreen'
 export { startGantry } from './startGantry'

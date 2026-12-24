@@ -18,7 +18,6 @@ export interface CarMaterials extends TeamDecalMaterials {
   brakeDisc: THREE.MeshPhysicalMaterial
   brakeDuct: THREE.MeshPhysicalMaterial
   caliper: THREE.MeshPhysicalMaterial
-  haloTip: THREE.MeshPhysicalMaterial
   decal: THREE.MeshStandardMaterial
   extra: THREE.Material[]
   [key: string]:

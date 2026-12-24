@@ -239,18 +239,11 @@ export function createCarMaterials(
 
   const glass = envResponse(
     new THREE.MeshPhysicalMaterial({
-      color: 0x141c26,
-      roughness: 0.05,
-      metalness: 0.0,
-      transparent: true,
-      opacity: 0.55,
-      iridescence: 0.55,
-      iridescenceIOR: 1.35,
-      iridescenceThicknessRange: [120, 460],
-      clearcoat: 1,
-      clearcoatRoughness: 0.02,
-      depthWrite: false,
-      side: THREE.DoubleSide,
+      color: 0xb3c2cb,
+      roughness: 0.085,
+      metalness: 0.94,
+      clearcoat: 0.25,
+      clearcoatRoughness: 0.04,
     }),
     1.0,
     2.2,
@@ -313,24 +306,6 @@ export function createCarMaterials(
     1.25,
   )
 
-  const tipCoat = new THREE.Color(team.accent)
-  const tipMax = Math.max(tipCoat.r, tipCoat.g, tipCoat.b, 1e-4)
-  tipCoat.multiplyScalar(0.78 / tipMax).addScalar(0.03)
-
-  const haloTip = envResponse(
-    new THREE.MeshPhysicalMaterial({
-      color: tipCoat,
-      roughness: 0.46,
-      metalness: 0.22,
-      clearcoat: 1,
-      clearcoatRoughness: 0.06,
-      clearcoatNormalMap: flakeMetric,
-      clearcoatNormalScale: new THREE.Vector2(0.12, 0.12),
-    }),
-    0.88,
-    0.85,
-  )
-
   const decal = envResponse(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -363,7 +338,6 @@ export function createCarMaterials(
     brakeDisc,
     brakeDuct,
     caliper,
-    haloTip,
     decal,
 
     extra: [],

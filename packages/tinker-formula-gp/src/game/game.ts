@@ -701,6 +701,8 @@ export class Engine {
   private frameTimeSum = 0
   private frameCount = 0
   private selectedLivery = 0
+  private mirrorTarget?: THREE.WebGLRenderTarget
+  private readonly mirrorCamera = new THREE.PerspectiveCamera(18, 6, 0.4, 1500)
   private readonly hudRows: SessionRaceSnapshot['standings'] = []
   private readonly hudDots: CarDot[] = []
   readonly lifetime = new AbortController()
@@ -1112,7 +1114,7 @@ export class Engine {
       this.renderer.domElement.height / this.renderer.getPixelRatio(),
       this.lodEnabled,
     )
-    this.field.syncModelParts()
+    this.field.syncModelParts(alpha)
 
     this._updateWorldLod()
 
@@ -1232,9 +1234,64 @@ export class Engine {
     this.stats.castersGated = gated
   }
 
+  private updateMirrors(): void {
+    const model = this.player.model
+    const glass = model.materials.glass
+    const active = this.rig.mode === 'cockpit' && !this.rig.lookBack
+    if (!active) {
+      if (glass.emissiveMap) {
+        glass.emissiveMap = null
+        glass.emissive.setHex(0)
+        glass.envMapIntensity = 1
+        glass.needsUpdate = true
+      }
+      return
+    }
+    if (glass.emissiveMap && this.frame % 2) return
+
+    const target = (this.mirrorTarget ??= new THREE.WebGLRenderTarget(576, 96, {
+      type: THREE.HalfFloatType,
+    }))
+    const camera = this.mirrorCamera
+    const car = model.group
+    camera.position
+      .set(0, 0.94, 3.05)
+      .applyQuaternion(car.quaternion)
+      .add(car.position)
+    camera.rotation.set(-0.04, Math.PI, 0, 'YXZ')
+    camera.quaternion.premultiply(car.quaternion)
+
+    // Keep the glass out of its own render target and reuse the main shadows.
+    const visor = this.rig.interior?.visor
+    const visorVisible = visor?.visible
+    const carVisible = car.visible
+    const renderer = this.renderer
+    const previous = renderer.getRenderTarget()
+    const shadows = renderer.shadowMap.autoUpdate
+    try {
+      car.visible = false
+      if (visor) visor.visible = false
+      renderer.shadowMap.autoUpdate = false
+      renderer.setRenderTarget(target)
+      renderer.render(this.scene, camera)
+    } finally {
+      renderer.setRenderTarget(previous)
+      renderer.shadowMap.autoUpdate = shadows
+      car.visible = carVisible
+      if (visor) visor.visible = !!visorVisible
+    }
+    if (!glass.emissiveMap) {
+      glass.emissiveMap = target.texture
+      glass.emissive.setRGB(0.64, 0.64, 0.64)
+      glass.envMapIntensity = 0.05
+      glass.needsUpdate = true
+    }
+  }
+
   render(dt: number): void {
     const t0 = performance.now()
     this.renderer.info.reset()
+    this.updateMirrors()
     this.postfx.render(dt)
     this.stats.drawCalls = this.renderer.info.render.calls
     this.stats.triangles = this.renderer.info.render.triangles
@@ -1318,6 +1375,7 @@ export class Engine {
     this.ready = false
     this.lifetime.abort()
     if (window.FORMULA_ENGINE === this) delete window.FORMULA_ENGINE
+    this.mirrorTarget?.dispose()
     this.rig.dispose()
     window.removeEventListener('resize', this._onResize)
     this.input.dispose()

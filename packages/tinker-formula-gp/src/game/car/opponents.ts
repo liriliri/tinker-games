@@ -92,6 +92,7 @@ export interface OpponentCar {
   model: CarModel
   previousPosition: THREE.Vector3
   previousRotation: THREE.Quaternion
+  previousWheelSpin: number[]
   previousYaw: number
   previousSpeed: number
   ai: AIDriver | null
@@ -1017,6 +1018,7 @@ export class OpponentField {
         model,
         previousPosition: vehicle.position.clone(),
         previousRotation: vehicle.quaternion.clone(),
+        previousWheelSpin: vehicle.wheelSpin.slice(),
         previousYaw: vehicle.yaw,
         previousSpeed: vehicle.speed,
         ai,
@@ -1233,6 +1235,8 @@ export class OpponentField {
     for (const c of this.activeCars) {
       c.previousPosition.copy(c.vehicle.position)
       c.previousRotation.copy(c.vehicle.quaternion)
+      for (let i = 0; i < 4; i++)
+        c.previousWheelSpin[i] = c.vehicle.wheelSpin[i]
       c.previousYaw = c.vehicle.yaw
       c.previousSpeed = c.vehicle.speed
     }
@@ -1240,18 +1244,22 @@ export class OpponentField {
 
   syncModels(alpha = 1): void {
     this.syncModelTransforms(alpha)
-    this.syncModelParts()
+    this.syncModelParts(alpha)
+  }
+
+  private poseBlend(c: OpponentCar, alpha: number): number {
+    // Never interpolate across a teleport or a grid reset.
+    return alpha < 1 &&
+      c.previousPosition.distanceToSquared(c.vehicle.position) < 16
+      ? alpha
+      : 1
   }
 
   syncModelTransforms(alpha = 1): void {
     for (const c of this.activeCars) {
       const v = c.vehicle
       const m = c.model
-      // Never interpolate across a teleport or a grid reset.
-      const blend =
-        alpha < 1 && c.previousPosition.distanceToSquared(v.position) < 16
-          ? alpha
-          : 1
+      const blend = this.poseBlend(c, alpha)
       m.group.position.lerpVectors(c.previousPosition, v.position, blend)
       m.group.quaternion.slerpQuaternions(
         c.previousRotation,
@@ -1261,7 +1269,8 @@ export class OpponentField {
     }
   }
 
-  syncModelParts(): void {
+  syncModelParts(alpha = 1): void {
+    const wheelSpin = [0, 0, 0, 0]
     for (const c of this.activeCars) {
       if (!c.model.group.visible) continue
       const v = c.vehicle
@@ -1274,7 +1283,15 @@ export class OpponentField {
         m.setSteer(steer, v.controls.steer)
         m.driver.setGear(v.gear)
       }
-      m.setWheelSpin(v.wheelSpin)
+      const blend = this.poseBlend(c, alpha)
+      for (let i = 0; i < 4; i++) {
+        wheelSpin[i] = THREE.MathUtils.lerp(
+          c.previousWheelSpin[i],
+          v.wheelSpin[i],
+          blend,
+        )
+      }
+      m.setWheelSpin(wheelSpin)
       m.setSuspension(v.suspension)
       m.setDRS(v.drsBlend)
       const heat = clamp(

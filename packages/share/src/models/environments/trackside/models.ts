@@ -34,8 +34,6 @@ export default {
     preview: { yaw: -0.55, elevation: 0.28 },
   },
   tyreStack: { ...trackside, id: 'tyre-stack', name: 'Tyre Stack' },
-  tyreBelt: { ...trackside, id: 'tyre-belt', name: 'Tyre Belt' },
-  tyreBand: { ...trackside, id: 'tyre-band', name: 'Tyre Band' },
   grandstandModule: {
     ...trackside,
     id: 'grandstand-module',

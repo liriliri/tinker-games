@@ -279,7 +279,6 @@ export class CameraRig {
 
   lookBack = false
 
-  _scene: THREE.Object3D | null = null
   declare _carYaw: number
   declare _carPitch: number
   declare _carRoll: number
@@ -469,7 +468,6 @@ export class CameraRig {
     if (!K.interior || !inCockpit) {
       if (this.interior) {
         this.interior.bindDriver()
-        this.interior.group.visible = false
         this.interior.visor.visible = false
       }
       return
@@ -480,20 +478,13 @@ export class CameraRig {
       while (root.parent) root = root.parent
       if (!(root as THREE.Scene).isScene) return
       this.interior = new CockpitInterior()
-      this._scene = root
-      root.add(this.interior.group)
       root.add(this.interior.visor)
     }
     const it = this.interior
-    it.group.visible = true
     it.bindDriver(driver)
     it.update(dt, t.telemetry)
-    it.pose(t.position, t.quaternion)
     this.camera.updateMatrixWorld(true)
     it.poseVisor(this.camera, K.visor)
-    // Render mirrors here so the live pass fills the target before the frame
-    // samples it.
-    if (this._scene) it.renderMirror(this._scene, t.position, t.quaternion)
   }
 
   /** Release the cockpit prop; the rig owns no other GPU resources. */
@@ -502,7 +493,6 @@ export class CameraRig {
     this.camera.near = this.defaultNear
     this.camera.updateProjectionMatrix()
     if (this.interior) {
-      this.interior.group.removeFromParent()
       this.interior.visor.removeFromParent()
       this.interior.dispose()
       this.interior = null

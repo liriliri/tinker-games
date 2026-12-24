@@ -459,8 +459,8 @@ export class RaceSession {
           this.cars[carIndex],
           s,
           this.circuit.racingLineOffset(s),
-          22,
           1 / 60,
+          22,
         )
         this.state[carIndex].lastS = s
         this.state[carIndex].progress = s - this.circuit.length
@@ -602,6 +602,14 @@ export class RaceSession {
     const slow = clamp(remaining / 65, 0.1, 1)
     const leadSpeed = LEAD_PACE * ramp * slow
     f.dist = Math.min(total, f.dist + leadSpeed * dt)
+    if (f.dist >= total) {
+      this._placeOnGrid()
+      this.phase = 'grid'
+      this._gridTimer = 2.2
+      this.banner = 'grid'
+      this._say('grid', 'msgFieldFormed')
+      return
+    }
     const toGrid = total - f.dist
     const pole = c.gridSlot(0).s
     const spread = clamp(toGrid / 180, 0, 1)
@@ -621,25 +629,12 @@ export class RaceSession {
         Math.min(1, f.t)
       const blend = clamp((remaining - 20) / 140, 0, 1)
       const lat = lerp(slot.lateral, c.racingLineOffset(s) + weave, blend)
-      this._kinematic(
-        car,
-        s,
-        lat,
-        Math.max(0, leadSpeed - slotIndex * 0.02),
-        dt,
-      )
+      this._kinematic(car, s, lat, dt)
       st.lastS = car.vehicle.trackS
       st.progress = pole - c.length - toGrid - back
     })
 
     this.banner = 'formationLap'
-    if (f.dist >= total) {
-      this._placeOnGrid()
-      this.phase = 'grid'
-      this._gridTimer = 2.2
-      this.banner = 'grid'
-      this._say('grid', 'msgFieldFormed')
-    }
   }
 
   /** Integrating `1/v` along the AI speed profile gives the time to any point — the delta reference before a driver has set a lap. */
@@ -682,13 +677,18 @@ export class RaceSession {
     car: RaceCar,
     s: number,
     lateral: number,
-    speed: number,
     dt: number,
+    speedOverride?: number,
   ): void {
     const v = car.vehicle
     const c = this.circuit
     const sm = c.sampleAt(s)
+    _v.copy(v.position)
     c.pointAt(s, lateral, 0, v.position)
+    // The formation compresses into the grid. Each car rolls at its own
+    // travel speed, which can differ substantially from the leader's pace.
+    const speed =
+      speedOverride ?? _v.subVectors(v.position, _v).dot(sm.tangent) / dt
     v.yaw = Math.atan2(-sm.tangent.x, -sm.tangent.z)
     // `speed`/`speedKph` are getters over (u, v) — drive the body velocity.
     v.u = speed
@@ -699,7 +699,7 @@ export class RaceSession {
     const r = v.cfg.wheelRadius ?? 0.36
     for (let i = 0; i < 4; i++) {
       v.wheelOmega[i] = speed / r
-      v.wheelSpin[i] = (v.wheelSpin[i] + (speed / r) * dt) % (Math.PI * 2)
+      v.wheelSpin[i] += v.wheelOmega[i] * dt
       v.slipRatio[i] = 0
       v.slipAngle[i] = 0
     }
@@ -732,7 +732,7 @@ export class RaceSession {
     st.parkS = c.wrapS(-150 + Math.floor(st.index / 2) * 15)
     st.parkLat = -(c.halfWidth + 10.5)
     st.out = true
-    this._kinematic(car, st.parkS, st.parkLat, 0, 1 / 60)
+    this._kinematic(car, st.parkS, st.parkLat, 1 / 60, 0)
   }
 
   _syncActive() {

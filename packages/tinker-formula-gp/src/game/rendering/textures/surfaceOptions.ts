@@ -1,10 +1,7 @@
 import type { AsphaltOptions } from 'tinker-share/textures/road/asphalt'
 import type { KerbStripeOptions } from 'tinker-share/textures/road/kerbStripe'
 import { makeLookLUT } from 'tinker-share/lib/textures/lookLut'
-import {
-  controlWeaveOptions,
-  controlKnitOptions,
-} from 'tinker-share/models/vehicles/formula1'
+import { controlKnitOptions } from 'tinker-share/models/vehicles/formula1'
 
 export const trackAsphalt = {
   race: { size: 2048, wear: 0.24, coarse: 2.1, key: 'track/asphalt-race' },
@@ -37,7 +34,6 @@ export const surfaceOptions = {
   city: { stain: 0.4, key: 'city' },
   negativeKerb: { size: 512, stain: 0.6, key: 'track/neg-concrete' },
   lines: { size: 512, wear: 0.58, edgeDirt: 1, key: 'track/line-worn' },
-  cockpitWeave: controlWeaveOptions,
   cockpitKnit: controlKnitOptions,
 }
 

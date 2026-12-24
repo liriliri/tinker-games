@@ -1,8 +1,10 @@
 import * as T from 'three'
 import { canvas2d, canvasTexture } from '../../../../../lib/textures/canvas'
 import { assets } from '../assets'
-import { steeringGeometry } from './geometry'
-import { controlFabricSurface } from './surfaces'
+import { mergeGeometries } from '../../../../../lib/models/geometry'
+import { steeringGeometry, switches } from './geometry'
+import { carbonFibre } from '../../../../../textures/materials/carbonFibre'
+import { controlFabricSurface, controlWeaveOptions } from './surfaces'
 import type { DetailLevel } from '../types'
 
 export function steeringDisplay(gear: number) {
@@ -43,27 +45,50 @@ export function steeringDisplay(gear: number) {
   })
 }
 
-function rotaryLegend(): T.Mesh {
-  const map = assets.texture('controls/rotary-legend', () => {
-    const { c, x } = canvas2d(416, 48)
-    x.font = 'bold 26px monospace'
+function controlMarkings(): T.Mesh {
+  const map = assets.texture('controls/markings', () => {
+    const { c, x } = canvas2d(640, 192)
     x.textAlign = 'center'
     x.textBaseline = 'middle'
     x.fillStyle = '#d8dadd'
+    x.font = 'bold 32px monospace'
     for (const [i, label] of ['BBAL', 'DIFF', 'ERS'].entries())
-      x.fillText(label, 67 + i * 141, 25)
+      x.fillText(label, 320 + ((i - 1) * 0.044 * 640) / 0.13, 32)
+    for (const [i, [, , , left, right]] of switches.entries()) {
+      for (const [row, label] of [left, right].entries()) {
+        x.font = 'bold ' + (label.length === 1 ? 58 : 40) + 'px monospace'
+        x.fillText(label, i * 128 + 64, 96 + row * 64)
+      }
+    }
     return canvasTexture(c)
   })
-  const geometry = assets.geometry(
-    'controls/rotary-legend',
-    () => new T.PlaneGeometry(0.13, 0.015),
-  )
-  const legend = new T.Mesh(
+  const geometry = assets.geometry('controls/markings', () => {
+    const legend = new T.PlaneGeometry(0.13, 0.012)
+    legend.translate(0, -0.067, 0.017)
+    const parts = [legend]
+    for (const [i, [x, y, z]] of switches.entries()) {
+      for (const side of [-1, 1]) {
+        const cap = new T.PlaneGeometry(0.012, 0.006)
+        cap.translate(side * x, y, z + 0.0066)
+        const uv = cap.attributes.uv
+        for (let k = 0; k < uv.count; k++) {
+          uv.setXY(
+            k,
+            (i + uv.getX(k)) / 5,
+            (uv.getY(k) + (side < 0 ? 1 : 0)) / 3,
+          )
+        }
+        parts.push(cap)
+      }
+    }
+    const uv = legend.attributes.uv
+    for (let k = 0; k < uv.count; k++) uv.setY(k, (2 + uv.getY(k)) / 3)
+    return mergeGeometries(parts)
+  })
+  return new T.Mesh(
     geometry,
     new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
   )
-  legend.position.set(0, -0.071, 0.017)
-  return legend
 }
 
 export function createSteering(detail: DetailLevel) {
@@ -84,9 +109,13 @@ export function createSteering(detail: DetailLevel) {
   const root = new T.Mesh(geometry.body, material)
   root.name = 'steeringWheel'
   if (geometry.face && geometry.grips) {
+    const weave = carbonFibre.create(controlWeaveOptions)
     const face = new T.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.82,
+      normalMap: weave.normalMap,
+      normalScale: new T.Vector2(0.23, 0.23),
+      roughnessMap: weave.ormMap,
+      roughness: 0.95,
       metalness: 0.03,
     })
     const grips = new T.MeshStandardMaterial({
@@ -97,7 +126,7 @@ export function createSteering(detail: DetailLevel) {
     root.add(
       new T.Mesh(geometry.face, face),
       new T.Mesh(geometry.grips, grips),
-      rotaryLegend(),
+      controlMarkings(),
     )
   }
   const panel = new T.MeshBasicMaterial({
@@ -116,7 +145,7 @@ export function createSteering(detail: DetailLevel) {
   })
   const lights = new T.Mesh(
     assets.geometry('controls/lights', () => {
-      const g = new T.PlaneGeometry(0.11, 0.006, 15, 1).toNonIndexed()
+      const g = new T.PlaneGeometry(0.11, 0.004, 15, 1).toNonIndexed()
       const colors = new Float32Array(g.attributes.position.count * 3)
       const pos = g.attributes.position
       for (let i = 0; i < 15; i++) {

@@ -13,6 +13,15 @@ export const GRIP_Z = 0.014
 const black = 0x161921,
   silver = 0x929aa6
 
+// Centre, mounting depth and left/right cap markings.
+export const switches = [
+  [0.112, 0.061, 0.022, 'PIT', 'OT'],
+  [0.091, 0.061, 0.022, 'N', 'DRS'],
+  [0.076, 0.037, 0.015, 'R', 'OK'],
+  [0.076, 0.012, 0.015, '−', '+'],
+  [0.066, -0.027, 0.015, 'BB−', 'BB+'],
+] as const
+
 export function steeringAngle(turn: number) {
   return -turn * 1.55
 }
@@ -70,7 +79,7 @@ export function steeringGeometry(detail: DetailLevel) {
       .reverse()
       .map(([x, y]) => [-x, y]),
   ]
-  face.add(plate(loop, 0.024, 0.004).translate(0, 0, -0.013), 0x21252d)
+  face.add(plate(loop, 0.024, 0.004).translate(0, 0, -0.013), 0x292c30)
   parts.add(
     box(0.128, 0.079, 0.012, 0.006).translate(0, 0.036, 0.017),
     0x090d14,
@@ -81,7 +90,6 @@ export function steeringGeometry(detail: DetailLevel) {
   disk(0, 0, -0.067, 0.021, 0.007, 0x282e36)
   disk(0, 0, HUB_Z, 0.014, 0.003, 0x070910)
   for (const side of [-1, 1]) {
-    const x = side * GRIP_X
     const grip = [
       [0.112, -0.087, 0.005],
       [0.13, -0.054, 0.011],
@@ -94,26 +102,26 @@ export function steeringGeometry(detail: DetailLevel) {
     grips.add(
       tube(
         grip.map(([a, b, c]) => [a * side, b, c]),
-        0.017,
+        0.014,
         high ? 40 : low ? 5 : 24,
         high ? 16 : low ? 4 : 12,
       ),
-      0x24272e,
+      0x17191c,
     )
     grips.add(
       new T.SphereGeometry(
-        0.017,
+        0.014,
         high ? 12 : low ? 4 : 9,
         high ? 8 : low ? 3 : 6,
       ).translate(side * 0.112, -0.087, 0.005),
       black,
     )
     parts.add(
-      box(0.058, 0.034, 0.024, 0.009).translate(side * 0.105, -0.018, 0.004),
+      box(0.056, 0.026, 0.021, 0.007).translate(side * 0.105, -0.018, 0.004),
       black,
     )
     parts.add(
-      box(0.065, 0.034, 0.026, 0.011)
+      box(0.062, 0.028, 0.022, 0.008)
         .rotateZ(-side * 0.22)
         .translate(side * 0.1, 0.061, 0.011),
       0x242831,
@@ -137,77 +145,66 @@ export function steeringGeometry(detail: DetailLevel) {
       paddle.rotateY(-side * 0.16).translate(0, y, -0.053)
       face.add(paddle, 0x404651)
     }
-    const buttons = [
-      [0.115, 0.06, 0x39eabc],
-      [0.092, 0.057, 0xff443d],
-      [0.077, 0.038, 0x52adff],
-      [0.077, 0.012, 0xffc526],
-    ]
-    for (const [bx, by, color] of buttons) {
-      if (!low) disk(side * bx, by, 0.026, 0.0105, 0.009, 0x090b10)
-      disk(side * bx, by, 0.032, 0.0078, 0.006, color)
+    for (const [bx, by, z, left] of switches) {
+      const ring = left === 'PIT' ? (side < 0 ? 0xb24c3e : 0xb88c42) : 0x777d81
+      if (!low) disk(side * bx, by, z + 0.001, 0.0073, 0.004, 0x0c0e11)
+      disk(side * bx, by, z + 0.003, 0.006, 0.002, ring)
+      disk(side * bx, by, z + 0.005, 0.005, 0.003, 0x25292e)
     }
     if (!high) continue
-    for (const y of [-0.056, 0.035]) {
-      parts.add(
-        new T.TorusGeometry(0.017, 0.0016, 5, 18)
-          .rotateX(Math.PI / 2)
-          .translate(x, y, 0.013),
-        0x666b74,
-      )
-    }
     for (const y of [-0.047, 0.023]) {
-      const roller = new T.CylinderGeometry(0.009, 0.009, 0.026, 16)
-      parts.add(roller.translate(side * 0.089, y, 0.015), 0x929ba5)
+      const roller = new T.CylinderGeometry(0.006, 0.006, 0.022, 16)
+      parts.add(roller.translate(side * 0.089, y, 0.015), 0x52585d)
       for (let i = -3; i <= 3; i++)
         parts.add(
-          new T.TorusGeometry(0.009, 0.001, 3, 10)
+          new T.TorusGeometry(0.006, 0.00065, 4, 16)
             .rotateX(Math.PI / 2)
-            .translate(side * 0.089, y + 0.0035 * i, 0.015),
+            .translate(side * 0.089, y + 0.003 * i, 0.015),
           black,
         )
     }
     for (const y of [-0.068, 0.078])
       disk(side * 0.058, y, 0.017, 0.0026, 0.003, silver, 6)
-    disk(
-      side * 0.066,
-      -0.028,
-      0.02,
-      0.007,
-      0.009,
-      side > 0 ? 0xff753d : 0x54b8f7,
-    )
   }
   for (let i = -1; i <= 1; i++) {
     const x = i * 0.044
-    if (!low) disk(x, -0.044, 0.02, 0.018, 0.01, 0x101117)
-    disk(x, -0.044, 0.029, 0.014, 0.014, [0x1f85dd, 0xffb525, 0xe84743][i + 1])
-    disk(x, -0.044, 0.037, 0.01, 0.002, black)
+    if (!low) disk(x, -0.044, 0.016, 0.016, 0.003, 0x101215)
+    disk(x, -0.044, 0.021, 0.0115, 0.009, 0x484e55)
+    disk(x, -0.044, 0.026, 0.0095, 0.002, 0x15181b)
+    const angle = i * 0.52
     parts.add(
-      new T.BoxGeometry(0.004, 0.013, 0.003)
-        .rotateZ(i * 0.38)
-        .translate(x - i * 0.002, -0.038, 0.039),
-      0xedf2f7,
+      new T.BoxGeometry(0.0018, 0.007, 0.001)
+        .rotateZ(angle)
+        .translate(
+          x - Math.sin(angle) * 0.006,
+          -0.044 + Math.cos(angle) * 0.006,
+          0.0275,
+        ),
+      i === 0 ? 0xdbac58 : 0xe0e3e5,
     )
-    if (high)
-      for (let k = 0; k < 20; k++) {
-        const a = (k * Math.PI) / 10
-        const px = Math.sin(a),
-          py = Math.cos(a)
-        parts.add(
-          new T.BoxGeometry(0.0016, 0.003, 0.009)
-            .rotateZ(-a)
-            .translate(x + 0.014 * px, -0.044 + 0.014 * py, 0.029),
-          black,
+    if (!high) continue
+    for (let k = 0; k < 24; k++) {
+      const a = (k * Math.PI) / 12
+      const px = Math.sin(a)
+      const py = Math.cos(a)
+      parts.add(
+        new T.BoxGeometry(0.0013, 0.0016, 0.007)
+          .rotateZ(-a)
+          .translate(x + 0.0115 * px, -0.044 + 0.0115 * py, 0.021),
+        black,
+      )
+      const major = k % 3 === 0
+      parts.add(
+        new T.BoxGeometry(
+          major ? 0.0011 : 0.0006,
+          major ? 0.0028 : 0.0015,
+          0.0006,
         )
-        if (k % 2 === 0)
-          parts.add(
-            new T.BoxGeometry(0.0014, 0.003, 0.001)
-              .rotateZ(-a)
-              .translate(x + 0.017 * px, -0.044 + 0.017 * py, 0.026),
-            0xe8e9ec,
-          )
-      }
+          .rotateZ(-a)
+          .translate(x + 0.0144 * px, -0.044 + 0.0144 * py, 0.0176),
+        major ? 0xd4d7d9 : 0x81878c,
+      )
+    }
   }
   if (high)
     for (let k = 0; k < 10; k++) {
@@ -224,7 +221,7 @@ export function steeringGeometry(detail: DetailLevel) {
     }
   return {
     body: parts.finish(),
-    face: high ? face.finish() : undefined,
+    face: high ? metricUV(face.finish(), 0.055, 0.055) : undefined,
     grips: high ? metricUV(grips.finish(), 0.09, 0.09) : undefined,
   }
 }

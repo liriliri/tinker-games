@@ -1,8 +1,9 @@
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from '../../../../../lib/models/geometry'
 import { type BodySpec, skinPoint } from './body'
 import {
   WEAVE,
-  bodyLoft,
+  bodyUV,
   buildWingGeometry,
   matteUV,
   plateGeometry,
@@ -13,83 +14,132 @@ import {
 import type { DetailSpec } from './spec'
 import * as THREE from 'three'
 
-export function buildMirrors(D: DetailSpec): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = []
-  for (const side of [-1, 1]) {
-    const stalk: WingStation[] = []
-    for (let k = 0; k <= 4; k++) {
-      const t = k / 4
-      stalk.push({
-        x: side * (0.33 + t * 0.232),
-        zLE: -0.404 - t * 0.01,
-        y: 0.588 + t * 0.008,
-        chord: 0.115,
-        aoa: 0.06,
-      })
-    }
-    if (side < 0) stalk.reverse()
-    parts.push(
-      buildWingGeometry(stalk, {
-        profileN: 4,
-        thickness: 0.12,
-        camber: 0.02,
-      }),
-    )
+const MIRROR_Y = 0.707
+const ARM_Y = MIRROR_Y - 0.027
 
-    const pod = bodyLoft(
-      [
-        {
-          z: -0.454,
-          x: side * 0.568,
-          hw: 0.026,
-          yTop: 0.626,
-          yBot: 0.572,
-          nTop: 3,
-          nBot: 3,
-        },
-        {
-          z: -0.412,
-          x: side * 0.574,
-          hw: 0.036,
-          yTop: 0.636,
-          yBot: 0.564,
-          nTop: 4,
-          nBot: 4,
-        },
-        {
-          z: -0.366,
-          x: side * 0.574,
-          hw: 0.036,
-          yTop: 0.636,
-          yBot: 0.564,
-          nTop: 5,
-          nBot: 5,
-        },
-        {
-          z: -0.352,
-          x: side * 0.572,
-          hw: 0.032,
-          yTop: 0.632,
-          yBot: 0.568,
-          nTop: 5,
-          nBot: 5,
-        },
-      ],
-      D.extras ? 14 : 8,
-      { tile: WEAVE.carbon },
+// The outer end sweeps back toward the driver. Both pieces use the same local glass plane.
+function mountMirror(part: THREE.BufferGeometry, side: number) {
+  part.rotateY(-side * 0.36)
+  part.translate(side * 0.55, MIRROR_Y, -0.835)
+  return part
+}
+
+export function buildMirrors(D: BodySpec) {
+  const shells: THREE.BufferGeometry[] = []
+  const supports: THREE.BufferGeometry[] = []
+  for (const side of [-1, 1]) {
+    const shell = new RoundedBoxGeometry(
+      0.206,
+      0.068,
+      0.059,
+      D.extras ? 2 : 1,
+      0.016,
     )
-    parts.push(pod)
+    shell.translate(0, 0, -0.0295)
+    const { position, uv } = shell.attributes
+    for (let i = 0; i < position.count; i++) {
+      const taper = THREE.MathUtils.smoothstep(-position.getZ(i), 0.015, 0.059)
+      position.setX(i, position.getX(i) * (1 - taper * 0.16))
+      position.setY(i, position.getY(i) * (1 - taper * 0.46))
+      uv.setX(i, 0.25 - side * (0.12 + position.getY(i)))
+    }
+    shell.computeVertexNormals()
+    shells.push(mountMirror(shell, side))
+    const bezel = new RoundedBoxGeometry(0.196, 0.058, 0.012, 1, 0.006)
+    bezel.translate(0, 0, -0.002)
+    supports.push(matteUV(mountMirror(bezel, side)))
+    const arm: WingStation[] = [
+      { x: side * 0.255, y: ARM_Y, zLE: -0.942, chord: 0.08, aoa: 0 },
+      { x: side * 0.39, y: ARM_Y, zLE: -0.942, chord: 0.08, aoa: 0 },
+      {
+        x: side * 0.515,
+        y: MIRROR_Y - 0.008,
+        zLE: -0.913,
+        chord: 0.045,
+        aoa: 0,
+      },
+    ]
+    if (side < 0) arm.reverse()
+    supports.push(
+      buildWingGeometry(arm, { profileN: 5, thickness: 0.19, camber: 0.02 }),
+    )
+    // Sink the wide foot into the sloping tub and carry the top into the arm.
+    const postHeight = ARM_Y + 0.003 - 0.518
+    const post = new RoundedBoxGeometry(0.024, postHeight, 0.064, 1, 0.006)
+    const vertices = post.attributes.position
+    for (let i = 0; i < vertices.count; i++) {
+      const t = vertices.getY(i) / postHeight + 0.5
+      vertices.setX(
+        i,
+        vertices.getX(i) * (1.8 - t) + side * (0.224 + 0.055 * t),
+      )
+    }
+    post.translate(0, 0.518 + postHeight / 2, -0.906)
+    post.computeVertexNormals()
+    supports.push(matteUV(post))
+
+    // The inlet sits at a different depth and height on each chassis.
+    const footZ = D.pod[0].z + 0.045
+    const pod = stationAt(D.pod, footZ)
+    const foot = skinPoint(pod, side, Math.PI / 2)
+    const footY = foot.y - 0.012
+    const braceTop = MIRROR_Y - 0.017
+    const elbow = THREE.MathUtils.lerp(footY, braceTop, 0.55)
+    const brace = plateGeometry(
+      [
+        [footZ - 0.025, footY],
+        [footZ + 0.025, footY],
+        [-0.857, elbow],
+        [-0.86, braceTop],
+        [-0.882, braceTop],
+        [-0.879, elbow - 0.008],
+      ],
+      0.012,
+      {
+        bevel: 0.18,
+        curl: (y) =>
+          THREE.MathUtils.lerp(
+            foot.x,
+            side * 0.516,
+            (y - footY) / (braceTop - footY),
+          ),
+      },
+    )
+    supports.push(matteUV(brace))
   }
-  return mergeGeometries(parts)
+  return {
+    shells: bodyUV(mergeGeometries(shells)),
+    supports: mergeGeometries(supports),
+  }
 }
 
 export function buildMirrorGlass(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = []
   for (const side of [-1, 1]) {
-    const g = new THREE.PlaneGeometry(0.066, 0.062)
-    g.rotateY(Math.PI)
-    g.translate(side * 0.574, 0.6, -0.346)
-    parts.push(g)
+    const shape = new THREE.Shape()
+    shape.moveTo(-0.085, -0.025)
+    shape.lineTo(0.085, -0.025)
+    shape.quadraticCurveTo(0.094, -0.025, 0.094, -0.016)
+    shape.lineTo(0.094, 0.016)
+    shape.quadraticCurveTo(0.094, 0.025, 0.085, 0.025)
+    shape.lineTo(-0.085, 0.025)
+    shape.quadraticCurveTo(-0.094, 0.025, -0.094, 0.016)
+    shape.lineTo(-0.094, -0.016)
+    shape.quadraticCurveTo(-0.094, -0.025, -0.085, -0.025)
+    const glass = new THREE.ShapeGeometry(shape, 4)
+    const { position, uv } = glass.attributes
+    // The rear camera sees car-left on its right. Overlap the centre so
+    // a following car remains visible in both mirrors.
+    for (let i = 0; i < position.count; i++) {
+      const u = position.getX(i) / 0.188 + 0.5
+      uv.setXY(
+        i,
+        (side < 0 ? 1 : 0.57) - u * 0.57,
+        position.getY(i) / 0.05 + 0.5,
+      )
+    }
+    glass.translate(0, 0, 0.0045)
+    parts.push(mountMirror(glass, side))
   }
   return mergeGeometries(parts)
 }

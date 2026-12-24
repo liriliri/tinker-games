@@ -156,7 +156,7 @@ interface EnvironmentParts {
   _fencePosts(list: TracksidePost[]): THREE.InstancedMesh
   _tecpro(list: TecproPlacement[]): THREE.InstancedMesh
   _buildTyreWalls(): THREE.Group
-  _stagedTyres(geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Group
+  _stagedTyres(): THREE.Group
   _standModuleGeometry(): THREE.BufferGeometry
   _standPlacements(): StandPlacement[]
   _buildGrandstands(): THREE.Group

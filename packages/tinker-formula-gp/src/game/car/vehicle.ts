@@ -285,6 +285,8 @@ interface VehicleTelemetry {
 }
 
 const G = 9.81
+const LOW_SPEED_CONTACT_FADE = 4 // m/s
+const LOW_SPEED_CONTACT_DAMPING = 0.3 // per m/s of tread slip
 
 /** Expand per-axle values to the four wheels in [FL, FR, RL, RR] order. */
 function perWheel(front: number, rear: number): number[] {
@@ -1228,6 +1230,23 @@ export class Vehicle {
           const F = muDir * Fz * share
           fx = wx * F
           fy = -wy * F
+        }
+
+        // At parking speeds the relaxed slip can lag behind a wheel that has
+        // already spun up or slowed down. Dampen the current tread slip at
+        // the contact patch, with only the grip left after cornering.
+        const fade = Math.max(0, 1 - Math.abs(vLong) / LOW_SPEED_CONTACT_FADE)
+        if (fade > 0 && mu > 0) {
+          const lateralUse = fy / (mu * Fz)
+          const longGrip = mu * Fz * cfg.muLongBonus
+          const available =
+            longGrip * Math.sqrt(Math.max(0, 1 - lateralUse ** 2))
+          const limit = Math.max(Math.abs(fx), available)
+          fx = clamp(
+            fx - fade * LOW_SPEED_CONTACT_DAMPING * longGrip * slipSpeed,
+            -limit,
+            limit,
+          )
         }
       }
       this.tyreForceX[i] = fx
