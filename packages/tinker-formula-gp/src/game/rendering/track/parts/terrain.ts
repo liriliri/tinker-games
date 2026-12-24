@@ -1,6 +1,4 @@
-/**
- * Terrain, run-off, verge and service road: the ground the circuit sits on.
- */
+/** Terrain, run-off, verge and service road around the circuit. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { GRANDSTAND_WIDTH } from 'tinker-share/models/environments/trackside/grandstandModule'
@@ -14,15 +12,10 @@ import {
   seamlessFbm,
   ridged,
 } from 'tinker-share/lib/textures/noise'
-import {
-  mapsToMaterial,
-  setRepeat,
-  cloneMaps,
-} from 'tinker-share/lib/textures/surface'
+import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import {
-  type CorridorInfo,
   type EnvironmentCircuitNearest,
   type EnvironmentCircuitSample,
   type PaintBucket,
@@ -41,8 +34,10 @@ import {
   _v,
 } from '../environment/common'
 import { UP, VERGE, crossSlope, vergeDroop } from '../circuit/layout'
-import { ribbonGeometry, stripGeometry } from '../geometry'
+import { appendGridIndices, ribbonGeometry, stripGeometry } from '../geometry'
+import { tiledMaps } from '../materials'
 import { emptySample } from '../circuit/sample'
+import { boundsOfXZ } from '../../../../lib/bounds'
 
 import { turfGrade } from 'tinker-share/shaders/surfaces/turfGrade'
 import { SPONSORS, trackPaintTexture } from '../environment/textures'
@@ -96,8 +91,8 @@ export function sampleTerrainHeight(
 
 export const terrainPart = {
   /**
-   * Quaternion for a trackside object that must face the racing surface.
-   * Right-handed on both sides — see the header note.
+   * Quaternion for a trackside object that must face the racing surface;
+   * right-handed on both sides.
    */
 
   _faceTrack(
@@ -124,18 +119,10 @@ export const terrainPart = {
     )
   },
   _computeBounds(this: Environment): void {
-    let minX = Infinity,
-      maxX = -Infinity,
-      minZ = Infinity,
-      maxZ = -Infinity,
-      sumY = 0
-    for (const s of this.circuit.samples) {
-      minX = Math.min(minX, s.position.x)
-      maxX = Math.max(maxX, s.position.x)
-      minZ = Math.min(minZ, s.position.z)
-      maxZ = Math.max(maxZ, s.position.z)
-      sumY += s.position.y
-    }
+    const { minX, maxX, minZ, maxZ } = boundsOfXZ(
+      this.circuit.samples,
+      (s) => s.position,
+    )
     this.trackBox = { minX, maxX, minZ, maxZ }
     const pad = 300
     this.bounds = {
@@ -221,8 +208,7 @@ export const terrainPart = {
           (2 - clamp(br, 0.6, 1.4))
         gravelA[ix] =
           outside && corner && corner.gravel ? smoothstep(0.18, 0.55, sev) : 0
-        // Paved apron: only where the corner is a paved one, and it reaches
-        // as far as the run-off.
+        // Paved apron only where the corner is paved, reaching as far as the run-off.
         paintA[ix] =
           outside && corner && corner.paved ? smoothstep(0.06, 0.3, sev) : 0
         if (corner && corner.blue) paintA[ix] *= -1 // sign selects blue paint
@@ -284,24 +270,13 @@ export const terrainPart = {
       n,
     }
   },
-  corridorAt(this: Environment, s: number, side: number): CorridorInfo {
-    const ix = this._ci(this.circuit.sampleIndex(s), side)
-    const c = this.corr
-    return {
-      runoff: c.runoff[ix],
-      margin: c.margin[ix],
-      barrier: c.barrier[ix],
-      tail: c.tail[ix],
-      type: c.type[ix],
-    }
-  },
   _apron(this: Environment, ck: number): number {
     return clamp(ck / 16, 0, 1) * 0.5 + clamp((ck - 16) / 28, 0, 1) * 1.15
   },
   /**
-   * Ground height at a lateral offset from a sample. Matches
-   * `circuit._buildRoad` exactly out to the verge (±(hw + 1.1)) and continues
-   * smoothly beyond — that is what glues run-off and barriers to the road.
+   * Ground height at a lateral offset from a sample; matches `_buildRoad` exactly
+   * out to the verge (±(hw + 1.1)) and continues smoothly beyond, gluing run-off
+   * and barriers to the road.
    */
 
   _edgeY(this: Environment, sm: EnvironmentCircuitSample, lat: number): number {
@@ -315,16 +290,20 @@ export const terrainPart = {
       sm.position.y + camber - verge - this._apron(Math.max(0, a - (hw + 1.1)))
     )
   },
-  _vergeY(this: Environment, i: number, side: number, lat: number): number {
+  _vergeY(
+    this: Environment,
+    i: number,
+    side: number,
+    lat: number,
+    dropT?: number,
+  ): number {
     const ix = this._ci(i, side)
     const sm = this.circuit.samples[i]
     const inner = this.circuit.halfWidth + 1.15 + this.corr.runoff[ix]
     const outer = this.corr.barrier[ix] + this.corr.tail[ix]
-    const t = clamp(
-      (Math.abs(lat) - inner) / Math.max(0.5, outer - inner),
-      0,
-      1,
-    )
+    const t =
+      dropT ??
+      clamp((Math.abs(lat) - inner) / Math.max(0.5, outer - inner), 0, 1)
     return this._edgeY(sm, lat) - 0.015 - VERGE_DROP * t * t * t
   },
   sampleDrivingGround(
@@ -389,8 +368,8 @@ export const terrainPart = {
     }
   },
   /**
-   * Coarse (30 m) field of track-influenced elevation + distance to the track,
-   * so the fine terrain grid needs only a handful of `circuit.nearest` calls.
+   * Coarse 30 m field of track-influenced elevation and distance, so the fine
+   * terrain grid needs only a handful of `circuit.nearest` calls.
    */
 
   _buildBaseField(this: Environment): void {
@@ -478,9 +457,18 @@ export const terrainPart = {
   },
   terrainHeightAt(this: Environment, x: number, z: number): number {
     const f = this._sampleField(x, z)
+    if (f.d >= 150 && this.terrain)
+      return sampleTerrainHeight(this.terrain, x, z)
+    return this._analyticHeight(f, x, z)
+  },
+  _analyticHeight(
+    this: Environment,
+    f: { y: number; d: number },
+    x: number,
+    z: number,
+  ): number {
     if (f.d < 150)
       return this._carvedHeight(this.circuit.nearest(_v.set(x, 0, z)), x, z)
-    if (this.terrain) return sampleTerrainHeight(this.terrain, x, z)
     const blend = clamp((f.d - 150) / 260, 0, 1)
     return lerp(f.y - CARVE_DEPTH, f.y + this._relief(x, z), blend * blend)
   },
@@ -533,7 +521,7 @@ export const terrainPart = {
     const pos = new Float32Array(nx * nz * 3)
     const uv = new Float32Array(nx * nz * 2)
     const col = new Float32Array(nx * nz * 3)
-    const idx = []
+    const idx: number[] = []
 
     let pi = 0,
       ui = 0,
@@ -543,13 +531,7 @@ export const terrainPart = {
       for (let i = 0; i < nx; i++) {
         const x = ax[i]
         const f = this._sampleField(x, z)
-        let y
-        if (f.d < 150)
-          y = this._carvedHeight(this.circuit.nearest(_v.set(x, 0, z)), x, z)
-        else {
-          const blend = clamp((f.d - 150) / 260, 0, 1)
-          y = lerp(f.y - CARVE_DEPTH, f.y + this._relief(x, z), blend * blend)
-        }
+        const y = this._analyticHeight(f, x, z)
         pos[pi++] = x
         pos[pi++] = y
         pos[pi++] = z
@@ -573,28 +555,18 @@ export const terrainPart = {
           (((z * 0.0135) % 1) + 1) % 1,
           { freq: 9, octaves: 2, seed: 77 },
         )
-        // Vertex colour now carries VALUE ONLY; hue and saturation belong to
-        // the turf shader.
+        // Vertex colour carries value only; hue and saturation belong to the turf shader.
         const shade =
           (0.62 + patch * 0.48) * (0.8 + patch2 * 0.42) * (0.9 + patch3 * 0.18)
         const v = shade * lerp(0.96, 1.12, wild)
         const warm = lerp(1.0, 1.06, wild)
-        // The far field only loses contrast; the aerial-perspective pass in the
-        // shader takes the rest.
+        // The far field only loses contrast; the shader's aerial-perspective pass takes the rest.
         col[ci++] = lerp(v * warm, v * 0.86 + 0.13, far)
         col[ci++] = lerp(v, v * 0.86 + 0.13, far)
         col[ci++] = lerp(v * 0.97, v * 0.86 + 0.14, far)
       }
     }
-    for (let j = 0; j < nz - 1; j++) {
-      for (let i = 0; i < nx - 1; i++) {
-        const a = j * nx + i,
-          bb = a + 1,
-          c = a + nx,
-          d = c + 1
-        idx.push(a, c, bb, bb, c, d)
-      }
-    }
+    appendGridIndices(idx, nz, nx, 0, true)
 
     const g = ribbonGeometry(pos, uv, col, idx)
 
@@ -643,7 +615,7 @@ export const terrainPart = {
       col = [],
       blend = [],
       edge = [],
-      idx = []
+      idx: number[] = []
     let base = 0
 
     for (const side of [-1, 1]) {
@@ -666,8 +638,8 @@ export const terrainPart = {
           { freq: 6, octaves: 3, seed: 401 },
         )
         for (let cix = 0; cix < COLS; cix++) {
-          // Columns must run in order of increasing SIGNED lateral for the
-          // ground-ribbon winding rule (right x tangent = +up) to hold.
+          // Columns must run in increasing signed lateral for the ground-ribbon
+          // winding rule (right x tangent = +up) to hold.
           const t = side < 0 ? 1 - cix / (COLS - 1) : cix / (COLS - 1)
           const tt = Math.pow(t, 1.35)
           const lat = side * (hw + 1.15 + tt * w)
@@ -677,14 +649,10 @@ export const terrainPart = {
           uv.push(lat / 4, (r * c.step) / 4)
 
           /**
-           * COMMIT TO ONE MATERIAL. `gAmt` is low-pass filtered ten times along
-           * the arc, so a gravel corner fades in over a hundred metres, and
-           * every
-           * metre of that fade rendered as a 50/50 mix of blue-grey asphalt
-           * aggregate and warm beige gravel — two uncorrelated high-frequency
-           * noises interleaved at pixel scale. The mean is a reasonable warm
-           * grey
-           * (measured 96,91,84); the VARIANCE is what reads as pixel dirt.
+           * Commit to one material: `gAmt` is low-pass filtered ten times along
+           * the arc, so a gravel corner fades in over ~100 m. Mixing asphalt and
+           * gravel at pixel scale turns two uncorrelated high-frequency noises
+           * into visible pixel dirt.
            */
           const gravelHere = gAmt * smoothstep(0.3, 0.52, tt)
           const paintHere =
@@ -695,10 +663,8 @@ export const terrainPart = {
             (1 - smoothstep(0.2, 1.3, tt * w)) * (0.55 + 0.45 * macro)
           blend.push(gravelHere, paintHere, pAmt < 0 ? 1 : 0, scuff)
           /**
-           * ASTROTURF. Every modern circuit runs a 0.5-1 m synthetic green strip
-           * immediately outboard of the kerb; its absence is why the tarmac met
-           * the run-off as a drawn line. It lives here because this ribbon owns
-           * the first metre outboard.
+           * Astroturf: a 0.5-1 m synthetic green strip immediately outboard of
+           * the kerb, owned by this ribbon because it covers the first metre out.
            */
           const edgeM = tt * w
           const astro =
@@ -712,15 +678,7 @@ export const terrainPart = {
           col.push(shade * 1.02, shade, shade * 0.98)
         }
       }
-      for (let r = 0; r < rows - 1; r++) {
-        for (let cix = 0; cix < COLS - 1; cix++) {
-          const a = base + r * COLS + cix,
-            bb = a + 1,
-            d = a + COLS,
-            e = d + 1
-          idx.push(a, bb, d, bb, e, d)
-        }
-      }
+      appendGridIndices(idx, rows, COLS, base)
       base += rows * COLS
     }
 
@@ -728,12 +686,10 @@ export const terrainPart = {
     g.setAttribute('aBlend', new THREE.Float32BufferAttribute(blend, 4))
     g.setAttribute('aEdge', new THREE.Float32BufferAttribute(edge, 1))
 
-    const asphaltMaps = assets.get('env/runoffMaps', () =>
-      setRepeat(cloneMaps(asphalt.create(trackAsphalt.runoff)), 1, 1),
+    const asphaltMaps = tiledMaps('env/runoffMaps', () =>
+      asphalt.create(trackAsphalt.runoff),
     )
-    const gravelMaps = assets.get('env/gravelMaps', () =>
-      setRepeat(cloneMaps(gravel.create({})), 1, 1),
-    )
+    const gravelMaps = tiledMaps('env/gravelMaps', () => gravel.create({}))
 
     const mat = assets.material('env/runoff', () => {
       const m = new THREE.MeshStandardMaterial({
@@ -751,9 +707,8 @@ export const terrainPart = {
       m.onBeforeCompile = (shader) => {
         shader.uniforms.uGravelMap = { value: gravelMaps.map }
         shader.uniforms.uGravelNrm = { value: gravelMaps.normalMap }
-        // Run-off paint: dust, tyre rubber and two winters of UV. 0x37a04c was
-        // a
-        // display colour that vanished in the sun.
+        // Run-off paint: dust, tyre rubber and two winters of UV, so the green is
+        // muted rather than a bright display colour.
         shader.uniforms.uPaintA = { value: new THREE.Color(0x4a6b40) }
         shader.uniforms.uPaintB = { value: new THREE.Color(0x2f5580) }
         shader.uniforms.uAstro = { value: new THREE.Color(0x3f5c37) }
@@ -785,16 +740,8 @@ varying float vEdge;`,
   float gv = smoothstep( 0.42, 0.58, vBlend.x );
   vec3 gcol = texture2D( uGravelMap, vMapUv * ${K} ).rgb;
   gcol *= 0.90 + 0.34 * texture2D( uGravelMap, vMapUv * 0.29 ).g;
-  /**
-   * THE GRAVEL TRAP HAS TO SURVIVE ITS OWN MIP CHAIN. At 1.5 m worldSize the
-   * aggregate is gone by ~40 m and the trap renders as the flat untextured beige
-   * band logged against wide. The cure is structure at a wavelength the mip
-   * chain cannot reach: 25 m tonal blotches and drag ruts, sampled at a tiny
-   * uv scale so they are MAGNIFIED, never minified.
-   *
-   * Ruts run OUTWARD from the track, i.e. along lateral, i.e. along u — hence
-   * the 30:1 anisotropic scale.
-   */
+  // Gravel needs structure below the tile's mip range: ~25 m tonal blotches
+  // plus drag ruts along lateral (u), hence the 30:1 anisotropic scale.
   float gBlotch = texture2D( uGravelMap, vMapUv * vec2( 0.155, 0.135 ) ).r;
   float gRut = texture2D( uGravelMap, vMapUv * vec2( 0.14, 2.10 ) ).g;
   float gDrag = texture2D( uGravelMap, vMapUv * vec2( 0.10, 5.30 ) ).b;
@@ -836,8 +783,8 @@ varying float vEdge;`,
     return mesh
   },
   /**
-   * Mown grass verge from the run-off edge out past the barrier. Shares
-   * `_edgeY` with its neighbours and lands 2 cm proud of the terrain grid.
+   * Mown grass verge from the run-off edge out past the barrier; shares `_edgeY`
+   * with its neighbours and lands 2 cm proud of the terrain grid.
    */
 
   _buildVerge(this: Environment): THREE.Mesh {
@@ -848,7 +795,7 @@ varying float vEdge;`,
     const pos = [],
       uv = [],
       col = [],
-      idx = []
+      idx: number[] = []
     let base = 0
 
     for (const side of [-1, 1]) {
@@ -859,18 +806,17 @@ varying float vEdge;`,
         const ix = this._ci(i, side)
         const inner = hw + 1.15 + this.corr.runoff[ix]
         const outer = this.corr.barrier[ix] + this.corr.tail[ix]
-        // Mown in 41 m bands, so the stripe flips reflectance every 40 m — what
-        // a broadcast camera picks up.
+        // Mown in 41 m bands, so reflectance flips at that pitch, which broadcast
+        // cameras pick up.
         const stripe = 0.965 + 0.07 * (Math.floor(sm.s / 41) % 2)
         const macro = seamlessFbm(
           (((sm.position.x * 0.011) % 1) + 1) % 1,
           (((sm.position.z * 0.011) % 1) + 1) % 1,
           { freq: 6, octaves: 3, seed: 211 },
         )
-        // The verge must not end at exactly `barrier + tail` for the whole lap:
-        // a hard tonal cut with no terrain underneath in an irregular fringe.
-        // The
-        // fray only ever eats inward, so it can never cross the barrier.
+        // The verge must not end exactly at `barrier + tail` all lap, or a hard
+        // tonal cut leaves no terrain underneath in the fringe; `fray` only eats
+        // inward, so it can never cross the barrier.
         const fray =
           0.55 +
           2.5 *
@@ -884,14 +830,13 @@ varying float vEdge;`,
           const lat =
             side * (lerp(inner, outer, t) - fray * smoothstep(0.62, 1.0, t))
           _v.copy(sm.position).addScaledVector(sm.right, lat)
-          _v.y = this._edgeY(sm, lat) - 0.015 - VERGE_DROP * t * t * t
+          _v.y = this._vergeY(i, side, lat, t)
           pos.push(_v.x, _v.y, _v.z)
           uv.push(lat / 3, sm.s / 3)
           const dirt = 1 - smoothstep(0.0, 0.11, t)
           const shadowed = smoothstep(0.62, 1.0, t)
-          // Matched to the open field's own vertex-colour mean (~0.86). The
-          // verge used to sit ~13 % brighter, which put a hard bright band along
-          // the track.
+          // Matched to the open field's vertex-colour mean (~0.86); sitting ~13 %
+          // brighter put a hard bright band along the track.
           const shade =
             stripe *
             (0.7 + macro * 0.36) *
@@ -904,24 +849,11 @@ varying float vEdge;`,
           )
         }
       }
-      for (let r = 0; r < rows - 1; r++) {
-        for (let cix = 0; cix < COLS - 1; cix++) {
-          const a = base + r * COLS + cix,
-            bb = a + 1,
-            d = a + COLS,
-            e = d + 1
-          idx.push(a, bb, d, bb, e, d)
-        }
-      }
+      appendGridIndices(idx, rows, COLS, base)
       base += rows * COLS
     }
 
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
-    g.setIndex(idx)
-    g.computeVertexNormals()
+    const g = ribbonGeometry(pos, uv, col, idx)
 
     const mat = assets.material('env/verge', () =>
       turfGrade.apply(
@@ -969,7 +901,7 @@ varying float vEdge;`,
     const pos = [],
       uv = [],
       col = [],
-      idx = []
+      idx: number[] = []
     let base = 0
 
     for (const side of [-1, 1]) {
@@ -1007,28 +939,15 @@ varying float vEdge;`,
             col.push(sh * 1.02, sh, sh * 0.97)
           }
         }
-        for (let r = 0; r < run.length - 1; r++) {
-          for (let cix = 0; cix < COLS - 1; cix++) {
-            const a = b0 + r * COLS + cix,
-              bb = a + 1,
-              d = a + COLS,
-              e = d + 1
-            idx.push(a, bb, d, bb, e, d)
-          }
-        }
+        appendGridIndices(idx, run.length, COLS, b0)
         base += run.length * COLS
       }
     }
 
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
-    g.setIndex(idx)
-    g.computeVertexNormals()
+    const g = ribbonGeometry(pos, uv, col, idx)
 
-    const maps = assets.get('env/serviceMaps', () =>
-      setRepeat(cloneMaps(asphalt.create(trackAsphalt.service)), 1, 1),
+    const maps = tiledMaps('env/serviceMaps', () =>
+      asphalt.create(trackAsphalt.service),
     )
     const mat = assets.material(
       'env/serviceRoad',
@@ -1094,19 +1013,11 @@ varying float vEdge;`,
           _v.copy(sm.position).addScaledVector(sm.right, lat)
           _v.y = this._edgeY(sm, lat) + 0.012
           bucket.pos.push(_v.x, _v.y, _v.z)
-          // u must flip on the left-hand apron, or it gets mirror-image
-          // lettering.
+          // u must flip on the left-hand apron or the lettering is mirrored.
           bucket.uv.push(spot.side > 0 ? t : 1 - t, k ? 0 : 1)
         }
       }
-      for (let r = 0; r < ROWS - 1; r++) {
-        const a = b0 + r * 2,
-          bb = a + 1,
-          d = a + 2,
-          e = d + 1
-        if (spot.side > 0) bucket.idx.push(a, bb, d, bb, e, d)
-        else bucket.idx.push(a, d, bb, bb, d, e)
-      }
+      appendGridIndices(bucket.idx, ROWS, 2, b0, spot.side < 0)
       bucket.base += ROWS * 2
     }
 

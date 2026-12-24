@@ -31,12 +31,10 @@ export const C = {
 }
 
 /**
- * PANEL_R softens every corner the chamfer does not claim (3 px). PANEL_BLUR is
- * the backdrop blur in design px. PANEL_DIM is the brightness the backdrop is
- * knocked down to — that, not the ink alpha, gives white numerals contrast over
- * a sunlit sky. The world gets through as the PRODUCT `PANEL_DIM *
- * (1 - bodyAlpha)`: 0.62 x (1 - 0.63) = 23 % transmission, so raise one of the
- * pair and you must lower the other.
+ * PANEL_R (3 px) softens corners the chamfer does not claim; PANEL_BLUR is
+ * backdrop blur in design px. PANEL_DIM, not ink alpha, gives white numerals
+ * contrast over a sunlit sky: transmission is `PANEL_DIM * (1 - bodyAlpha)`,
+ * 0.62 x (1 - 0.63) = 23 %, so raising one means lowering the other.
  */
 export const PANEL_R = 3
 export const PANEL_BLUR = 6
@@ -67,6 +65,6 @@ export const approach = (
   dt: number,
 ): number => lerp(cur, target, 1 - Math.exp(-rate * dt))
 
-/** Narrowing guard that keeps the original `isFinite` semantics for numbers. */
+/** Narrowing guard preserving numeric `isFinite` semantics. */
 export const isFiniteNumber = (v: unknown): v is number =>
   isNum(v) && isFinite(v)

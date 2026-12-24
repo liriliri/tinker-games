@@ -1,4 +1,4 @@
-/** FORMULA GP — vehicle dynamics: a planar rigid body (surge / sway / yaw) coupled to a heave / pitch / roll model of the sprung mass over four unsprung masses, driven by Pacejka tyres with combined slip, a ground-effect aero map, a fuel-flow-limited V6 hybrid, a sequential box, a clutch-pack LSD, carbon brakes and tyre temperatures. INTEGRATION: `step(dt)` runs at the sim rate (1/60) and substeps at a fixed 240 Hz, with damper and tyre-carcass forces — the two stiff terms — integrated with implicit damping so the vertical model cannot ring or explode no matter how hard the car hits a kerb; FRAME (matches car/chassis.js): F = forward = (-sin psi, 0, -cos psi), R = right = (cos psi, 0, -sin psi), u = velocity along F, v = velocity along R, r = yaw rate (+ve = LEFT), steer angle delta > 0 turns the wheels to the RIGHT, wheel order is ALWAYS [FL, FR, RL, RR], and `vehicle.position` is the MODEL origin (what the renderer consumes) while the dynamics run at the real centre of gravity, `cgBehind` metres further back, so the car carries a proper 45/55 rearward weight split while the chassis mesh stays where chassis.js put it. */
+/** Vehicle dynamics: planar surge/sway/yaw body over a heave/pitch/roll sprung mass, with Pacejka combined-slip tyres, ground-effect aero, a fuel-limited V6 hybrid, LSD and brakes. Frame: F = (-sin psi, 0, -cos psi), R = (cos psi, 0, -sin psi); u runs along F, v along R, yaw rate r > 0 turns LEFT, steer delta > 0 turns RIGHT, wheels are always [FL, FR, RL, RR], and `position` is the model origin while dynamics run at the real CG `cgBehind` metres behind it (45/55 split). */
 
 import * as THREE from 'three'
 import { clamp, lerp } from 'tinker-share/lib/math'
@@ -10,14 +10,14 @@ interface PacejkaConfig {
   E: number
 }
 
-interface AssistsConfig {
+export interface AssistsConfig {
   traction: number
   abs: number
   stability: number
 }
 
 interface VehicleConfig {
-  // ---- mass and geometry ---------------------------------------------------
+  // ---- mass and geometry ----
   mass: number
   unsprungPerCorner: number
   inertiaYaw: number
@@ -37,7 +37,7 @@ interface VehicleConfig {
   wheelRadius: number
   wheelInertia: number
 
-  // ---- aerodynamics --------------------------------------------------------
+  // ---- aerodynamics ----
   rho: number
   clA: number
   cdA: number
@@ -56,7 +56,7 @@ interface VehicleConfig {
   dirtyAirBalance: number
   slipstreamDrag: number
 
-  // ---- suspension ----------------------------------------------------------
+  // ---- suspension ----
   springFront: number
   springRear: number
   bumpFront: number
@@ -72,7 +72,7 @@ interface VehicleConfig {
   tyreRateRear: number
   tyreDamping: number
 
-  // ---- tyres ---------------------------------------------------------------
+  // ---- tyres ----
   muFront: number
   muRear: number
   muLongBonus: number
@@ -95,10 +95,10 @@ interface VehicleConfig {
   tyrePressureOpt: number
   muBase: number
 
-  // ---- powertrain ceiling --------------------------------------------------
+  // ---- powertrain ceiling ----
   maxTorque: number
 
-  // ---- powertrain ----------------------------------------------------------
+  // ---- powertrain ----
   redline: number
   idleRpm: number
   shiftRpm: number
@@ -114,7 +114,7 @@ interface VehicleConfig {
   turboLag: number
   turboAntiLag: number
 
-  // ---- ERS -----------------------------------------------------------------
+  // ---- ERS ----
   ersPowerW: number
   ersCapacityJ: number
   ersDeployPerLapJ: number
@@ -122,13 +122,13 @@ interface VehicleConfig {
   ersHarvestPowerW: number
   mguHHarvestW: number
 
-  // ---- differential --------------------------------------------------------
+  // ---- differential ----
   diffPreload: number
   diffPowerRamp: number
   diffCoastRamp: number
   diffViscous: number
 
-  // ---- brakes --------------------------------------------------------------
+  // ---- brakes ----
   brakeTorqueFront: number
   brakeTorqueRear: number
   brakeBias: number
@@ -137,11 +137,11 @@ interface VehicleConfig {
   brakeFadeTemp: number
   brakeColdFactor: number
 
-  // ---- steering ------------------------------------------------------------
+  // ---- steering ----
   maxSteerAngle: number
   steerSpeedFalloff: number
 
-  // ---- surfaces ------------------------------------------------------------
+  // ---- surfaces ----
   kerbWidth: number
   kerbGrip: number
   runoffGrip: number
@@ -149,11 +149,11 @@ interface VehicleConfig {
   grassGrip: number
   roadRoughness: number
 
-  // ---- what the AI is allowed to BELIEVE about this car --------------------
+  // ---- what the AI is allowed to BELIEVE about this car ----
   aeroEffectiveProfile: number
   gripEffectiveProfile: number
 
-  // ---- assists (default: medium) -------------------------------------------
+  // ---- assists (default: medium) ----
   assists: AssistsConfig
 }
 
@@ -188,11 +188,6 @@ interface VehicleWake {
   tow: number
 }
 
-interface VehiclePose {
-  position: THREE.Vector3
-  quaternion: THREE.Quaternion
-}
-
 export interface VehicleCircuitSample {
   tangent: THREE.Vector3
   banking: number
@@ -213,7 +208,7 @@ export type VehicleGroundProbe = (
   out: VehicleGroundSample,
 ) => void
 
-interface VehicleNearestResult {
+export interface TrackOffset {
   s: number
   lateral: number
 }
@@ -229,13 +224,12 @@ export interface VehicleCircuit {
     out?: THREE.Vector3,
   ): THREE.Vector3
   wrapS(s: number): number
-  nearest(position: THREE.Vector3, hintS?: number): VehicleNearestResult
+  nearest(position: THREE.Vector3, hintS?: number): TrackOffset
 }
 
 interface VehicleOptions {
   circuit?: VehicleCircuit | null
   config?: VehicleConfigInput
-  id?: number
   groundProbe?: VehicleGroundProbe
 }
 
@@ -297,7 +291,7 @@ interface VehicleTelemetry {
 
 const G = 9.81
 
-/** The four wheels, front pair then rear pair: one value per axle. */
+/** Expand per-axle values to the four wheels in [FL, FR, RL, RR] order. */
 function perWheel(front: number, rear: number): number[] {
   return [front, front, rear, rear]
 }
@@ -305,7 +299,7 @@ const PLAYER_STEER_LATERAL_ACCEL = 22 // m/s², reference for the steering envel
 const PLAYER_STEER_UNDERSTEER = 0.00065 // s²/m, allowance for tyre slip
 
 const DEFAULT_CONFIG: VehicleConfig = {
-  // ---- mass and geometry ---------------------------------------------------
+  // ---- mass and geometry ----
   mass: 852, // kg, car + driver + mid-stint fuel
   unsprungPerCorner: 20, // kg — wheel, tyre, upright, brake, half the links
   inertiaYaw: 1150, // kg m^2
@@ -318,16 +312,15 @@ const DEFAULT_CONFIG: VehicleConfig = {
   trackFront: 1.62,
   trackRear: 1.56,
   cgHeight: 0.285,
-  rollCentreFront: 0.03, // very low, as on a real F1 car
+  rollCentreFront: 0.03,
   rollCentreRear: 0.065,
   antiDive: 0.22, // fraction of front load transfer taken by the links
   antiSquat: 0.32,
   wheelRadius: 0.36, // unloaded
   wheelInertia: 1.45, // kg m^2 incl. disc, upright and driveshaft share
 
-  // ---- aerodynamics --------------------------------------------------------
-  // F = 0.5 rho C v^2. clA ~ 4.9 / cdA ~ 1.28 gives ~5 g at 300 km/h and a ~335
-  // km/h terminal speed on the available power — both F1-realistic.
+  // ---- aerodynamics ----
+  // F = 0.5 rho C v^2; clA ~ 4.9 and cdA ~ 1.28 give ~5 g at 300 km/h and ~335 km/h terminal speed on the available power.
   rho: 1.225,
   clA: 4.9,
   cdA: 1.28,
@@ -346,7 +339,7 @@ const DEFAULT_CONFIG: VehicleConfig = {
   dirtyAirBalance: 0.055, // front wing suffers most -> understeer
   slipstreamDrag: 0.3,
 
-  // ---- suspension ----------------------------------------------------------
+  // ---- suspension ----
   springFront: 260000, // N/m at the wheel
   springRear: 190000,
   bumpFront: 7000, // Ns/m at the wheel
@@ -362,7 +355,7 @@ const DEFAULT_CONFIG: VehicleConfig = {
   tyreRateRear: 240000,
   tyreDamping: 2200,
 
-  // ---- tyres ---------------------------------------------------------------
+  // ---- tyres ----
   muFront: 1.64,
   muRear: 1.7, // wider rear slick
   muLongBonus: 1.06, // longitudinal grip exceeds lateral slightly
@@ -385,10 +378,10 @@ const DEFAULT_CONFIG: VehicleConfig = {
   tyrePressureOpt: 1.85,
   muBase: 1.0, // global grip scale
 
-  // ---- powertrain ceiling --------------------------------------------------
+  // ---- powertrain ceiling ----
   maxTorque: 605,
 
-  // ---- powertrain ----------------------------------------------------------
+  // ---- powertrain ----
   redline: 15000,
   idleRpm: 4200,
   shiftRpm: 14600,
@@ -404,7 +397,7 @@ const DEFAULT_CONFIG: VehicleConfig = {
   turboLag: 0.34, // spool time constant, seconds
   turboAntiLag: 0.09, // with the MGU-H spinning the compressor
 
-  // ---- ERS -----------------------------------------------------------------
+  // ---- ERS ----
   ersPowerW: 120000, // MGU-K, regulation limit
   ersCapacityJ: 4.0e6,
   ersDeployPerLapJ: 4.0e6,
@@ -412,13 +405,13 @@ const DEFAULT_CONFIG: VehicleConfig = {
   ersHarvestPowerW: 120000,
   mguHHarvestW: 45000, // from exhaust energy, straight to the battery
 
-  // ---- differential --------------------------------------------------------
+  // ---- differential ----
   diffPreload: 90, // Nm
   diffPowerRamp: 0.52, // fraction of drive torque available as lock
   diffCoastRamp: 0.24,
   diffViscous: 22, // Nm per rad/s of cross-axle speed difference
 
-  // ---- brakes --------------------------------------------------------------
+  // ---- brakes ----
   brakeTorqueFront: 11000, // Nm across the axle at full pedal, hot
   brakeTorqueRear: 7000,
   brakeBias: 0.585,
@@ -427,11 +420,11 @@ const DEFAULT_CONFIG: VehicleConfig = {
   brakeFadeTemp: 1020,
   brakeColdFactor: 0.55,
 
-  // ---- steering ------------------------------------------------------------
+  // ---- steering ----
   maxSteerAngle: 0.32, // radians at the road wheel
   steerSpeedFalloff: 0.55,
 
-  // ---- surfaces ------------------------------------------------------------
+  // ---- surfaces ----
   kerbWidth: 1.15,
   kerbGrip: 0.86,
   runoffGrip: 0.88,
@@ -439,12 +432,12 @@ const DEFAULT_CONFIG: VehicleConfig = {
   grassGrip: 0.44,
   roadRoughness: 1.0, // scales the baked bump profile
 
-  // ---- what the AI is allowed to BELIEVE about this car ---------------------
-  // Calibration for `corneringLimit()` only, fitted to a constant-speed
+  // ---- what the AI is allowed to BELIEVE about this car ----
+  // Calibration for `corneringLimit()` only, fitted to sustained cornering rather than peak aero and grip.
   aeroEffectiveProfile: 0.24, // fraction of `clA` the car really makes in a corner
   gripEffectiveProfile: 0.8, // fraction of the closed-form axle-average mu
 
-  // ---- assists (default: medium) -------------------------------------------
+  // ---- assists (default: medium) ----
   assists: { traction: 0.5, abs: 0.5, stability: 0.35 },
 }
 
@@ -479,7 +472,7 @@ function mf(rho: number, k: MfCalibration): number {
   return rawMF(rho * k.peakX, k.B, k.C, k.E) * k.inv
 }
 
-// straight-line "shimmer" deterministic and allocation-free at 240 Hz.
+// Deterministic road profile for straight-line shimmer; allocation-free at 240 Hz.
 
 const BUMP_NODES = 512 // along the lap, ~ every 9 m on a 4.5 km circuit
 const BUMP_BANDS = 8 // across the track
@@ -491,6 +484,10 @@ const BUMP_TABLE: Float32Array = (() => {
 })()
 
 const wrapIndex = (i: number, n: number): number => ((i % n) + n) % n
+
+function gearRpm(wheelOmega: number, ratio: number): number {
+  return (Math.abs(wheelOmega * ratio) * 60) / (2 * Math.PI)
+}
 
 function bumpAt(sNorm: number, band: number): number {
   const x = sNorm * BUMP_NODES
@@ -613,7 +610,6 @@ const _surf = new THREE.Vector3()
 export class Vehicle {
   circuit: VehicleCircuit | null | undefined
   cfg: VehicleConfig
-  id: number
 
   af!: number
   ar!: number
@@ -623,7 +619,6 @@ export class Vehicle {
   cornerZ!: number[]
   springRate!: number[]
   tyreRate!: number[]
-  arbRate!: number[]
   muNominal!: number[]
   loadRef!: number[]
   staticLoad!: number[]
@@ -632,7 +627,6 @@ export class Vehicle {
 
   position: THREE.Vector3
   quaternion: THREE.Quaternion
-  pose: VehiclePose
   _cg: THREE.Vector3
 
   yaw = 0
@@ -728,12 +722,7 @@ export class Vehicle {
   _halfWidth: number | undefined = undefined
   _kerbFade = 0
 
-  constructor({
-    circuit,
-    config = {},
-    id = 0,
-    groundProbe,
-  }: VehicleOptions = {}) {
+  constructor({ circuit, config = {}, groundProbe }: VehicleOptions = {}) {
     this.groundProbe = groundProbe
     this.circuit = circuit
     this.cfg = { ...DEFAULT_CONFIG, ...config } as VehicleConfig
@@ -741,13 +730,10 @@ export class Vehicle {
       ...DEFAULT_CONFIG.assists,
       ...(config.assists ?? {}),
     }
-    this.id = id
-
     this._deriveGeometry()
 
     this.position = new THREE.Vector3() // model origin, world
     this.quaternion = new THREE.Quaternion()
-    this.pose = { position: this.position, quaternion: this.quaternion }
     this._cg = new THREE.Vector3() // real CG, world
 
     this.rpm = this.cfg.idleRpm
@@ -765,10 +751,10 @@ export class Vehicle {
 
   _deriveGeometry(): void {
     const c = this.cfg
-    this.af = c.frontAxle + c.cgBehind // 1.98
-    this.ar = c.rearAxle - c.cgBehind // 1.62
+    this.af = c.frontAxle + c.cgBehind
+    this.ar = c.rearAxle - c.cgBehind
     c.wheelbase = this.af + this.ar
-    this.frontMassFraction = this.ar / c.wheelbase // 0.45
+    this.frontMassFraction = this.ar / c.wheelbase
 
     this.sprungMass = c.mass - 4 * c.unsprungPerCorner
     this.cornerX = [
@@ -780,7 +766,6 @@ export class Vehicle {
     this.cornerZ = [this.af, this.af, -this.ar, -this.ar]
     this.springRate = perWheel(c.springFront, c.springRear)
     this.tyreRate = perWheel(c.tyreRateFront, c.tyreRateRear)
-    this.arbRate = perWheel(c.arbFront, c.arbRear)
     this.muNominal = perWheel(c.muFront, c.muRear)
     this.loadRef = perWheel(c.loadRefFront, c.loadRefRear)
 
@@ -795,8 +780,7 @@ export class Vehicle {
     this.tyreStatic = this.staticLoad.map((f, i) => f / this.tyreRate[i])
   }
 
-  // -- lifecycle -------------------------------------------------------------
-
+  // ---- lifecycle ----
   reset({
     s = 0,
     lateral = 0,
@@ -865,8 +849,7 @@ export class Vehicle {
     this.setControls(controls)
     const speed = this.speed
     const speedSquared = speed * speed
-    // Convert a lateral acceleration target into a road-wheel angle. The
-    // wheelbase term leaves full steering lock available at low speed.
+    // Convert a lateral-acceleration target into a road-wheel angle; the wheelbase term keeps full lock available at low speed.
     const playerLock = Math.atan(
       PLAYER_STEER_LATERAL_ACCEL *
         (this.cfg.wheelbase / Math.max(1, speedSquared) +
@@ -921,9 +904,8 @@ export class Vehicle {
     return this.controls.steer * this.steerLock(this.speed)
   }
 
-  // -- integration -----------------------------------------------------------
-
-  /** Advance the simulation. `dt` is the sim step (1/60); internally the model runs at a fixed 240 Hz so tyre relaxation, wheel spin and the suspension stay well inside their stability limits. */
+  // ---- integration ----
+  /** Advance the simulation; `dt` is the sim step (1/60) and the model substeps at a fixed 240 Hz. Damper and tyre-carcass forces are integrated implicitly so the vertical model cannot ring or explode on kerbs. */
   step(dt: number): void {
     if (!(dt > 0)) return
     const n = clamp(Math.round(dt * 240), 1, 8)
@@ -951,7 +933,7 @@ export class Vehicle {
     this._slope = Math.asin(clamp(sm.tangent.y, -1, 1))
     this._curvature = sm.curvature
     this._halfWidth = c.halfWidth
-    // Does this part of the circuit have kerbs? circuit.js lays them wherever
+    // Kerbs fade in with curvature so straights get none; circuit.js lays them on the same corners.
     this._kerbFade = clamp((Math.abs(sm.curvature) - 0.0038) / 0.004, 0, 1)
   }
 
@@ -1088,13 +1070,12 @@ export class Vehicle {
     return out
   }
 
-  // -- the 240 Hz core -------------------------------------------------------
-
+  // ---- the 240 Hz core ----
   _substep(h: number): void {
     const cfg = this.cfg
     const m = cfg.mass
 
-    // ---- where each wheel sits on the road ---------------------------------
+    // ---- where each wheel sits on the road ----
     const dyaw = this._wrapAngle(this.yaw - (this._trackHeading ?? this.yaw))
     const cy = Math.cos(dyaw),
       sy = Math.sin(dyaw)
@@ -1120,16 +1101,13 @@ export class Vehicle {
     }
     this.kerbContact = kerbTouch
 
-    // ---- aerodynamics ------------------------------------------------------
     this._aero(h)
 
-    // ---- vertical model ----------------------------------------------------
     this._vertical(h)
 
-    // ---- powertrain --------------------------------------------------------
     const driveTorque = this._powertrain(h)
 
-    // ---- tyres and wheels --------------------------------------------------
+    // ---- tyres and wheels ----
     const delta = this.steerAngle()
     let sumFx = 0,
       sumFy = 0,
@@ -1203,7 +1181,7 @@ export class Vehicle {
       this.tyreForceX[i] = fx
       this.tyreForceY[i] = fy
 
-      // ---- wheel rotation --------------------------------------------------
+      // ---- wheel rotation ----
       let torque = -fx * re
       if (!front) torque += driveTorque * 0.5 + diffTorque * (i === 2 ? 1 : -1)
       torque -=
@@ -1222,7 +1200,7 @@ export class Vehicle {
       this.lockup[i] =
         clamp(-kappa * (vLong < 0 ? -1 : 1) - 0.12, 0, 1) * (bt > 50 ? 1 : 0)
 
-      // ---- resolve into the body frame -------------------------------------
+      // ---- resolve into the body frame ----
       const bfx = fx * cd - fy * sd
       const bfy = fx * sd + fy * cd
       sumFx += bfx
@@ -1236,7 +1214,7 @@ export class Vehicle {
       this._thermal(i, h, fx, fy, vLong, omega * re, vLat, bt)
     }
 
-    // ---- resistances -------------------------------------------------------
+    // ---- resistances ----
     sumFx -= this._drag
     const resistance = surfaceDrag / Math.max(3, this.speed)
     sumFx -= resistance * this.u
@@ -1248,11 +1226,11 @@ export class Vehicle {
       sumFx -= m * G * Math.sin(this._slope ?? 0)
     }
 
-    // ---- electronic stability control --------------------------------------
+    // ---- electronic stability control ----
     const stability = this._stability(delta)
     if (!this.airborne) sumMz += stability * averageGrip
 
-    // ---- rigid-body update -------------------------------------------------
+    // ---- rigid-body update ----
     const ax = sumFx / m // body-frame accel
     const ay = sumFy / m
     this.u += (ax - this.v * this.yawRate) * h
@@ -1267,7 +1245,7 @@ export class Vehicle {
       this.v *= 0.5
     }
 
-    // camera, so they must be the real accelerations, not the derivatives of u/v.
+    // Smooth the real body-frame accelerations for the HUD and camera rather than differentiating u and v.
     const blend = 1 - Math.exp(-h * 22)
     this.gLong = lerp(this.gLong, ax / G, blend)
     this.gLat = lerp(this.gLat, ay / G, blend)
@@ -1281,7 +1259,7 @@ export class Vehicle {
       blend,
     )
 
-    // ---- move --------------------------------------------------------------
+    // ---- move ----
     _F.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw))
     _R.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
     this._cg.addScaledVector(_F, this.u * h).addScaledVector(_R, this.v * h)
@@ -1295,8 +1273,7 @@ export class Vehicle {
     }
   }
 
-  // -- aerodynamics ----------------------------------------------------------
-
+  // ---- aerodynamics ----
   _aero(h: number): void {
     const cfg = this.cfg
     const drsOpen =
@@ -1361,8 +1338,7 @@ export class Vehicle {
     return clamp(gain * stall, 0.55, 1.55)
   }
 
-  // -- vertical model --------------------------------------------------------
-
+  // ---- vertical model ----
   _vertical(h: number): void {
     const cfg = this.cfg
     const ms = this.sprungMass
@@ -1498,8 +1474,7 @@ export class Vehicle {
     )
   }
 
-  // -- powertrain ------------------------------------------------------------
-
+  // ---- powertrain ----
   _driveRatio(gear = this.gear): number {
     const { gearRatios, finalDrive } = this.cfg
     return (gear < 0 ? -gearRatios[0] : gearRatios[gear - 1]) * finalDrive
@@ -1508,11 +1483,11 @@ export class Vehicle {
   _gearedRpm(gear: number = this.gear): number {
     const ratio = this._driveRatio(gear)
     const rearOmega = (this.wheelOmega[2] + this.wheelOmega[3]) * 0.5
-    return (Math.abs(rearOmega * ratio) * 60) / (2 * Math.PI)
+    return gearRpm(rearOmega, ratio)
   }
 
   _roadRpm(gear: number = this.gear): number {
-    // actually roll on ~0.345 m, and that 4.5 % disagreement left the gearbox
+    // Tyres actually roll on ~0.345 m rather than the 0.36 m unloaded radius, a 4.5% disagreement the gearing ignores.
     const sr = Math.max(0, this.slipRatio[2], this.slipRatio[3])
     return this._gearedRpm(gear) / (1 + sr)
   }
@@ -1521,10 +1496,7 @@ export class Vehicle {
     const cfg = this.cfg
     const wheelOmega = speed / cfg.wheelRadius
     for (let g = 1; g <= cfg.gearRatios.length; g++) {
-      const rpm =
-        (wheelOmega * cfg.gearRatios[g - 1] * cfg.finalDrive * 60) /
-        (2 * Math.PI)
-      if (rpm < cfg.shiftRpm) return g
+      if (gearRpm(wheelOmega, this._driveRatio(g)) < cfg.shiftRpm) return g
     }
     return cfg.gearRatios.length
   }
@@ -1537,17 +1509,13 @@ export class Vehicle {
       clamp(this.controls.throttle, 0, 1) *
       (reversing ? clamp((8 - this.speed) / 2, 0, 1) : 1)
 
-    // 0, so the wheels never turn, so `geared` stays 0. Measured before the
-    // fix: bit-identical — `lock` saturates at 1 above ~35 km/h) or a
-    // throttle-fed
+    // Clutch locks once geared rpm clears idle (~35 km/h); below that it is throttle-fed through a speed ramp (full by 9 m/s) so launch torque cannot smoke the rears.
     const geared = this._gearedRpm()
     const lock = clamp(
       (geared - cfg.idleRpm * 0.55) / (cfg.idleRpm * 0.5),
       0,
       1,
     )
-    // feeding a clutch does. Measured without the ramp: 0.62 of ~600 Nm through
-    // car smoked its rears at 15 km/h.
     const rolling = clamp(this.speed / 9, 0, 1)
     const clutch = Math.max(lock, throttle * (0.22 + 0.42 * rolling))
     const target = Math.max(cfg.idleRpm * (throttle > 0.2 ? 1 : 0.86), geared)
@@ -1611,7 +1579,7 @@ export class Vehicle {
       (1 - throttle) * cfg.engineBrake * clamp(this.rpm / cfg.redline, 0, 1)
     ice -= cfg.engineFrictionBase + cfg.engineFrictionRpm * this.rpm
 
-    // ---- ERS ---------------------------------------------------------------
+    // ---- ERS ----
     const wantDeploy =
       !reversing &&
       (this.controls.ers || throttle > 0.85) &&
@@ -1648,8 +1616,7 @@ export class Vehicle {
       this._lastS = s
     }
 
-    // ---- traction control --------------------------------------------------
-    // so with the shipped medium assist the ECU could only ever take away 46 % of
+    // ---- traction control ----
     const tc = this.cfg.assists.traction
     if (tc > 0) {
       const direction = Math.sign(ratio)
@@ -1683,7 +1650,7 @@ export class Vehicle {
     this._shiftLock = this.cfg.shiftTime + 0.06
   }
 
-  /** Clutch-pack LSD: preload plus a torque-sensitive ramp, different on power and on the overrun. Returns the torque added to the LEFT rear and removed from the right, so the diff can only move torque across the axle. */
+  /** Clutch-pack LSD: preload plus a torque-sensitive ramp, different on power and overrun. Returns torque added to the LEFT rear and removed from the right, so it only moves torque across the axle. */
   _differential(driveTorque: number): number {
     const cfg = this.cfg
     const dOmega = this.wheelOmega[2] - this.wheelOmega[3]
@@ -1749,8 +1716,7 @@ export class Vehicle {
     return out
   }
 
-  // -- tyre condition --------------------------------------------------------
-
+  // ---- tyre condition ----
   _muAt(i: number, Fz: number): number {
     const cfg = this.cfg
     const ratio = clamp(Fz / this.loadRef[i], 0.25, 4)
@@ -1819,8 +1785,7 @@ export class Vehicle {
     )
   }
 
-  // -- assists ---------------------------------------------------------------
-
+  // ---- assists ----
   _stability(delta: number): number {
     if (this.speed < 8) {
       this.understeer = 0
@@ -1848,8 +1813,7 @@ export class Vehicle {
     return clamp(e * k * 12000 * clamp(this.speed / 26, 0, 1), -3200, 3200)
   }
 
-  // -- pose and telemetry ----------------------------------------------------
-
+  // ---- pose and telemetry ----
   /** Collision corrections must move the integration origin with the body. */
   displace(dx: number, dz: number): void {
     this.position.x += dx
@@ -1967,13 +1931,10 @@ export class Vehicle {
     t.brakeBias = cfg.brakeBias
   }
 
-  /** Peak lateral acceleration the car can sustain at `speed`, m/s^2. The AI's speed profile is built from this, so it must reflect the same aero map and load-sensitive tyre the physics actually uses. */
+  /** Peak lateral acceleration the car can sustain at `speed`, m/s^2, using the same aero map and load-sensitive tyre as the physics. */
   corneringLimit(speed: number): number {
     const cfg = this.cfg
-    // This function is the AI's ONLY model of what the car can do (three call
-    // sites, all in `ai/opponents.js`), so if it is optimistic the whole field
-    // 28 mm front ride height compresses to ~4 mm by 90 m/s — measured), and
-    // the
+    // The AI's only model of cornering grip (three call sites, all in `ai/opponents.js`), so it deliberately discounts peak aero and grip via the effective profiles.
     const down =
       0.5 * cfg.rho * cfg.clA * speed * speed * cfg.aeroEffectiveProfile
     const total = cfg.mass * G + down

@@ -224,8 +224,7 @@ export class GameUI extends Component {
     const createPanel = {
       title: () => new MainMenu(el, this.menuCircuit, config, menuActions),
       setup: () => {
-        // There is no car picker: the player's seat is drawn afresh every
-        // time the setup screen opens.
+        // No car picker: the player's seat is redrawn each time setup opens.
         config.driver = randomEntryIndex()
         return new RaceSetup(el, this.menuCircuit, config, menuActions)
       },
@@ -270,7 +269,6 @@ export class GameUI extends Component {
     this._applyLive(group)
   }
 
-  /** Settings that take effect immediately, without leaving the menu. */
   private _applyLive(group: string): void {
     const e = this.engine
     const c = this.config

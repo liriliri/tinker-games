@@ -1,14 +1,11 @@
 /**
- * FORMULA GP — input. Produces a single normalised control state the vehicle
- * model consumes: steer -1..+1, throttle/brake/clutch 0..1, drs/ers booleans
- * (edge-triggered actions live in `actions`).
- * Keyboard input is ramped so it behaves like an analog axis; a gamepad axis
- * uses a deadzone and response curve.
+ * FORMULA GP — normalises keyboard and gamepad input into one control state;
+ * keyboard axes ramp like analog input, while gamepad axes use a deadzone and
+ * response curve.
  */
 import clamp from 'licia/clamp'
 import { gamepads, type GamepadState } from 'tinker-share/lib/gamepad'
 
-/** Normalised control state produced by `Input.update()`. */
 interface ControlState {
   /** -1 (full left) .. +1 (full right). */
   steer: number
@@ -20,7 +17,7 @@ interface ControlState {
   lookBack: boolean
 }
 
-/** Edge-triggered actions, cleared at the end of every update(). */
+/** Edge-triggered actions, cleared by `endFrame()`. */
 interface InputActions {
   shiftUp: boolean
   shiftDown: boolean
@@ -44,16 +41,28 @@ const KEYMAP: Readonly<Record<string, readonly string[] | undefined>> = {
   look: ['KeyV'],
 }
 
-/** Keyboard steering response rates, in inverse seconds. */
+/** Keyboard steering and pedal response rates (1/s); `DEADZONE` is the normalised gamepad stick deadzone. */
 const STEER_RATE = 3.2
 const STEER_RETURN = 12
 const PEDAL_RATE = 6.0
 const DEADZONE = 0.08
 
+function approach(
+  current: number,
+  target: number,
+  rate: number,
+  dt: number,
+): number {
+  return (
+    current +
+    Math.sign(target - current) *
+      Math.min(Math.abs(target - current), rate * dt)
+  )
+}
+
 export class Input {
   target: EventTarget
   keys: Set<string>
-  enabled: boolean
 
   steerRate: number
   steerReturn: number
@@ -79,7 +88,6 @@ export class Input {
   constructor(target: EventTarget = window) {
     this.target = target
     this.keys = new Set<string>()
-    this.enabled = true
 
     this.steerRate = STEER_RATE
     this.steerReturn = STEER_RETURN
@@ -106,7 +114,6 @@ export class Input {
     this._tapped = new Set<string>()
 
     this._onKeyDown = (e: Event): void => {
-      if (!this.enabled) return
       const code = (e as KeyboardEvent).code
       if (!this.keys.has(code)) this._tapped.add(code)
       this.keys.add(code)
@@ -191,12 +198,8 @@ export class Input {
       if (want === 0 && Math.abs(s.steer) < 0.001) s.steer = 0
       const tTarget = this.isDown('throttle') ? 1 : 0
       const bTarget = this.isDown('brake') ? 1 : 0
-      s.throttle +=
-        Math.sign(tTarget - s.throttle) *
-        Math.min(Math.abs(tTarget - s.throttle), this.pedalRate * dt)
-      s.brake +=
-        Math.sign(bTarget - s.brake) *
-        Math.min(Math.abs(bTarget - s.brake), this.pedalRate * dt)
+      s.throttle = approach(s.throttle, tTarget, this.pedalRate, dt)
+      s.brake = approach(s.brake, bTarget, this.pedalRate, dt)
       s.drs = this.isDown('drs')
       s.ers = this.isDown('ers')
       s.lookBack = this.isDown('look')

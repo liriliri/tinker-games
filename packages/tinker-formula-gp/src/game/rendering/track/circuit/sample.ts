@@ -2,11 +2,9 @@ import * as THREE from 'three'
 import type { Sample } from './types'
 
 /**
- * A blank sample, for the callers that want a scratch vector to fill.
- *
- * The circuit's own `sampleAt` returns one of these when no scratch is
- * supplied, and the builders keep a module-level one so the hot paths do not
- * allocate.
+ * Blank sample for callers that want scratch vectors to fill; `sampleAt` returns
+ * one when no scratch is supplied, and builders keep module-level ones so hot
+ * paths do not allocate.
  */
 export function emptySample(): Sample {
   return {

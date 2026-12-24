@@ -1,6 +1,4 @@
-/**
- * Circuit path geometry: the resampled centreline, corners, elevation, banking and the spatial index.
- */
+/** Resampled centreline, corner attribution, elevation, banking and spatial index. */
 import * as THREE from 'three'
 import { clamp, lerp } from 'tinker-share/lib/math'
 import {
@@ -12,20 +10,18 @@ import {
   UP,
   crossSlope,
   filletPolygon,
-  smoothLoop,
 } from './layout'
+import { smoothLoop } from '../../../../lib/smoothLoop'
 import type { FilletCorner, Sample } from './types'
 import type { Circuit } from '.'
 export const circuitPathPart = {
   _buildPath(this: Circuit): void {
     const { pts, owner, corners, cum, perimeter } = filletPolygon(LAYOUT)
 
-    // Dense polyline -> closed centripetal spline: rounds the arc/straight
-    // junctions into a transition spiral.
+    // Centripetal spline rounds arc/straight junctions into transition spirals.
     const ctrl = pts.map((p) => new THREE.Vector3(p.x, 0, p.y))
     const curve = new THREE.CatmullRomCurve3(ctrl, true, 'centripetal', 0.5)
 
-    // Uniform arc-length resampling.
     const probe = 12000
     const raw = []
     let total = 0
@@ -76,9 +72,9 @@ export const circuitPathPart = {
     this.sectorStarts = [0, this.length / 3, (2 * this.length) / 3]
   },
   /**
-   * Tag every sample with the LAYOUT corner it belongs to. The spline and the
-   * source polyline share a parametrisation to within a fraction of a percent,
-   * so a proportional guess refined by a local search is exact enough.
+   * Tag each sample with its LAYOUT corner; the spline stays within a fraction
+   * of a percent of the source polyline's parametrisation, so a proportional
+   * guess refined locally is exact enough.
    */
 
   _assignCorners(
@@ -93,7 +89,6 @@ export const circuitPathPart = {
     const n = samples.length
     let cursor = 0
     for (let i = 0; i < n; i++) {
-      // Walk the polyline in step with arc length, then refine locally.
       const want = (i / n) * perimeter
       while (cursor < m - 1 && cum[cursor + 1] < want) cursor++
       const guess = cursor
@@ -113,14 +108,13 @@ export const circuitPathPart = {
     }
   },
   /**
-   * Elevation is a piecewise-linear profile through the corner elevations,
-   * blurred over ~60 m of arc length: the authored gradients survive, but
-   * crests and compressions are rounded the way earth-moving actually does.
+   * Piecewise-linear elevation through corner heights, blurred over ~60 m so
+   * authored gradients survive while crests and compressions round like earthworks.
    */
 
   _buildElevation(this: Circuit, samples: Sample[]): void {
     const n = samples.length
-    // Arc position of each corner = the midpoint of the samples it owns.
+    // Each corner key sits at the arc midpoint of the samples it owns.
     const keyS: number[] = new Array<number>(LAYOUT.length).fill(0)
     const keyY: number[] = new Array<number>(LAYOUT.length).fill(0)
     for (let c = 0; c < LAYOUT.length; c++) {
@@ -142,7 +136,6 @@ export const circuitPathPart = {
     const raw = new Float32Array(n)
     for (let i = 0; i < n; i++) {
       const s = i * this.step
-      // Find the bracketing pair of corner keys on the circle.
       let a = LAYOUT.length - 1
       for (let c = 0; c < LAYOUT.length; c++) if (keyS[c] <= s) a = c
       const b = (a + 1) % LAYOUT.length
@@ -172,8 +165,8 @@ export const circuitPathPart = {
       tmp.subVectors(tNext, tPrev).divideScalar(2 * this.step)
       k[i] = tmp.dot(samples[i].right)
     }
-    // Finite differences are noisy, and a real corner has a transition in and
-    // out of the constant-radius arc — a ~24 m blur delivers both.
+    // Finite differences are noisy; a ~24 m blur smooths them and rounds the
+    // entry and exit of constant-radius arcs.
     const ks = smoothLoop(k, Math.round(6 / this.step), 2)
     for (let i = 0; i < n; i++) samples[i].curvature = ks[i]
   },
@@ -192,8 +185,7 @@ export const circuitPathPart = {
       halfRaw[i] = (spec?.width ?? TRACK_WIDTH) / 2
 
       const k = samples[i].curvature
-      // Default: gentle drainage camber that leans with the corner. A corner
-      // flagged `bank` overrides it with real banking.
+      // Gentle drainage camber leans with the corner unless an authored bank overrides it.
       let banking = -clamp(k * 8, -0.075, 0.075)
       if (spec?.bank) {
         const authored = 2 * Math.tan((spec.bank * Math.PI) / 180)
@@ -215,9 +207,9 @@ export const circuitPathPart = {
     }
   },
   /**
-   * Rotate the sample array so s = 0 sits START_BEFORE metres in front of
-   * START_CORNER. Authored rather than detected, so the grid, pit lane and
-   * first braking zone land where the layout intends.
+   * Rotate samples so s = 0 sits START_BEFORE metres before START_CORNER;
+   * authored rather than detected so the grid, pit lane and first braking zone
+   * land where the layout intends.
    */
 
   _rotateStart(this: Circuit): void {
@@ -237,14 +229,13 @@ export const circuitPathPart = {
     for (let i = 0; i < n; i++) rotated[i].s = i * this.step
     this.samples = rotated
   },
-  /** Named corner table: arc-length extents, apex, radius and turn direction. */
+  /** Named corner table: arc extents, apex, radius and turn direction. */
 
   _buildCornerTable(this: Circuit, corners: FilletCorner[]): void {
     const s = this.samples
     const n = s.length
     this.corners = []
     for (let c = 0; c < LAYOUT.length; c++) {
-      // Find the (possibly wrapped) run of samples owned by this corner.
       let start = -1
       for (let i = 0; i < n; i++) {
         const prev = s[(i - 1 + n) % n].corner
@@ -300,10 +291,7 @@ export const circuitPathPart = {
       arr.push(i)
     }
   },
-  /**
-   * Height of the racing surface at a lateral offset, relative to the
-   * centreline. `environment.js` inlines this same expression.
-   */
+  /** Racing-surface height at a lateral offset relative to the centreline. */
 
   _crossSlope(this: Circuit, sample: Sample, lateral: number): number {
     return crossSlope(this.halfWidth, sample.banking, lateral)

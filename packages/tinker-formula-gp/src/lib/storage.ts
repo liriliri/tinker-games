@@ -1,4 +1,5 @@
 import LocalStore from 'licia/LocalStore'
+import clamp from 'licia/clamp'
 import { DEFAULT_QUALITY, QUALITY } from '../game/rendering/quality'
 import {
   DIFFICULTIES,
@@ -33,7 +34,7 @@ export function loadPrefs(defaultLaps: number): Prefs {
     hud: typeof hud === 'boolean' ? hud : true,
     volume:
       typeof volume === 'number' && Number.isFinite(volume)
-        ? Math.max(0, Math.min(1, volume))
+        ? clamp(volume, 0, 1)
         : 0.7,
     assists: typeof assists === 'boolean' ? assists : true,
     quality:

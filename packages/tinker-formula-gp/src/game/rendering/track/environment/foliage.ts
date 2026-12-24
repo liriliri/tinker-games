@@ -9,12 +9,10 @@ export function treeMassTexture(key: string, o: TreeMassOptions) {
   return assets.texture(key, () => treeMass.create({ ...o, key }))
 }
 /**
- * AERIAL PERSPECTIVE — the one function that owns distance haze on vegetation.
- *
- * `scene.fog` is tuned for an 8 km skyline and hazes a 1 km woodland card too
- * little, inverting depth ordering, so vegetation gets its own haze term:
- * monotone in depth, `max()`-ed against the scene fog, and coloured from the
- * sky's own zenith/horizon probe. It RIDES ON TOP OF `sky.js`'s chunk.
+ * `scene.fog` is tuned for an 8 km skyline and hazes 1 km woodland cards too
+ * little, inverting depth order; vegetation therefore adds depth-monotone
+ * haze, `max()`-ed against scene fog and coloured from the sky's zenith/horizon
+ * probe. It rides on top of `sky.js`'s chunk, which owns that probe.
  */
 const AP_K = 6.0e-4
 export function aerialPerspective<T extends THREE.Material>(

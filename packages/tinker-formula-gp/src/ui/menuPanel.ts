@@ -14,6 +14,15 @@ export function renderOption(
   return `<div class="opt${selected ? ' on' : ''}" data-set="${value}">${label}</div>`
 }
 
+export function renderMenuItem(
+  title: string,
+  action: string,
+  desc?: string,
+  selected = false,
+): string {
+  return `<div class="item${selected ? ' sel' : ''}" data-act="${action}"><span class="t">${title}</span>${desc === undefined ? '' : `<span class="d">${desc}</span>`}</div>`
+}
+
 export class MenuPanel extends Component {
   private readonly items: HTMLElement[]
   private focusIndex = 0

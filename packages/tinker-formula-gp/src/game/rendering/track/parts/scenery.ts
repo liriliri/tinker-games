@@ -1,6 +1,8 @@
 import { surfaceOptions } from '../../textures/surfaceOptions'
-import { vegetationOptions } from '../../textures/vegetationOptions'
-import { grassBlade } from 'tinker-share/textures/terrain/grassBlade'
+import {
+  bladeTexture,
+  vegetationOptions,
+} from '../../textures/vegetationOptions'
 import { facade as facadeTexture } from 'tinker-share/textures/scenic/facade'
 import type { TreeMassOptions } from 'tinker-share/textures/terrain/treeMass'
 import { grassTuft } from 'tinker-share/shaders/environment/grassTuft'
@@ -13,14 +15,11 @@ import {
   coachGeometry,
 } from 'tinker-share/models/vehicles/traffic'
 import { buildingGeometry } from 'tinker-share/models/environments/city'
-/**
- * Vegetation, the spectator estate, the far landscape and the distant buildings.
- */
+/** Vegetation, spectator estate, far landscape and distant buildings. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { concrete } from 'tinker-share/textures/road/concrete'
 import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
-import { setRepeat, cloneMaps } from 'tinker-share/lib/textures/surface'
 
 import { setShadows } from 'tinker-share/lib/models/shadow'
 
@@ -37,6 +36,7 @@ import {
   _v2,
 } from '../environment/common'
 import { UP } from '../circuit/layout'
+import { tiledMaps } from '../materials'
 
 import { aerialPerspective, treeMassTexture } from '../environment/foliage'
 import { addTrees } from '../environment/trees'
@@ -53,9 +53,7 @@ export const sceneryPart = {
     const c = this.circuit
     const n = c.samples.length
     const rng = this.rng
-    const tex = assets.texture('env/blade', () =>
-      grassBlade.create({ key: 'env/blade', dry: 0.34 }),
-    )
+    const tex = assets.texture('env/blade', bladeTexture)
     const FADE = new THREE.Vector2(26, 52)
 
     const card = grassClumpGeometry()
@@ -81,8 +79,7 @@ export const sceneryPart = {
         const roll = rng()
         const foot = roll < 0.14
         const beyond = !foot && roll > 0.9
-        // The cure for the seam is to break its SILHOUETTE: a band of short
-        // blades straddling the verge edge.
+        // Break the seam's silhouette with a band of short blades straddling the verge edge.
         const seam = !foot && !beyond && roll > 0.72
         let lat: number, tall: boolean
         if (foot) {
@@ -371,7 +368,7 @@ export const sceneryPart = {
     group.name = 'FarLandscape'
     const rng = makeRng(hashSeed('farland'))
 
-    // --- hedgerow field boundaries, on the same 165 m grid as the parcels ----
+    // --- hedgerow field boundaries on the parcel grid ---
     const hedgeGeo = assets.geometry('env/hedgeSeg', hedgeGeometry)
     const hedgeMat = assets.material('env/hedgeMat', () =>
       aerialPerspective(
@@ -591,8 +588,8 @@ export const sceneryPart = {
     const rng = makeRng(hashSeed('environment/buildings'))
 
     const facade = assets.texture('env/facade', facadeTexture.create)
-    const cityMaps = assets.get('env/cityMaps', () =>
-      setRepeat(cloneMaps(concrete.create(surfaceOptions.city)), 1, 1),
+    const cityMaps = tiledMaps('env/cityMaps', () =>
+      concrete.create(surfaceOptions.city),
     )
     const mat = assets.material(
       'env/buildingMat',
@@ -660,8 +657,8 @@ export const sceneryPart = {
     const footprint = new THREE.Box3()
 
     const levelPlot = (bounds: THREE.Box3): number | undefined => {
-      // Level every triangle beneath the footprint. Adjacent triangles form
-      // the transition to the hillside, so there is no separate slab or seam.
+      // Level every triangle under the footprint; adjacent triangles transition
+      // to the hillside without a separate slab or seam.
       const i0 = terrainCell(x, bounds.min.x - 1)
       const i1 = terrainCell(x, bounds.max.x + 1) + 1
       const j0 = terrainCell(z, bounds.min.z - 1)

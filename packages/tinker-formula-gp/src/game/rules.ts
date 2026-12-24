@@ -69,10 +69,10 @@ export const FLAG_CELL = { yellow: 0, blue: 1, chequered: 2, team: 3 }
 
 /** How far past the white line all four wheels must be to count as off track. */
 export const TRACK_LIMIT_MARGIN = 0.95
-/** Sustained excursion that becomes an official warning. */
+/** Seconds of sustained excursion before it becomes an official warning. */
 export const TRACK_LIMIT_HOLD = 0.22
 
-/** Every car keeps a ring buffer of (progress, time) so a gap is answered the way a real timing loop answers it — "how long ago was the car ahead standing where I am now?" 2048 samples at 30 Hz is about one lap of history, exactly as far back as a gap is meaningful. */
+/** Per-car ring buffer of (progress, time) so a gap answers "how long ago was the car ahead where I am now?"; 2048 samples at 30 Hz is about one lap of history. */
 export const TRACE_N = 2048
 export const TRACE_DT = 1 / 30
 /** A jump larger than this is a restage, not driving: rebaseline, don't integrate. */
@@ -101,7 +101,7 @@ export function formatDelta(d: number): string {
   return `${d >= 0 ? '+' : '-'}${Math.abs(d).toFixed(3)}`
 }
 
-/** mm:ss.mmm — the canonical lap-time format used across the HUD and race UI. */
+/** mm:ss.mmm — the canonical lap-time format. */
 export function formatLapTime(seconds: number): string {
   if (!isFinite(seconds) || seconds <= 0) return '--:--.---'
   const m = Math.floor(seconds / 60)
@@ -116,7 +116,7 @@ export function formatGap(seconds: number): string {
   return `+${seconds.toFixed(3)}`
 }
 
-/** A race distance, not a lap. `formatLapTime` has no hours field, so a full grand prix reads "1:03:12.480" instead of "63:12.480". */
+/** Race distance (unlike a lap): adds an hours field so a full grand prix reads "1:03:12.480" instead of "63:12.480". */
 export function formatRaceTime(seconds: number): string {
   if (!isFinite(seconds) || seconds <= 0) return '--:--.---'
   const h = Math.floor(seconds / 3600)

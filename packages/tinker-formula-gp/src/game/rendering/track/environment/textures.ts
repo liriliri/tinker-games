@@ -7,7 +7,6 @@ import {
   type PaintOptions,
 } from 'tinker-share/lib/textures/canvas'
 import { chainLink } from 'tinker-share/textures/materials/chainLink'
-/** Procedural canvas textures: sponsor boards, signage, flags and fences. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
@@ -265,6 +264,23 @@ export function fitFont(
   return size
 }
 
+export function panelSheen(
+  ctx: Ctx2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  topAlpha: number,
+  bottomAlpha: number,
+): void {
+  const grad = ctx.createLinearGradient(0, y, 0, y + h)
+  grad.addColorStop(0, `rgba(255,255,255,${topAlpha})`)
+  grad.addColorStop(0.55, 'rgba(255,255,255,0)')
+  grad.addColorStop(1, `rgba(0,0,0,${bottomAlpha})`)
+  ctx.fillStyle = grad
+  ctx.fillRect(x, y, w, h)
+}
+
 /** The layout-2 accent wedge: a diagonal band down the right of the panel. */
 function wedgePath(ctx: Ctx2D, w: number, h: number): void {
   ctx.beginPath()
@@ -283,7 +299,7 @@ function drawSponsorPanel(
   h: number,
   sp: Sponsor,
   layout: number,
-  rng: Rng | null,
+  rng: Rng,
   wordmarkOnly = false,
 ): void {
   clipTo(ctx, x, y, w, h)
@@ -399,26 +415,15 @@ function drawSponsorPanel(
     drawMark(ctx, sp.mark, w - g - h * 0.24, h * 0.34, h * 0.22, sp.fg, sp.ac)
   }
 
-  const grad = ctx.createLinearGradient(0, 0, 0, h)
-  grad.addColorStop(0, 'rgba(255,255,255,0.13)')
-  grad.addColorStop(0.55, 'rgba(255,255,255,0.00)')
-  grad.addColorStop(1, 'rgba(0,0,0,0.20)')
-  ctx.fillStyle = grad
+  panelSheen(ctx, 0, 0, w, h, 0.13, 0.2)
+  ctx.fillStyle = `rgba(0,0,0,${(0.02 + rng() * 0.05).toFixed(3)})`
   ctx.fillRect(0, 0, w, h)
-  if (rng) {
-    ctx.fillStyle = `rgba(0,0,0,${(0.02 + rng() * 0.05).toFixed(3)})`
-    ctx.fillRect(0, 0, w, h)
-  }
   panelEdge(ctx, w, h)
   ctx.fillStyle = 'rgba(0,0,0,0.30)'
   ctx.fillRect(0, h - Math.max(2, h * 0.03), w, Math.max(2, h * 0.03))
   ctx.restore()
 }
 
-/**
- * `aspect` is the WORLD aspect (width / height) of one panel; the caller maps
- * exactly `panels` panels across `panels * aspect * boardHeight` metres.
- */
 function drawUtilityPanel(
   ctx: Ctx2D,
   x: number,
@@ -507,26 +512,18 @@ function drawUtilityPanel(
     ctx.fillStyle = 'rgba(230,238,246,0.30)'
     ctx.fillRect(w * 0.3, h * 0.62, w * 0.4, Math.max(1, h * 0.02))
   }
-  const grad = ctx.createLinearGradient(0, 0, 0, h)
-  grad.addColorStop(0, 'rgba(255,255,255,0.10)')
-  grad.addColorStop(0.55, 'rgba(255,255,255,0.00)')
-  grad.addColorStop(1, 'rgba(0,0,0,0.22)')
-  ctx.fillStyle = grad
-  ctx.fillRect(0, 0, w, h)
+  panelSheen(ctx, 0, 0, w, h, 0.1, 0.22)
   panelEdge(ctx, w, h)
   ctx.restore()
 }
 
 /**
- * PANEL WIDTHS ARE NOT UNIFORM: the width multipliers come from a seeded shuffle
- * of {0.62, 1.0, 1.42} renormalised to sum to `panels`. Panels are NOT mirrored —
- * every wordmark is read from the racing surface.
- */
-/**
- * ADVERT BOARDS AND THEIR DISTANCE LOD. A sponsor panel is a mid ground with
- * LARGE near-white type on it, so its mean is lighter than the ground and reads
- * as a blank white slab once minified. A second, tiny texture carries ONE flat
- * colour per panel and the material cross-fades to it as texel density rises.
+ * `aspect` is the WORLD width/height of one panel; the caller maps exactly
+ * `panels` panels across `panels * aspect * boardHeight` metres. Widths use
+ * seeded multipliers (0.62, 1.0, 1.42) renormalised to sum to `panels`, and
+ * panels are never mirrored, so every wordmark reads from the racing surface;
+ * near-white type makes minified sponsor panels read as blank white slabs, so a
+ * tiny second texture, one flat colour per panel, cross-fades in with distance.
  */
 export function boardTextures(
   key: string,
@@ -597,10 +594,11 @@ export function boardTextures(
         const sx = Math.max(0, Math.round(x0) + 2)
         const sw = Math.max(1, Math.round(x1 - x0) - 4)
         const d = ctx.getImageData(sx, 2, sw, height - 4).data
+        const rgb555 = (p: number): number =>
+          ((d[p] >> 3) << 10) | ((d[p + 1] >> 3) << 5) | (d[p + 2] >> 3)
         const hist = new Map<number, number>()
         for (let p = 0; p < d.length; p += 4) {
-          const q =
-            ((d[p] >> 3) << 10) | ((d[p + 1] >> 3) << 5) | (d[p + 2] >> 3)
+          const q = rgb555(p)
           hist.set(q, (hist.get(q) || 0) + 1)
         }
         let best = 0,
@@ -624,9 +622,7 @@ export function boardTextures(
             b = 0,
             nn = 0
           for (let p = 0; p < d.length; p += 4) {
-            const q =
-              ((d[p] >> 3) << 10) | ((d[p + 1] >> 3) << 5) | (d[p + 2] >> 3)
-            if (q !== bucket) continue
+            if (rgb555(p) !== bucket) continue
             r += d[p]
             g += d[p + 1]
             b += d[p + 2]
@@ -657,8 +653,8 @@ export function boardTextures(
       map.anisotropy = 16
 
       /**
-       * EXPLICIT MIP CHAIN. Levels 0–2 are the honest downsample; from there each
-       * level cross-fades into the flat ground colour, reaching it by level 5.
+       * Explicit mip chain: levels 0–2 are honest downsamples; each later level
+       * cross-fades toward the flat ground colour, reaching it by level 5.
        */
       const levels = Math.floor(Math.log2(Math.max(W, height))) + 1
       const mips: Canvas2D[] = [cv]

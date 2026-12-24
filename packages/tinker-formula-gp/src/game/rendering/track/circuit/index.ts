@@ -1,25 +1,9 @@
 /**
- * FORMULA GP — circuit geometry and the track sampling API.
- *
- * "Vallonde International" is an original 5.7 km Grand Prix layout with the
- * character of Spa / Silverstone / Suzuka. It is authored as a closed polygon
- * of
- * named corner vertices, each rounded with a tangent circular fillet, then
- * resampled at a fixed arc-length step into `samples[]` — THE source of truth
- * for physics, AI, cameras, HUD and environment placement.
- *
- * COORDINATES: metres, +Y up, right-handed. For a sample, `tangent` is the
- * direction of travel, `right` = tangent x up (the driver's right hand), `s` is
- * arc length in metres from the start/finish line, and `curvature` is positive
- * when the track turns right.
- *
- * CROSS-SLOPE. The surface height at a lateral offset is
- *     dy = -|lateral| / halfWidth * CROWN + banking * lateral * 0.5
- * `banking` is NEGATIVE in a right-hand corner, so the outside edge rises.
- * `environment.js` duplicates this expression for the run-off apron and the
- * carved terrain — keep the two in step.
- *
- * PUBLIC API — see CONTRACT.md §3.
+ * Circuit geometry and sampling: `samples[]` is the source of truth for physics,
+ * AI, cameras, HUD and environment placement.
+ * Coordinates are metres, +Y up, right-handed: `tangent` is travel direction,
+ * `right = tangent x up` is the driver's right, `s` is arc length from the
+ * start/finish line, and `curvature` is positive when the track turns right.
  */
 import * as THREE from 'three'
 import { TRACK_WIDTH } from './layout'
@@ -31,7 +15,6 @@ import type {
   GridSlot,
   NearestResult,
   Sample,
-  SurfaceProbe,
 } from './types'
 import { circuitPathPart } from './path'
 import { circuitRacingPart } from './racing'
@@ -48,7 +31,6 @@ export class Circuit {
   step!: number
   drsZones: DrsZone[]
   sectorStarts!: number[]
-  speedProfile?: Float32Array
   brakeProfile?: Float32Array
   _grid: Map<string, number[]>
   _cell!: number
@@ -67,8 +49,6 @@ export class Circuit {
     this._grid = new Map<string, number[]>()
     this._built = false
   }
-
-  // -- construction ---------------------------------------------------------
 
   prepareLayout(): void {
     if (this.samples.length) return
@@ -125,10 +105,7 @@ interface CircuitParts {
   ): THREE.Vector3
   curvatureAt(s: number): number
   racingLineOffset(s: number): number
-  surfaceAt(s: number, lateral: number): SurfaceProbe
-  cornerAt(s: number, slack?: number): CornerInfo | null
   nearest(p: THREE.Vector3, hintS?: number): NearestResult
-  onTrack(lateral: number, s?: number): boolean
   sectorOf(s: number): number
   drsZoneAt(s: number): DrsZone | null
   gridSlot(i: number): GridSlot

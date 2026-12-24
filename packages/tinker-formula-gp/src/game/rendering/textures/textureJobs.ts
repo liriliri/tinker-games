@@ -30,7 +30,6 @@ import { carbonFibre } from 'tinker-share/textures/materials/carbonFibre'
 import { fabric } from 'tinker-share/textures/materials/fabric'
 import { rubber } from 'tinker-share/textures/materials/rubber'
 import { brushedMetal } from 'tinker-share/textures/materials/brushedMetal'
-import { grassBlade } from 'tinker-share/textures/terrain/grassBlade'
 import { treeMass } from 'tinker-share/textures/terrain/treeMass'
 import { garageInterior } from 'tinker-share/textures/scenic/garageInterior'
 import { facade } from 'tinker-share/textures/scenic/facade'
@@ -69,10 +68,13 @@ import {
   carbonTwill,
   type CarbonTwillMaps,
 } from 'tinker-share/textures/materials/carbonTwill'
-import { makeLookLUT } from 'tinker-share/lib/textures/lookLut'
-import { lookOptions } from './surfaceOptions'
-import { trackAsphalt, trackKerbs, surfaceOptions } from './surfaceOptions'
-import { vegetationOptions } from './vegetationOptions'
+import {
+  createGradeLut,
+  trackAsphalt,
+  trackKerbs,
+  surfaceOptions,
+} from './surfaceOptions'
+import { bladeTexture, vegetationOptions } from './vegetationOptions'
 import {
   packTexture,
   unpackTexture,
@@ -349,9 +351,7 @@ export const fixedTextureJobs: TextureJob[] = [
   texture('track/detail', asphaltDetail.create),
   texture('track/gridAtlas', gridBox.create),
   texture('env/facade', facade.create),
-  texture('env/blade', () =>
-    grassBlade.create({ key: 'env/blade', dry: 0.34 }),
-  ),
+  texture('env/blade', bladeTexture),
   ...Object.entries(vegetationOptions).map(([key, options]) =>
     texture(key, () => treeMass.create({ ...options, key })),
   ),
@@ -378,7 +378,7 @@ export const fixedTextureJobs: TextureJob[] = [
     return texture(key, () => trackPaintTexture(key, sponsor))
   }),
   carbonWeave,
-  texture('effects/grade', () => makeLookLUT(32, lookOptions)),
+  texture('effects/grade', createGradeLut),
   texture('effects/smoke', smokePuff.create),
   texture('effects/debris', debris.create),
   texture('effects/swirl', swirlNormal.create),

@@ -1,14 +1,12 @@
-/**
- * The racing line, the speed profile and the DRS zones derived from the path.
- */
+/** Racing line, speed profile and DRS zones derived from the path. */
 import { clamp } from 'tinker-share/lib/math'
-import { smoothLoop } from './layout'
+import { smoothLoop } from '../../../../lib/smoothLoop'
 import type { Circuit } from '.'
 export const circuitRacingPart = {
   /**
-   * Minimum-curvature racing line under the track-width constraint: writing the
-   * line as `centre(s) + right(s) * o(s)`, its curvature is (to second order)
-   * `k(s) + o''(s)`, so relaxing `o` toward `-k * step^2 / 2` straightens the path.
+   * Minimum-curvature racing line under the track-width constraint: for
+   * `centre(s) + right(s) * o(s)`, curvature is `k(s) + o''(s)` to second order,
+   * so relaxing `o` toward `-k * step^2 / 2` straightens the path.
    */
 
   _computeRacingLine(this: Circuit): void {
@@ -21,7 +19,7 @@ export const circuitRacingPart = {
     let off: Float32Array = new Float32Array(n)
     for (let i = 0; i < n; i++) {
       const k = this.samples[i].curvature
-      off[i] = clamp(Math.sign(k) * Math.abs(k) * 900, -limit[i], limit[i])
+      off[i] = clamp(k * 900, -limit[i], limit[i])
     }
     const next = new Float32Array(n)
     for (let pass = 0; pass < 2600; pass++) {
@@ -43,7 +41,7 @@ export const circuitRacingPart = {
     for (let i = 0; i < n; i++)
       this.samples[i].racing = clamp(off[i], -limit[i], limit[i])
   },
-  /** Quasi-static speed profile along the racing line; drives the AI, HUD and rubber build-up. */
+  /** Quasi-static speed profile along the racing line; its braking trace drives rubber build-up. */
 
   _computeSpeedProfile(this: Circuit): void {
     const n = this.samples.length
@@ -90,8 +88,6 @@ export const circuitRacingPart = {
         v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * A_ACCEL * step))
       }
     }
-    this.speedProfile = v
-
     const brake = new Float32Array(n)
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n

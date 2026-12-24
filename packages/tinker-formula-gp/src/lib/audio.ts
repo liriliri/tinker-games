@@ -1,14 +1,15 @@
-/** FORMULA GP — WebAudio sound engine: everything is synthesised, there are no sample files and no network fetches; MODELLED: engine (firing-order spectrum + asymmetric soft clipper), turbo and MGU-H, overrun, rev limiter, gearbox, tyres, surfaces, aero, opponent voices, reverb and the master chain; and since browsers block audio until a user gesture, nothing is constructed until `resume()` succeeds, while every method is safe to call before then. */
+/**
+ * FORMULA GP — synthesised WebAudio engine with no samples or network fetches.
+ * Browsers block audio until a user gesture, so nothing is constructed until
+ * `resume()` runs and every method is safe to call earlier.
+ */
 
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { rngFor, type Rng } from 'tinker-share/lib/textures/noise'
 
 const SPEED_OF_SOUND = 343
 
-/**
- * A parameter ramp bound to the frame clock: `set(param, value, timeConstant)`.
- * Every updater needs the same one-liner, so it is built once here.
- */
+/** Binds ramps to the frame clock so every updater shares one timestamp. */
 const rampTo =
   (t: number) =>
   (p: AudioParam, x: number, tau: number): void => {
@@ -34,7 +35,10 @@ interface MixProfile {
   width: number
 }
 
-/** Per-mix layer trims: `tone` is the master air-absorption low-pass in Hz, `opponents` scales the whole spatial bus, and the two are crossfaded, never switched. */
+/**
+ * Per-mix trims: `tone` is the air-absorption low-pass in Hz and `opponents`
+ * scales the spatial bus; modes crossfade, never switch.
+ */
 const MIX_MODES: Record<string, MixProfile> = {
   onboard: {
     engine: 1.0,
@@ -287,7 +291,34 @@ interface ImpulseResponseOptions {
   seed?: string
 }
 
-/** Analytic spectrum of an exhaust pulse train: one-sided exponential blasts of decay length `width` fired at `angles` degrees of a 720 deg cycle. Even firing kills every harmonic that is not a multiple of six — the firing order falls out of the maths. */
+interface OscillatorPairOptions {
+  wave?: PeriodicWave
+  type?: OscillatorType
+  frequency?: number
+  destination?: AudioNode
+}
+
+function makeOscillatorPair(
+  ctx: BaseAudioContext,
+  { wave, type = 'sine', frequency = 60, destination }: OscillatorPairOptions,
+): OscillatorPair {
+  const osc = ctx.createOscillator()
+  if (wave) osc.setPeriodicWave(wave)
+  else osc.type = type
+  osc.frequency.value = frequency
+  const gain = ctx.createGain()
+  gain.gain.value = 0
+  if (destination) osc.connect(gain).connect(destination)
+  else osc.connect(gain)
+  osc.start()
+  return { osc, gain }
+}
+
+/**
+ * Analytic spectrum of one-sided exponential exhaust blasts over a 720 deg
+ * cycle; even firing cancels every harmonic that is not a multiple of six, so
+ * firing order falls out of the maths.
+ */
 function firingWave(
   ctx: BaseAudioContext,
   {
@@ -415,7 +446,7 @@ function makeImpulseResponse(
     }
   }
 
-  // gain for a broadband input, so `SPACES[].gain` is the only level knob.
+  // Normalise for broadband input so `SPACES[].gain` is the only level knob.
   let e = 0
   for (let ch = 0; ch < 2; ch++) {
     const d = buf.getChannelData(ch)
@@ -501,7 +532,6 @@ function worldBox(mesh: MeshLike): Aabb | null {
 
 class CarVoice {
   car: FieldCarLike | null
-  muteUntil: number
   _px: number
   _py: number
   _pz: number
@@ -524,11 +554,15 @@ class CarVoice {
   constructor(audio: EngineAudio, index: number) {
     const ctx = audio.ctx!
     this.car = null
-    this.muteUntil = 0
     this._px = 0
     this._py = 0
     this._pz = 0
     this._hasPrev = false
+
+    this.lp = ctx.createBiquadFilter()
+    this.lp.type = 'lowpass'
+    this.lp.frequency.value = 18000
+    this.lp.Q.value = 0.4
 
     this.osc = ctx.createOscillator()
     this.osc.setPeriodicWave(audio.waves.mid)
@@ -542,26 +576,15 @@ class CarVoice {
     this.turboGain = ctx.createGain()
     this.turboGain.gain.value = 0
 
-    this.exhaust = audio._noiseSource(index * 0.31 + 0.07)
-    this.exhaustBP = ctx.createBiquadFilter()
-    this.exhaustBP.type = 'bandpass'
-    this.exhaustBP.frequency.value = 420
-    this.exhaustBP.Q.value = 0.9
-    this.exhaustGain = ctx.createGain()
-    this.exhaustGain.gain.value = 0
+    const exhaust = audio._noiseBand(index * 0.31 + 0.07, this.lp, 420, 0.9)
+    this.exhaust = exhaust.source
+    this.exhaustBP = exhaust.filter
+    this.exhaustGain = exhaust.gain
 
-    this.tyre = audio._noiseSource(index * 0.53 + 0.41)
-    this.tyreBP = ctx.createBiquadFilter()
-    this.tyreBP.type = 'bandpass'
-    this.tyreBP.frequency.value = 1400
-    this.tyreBP.Q.value = 3.0
-    this.tyreGain = ctx.createGain()
-    this.tyreGain.gain.value = 0
-
-    this.lp = ctx.createBiquadFilter()
-    this.lp.type = 'lowpass'
-    this.lp.frequency.value = 18000
-    this.lp.Q.value = 0.4
+    const tyre = audio._noiseBand(index * 0.53 + 0.41, this.lp, 1400, 3.0)
+    this.tyre = tyre.source
+    this.tyreBP = tyre.filter
+    this.tyreGain = tyre.gain
 
     this.gain = ctx.createGain()
     this.gain.gain.value = 0
@@ -579,11 +602,6 @@ class CarVoice {
 
     this.osc.connect(this.oscGain).connect(this.lp)
     this.turboOsc.connect(this.turboGain).connect(this.lp)
-    this.exhaust
-      .connect(this.exhaustBP)
-      .connect(this.exhaustGain)
-      .connect(this.lp)
-    this.tyre.connect(this.tyreBP).connect(this.tyreGain).connect(this.lp)
     this.lp.connect(this.gain).connect(this.panner).connect(audio.busOpponents)
     this.gain.connect(this.send).connect(audio.reverbSend)
 
@@ -692,7 +710,6 @@ export class EngineAudio {
   declare resAirbox: BiquadFilterNode
   declare tone: BiquadFilterNode
   declare engineGain: GainNode
-  declare exhaustNoise: AudioBufferSourceNode
   declare exhaustBP: BiquadFilterNode
   declare exhaustGain: GainNode
   declare pipe: DelayNode
@@ -705,7 +722,6 @@ export class EngineAudio {
   declare camOsc: OscillatorNode
   declare camDepth: GainNode
   declare clatterGain: GainNode
-  declare intakeNoise: AudioBufferSourceNode
   declare intakeBP: BiquadFilterNode
   declare intakeGain: GainNode
 
@@ -718,14 +734,12 @@ export class EngineAudio {
   declare mguk: OscillatorNode
   declare mgukBP: BiquadFilterNode
   declare mgukGain: GainNode
-  declare rush: AudioBufferSourceNode
   declare rushBP: BiquadFilterNode
   declare rushGain: GainNode
 
   declare gearFinal: OscillatorPair
   declare gearCluster: OscillatorPair
 
-  declare scrub: AudioBufferSourceNode
   declare scrubBP: BiquadFilterNode
   declare scrubGain: GainNode
   declare squeal: AudioBufferSourceNode
@@ -734,10 +748,8 @@ export class EngineAudio {
   declare squealAM: GainNode
   declare stickSlip: OscillatorNode
   declare stickSlipDepth: GainNode
-  declare lockNoise: AudioBufferSourceNode
   declare lockBP: BiquadFilterNode
   declare lockGain: GainNode
-  declare brakeNoise: AudioBufferSourceNode
   declare brakeBP: BiquadFilterNode
   declare brakeGain: GainNode
 
@@ -747,14 +759,11 @@ export class EngineAudio {
   declare kerbLP: BiquadFilterNode
   declare kerbAM: GainNode
   declare kerbGain: GainNode
-  declare roughNoise: AudioBufferSourceNode
   declare roughBP: BiquadFilterNode
   declare roughGain: GainNode
 
-  declare windLow: AudioBufferSourceNode
   declare windLowBP: BiquadFilterNode
   declare windLowGain: GainNode
-  declare windHi: AudioBufferSourceNode
   declare windHiBP: BiquadFilterNode
   declare windHiGain: GainNode
 
@@ -892,14 +901,9 @@ export class EngineAudio {
     return src
   }
 
-  /**
-   * A noise source through one filter into a muted gain, wired to `bus`.
-   * The tyre, surface and wind layers are all exactly this chain.
-   */
   _noiseBand(
     offset: number,
     bus: AudioNode,
-    type: BiquadFilterType,
     frequency: number,
     q: number,
   ): {
@@ -910,7 +914,7 @@ export class EngineAudio {
     const ctx = this.ctx!
     const source = this._noiseSource(offset)
     const filter = ctx.createBiquadFilter()
-    filter.type = type
+    filter.type = 'bandpass'
     filter.frequency.value = frequency
     filter.Q.value = q
     const gain = ctx.createGain()
@@ -952,9 +956,9 @@ export class EngineAudio {
     this.reverbSend = ctx.createGain()
     this.reverbSend.gain.value = 1
 
-    const bus = (g: number, send: number): GainNode => {
+    const bus = (send: number): GainNode => {
       const n = ctx.createGain()
-      n.gain.value = g
+      n.gain.value = 1
       n.connect(this.mixBus)
       if (send > 0) {
         const s = ctx.createGain()
@@ -963,15 +967,15 @@ export class EngineAudio {
       }
       return n
     }
-    this.busEngine = bus(1, 0.9)
-    this.busIntake = bus(1, 0.5)
-    this.busTurbo = bus(1, 0.7)
-    this.busGearbox = bus(1, 0.4)
-    this.busTyre = bus(1, 0.6)
-    this.busSurface = bus(1, 0.5)
-    this.busWind = bus(1, 0)
-    this.busOpponents = bus(1, 0) // voices carry their own distance-scaled send
-    this.busTransient = bus(1, 1.0)
+    this.busEngine = bus(0.9)
+    this.busIntake = bus(0.5)
+    this.busTurbo = bus(0.7)
+    this.busGearbox = bus(0.4)
+    this.busTyre = bus(0.6)
+    this.busSurface = bus(0.5)
+    this.busWind = bus(0)
+    this.busOpponents = bus(0) // voices add their own distance-scaled send
+    this.busTransient = bus(1.0)
   }
 
   // -- engine core ---------------------------------------------------------
@@ -979,19 +983,9 @@ export class EngineAudio {
   _buildEngine(): void {
     const ctx = this.ctx!
 
-    const mkOsc = (wave: PeriodicWave): OscillatorPair => {
-      const o = ctx.createOscillator()
-      o.setPeriodicWave(wave)
-      o.frequency.value = 60
-      const g = ctx.createGain()
-      g.gain.value = 0
-      o.connect(g)
-      o.start()
-      return { osc: o, gain: g }
-    }
-    this.oscLow = mkOsc(this.waves.low)
-    this.oscMid = mkOsc(this.waves.mid)
-    this.oscHigh = mkOsc(this.waves.high)
+    this.oscLow = makeOscillatorPair(ctx, { wave: this.waves.low })
+    this.oscMid = makeOscillatorPair(ctx, { wave: this.waves.mid })
+    this.oscHigh = makeOscillatorPair(ctx, { wave: this.waves.high })
 
     this.jitterSrc = this._noiseSource(0.13)
     this.jitterLP = ctx.createBiquadFilter()
@@ -1005,21 +999,19 @@ export class EngineAudio {
     this.jitter.connect(this.oscMid.osc.frequency)
     this.jitter.connect(this.oscHigh.osc.frequency)
 
-    this.halfOrder = ctx.createOscillator()
-    this.halfOrder.type = 'triangle'
-    this.halfOrder.frequency.value = 60
-    this.halfGain = ctx.createGain()
-    this.halfGain.gain.value = 0
-    this.halfOrder.connect(this.halfGain)
-    this.halfOrder.start()
+    const halfOrder = makeOscillatorPair(ctx, {
+      type: 'triangle',
+      frequency: 60,
+    })
+    this.halfOrder = halfOrder.osc
+    this.halfGain = halfOrder.gain
 
-    this.limiterOsc = ctx.createOscillator()
-    this.limiterOsc.setPeriodicWave(this.waves.cut)
-    this.limiterOsc.frequency.value = 58
-    this.limiterDepth = ctx.createGain()
-    this.limiterDepth.gain.value = 0
-    this.limiterOsc.connect(this.limiterDepth)
-    this.limiterOsc.start()
+    const limiter = makeOscillatorPair(ctx, {
+      wave: this.waves.cut,
+      frequency: 58,
+    })
+    this.limiterOsc = limiter.osc
+    this.limiterDepth = limiter.gain
 
     this.gate = ctx.createGain()
     this.gate.gain.value = 1
@@ -1071,17 +1063,9 @@ export class EngineAudio {
       .connect(this.engineGain)
       .connect(this.busEngine)
 
-    this.exhaustNoise = this._noiseSource(0.11)
-    this.exhaustBP = ctx.createBiquadFilter()
-    this.exhaustBP.type = 'bandpass'
-    this.exhaustBP.frequency.value = 380
-    this.exhaustBP.Q.value = 0.8
-    this.exhaustGain = ctx.createGain()
-    this.exhaustGain.gain.value = 0
-    this.exhaustNoise
-      .connect(this.exhaustBP)
-      .connect(this.exhaustGain)
-      .connect(this.busEngine)
+    const exhaust = this._noiseBand(0.11, this.busEngine, 380, 0.8)
+    this.exhaustBP = exhaust.filter
+    this.exhaustGain = exhaust.gain
 
     this.pipe = ctx.createDelay(0.05)
     this.pipe.delayTime.value = 0.0035 // peaks every ~285 Hz
@@ -1118,46 +1102,34 @@ export class EngineAudio {
       .connect(this.clatterGain)
       .connect(this.busEngine)
 
-    this.intakeNoise = this._noiseSource(0.63)
-    this.intakeBP = ctx.createBiquadFilter()
-    this.intakeBP.type = 'bandpass'
-    this.intakeBP.frequency.value = 1600
-    this.intakeBP.Q.value = 1.1
-    this.intakeGain = ctx.createGain()
-    this.intakeGain.gain.value = 0
-    this.intakeNoise
-      .connect(this.intakeBP)
-      .connect(this.intakeGain)
-      .connect(this.busIntake)
+    const intake = this._noiseBand(0.63, this.busIntake, 1600, 1.1)
+    this.intakeBP = intake.filter
+    this.intakeGain = intake.gain
   }
 
   _buildTurbo(): void {
     const ctx = this.ctx!
 
-    this.turbo1 = ctx.createOscillator()
-    this.turbo1.type = 'sine'
-    this.turbo1.frequency.value = 1200
-    this.turbo2 = ctx.createOscillator()
-    this.turbo2.type = 'sine'
-    this.turbo2.frequency.value = 2420
-    this.turboGain = ctx.createGain()
-    this.turboGain.gain.value = 0
-    this.turbo2Gain = ctx.createGain()
-    this.turbo2Gain.gain.value = 0
-    this.turbo1.connect(this.turboGain).connect(this.busTurbo)
-    this.turbo2.connect(this.turbo2Gain).connect(this.busTurbo)
-    this.turbo1.start()
-    this.turbo2.start()
+    const turbo1 = makeOscillatorPair(ctx, {
+      frequency: 1200,
+      destination: this.busTurbo,
+    })
+    this.turbo1 = turbo1.osc
+    this.turboGain = turbo1.gain
+    const turbo2 = makeOscillatorPair(ctx, {
+      frequency: 2420,
+      destination: this.busTurbo,
+    })
+    this.turbo2 = turbo2.osc
+    this.turbo2Gain = turbo2.gain
+    const mguh = makeOscillatorPair(ctx, {
+      frequency: 6000,
+      destination: this.busTurbo,
+    })
+    this.mguh = mguh.osc
+    this.mguhGain = mguh.gain
 
-    this.mguh = ctx.createOscillator()
-    this.mguh.type = 'sine'
-    this.mguh.frequency.value = 6000
-    this.mguhGain = ctx.createGain()
-    this.mguhGain.gain.value = 0
-    this.mguh.connect(this.mguhGain).connect(this.busTurbo)
-    this.mguh.start()
-
-    // only while the battery pushes.
+    // MGU-K deploys only while the battery pushes.
     this.mguk = ctx.createOscillator()
     this.mguk.type = 'sawtooth'
     this.mguk.frequency.value = 2000
@@ -1170,37 +1142,29 @@ export class EngineAudio {
     this.mguk.connect(this.mgukBP).connect(this.mgukGain).connect(this.busTurbo)
     this.mguk.start()
 
-    this.rush = this._noiseSource(0.29)
-    this.rushBP = ctx.createBiquadFilter()
-    this.rushBP.type = 'bandpass'
-    this.rushBP.frequency.value = 3200
-    this.rushBP.Q.value = 8
-    this.rushGain = ctx.createGain()
-    this.rushGain.gain.value = 0
-    this.rush.connect(this.rushBP).connect(this.rushGain).connect(this.busTurbo)
+    const rush = this._noiseBand(0.29, this.busTurbo, 3200, 8)
+    this.rushBP = rush.filter
+    this.rushGain = rush.gain
   }
 
   _buildGearbox(): void {
     const ctx = this.ctx!
-    const mk = (freq: number): OscillatorPair => {
-      const o = ctx.createOscillator()
-      o.type = 'triangle'
-      o.frequency.value = freq
-      const g = ctx.createGain()
-      g.gain.value = 0
-      o.connect(g).connect(this.busGearbox)
-      o.start()
-      return { osc: o, gain: g }
-    }
-    this.gearFinal = mk(1200) // final drive, tracks road speed
-    this.gearCluster = mk(3000) // gear cluster, tracks engine speed
+    this.gearFinal = makeOscillatorPair(ctx, {
+      type: 'triangle',
+      frequency: 1200,
+      destination: this.busGearbox,
+    }) // final drive, tracks road speed
+    this.gearCluster = makeOscillatorPair(ctx, {
+      type: 'triangle',
+      frequency: 3000,
+      destination: this.busGearbox,
+    }) // gear cluster, tracks engine speed
   }
 
   _buildTyres(): void {
     const ctx = this.ctx!
 
-    const scrub = this._noiseBand(0.37, this.busTyre, 'bandpass', 1300, 1.1)
-    this.scrub = scrub.source
+    const scrub = this._noiseBand(0.37, this.busTyre, 1300, 1.1)
     this.scrubBP = scrub.filter
     this.scrubGain = scrub.gain
 
@@ -1226,13 +1190,11 @@ export class EngineAudio {
       .connect(this.squealGain)
       .connect(this.busTyre)
 
-    const lock = this._noiseBand(0.17, this.busTyre, 'bandpass', 1650, 1.6)
-    this.lockNoise = lock.source
+    const lock = this._noiseBand(0.17, this.busTyre, 1650, 1.6)
     this.lockBP = lock.filter
     this.lockGain = lock.gain
 
-    const brake = this._noiseBand(0.83, this.busTyre, 'bandpass', 2700, 22)
-    this.brakeNoise = brake.source
+    const brake = this._noiseBand(0.83, this.busTyre, 2700, 22)
     this.brakeBP = brake.filter
     this.brakeGain = brake.gain
   }
@@ -1264,20 +1226,17 @@ export class EngineAudio {
       .connect(this.kerbGain)
       .connect(this.busSurface)
 
-    const rough = this._noiseBand(0.91, this.busSurface, 'bandpass', 1100, 0.6)
-    this.roughNoise = rough.source
+    const rough = this._noiseBand(0.91, this.busSurface, 1100, 0.6)
     this.roughBP = rough.filter
     this.roughGain = rough.gain
   }
 
   _buildAero(): void {
-    const windLow = this._noiseBand(0.05, this.busWind, 'bandpass', 240, 0.5)
-    this.windLow = windLow.source
+    const windLow = this._noiseBand(0.05, this.busWind, 240, 0.5)
     this.windLowBP = windLow.filter
     this.windLowGain = windLow.gain
 
-    const windHi = this._noiseBand(0.59, this.busWind, 'bandpass', 2200, 0.45)
-    this.windHi = windHi.source
+    const windHi = this._noiseBand(0.59, this.busWind, 2200, 0.45)
     this.windHiBP = windHi.filter
     this.windHiGain = windHi.gain
   }
@@ -1346,7 +1305,7 @@ export class EngineAudio {
   setMix(name: string, immediate = false): this {
     if (!MIX_MODES[name]) return this
     this.mix = name
-    if (!this.ready && !this._built) return this
+    if (!this._built) return this
     const t = this._now()
     const tau = immediate ? 0.001 : 0.1
     const m = MIX_MODES[name]
@@ -1519,7 +1478,7 @@ export class EngineAudio {
     this._updateSurfaces(dt, t)
     this._updateAero(t)
     this._updateOpponents(dt, t)
-    this._updateSpace(dt, t)
+    this._updateSpace()
   }
 
   _updateListener(dt: number, t: number): void {
@@ -1577,7 +1536,7 @@ export class EngineAudio {
     const load = clamp(v.controls?.throttle ?? 0, 0, 1)
     const decel = clamp(-(v.gLong ?? 0), 0, 3)
 
-    // Cycle frequency: 720 deg of crank = two revolutions, so the wave puts the
+    // A 720 deg cycle spans two crank revolutions, so frequency is rpm / 120.
     const cycle = clamp(rpm / 120, 12, 160)
     const set = rampTo(t)
     set(this.oscLow.osc.frequency, cycle, 0.012)
@@ -1597,7 +1556,7 @@ export class EngineAudio {
 
     const overrun =
       (1 - load) * smoothstep(0.22, 0.5, rpmN) * clamp(0.35 + decel * 0.5, 0, 1)
-    // harmonic on throttle, and let it come forward only when the throttle shuts.
+    // Half-order harmonic stays present on throttle but comes forward only off-throttle.
     set(
       this.halfGain.gain,
       (0.028 + overrun * 0.075) * (0.5 + rpmN * 0.5),
@@ -1982,9 +1941,7 @@ export class EngineAudio {
 
   // -- reverb space --------------------------------------------------------
 
-  _updateSpace(dt: number, t: number): void {
-    void dt
-    void t
+  _updateSpace(): void {
     if (!this.world || this._t - (this._spaceCheck ?? -9) < 0.25) return
     this._spaceCheck = this._t
 
@@ -2003,8 +1960,7 @@ export class EngineAudio {
       }
     }
 
-    // Otherwise derive enclosure from the grandstand boxes we already have: a
-    // wall within ~34 m means reflections arrive early.
+    // Otherwise nearby grandstand walls within ~34 m imply early reflections.
     let near = Infinity
     for (const b of this._occBoxes) {
       const dx = Math.max(b.x0 - this._lx, 0, this._lx - b.x1)

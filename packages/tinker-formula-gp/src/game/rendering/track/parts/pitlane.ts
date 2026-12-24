@@ -1,8 +1,6 @@
 import { BOX_ROWS, pitBoxTexture } from '../environment/staticTextures'
 import { boardOptions } from '../../textures/boardOptions'
-/**
- * The pit lane, the gantries over the start line and the start lights.
- */
+/** Pit lane, start-line gantries and start lights. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import {
@@ -24,11 +22,7 @@ import { startGantry } from 'tinker-share/models/environments/trackside/startGan
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { trackAsphalt } from '../../textures/surfaceOptions'
 import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
-import {
-  mapsToMaterial,
-  setRepeat,
-  cloneMaps,
-} from 'tinker-share/lib/textures/surface'
+import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 
 import { TEAMS } from '../../../car/teams'
 import {
@@ -46,7 +40,8 @@ import {
   _v3,
 } from '../environment/common'
 import { UP } from '../circuit/layout'
-import { ribbonGeometry, stripGeometry } from '../geometry'
+import { appendGridIndices, ribbonGeometry, stripGeometry } from '../geometry'
+import { tiledMaps } from '../materials'
 
 import { GARAGE_SIGN_ROWS, garageSignTexture } from '../environment/garage'
 import { breakTiling } from 'tinker-share/shaders/surfaces/breakTiling'
@@ -95,25 +90,16 @@ export const pitlanePart = {
         _v.y = pitY(sm, lat)
         pos.push(_v.x, _v.y, _v.z)
         uv.push(lat / 4, ((i / steps) * laneLength) / 4)
-        // The garage apron was 1.16 on an 0xb0b4b8 base, which measured 0.205
-        // in the pit straight.
+        // Keep the apron at 1.0 on the 0xb0b4b8 base; a 1.16 tint reads too bright in the pit straight.
         const apron = k <= 1 ? 1.0 : 0.88
         col.push(apron, apron, apron * 1.01)
       }
     }
-    for (let i = 0; i < steps; i++) {
-      for (let k = 0; k < cols.length - 1; k++) {
-        const a = i * cols.length + k,
-          bb = a + 1,
-          d = a + cols.length,
-          e = d + 1
-        idx.push(a, bb, d, bb, e, d)
-      }
-    }
+    appendGridIndices(idx, steps + 1, cols.length)
     const g = ribbonGeometry(pos, uv, col, idx)
 
-    const maps = assets.get('env/pitMaps', () =>
-      setRepeat(cloneMaps(asphalt.create(trackAsphalt.pit)), 1, 1),
+    const maps = tiledMaps('env/pitMaps', () =>
+      asphalt.create(trackAsphalt.pit),
     )
     const laneMat = assets.material('env/pitlane', () =>
       breakTiling.apply(
@@ -138,7 +124,7 @@ export const pitlanePart = {
     lane.receiveShadow = true
     group.add(lane)
 
-    const nBoxes = 10 // The garage row straddles the start/finish line, so it is in shot from the grid and the pit straight.
+    const nBoxes = 10 // ten boxes; the row straddles start/finish and is in shot from the grid and pit straight
     const boxS = (i: number): number => sStart + 296 + i * 17
 
     {
@@ -167,13 +153,7 @@ export const pitlanePart = {
             lp.push(_v.x, _v.y, _v.z)
           }
         }
-        for (let i = 0; i < steps; i++) {
-          const a = lb + i * 2,
-            bb = a + 1,
-            d = a + 2,
-            e = a + 3
-          li.push(a, bb, d, bb, e, d)
-        }
+        appendGridIndices(li, steps + 1, 2, lb)
         lb += (steps + 1) * 2
       }
       const lg = stripGeometry(lp, null, li)
@@ -181,13 +161,8 @@ export const pitlanePart = {
     }
 
     /**
-     * PIT BOXES. These were a 0.88-alpha plane of flat 0xecece6 — a solid,
-     * untextured, near-white rectangle and, measured off `r3-world-grid.png`,
-     * the
-     * brightest thing in the entire frame: ten sheets of paper on the tarmac.
-     *
-     * A real pit box is a *worn* painted outline, not a filled slab, so the box
-     * is an ALPHA-MAPPED decal with the paint at ~0.55 linear rather than 1.0.
+     * Pit boxes are worn painted outlines, not filled slabs: an alpha-mapped
+     * decal with paint at ~0.55 linear rather than a flat near-white plane.
      */
     const boxMat = assets.material('env/pitbox', () => {
       const tex = pitBoxTexture()
@@ -346,8 +321,8 @@ export const pitlanePart = {
     const wallModuleWidth = 6.1
     const wallCount = Math.floor(laneLength / wallModuleWidth)
     const wall = new THREE.InstancedMesh(wallGeo, wallMat, wallCount)
-    // An instanced quad can only show the WHOLE texture, so every segment wore
-    // all of it; the ad panel is sliced into 8 u ranges instead.
+    // An instanced quad can only show the whole texture, so the ad panel is
+    // sliced into 8 u ranges instead.
     const PW_PANELS = boardOptions['env/boardPitwall'].panels
     const pwAdMat = boardMaterial(
       'env/pitwallAd',
@@ -501,7 +476,7 @@ export const pitlanePart = {
     const bannerMat = boardMaterial(
       'env/gantryBanner',
       'env/boardGantry',
-      { ...boardOptions['env/boardGantry'], aspect: bannerW / 8 / bannerH },
+      boardOptions['env/boardGantry'],
       { roughness: 0.5, side: THREE.DoubleSide, envMapIntensity: 0.9 },
     )
     const bannerGeo = assets.geometry(

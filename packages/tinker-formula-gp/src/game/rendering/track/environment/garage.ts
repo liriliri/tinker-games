@@ -1,11 +1,16 @@
 import type { Ctx2D } from 'tinker-share/lib/textures/canvas'
-/** Procedural canvas textures for the pit garages and their signage. */
 import * as THREE from 'three'
 import lpad from 'licia/lpad'
 import { clamp } from 'tinker-share/lib/math'
 import { TEAMS } from '../../../car/teams'
 import { _col } from './common'
-import { DISPLAY, canvasTexture, drawMark, fitFont } from './textures'
+import {
+  DISPLAY,
+  canvasTexture,
+  drawMark,
+  fitFont,
+  panelSheen,
+} from './textures'
 export const GARAGE_SIGN_ROWS = 10
 export function garageSignTexture() {
   const RH = 128
@@ -23,12 +28,7 @@ export function garageSignTexture() {
         const bg = `hsl(${hsl.h * 360}, ${Math.min(0.52, hsl.s) * 100}%, ${clamp(hsl.l * 0.85 + 0.1, 0.16, 0.44) * 100}%)`
         ctx.fillStyle = bg
         ctx.fillRect(0, y, W, RH)
-        const grad = ctx.createLinearGradient(0, y, 0, y + RH)
-        grad.addColorStop(0, 'rgba(255,255,255,0.16)')
-        grad.addColorStop(0.55, 'rgba(255,255,255,0.0)')
-        grad.addColorStop(1, 'rgba(0,0,0,0.22)')
-        ctx.fillStyle = grad
-        ctx.fillRect(0, y, W, RH)
+        panelSheen(ctx, 0, y, W, RH, 0.16, 0.22)
         ctx.fillStyle = t.accent
         ctx.fillRect(0, y + RH - 7, W, 7)
         ctx.fillStyle = 'rgba(0,0,0,0.30)'

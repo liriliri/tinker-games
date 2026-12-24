@@ -1,12 +1,7 @@
-/**
- * Circuit layout types: the authored polygon, the sampled track, and the
- * ribbon buffers the road and kerb meshes are built from.
- */
+/** Authored layout, sampled track and ribbon-buffer types. */
 import * as THREE from 'three'
-/** Kerb style requested by a layout vertex. */
 type KerbKind = 'none' | 'standard' | 'apex' | 'negative'
 
-/** One authored corner vertex of the layout polygon. */
 export interface LayoutVertex {
   name: string
   x: number
@@ -34,7 +29,6 @@ export interface Sample {
   corner: number
 }
 
-/** Named corner table entry exposed through `circuit.corners`. */
 export interface CornerInfo {
   index: number
   layoutIndex: number
@@ -54,7 +48,6 @@ export interface CornerInfo {
   negative: boolean
 }
 
-/** A DRS zone, as exposed through `circuit.drsZones`. */
 export interface DrsZone {
   detectS: number
   startS: number
@@ -62,7 +55,6 @@ export interface DrsZone {
   length: number
 }
 
-/** Result of `circuit.nearest()`. */
 export interface NearestResult {
   s: number
   lateral: number
@@ -71,15 +63,6 @@ export interface NearestResult {
   sample: Sample
 }
 
-/** Result of `circuit.surfaceAt()`. */
-export interface SurfaceProbe {
-  type: 'track' | 'kerb' | 'sausage' | 'verge' | 'runoff'
-  grip: number
-  drag: number
-  rumble: number
-}
-
-/** Result of `circuit.gridSlot()`. */
 export interface GridSlot {
   s: number
   lateral: number
@@ -88,7 +71,6 @@ export interface GridSlot {
   tangent: THREE.Vector3
 }
 
-/** Constructor options for `Circuit`. */
 export interface CircuitOptions {
   width?: number
 }
@@ -125,8 +107,6 @@ export interface RibbonProfilePoint {
   lat: number
   h: number
   v: number
-  tint?: number
-  skirt?: number
 }
 
 export type KerbProfilePoint =

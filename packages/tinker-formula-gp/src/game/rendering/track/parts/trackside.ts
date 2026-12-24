@@ -1,8 +1,6 @@
 import { hoardBackTexture } from '../environment/staticTextures'
 import { boardOptions, trackBoardKeys } from '../../textures/boardOptions'
-/**
- * Barriers, hoardings, catch fence and tyre walls along the edge of the run-off.
- */
+/** Barriers, hoardings, catch fence and tyre walls along the run-off edge. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { ARMCO_PROFILE } from 'tinker-share/models/environments/trackside/armcoProfile'
@@ -55,7 +53,7 @@ import {
   _v2,
 } from '../environment/common'
 import { UP } from '../circuit/layout'
-import { ribbonGeometry } from '../geometry'
+import { appendGridIndices, ribbonGeometry } from '../geometry'
 
 import { boardMaterial, fenceTexture } from '../environment/textures'
 import { laneLength, pitStart } from './pitlane'
@@ -109,21 +107,18 @@ export const tracksidePart = {
       const m = new THREE.MeshStandardMaterial({
         ...mapsToMaterial(railMaps()),
         vertexColors: true,
-        // Galvanised W-beam, not chrome: it must not be the brightest thing in
-        // frame.
+        // Galvanised W-beam, not chrome: it must not be the brightest thing in frame.
         color: 0xb8bdc2,
         roughness: 1,
         metalness: 1,
         envMapIntensity: 0.85,
         /**
-         * DOUBLE SIDED: an elevated camera on the OUTSIDE of a corner looks at
-         * the near-side barrier from behind, where the Armco and the hoarding
-         * were back-face culled and only the fence masts survived.
+         * Double sided: an elevated camera outside a corner sees the near-side
+         * barrier from behind, where back-face culling would leave only the fence masts.
          */
         side: THREE.DoubleSide,
       })
-      // Each panel joint is a 20 mm dark line plus a lap shadow — without them
-      // the ribbon has no rhythm.
+      // Each panel joint is a 20 mm dark line plus a lap shadow; without them the ribbon has no rhythm.
       m.onBeforeCompile = (shader) => {
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <map_fragment>',
@@ -135,15 +130,9 @@ export const tracksidePart = {
             float apexRow = abs( fract( vMapUv.y * 0.539 - 0.30 ) - 0.5 ) * 2.0;
             diffuseColor.rgb *= mix( 1.0, 0.74,
               smoothstep( 0.86, 1.0, apexBolt ) * smoothstep( 0.80, 1.0, apexRow ) );
-            /**
-             * DIRT AND AGE. A galvanised W-beam run is anything but uniform — rain
-             * sheets off the beam onto the footing, so the bottom 300 mm is
-             * permanently soiled, and every panel weathers at its own rate
-             * because they are replaced piecemeal after contact. Both are cheap
-             * here: vMapUv.y is metres * 3.2 from the ground and vMapUv.x is
-             * metres * 1.6 along the run, so a per-panel hash and a height ramp
-             * are two lines.
-             */
+            // W-beam panels weather at different rates and the bottom 300 mm
+            // stays soiled by runoff. vMapUv.y is metres * 3.2 from the ground;
+            // vMapUv.x is metres * 1.6 along the run.
             float apexPnl = floor( vMapUv.x / 6.4 );
             float apexAge = fract( sin( apexPnl * 12.9898 ) * 43758.5453 );
             diffuseColor.rgb *= 0.88 + 0.20 * apexAge;
@@ -176,15 +165,12 @@ export const tracksidePart = {
       })
     })
     const fenceTex = fenceTexture()
-    // The fence has to be BLENDED, not alpha-tested. Coverage is ~22 %, so
-    // every
-    // mip below the top one averages to alpha ≈ 0.22: an alphaTest above that
-    // erases the fence past ~15 m, and one below turns those mips into a SOLID
-    // grey wall.
+    // The fence must be blended, not alpha-tested: coverage is ~22 %, so lower mips
+    // average to alpha ≈ 0.22, and any alphaTest either erases it past ~15 m or
+    // turns them into a solid grey wall.
     const fenceMat = assets.material('env/fenceMat', () => {
       const m = new THREE.MeshStandardMaterial({
-        // The alpha channel is the wire's coverage; the green channel is its
-        // *colour* (~0.2 after sRGB decode).
+        // Alpha is wire coverage; green is its colour (~0.2 after sRGB decode).
         map: fenceTex,
         alphaTest: 0.012,
         transparent: true,
@@ -193,15 +179,14 @@ export const tracksidePart = {
         side: THREE.DoubleSide,
         roughness: 0.66,
         metalness: 0.35,
-        // Against grass in the air the wire must stay low-contrast: 0x6e747a at
-        // 22 % coverage over grass is under 2 %.
+        // The wire must stay low-contrast against grass and sky; at 22 % coverage
+        // over grass it blends to under 2 %.
         color: 0x4a5056,
         envMapIntensity: 0.3,
       })
-      // `fwidth(vMapUv) * CELLS_PER_TILE` is how many 50 mm apertures a
-      // single pixel covers — free, and self-antialiased in focus. A
-      // distance-only ramp (5..34 m) was wrong: it returns the AREA average of
-      // the tile (~0.18) and stops, while a real fence becomes ~0.75.
+      // `fwidth(vMapUv) * CELLS_PER_TILE` is how many 50 mm apertures a pixel
+      // covers, self-antialiased in focus. A distance-only ramp (5..34 m) cannot
+      // work: it returns the tile's area average (~0.18), whereas a real fence becomes ~0.75.
       m.onBeforeCompile = (shader) => {
         shader.vertexShader = shader.vertexShader
           .replace(
@@ -271,8 +256,8 @@ export const tracksidePart = {
           const idx = i % n
           const ix = this._ci(idx, side)
           const sm = c.samples[idx]
-          // The exterior fence stays closed while the separate pit divider
-          // leaves room to turn into and out of the lane at its ends.
+          // The exterior fence stays closed while the separate pit divider leaves
+          // room to turn into and out of the lane at its ends.
           const width = this._outerBarrierWidth(idx, side)
           const pitShifted = width > this.corr.barrier[ix]
           const lat = side * width
@@ -312,8 +297,7 @@ export const tracksidePart = {
               target.pos.push(_v.x, _v.y, _v.z)
               target.uv.push((abs ? row.sa : row.s) * u, vv)
               if (withColour) {
-                // Corrugation AO. The term must DARKEN the valleys: a W-beam's
-                // troughs sit in their own shadow.
+                // Corrugation AO must darken the valleys: a W-beam's troughs sit in their own shadow.
                 const tone =
                   (row.type === WALL ? 1.24 : 1.0) *
                   (0.72 + 0.34 * clamp(o / 0.11, 0, 1)) *
@@ -322,18 +306,8 @@ export const tracksidePart = {
               }
             }
           }
-          for (let r = 0; r < rows.length - 1; r++) {
-            for (let k = 0; k < nc - 1; k++) {
-              const a = b0 + r * nc + k,
-                bb = a + 1,
-                d = a + nc,
-                e = d + 1
-              // Columns run along +right, so this winding faces -right; flip it
-              // on the left-hand side.
-              if (side > 0) target.idx.push(a, bb, d, bb, e, d)
-              else target.idx.push(a, d, bb, bb, d, e)
-            }
-          }
+          // Columns run along +right, so this winding faces -right; flip it on the left-hand side.
+          appendGridIndices(target.idx, rows.length, nc, b0, side < 0)
           target.base += rows.length * nc
         }
 
@@ -417,9 +391,8 @@ export const tracksidePart = {
           const sArc = row.i * c.step
           if (sArc % FENCE_POST_SPACING < c.step)
             posts.push({ p: row.p, sm: c.samples[row.i], side })
-          // Armco line posts on a 2 m pitch — one InstancedMesh, and the only
-          // `gate` marks the marshal opening every ~34 m: a real run is broken
-          // by gates.
+          // Armco line posts on a 2 m pitch in one InstancedMesh; `gate` marks the
+          // marshal opening every ~34 m, since a real run is broken by gates.
           if (row.type !== WALL && sArc % 2.0 < c.step) {
             rails.push({
               p: row.p,
@@ -459,12 +432,7 @@ export const tracksidePart = {
         alsoMat: THREE.Material | null = null,
       ): void => {
         if (!t.idx.length) return
-        const g = ribbonGeometry(
-          t.pos,
-          t.uv,
-          colour ? t.col! : null,
-          t.idx,
-        )
+        const g = ribbonGeometry(t.pos, t.uv, colour ? t.col! : null, t.idx)
         const mesh = new THREE.Mesh(g, mat)
         mesh.name = name
         mesh.castShadow = shadow
@@ -475,7 +443,6 @@ export const tracksidePart = {
           back.name = `${name}Back`
           group.add(back)
         }
-        if (colour) this.barriers.push(mesh)
       }
       mk(rail, railMat, true, 'Barrier', true)
       ads.forEach((ad, i) =>
@@ -492,8 +459,8 @@ export const tracksidePart = {
   },
   /**
    * Armco line posts: 150 mm channel section on a 2 m pitch, behind the beam
-   * with a blockout spacer and the bolt boss. Dark, so it reads as a shadow
-   * rhythm along the run.
+   * with a blockout spacer and bolt boss; dark, so they read as a shadow rhythm
+   * along the run.
    */
 
   _railPosts(this: Environment, list: RailPostPlacement[]): THREE.Group {
@@ -535,8 +502,7 @@ export const tracksidePart = {
   },
   /**
    * Debris-fence line posts: a 90 mm galvanised RHS on a 12 m pitch with a
-   * cranked head — dark, slim and sparse. The previous version was a 140 mm
-   * post every 3.9 m with a near-white raking strut: a picket fence.
+   * cranked head, dark, slim and sparse rather than a picket fence.
    */
 
   _fencePosts(this: Environment, list: TracksidePost[]): THREE.InstancedMesh {
@@ -575,8 +541,8 @@ export const tracksidePart = {
         .addScaledVector(o.sm.tangent, o.along)
       _m.compose(_v, _q, _one)
       inst.setMatrixAt(i, _m)
-      // Each block is sun-bleached by its own amount; colour runs in blocks of
-      // ~6 m, as real batches of blocks do.
+      // Each block is sun-bleached by its own amount; colour runs in ~6 m batches
+      // like real blocks.
       _col.setHex(Math.floor(o.k / 6) % 2 ? 0xba3f42 : 0xc8c8c5)
       _col.offsetHSL(0, -0.16 * rng(), (rng() - 0.5) * 0.09)
       tecCol[i * 3] = _col.r
@@ -587,7 +553,6 @@ export const tracksidePart = {
     inst.count = list.length
     inst.instanceMatrix.needsUpdate = true
     inst.name = 'TecPro'
-    this.barriers.push(inst)
     return inst
   },
   _buildTyreWalls(this: Environment): THREE.Group {
@@ -618,8 +583,8 @@ export const tracksidePart = {
         _v.y = this._vergeY(i, side, lat)
         const p = _v.clone()
         this._faceTrack(sm, side, _q)
-        // `nPer` is 1, never more, because `c.step` is 2 m. A tyre wall is
-        // stacks touching, so lay them end to end.
+        // A tyre wall is stacks touching, so fill each sample step end to end:
+        // `nPer` rounds `c.step / 0.76`, about 3 stacks per 2 m.
         const nPer = Math.max(1, Math.round(c.step / 0.76))
         for (let t = 0; t < nPer; t++) {
           const along = (t - (nPer - 1) / 2) * (c.step / nPer)
@@ -651,11 +616,9 @@ export const tracksidePart = {
         receiveShadow: true,
       })
       group.add(inst)
-      this.barriers.push(inst)
     }
     if (belts.length) {
-      // `instanceColor`, not a custom attribute: the belt geometry's only
-      // vertex attribute is a colour.
+      // `instanceColor`, not a custom attribute: the belt geometry's only vertex attribute is colour.
       const inst = instancedMesh(beltGeo, beltMat, belts, {
         castShadow: true,
         receiveShadow: true,

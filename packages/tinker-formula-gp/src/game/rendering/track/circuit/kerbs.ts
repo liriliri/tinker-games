@@ -1,22 +1,17 @@
 import { surfaceOptions, trackKerbs } from '../../textures/surfaceOptions'
-/**
- * Kerbs: the painted, sausage and astro rumble strips along the track edge.
- */
+/** Painted, sausage, negative and astroturf kerbs along the track edge. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { concrete } from 'tinker-share/textures/road/concrete'
 import { grass } from 'tinker-share/textures/terrain/grass'
 import { hashSeed, makeRng } from 'tinker-share/lib/textures/noise'
 import { kerbStripe } from 'tinker-share/textures/road/kerbStripe'
-import {
-  cloneMaps,
-  mapsToMaterial,
-  setRepeat,
-} from 'tinker-share/lib/textures/surface'
+import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 
 import { KERB_TILE, VERGE, vergeDroop } from './layout'
-import { ribbonGeometry } from '../geometry'
+import { appendGridIndices, ribbonGeometry } from '../geometry'
+import { tiledMaps } from '../materials'
 import { emptySample } from './sample'
 import type {
   KerbProfilePoint,
@@ -27,20 +22,10 @@ import type {
 import type { Circuit } from '.'
 export const circuitKerbsPart = {
   /**
-   * Painted kerbs, sausage kerbs, negative kerbs and astroturf, one merged mesh
-   * each, sitting on the racing surface's own edge (which varies with
-   * `sample.width`).
-   *
-   * A kerb is precast units, not a painted ribbon: ~0.9 m concrete units with a
-   * recessed joint, red and white in VERTEX COLOUR (sharp at any distance and
-   * mip level, unlike a filtered colour band), a per-unit settle, 150 mm
-   * serrations cut as real rows, and a 58 deg outboard wall rather than an
-   * apron.
-   *
-   * EXTENTS. Apex kerb is a <=115 m window, exit kerb is
-   * clamp(len*0.3 + 25, 25, 70), entry kerbs are chicane- and hairpin-only, and
-   * corners above a 300 m radius get no kerb at all — a full-length kerb put an
-   * unbroken candy stripe down both sides of every wide shot.
+   * Painted, sausage, negative and astroturf kerbs, one merged mesh each, on the
+   * racing edge given by `sample.width`.
+   * Kerbs are precast ~0.9 m units with red and white in vertex colour, 150 mm
+   * serrations, a per-unit settle and a near-vertical outboard wall rather than an apron.
    */
 
   _buildKerbs(this: Circuit): THREE.Group {
@@ -63,13 +48,12 @@ export const circuitKerbsPart = {
     const tmp = new THREE.Vector3()
     const scratch = emptySample()
 
-    // Must match `_buildRoad`'s `droop`, or the kerb's outer flange floats
-    // above the asphalt and you can see under it at grazing angles.
+    // Must match `_buildRoad`'s droop, or the outer flange floats above the asphalt.
     const droopAt = (al: number): number => vergeDroop(hw, al)
 
     /**
      * Extrude `profile` (lateral offset from the track edge, height above it)
-     * along the arc from sA to sB on `side`; `tint` shades the paint.
+     * along the arc from sA to sB on `side`.
      */
     const ribbon = (
       buf: RibbonBuffer,
@@ -78,7 +62,6 @@ export const circuitKerbsPart = {
       side: number,
       profile: RibbonProfilePoint[],
       tileMetres: number,
-      tintFn: ((t: number) => number) | null,
     ): void => {
       const iA = Math.round(this.wrapS(sA) / this.step)
       let span = Math.round(
@@ -95,7 +78,6 @@ export const circuitKerbsPart = {
         const dist = (iA + r) * this.step
         const fade = clamp(Math.min(r, span - r) / Math.max(1, fadeRows), 0, 1)
         const smoothFade = fade * fade * (3 - 2 * fade)
-        const t = tintFn ? tintFn(r / span) : 1
         for (let c = 0; c < pc; c++) {
           const p = profile[c]
           const lat = side * (sm.width + p.lat)
@@ -103,59 +85,31 @@ export const circuitKerbsPart = {
           tmp.y += this._crossSlope(sm, lat) + p.h * smoothFade
           buf.pos.push(tmp.x, tmp.y, tmp.z)
           buf.uv.push(dist / tileMetres, p.v)
-          buf.col.push(t, t, t)
+          buf.col.push(1, 1, 1)
         }
       }
-      for (let r = 0; r < span; r++) {
-        for (let c = 0; c < pc - 1; c++) {
-          const i0 = buf.base + r * pc + c
-          const i1 = i0 + 1,
-            i2 = i0 + pc,
-            i3 = i2 + 1
-          if (side > 0) buf.idx.push(i0, i1, i2, i1, i3, i2)
-          else buf.idx.push(i0, i2, i1, i1, i2, i3)
-        }
-      }
+      appendGridIndices(buf.idx, span + 1, pc, buf.base, side < 0)
       buf.base += (span + 1) * pc
     }
 
-    // One precast unit's cross-section. `tint` darkens the faces that are not
-    // painted (the outer face and the flange), `skirt` means "follow the road
-    // surface at this lateral offset, this far below it".
-    //
-    // The inner edge runs 5 cm UNDER the road ribbon at +4 mm (material on a
-    // negative polygonOffset) so the junction cannot open a sliver — an earlier
-    // profile dipped below the asphalt plane and the verge showed through as a
-    // lime line.
-    //
-    // The outboard face must be nearly vertical: columns 4-5 drop 80 % of the
-    // kerb's height over 25 mm (58 deg), not a 20 deg apron that lit like the
-    // tarmac and read as a road-height decal.
+    // One precast unit's cross-section; `tint` darkens unpainted faces and `skirt`
+    // follows the road surface this far below it. The inner lip runs 5 cm under the
+    // road ribbon at +4 mm so the junction cannot open a sliver, and the outboard
+    // face drops 80 % of the kerb height over 25 mm rather than forming an apron.
     const kerbProfile = (width: number, height: number): KerbProfilePoint[] => [
-      // 0  inner lip, tucked UNDER the road ribbon
       { lat: -0.05, h: 0.004, v: 0.0, tint: 0.8 },
-      // 1  chamfered leading arris — what a tyre actually climbs
       { lat: 0.045, h: height * 0.42, v: 0.06, tint: 1 },
-      // 2  top of the climb
       { lat: 0.165, h: height * 0.96, v: 0.17, tint: 1 },
-      // 3  top face, crowned so it sheds water outboard
       { lat: width * 0.6, h: height, v: 0.54, tint: 1 },
-      // 4  outer arris = the TOP of the vertical face
       { lat: width, h: height * 0.93, v: 0.88, tint: 0.97 },
-      // 5  foot of the vertical face: 80 % of the height over 25 mm
       { lat: width + 0.025, h: height * 0.13, v: 0.99, tint: 0.5 },
-      // 6  concrete haunch, tucked under the run-off apron
       { lat: width + 0.155, skirt: -0.01, v: 0.94, tint: 0.32 },
     ]
 
     /**
-     * Astroturf: the strip that terminates a kerb run so it stops instead of
-     * being cut off square; `taperAt` is which end runs out to nothing.
-     *
-     * Deliberately not a `ribbon`: a constant-width flat strip abutting the
-     * tarmac reads as a painted rectangle. It narrows to a point and carries
-     * the
-     * grass tile at real world scale or it magnifies into an untextured slab.
+     * Astroturf terminates a kerb run and tapers to a point at `taperAt`; a
+     * constant-width strip reads as a painted rectangle. It is not a `ribbon`,
+     * and carries the grass tile at real-world scale so it cannot magnify into a slab.
      */
     const astroRun = (
       sA: number,
@@ -172,7 +126,6 @@ export const circuitKerbsPart = {
         const t = r / steps
         const d = spanM * t
         const sm = this.sampleAt(this.wrapS(sA + d), scratch)
-        // 1 at the kerb end, 0 at the open end.
         const k = taperAt > 0 ? 1 - t : t
         const wr = width * (k * k * (3 - 2 * k)) * 0.98 + 0.02
         for (const p of [
@@ -188,36 +141,18 @@ export const circuitKerbsPart = {
           astro.col.push(1, 1, 1)
         }
       }
-      for (let r = 0; r < steps; r++) {
-        for (let c = 0; c < 2; c++) {
-          const i0 = astro.base + r * 3 + c
-          const i1 = i0 + 1,
-            i2 = i0 + 3,
-            i3 = i2 + 1
-          if (side > 0) astro.idx.push(i0, i1, i2, i1, i3, i2)
-          else astro.idx.push(i0, i2, i1, i1, i2, i3)
-        }
-      }
+      appendGridIndices(astro.idx, steps + 1, 3, astro.base, side < 0)
       astro.base += (steps + 1) * 3
     }
 
-    // SERRATIONS ARE GEOMETRY, NOT A NORMAL MAP: a normal map cannot
-    // self-shadow
-    // or break a silhouette, so a mapped serration on a 5 cm kerb vanishes
-    // unless the sun is side-on. A real FIA kerb is precast units cut into
-    // transverse ribs (~125 mm pitch, ~16 mm relief) with a recessed expansion
-    // joint every unit; here both are rows in the extruded ribbon.
-    //
-    // Every longitudinal strip is its own pair of rows: `computeVertexNormals`
-    // averages the faces meeting at a vertex, and on a triangle wave the two
-    // sides of a crest average to *straight up* — shared rows give perfectly
-    // flat shading. Duplicating the rows costs vertices but no extra triangles.
-    //
-    // The rib is an asymmetric sawtooth (32 deg steep flank, 14 deg run-out,
-    // 46 deg between facet normals) so the two faces never shade alike.
-    //
-    // COST. ~16 rows/m x 7 columns over ~1.8 km of kerb is ~410 k vertices and
-    // ~350 k triangles in ONE merged, static mesh.
+    // Serrations are geometry, not a normal map: a map cannot self-shadow or
+    // break the silhouette and vanishes on a 5 cm kerb unless the sun is side-on.
+    // Every strip gets its own pair of rows because `computeVertexNormals` would
+    // average the sides of a crest straight up; extra rows cost vertices, not triangles.
+    // Asymmetric sawtooth: 32 deg steep flank, 14 deg run-out, 46 deg between
+    // facet normals, so the two faces never shade alike.
+    // Cost: ~16 rows/m x 7 columns over ~1.8 km is ~410 k vertices and ~350 k
+    // triangles in one merged static mesh.
     const RIB = 0.15 // serration pitch, metres (FIA casting)
     const RIBS_PER_UNIT = 6
     const UNIT = RIB * RIBS_PER_UNIT // 0.90 m precast unit
@@ -227,31 +162,23 @@ export const circuitKerbsPart = {
     const RIB_STEEP = 0.28 // fraction of the pitch the steep flank uses
     const JOINT_DROP = 0.028 // expansion-joint recess, metres
     const TAPER = 4.0 // metres over which a run grows/dies
-    // How much of the groove each profile column sees. The inner lip and outer
-    // haunch stay put or the kerb opens a sliver against its neighbours; the
-    // climb to the foot of the vertical face is cut, so the serrations notch
-    // the
-    // outer edge — that notched edge is what breaks the silhouette.
+    // Groove depth per profile column: the inner lip and outer haunch stay put to
+    // avoid slivers against neighbours, while cutting the climb notches the outer
+    // edge and breaks the silhouette.
     const TOP = [0, 0.28, 0.92, 1, 1, 0.8, 0]
-    // Albedo of painted concrete in sunlight, not of paper. At the old values
-    // every kerb pixel in `chase` measured 249-251 in the red channel —
-    // clipped, so the relief shading was thrown away before the tonemap.
+    // Albedo of painted concrete in sunlight, not paper, so relief shading survives the tonemap.
     const RED: readonly [number, number, number] = [0.44, 0.074, 0.072]
     const WHITE: readonly [number, number, number] = [0.7, 0.688, 0.665]
     const MORTAR: readonly [number, number, number] = [0.26, 0.254, 0.25]
-    // What lives in the bottom of a trough: rubber dust, brake dust and grit.
-    // Nearly neutral, very dark, and the only thing keeping the ribs countable
-    // at 40 m once their shading has gone sub-pixel.
+    // Trough grime: nearly neutral and very dark, keeping ribs countable at 40 m
+    // once their shading goes sub-pixel.
     const GRIME: readonly [number, number, number] = [0.052, 0.048, 0.044]
-    // Laid rubber where the cars actually put a wheel on: brown-grey on white
-    // paint, near-black maroon on red.
+    // Laid rubber where wheels run: brown-grey on white paint, near-black maroon on red.
     const RUBBER: readonly [number, number, number] = [0.075, 0.062, 0.06]
 
     /**
-     * Lay a kerb as discrete precast units from sA to sB on `side`; rows land
-     * on
-     * rib crests, troughs and joint recesses, so every colour change, serration
-     * and joint is a hard geometric edge.
+     * Lay precast units from sA to sB on `side`; rows land on rib crests, troughs
+     * and joint recesses so colour, serration and joint changes are hard edges.
      */
     const kerbRun = (
       sA: number,
@@ -262,30 +189,24 @@ export const circuitKerbsPart = {
     ): void => {
       const spanM =
         (this.wrapS(sB) - this.wrapS(sA) + this.length) % this.length
-      // A reversed pair of arc positions wraps into nearly a whole lap, laying
-      // the kerb over itself and turning every hard paint edge into z-fighting
-      // mush. Nothing here wants more than ~70 m in one run.
+      // Reversed arc positions wrap nearly a whole lap and z-fight; guard at
+      // 120 m, though no run needs more than ~70 m.
       if (spanM < PITCH * 3 || spanM > 120) return
       const units = Math.max(3, Math.round(spanM / PITCH))
       const total = units * PITCH
       const rubPhase = rng() * Math.PI * 2
 
-      // (distance along the run, height multiplier, groove depth, colour) per row.
       const rows: KerbRow[] = []
       for (let k = 0; k < units; k++) {
         const d0 = k * PITCH
         const col = (k & 1) === 0 ? RED : WHITE
-        // Settle: a real kerb line is laid by hand and no two units are flush.
+        // Settle: hand-laid units are never flush.
         const settle = 1 + (rng() - 0.5) * 0.1
-        // Weathering: each unit is bleached a different amount, or the
-        // red/white
-        // alternation is a perfect square wave and reads as printed.
+        // Weathering: bleach each unit differently or the red/white alternation reads as printed.
         const bleach = 0.86 + rng() * 0.2
         for (let j = 0; j < RIBS_PER_UNIT; j++) {
-          // Crest, then the trough at 28 % of the pitch (the steep flank); the
-          // shallow run-out back to the next crest is the remaining 72 %.
-          // Grooves
-          // collect grit, so they are darker than the crest even in flat light.
+          // Crest, then trough at 28 % of the pitch on the steep flank; the other
+          // 72 % is shallow run-out. Grooves collect grit, so they are darker even in flat light.
           rows.push({
             d: d0 + j * RIB,
             drop: 0,
@@ -342,17 +263,15 @@ export const circuitKerbsPart = {
         const sm = this.sampleAt(this.wrapS(sA + row.d), scratch)
         const taper =
           smoothstep(0, TAPER, row.d) * smoothstep(0, TAPER, total - row.d)
-        // Never let the kerb reach past the paved envelope: everything outboard
-        // of hw + VERGE belongs to environment.js and is usually green.
+        // Never reach past the paved envelope: outboard of hw + VERGE belongs to
+        // the run-off apron and is usually green.
         const room = hw + VERGE - 0.14 - sm.width
         const w = clamp(wantW, 0.5, Math.max(0.5, room)) * lerp(0.42, 1, taper)
         const h = wantH * row.m * taper
         const profile = kerbProfile(w, h)
-        // Laid rubber at the apex. The racing line is signed lateral metres, so
-        // "how close does it come to this kerb" is exact and lands on the apex
-        // of every corner on any layout. The 0.9 rad/m patchiness alternates
-        // ~7 m of blackened kerb with ~7 m of dirty-but-legible paint; a
-        // constant 0.76 greys the whole kerb to one dull tone.
+        // Laid rubber at the apex: the signed racing line gives exact proximity,
+        // and 0.9 rad/m patchiness alternates ~7 m blackened with ~7 m dirty but
+        // legible paint instead of greying the whole kerb to one tone.
         const patchy =
           0.4 + 0.6 * (0.5 - 0.5 * Math.cos(row.d * 0.9 + rubPhase))
         const rubber =
@@ -374,9 +293,8 @@ export const circuitKerbsPart = {
           painted.pos.push(tmp.x, tmp.y, tmp.z)
           painted.uv.push((sA + row.d) / KERB_TILE, p.v)
           const t = p.tint * row.shade
-          // Dirt lives in the troughs and joints; rubber sits on the top face
-          // and leading chamfer only — the vertical face and the haunch never
-          // see a tyre.
+          // Dirt lives in troughs and joints; rubber sits on the top face and
+          // leading chamfer only, since the vertical face and haunch never see a tyre.
           const onTop = c >= 1 && c <= 4 ? 1 : 0.25
           const grime = clamp(row.dirt + rubber * 0.3 * onTop, 0, 0.92)
           const rub = rubber * 0.55 * onTop
@@ -391,38 +309,34 @@ export const circuitKerbsPart = {
       for (let r = 0; r < rows.length - 1; r++) {
         emitRow(rows[r])
         emitRow(rows[r + 1])
-        const b0 = painted.base + r * 2 * pc
-        for (let c = 0; c < pc - 1; c++) {
-          const i0 = b0 + c,
-            i1 = i0 + 1,
-            i2 = i0 + pc,
-            i3 = i2 + 1
-          if (side > 0) painted.idx.push(i0, i1, i2, i1, i3, i2)
-          else painted.idx.push(i0, i2, i1, i1, i2, i3)
-        }
       }
+      appendGridIndices(
+        painted.idx,
+        (rows.length - 1) * 2,
+        pc,
+        painted.base,
+        side < 0,
+      )
       painted.base += (rows.length - 1) * 2 * pc
     }
 
-    // Negative kerb: the drainage gutter a fast corner gets instead of a ramp.
-    // A casting with two near-vertical walls, not a dish — the inner wall drops
+    // Negative kerb: the drainage gutter a fast corner gets instead of a ramp,
+    // with two near-vertical walls rather than a dish. The inner wall drops
     // 105 mm over 60 mm so its shadow tells you there is a hole in the road.
     const negProfile: RibbonProfilePoint[] = [
-      { lat: -0.02, h: 0.004, v: 0.0 }, // flush with the asphalt
-      { lat: 0.1, h: -0.012, v: 0.05 }, // the arris the tyre drops over
-      { lat: 0.16, h: -0.108, v: 0.13 }, // near-vertical inner wall
-      { lat: 0.62, h: -0.124, v: 0.4 }, // gutter floor, falling outboard
+      { lat: -0.02, h: 0.004, v: 0.0 },
+      { lat: 0.1, h: -0.012, v: 0.05 },
+      { lat: 0.16, h: -0.108, v: 0.13 },
+      { lat: 0.62, h: -0.124, v: 0.4 },
       { lat: 1.14, h: -0.118, v: 0.66 },
-      { lat: 1.22, h: -0.024, v: 0.76 }, // near-vertical outer wall
-      { lat: 1.4, h: 0.028, v: 0.88 }, // raised outer nose
-      { lat: 1.72, h: -0.034, v: 1.0 }, // back down onto the run-off
+      { lat: 1.22, h: -0.024, v: 0.76 },
+      { lat: 1.4, h: 0.028, v: 0.88 },
+      { lat: 1.72, h: -0.034, v: 1.0 },
     ]
 
     /**
-     * One sausage hump: a 4.2 m ramped block outboard of the exit kerb.
-     *
-     * Six columns and 33 rows — at 11 rows a 4.2 m hump had one vertex every
-     * 420 mm, coarser than the rib pitch, so it was a smooth yellow loaf.
+     * One sausage hump: a 4.2 m ramped block outboard of the exit kerb; six
+     * columns and 33 rows resolve the 0.21 m rib pitch.
      */
     const humpRun = (
       sA: number,
@@ -446,8 +360,7 @@ export const circuitKerbsPart = {
         const t = r / (ROWS - 1)
         const sm = this.sampleAt(this.wrapS(sA + len * t), scratch)
         const rise = smoothstep(0, 0.16, t) * smoothstep(1, 0.84, t)
-        // Transverse ribs, cut into the crown only (the chamfers keep their
-        // line so the silhouette stays a clean loaf end-on).
+        // Transverse ribs cut into the crown only, so the chamfers keep a clean loaf silhouette end-on.
         const rib = 0.5 - 0.5 * Math.cos(((len * t) / RIB_M) * Math.PI * 2)
         for (const p of prof) {
           const lat = side * (sm.width + p.lat)
@@ -461,16 +374,7 @@ export const circuitKerbsPart = {
           sausage.col.push(sh, sh, sh)
         }
       }
-      for (let r = 0; r < ROWS - 1; r++) {
-        for (let c = 0; c < pc - 1; c++) {
-          const i0 = sausage.base + r * pc + c
-          const i1 = i0 + 1,
-            i2 = i0 + pc,
-            i3 = i2 + 1
-          if (side > 0) sausage.idx.push(i0, i1, i2, i1, i3, i2)
-          else sausage.idx.push(i0, i2, i1, i1, i2, i3)
-        }
-      }
+      appendGridIndices(sausage.idx, ROWS, pc, sausage.base, side < 0)
       sausage.base += ROWS * pc
     }
 
@@ -479,42 +383,37 @@ export const circuitKerbsPart = {
       const inside = corner.side // +1 right-hander
       const slow = corner.radius < 90
       const chicane = corner.radius < 55 // hairpins and chicanes
-      // A fast curve is taken flat and nobody runs the inside of it — a white
-      // line is the whole story there.
+      // Fast curves are taken flat and nobody runs the inside, so a white line is the whole story.
       if (corner.radius >= 300 && !corner.negative) continue
-      // 190 m-plus: apex kerb only, no exit kerb — otherwise a 218 m fillet got
-      // a 115 m apex kerb inboard and a 70 m exit kerb outboard that joined
-      // onto
-      // the next corner, running a candy stripe 300 m down both sides of the
-      // `wide` frame.
+      // From 190 m radius: apex kerb only, no exit kerb, or long fillets join
+      // onto the next corner into a 300 m candy stripe down both sides.
       const fast = corner.radius >= 190
       const kw = slow ? 1.18 : 0.98
       const kh = slow ? 0.068 : 0.052
 
-      // Apex kerb: a window centred on the apex. Real apex kerbs are 40-60 m
-      // however long the corner is; this used to run to 115 m.
+      // Apex kerb: a window centred on the apex (~34 m before, ~40 m after),
+      // like real 40-60 m apex kerbs regardless of corner length.
       const toIn = Math.min(this.wrapS(corner.sApex - corner.sIn), 200)
       const toOut = Math.min(this.wrapS(corner.sOut - corner.sApex), 200)
       const inA = this.wrapS(corner.sApex - Math.min(toIn + 4, 34))
       const inB = this.wrapS(corner.sApex + Math.min(toOut + 8, 40))
       if (corner.negative) {
-        // Gutter through the corner, with a short run of raised kerb either
-        // side. Do NOT express these as (apexWindow -> gutterStart): on a long
-        // fillet the apex window opens after turn-in and the pair reverses.
+        // Gutter through the corner with a short raised kerb run either side; do
+        // not derive these from the apex window, which opens after turn-in on
+        // long fillets and reverses the pair.
         const gA = this.wrapS(corner.sIn - 10),
           gB = this.wrapS(corner.sOut + 16)
-        ribbon(negative, gA, gB, inside, negProfile, 3, null)
+        ribbon(negative, gA, gB, inside, negProfile, 3)
         kerbRun(this.wrapS(gA - 24), gA, inside, kw, kh)
         kerbRun(gB, this.wrapS(gB + 24), inside, kw, kh)
       } else {
         kerbRun(inA, inB, inside, kw, kh)
-        // Astroturf where the kerb stops, inboard side.
         astroRun(this.wrapS(inA - 9), inA, inside, kw * 0.85, +1)
         astroRun(inB, this.wrapS(inB + 9), inside, kw * 0.85, -1)
       }
 
-      // Exit kerb on the outside — where the car is actually unloaded. Fast
-      // corners get a token one, slow ones the full 40 m.
+      // Exit kerb on the outside, where the car is unloaded; fast corners get a
+      // token 22 m, others clamp(len * 0.22 + 14, 14, 42).
       {
         const exitLen = fast ? 22 : clamp(corner.length * 0.22 + 14, 14, 42)
         const exA = this.wrapS(corner.sApex + 6)
@@ -523,8 +422,8 @@ export const circuitKerbsPart = {
         astroRun(exB, this.wrapS(exB + 9), -inside, kw * 0.78, -1)
       }
 
-      // Entry kerb on the outside of a chicane or a hairpin — the only place a
-      // driver clips the outside kerb turning in.
+      // Entry kerb on the outside of a chicane or hairpin (radius < 55 m), the
+      // only place a driver clips the outside kerb turning in.
       if (chicane) {
         kerbRun(
           this.wrapS(corner.sIn - 20),
@@ -535,10 +434,8 @@ export const circuitKerbsPart = {
         )
       }
 
-      // Sausage kerbs: discrete humps just beyond the exit kerb. They must be
-      // built off INTERPOLATED samples — a hump is 4.2 m long and the sample
-      // step is 2 m, so routing them through `ribbon` (which bails under five
-      // samples) emitted nothing.
+      // Sausage humps are 4.2 m on a 2 m sample step, so build them from
+      // interpolated samples; `ribbon` bails under five samples and would emit nothing.
       if (corner.sausage) {
         const base = clamp(
           kw * 0.92,
@@ -576,14 +473,11 @@ export const circuitKerbsPart = {
     }
 
     const kerbMat = assets.material('track/kerb', () => {
-      const maps = assets.get('track/kerbMaps', () => {
-        // NEUTRAL, not banded: the red/white is vertex colour on the unit
-        // geometry, so it stays a hard edge at every distance and mip level.
-        // `ribs: 0` — a mapped rib on top of the real ones beats into a moire.
-        const m = cloneMaps(kerbStripe.create(trackKerbs.flat))
-        setRepeat(m, 1, 1)
-        return m
-      })
+      // Neutral, not banded: red/white is vertex colour on the geometry, so edges
+      // stay hard at every distance and mip level; `ribs: 0` avoids moire against the real serrations.
+      const maps = tiledMaps('track/kerbMaps', () =>
+        kerbStripe.create(trackKerbs.flat),
+      )
       const mat = new THREE.MeshStandardMaterial({
         ...mapsToMaterial(maps),
         vertexColors: true,
@@ -596,20 +490,16 @@ export const circuitKerbsPart = {
         polygonOffsetFactor: -4,
         polygonOffsetUnits: -4,
       })
-      // The bake is now physically scaled (see kerbStripe), so this is 1:1.
+      // kerbStripe is physically scaled, so normalScale stays 1:1.
       mat.normalScale.set(1, 1)
       return mat
     })
 
     const astroMat = assets.material('track/astroturf', () => {
-      const maps = assets.get('track/astroMaps', () => {
-        const m = cloneMaps(grass.create(surfaceOptions.astro))
-        setRepeat(m, 1, 1)
-        return m
-      })
-      // Real kerb astroturf is a dull, blue-shifted synthetic green — nothing
-      // like mown grass, and far off the old 0x4e7a3a, which photographed as a
-      // flat emerald rectangle painted on the tarmac.
+      const maps = tiledMaps('track/astroMaps', () =>
+        grass.create(surfaceOptions.astro),
+      )
+      // Real kerb astroturf is a dull, blue-shifted synthetic green, nothing like mown grass.
       const mat = new THREE.MeshStandardMaterial({
         ...mapsToMaterial(maps),
         vertexColors: true,
@@ -626,11 +516,9 @@ export const circuitKerbsPart = {
     })
 
     const sausageMat = assets.material('track/sausage', () => {
-      const maps = assets.get('track/sausageMaps', () => {
-        const m = cloneMaps(kerbStripe.create(trackKerbs.sausage))
-        setRepeat(m, 1, 1)
-        return m
-      })
+      const maps = tiledMaps('track/sausageMaps', () =>
+        kerbStripe.create(trackKerbs.sausage),
+      )
       const mat = new THREE.MeshStandardMaterial({
         ...mapsToMaterial(maps),
         vertexColors: true,
@@ -643,11 +531,9 @@ export const circuitKerbsPart = {
     })
 
     const negMat = assets.material('track/negativekerb', () => {
-      const maps = assets.get('track/negMaps', () => {
-        const m = cloneMaps(concrete.create(surfaceOptions.negativeKerb))
-        setRepeat(m, 1, 1)
-        return m
-      })
+      const maps = tiledMaps('track/negMaps', () =>
+        concrete.create(surfaceOptions.negativeKerb),
+      )
       const mat = new THREE.MeshStandardMaterial({
         ...mapsToMaterial(maps),
         vertexColors: true,
@@ -660,12 +546,10 @@ export const circuitKerbsPart = {
       return mat
     })
 
-    // SHADOW BUDGET. A shadow caster SELF-shadows, and a 26 mm serration on a
-    // 150 mm pitch throws a hard black bar into every trough whenever the sun is
-    // below ~35 deg to the kerb's axis — most of a lap. Without it the ribs are
-    // lit purely by their facet normals under an open sky and the run flattens
-    // into a painted ribbon. One extra static draw into a cascade that already
-    // gates by chunk.
+    // Shadow budget: self-shadowing puts a hard bar in every trough for a 26 mm
+    // serration on a 150 mm pitch whenever the sun is below ~35 deg to the kerb
+    // axis; without it ribs lit only by facet normals flatten into a painted ribbon.
+    // This costs one extra static draw into a cascade that already gates by chunk.
     for (const m of [
       finish(painted, kerbMat, 'KerbsPainted', true),
       finish(sausage, sausageMat, 'KerbsSausage', true),

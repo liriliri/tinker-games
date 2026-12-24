@@ -1,4 +1,4 @@
-/** The camera rig: mode solvers for chase, onboard and title shots. */
+/** Camera rig: spring-based solvers for chase and onboard views. */
 import * as THREE from 'three'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import type {
@@ -34,20 +34,16 @@ const CAMERA_MODE_LOOKUP: readonly string[] = CAMERA_MODES
 
 /** Car-local mount points. Ground plane under the CoG is the origin, -Z fwd. */
 const MOUNTS = {
-  // The driver's eye point: measured, not chosen — at 0.91 the halo stays in
-  // the lower third with open road above (shots/d2-eye0*.png). Do not move past
-  // z = -0.15.
-  cockpitEye: new THREE.Vector3(0.0, 0.91, -0.215), // see CockpitInterior
+  // Eye height 0.91 keeps the halo in the lower third with open road above; do
+  // not move it past z = -0.15.
+  cockpitEye: new THREE.Vector3(0.0, 0.91, -0.215),
   // Mount the camera above the nose, clear of the body across car kits.
   bumper: new THREE.Vector3(0.0, 0.72, -2.6),
-  // Chase subject anchor: y is the height the lens is TRAINED on, not the
-  // car's.
+  // Chase subject anchor: y is the height the lens aims at, not the car's.
   chaseFocus: new THREE.Vector3(0.0, 0.86, 0.15),
 }
 
 const TAU = Math.PI * 2
-
-// --------------------------------------------------------------------------
 
 function wrapAngle(a: number): number {
   a = (a + Math.PI) % TAU
@@ -60,7 +56,7 @@ function smootherstep(t: number): number {
   return t * t * t * (t * (t * 6 - 15) + 10)
 }
 
-/** Deterministic value noise, C1 continuous — used for hand-held float. */
+/** Deterministic C1 value noise for hand-held float. */
 function hash1(n: number): number {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123
   return s - Math.floor(s)
@@ -75,8 +71,8 @@ function fbm1(x: number): number {
   return vnoise(x) * 0.72 + vnoise(x * 2.17 + 19.3) * 0.28
 }
 
-// Analytic damped-spring integrator: closed form, so it is unconditionally
-// stable and frame-rate independent, which keeps captures reproducible.
+// Closed-form damped-spring integrator: unconditionally stable and frame-rate
+// independent.
 const _sp: [number, number] = [0, 0]
 function solveSpring(
   x0: number,
@@ -118,8 +114,8 @@ class Spring1 {
     return x
   }
   step(to: number, k: number, dt: number, ffv = 0, zeta = 1): number {
-    // Solve in the target's own frame: the error at the START is (x - to) +
-    // ffv*dt — dropping that term double-counts the feed-forward.
+    // Solve in the target's frame: omitting ffv*dt from the initial error
+    // double-counts feed-forward.
     const r = solveSpring(this.x - to + ffv * dt, this.v - ffv, k, dt, zeta)
     this.x = r[0] + to
     this.v = r[1] + ffv
@@ -181,14 +177,7 @@ function yawRight(yaw: number, out: THREE.Vector3): THREE.Vector3 {
   return out.set(Math.cos(yaw), 0, -Math.sin(yaw))
 }
 
-// --------------------------------------------------------------------------
-
 class SolverState {
-  pos: THREE.Vector3
-  look: THREE.Vector3
-  fov: number
-  roll: number
-  focus: number
   ready: boolean
   yaw: SpringAngle
   pitch: Spring1
@@ -199,14 +188,8 @@ class SolverState {
   head: Spring3
   prevYaw: number
   prevLook: THREE.Vector3
-  t: number
 
   constructor(fov: number) {
-    this.pos = new THREE.Vector3()
-    this.look = new THREE.Vector3()
-    this.fov = fov
-    this.roll = 0
-    this.focus = 10
     this.ready = false
     this.yaw = new SpringAngle()
     this.pitch = new Spring1()
@@ -217,7 +200,6 @@ class SolverState {
     this.head = new Spring3()
     this.prevYaw = 0
     this.prevLook = new THREE.Vector3()
-    this.t = 0
   }
 }
 
@@ -263,8 +245,6 @@ export class CameraRig {
   /** Final blended pose — `position`/`lookAt` are kept for compatibility. */
   position: THREE.Vector3
   lookAt: THREE.Vector3
-  velocity: THREE.Vector3
-  lookVelocity: THREE.Vector3
 
   baseFov: number
   fov: number
@@ -273,19 +253,18 @@ export class CameraRig {
   time: number
   needsSnap: boolean
 
-  // Per-rig copies of the car-local mount points, so a game can expose a seat
-  // slider without touching the shared module-level `MOUNTS`.
+  // Per-rig mount copies let a game move the seat without mutating shared
+  // `MOUNTS`.
   mounts: CameraMounts
 
-  // Cockpit view. `pitch` is the ONLY framing number here in an absolute unit —
-  // a cockpit has fixed geometry.
+  // Cockpit pitch is the only absolute framing number here because cockpit
+  // geometry is fixed.
   cockpit: CockpitTunables
-  interior: CockpitInterior | null // lazily built CockpitInterior
+  interior: CockpitInterior | null
 
-  // Chase framing: at 6.4 m a 2 m car subtends 24 % of frame width only at ~41
-  // deg VERTICAL FOV, and the ramps are kept small (0.40..0.45 of frame width
-  // everywhere, `tools/_camframe.mjs`).
-  // The vertical is a CONSTRAINT PAIR, not an offset — see `_solveChase`.
+  // At 6.4 m a 2 m car fills 24% of frame width only at ~41 deg vertical FOV,
+  // so chase ramps stay within 0.40..0.45. Vertical framing is a constraint
+  // pair, not an offset.
   chase: ChaseTunables
   highChase: ChaseTunables
 
@@ -304,7 +283,6 @@ export class CameraRig {
 
   lookBack = false
 
-  declare _live: FollowTarget
   _scene: THREE.Object3D | null = null
   declare _carYaw: number
   declare _carPitch: number
@@ -323,8 +301,6 @@ export class CameraRig {
 
     this.position = new THREE.Vector3()
     this.lookAt = new THREE.Vector3()
-    this.velocity = new THREE.Vector3()
-    this.lookVelocity = new THREE.Vector3()
 
     this.baseFov = 62
     this.fov = 62
@@ -340,40 +316,39 @@ export class CameraRig {
     }
 
     this.cockpit = {
-      // 52 deg vertical is 82 deg horizontal. At 62 deg the front tyres subtend
-      // 29 deg each at 1.4 m and fill the frame (shots/cam2-cockpit.png).
+      // 52 deg vertical (~82 deg horizontal): at 62 deg the front tyres subtend
+      // 29 deg each at 1.4 m and fill the frame.
       fov: 52,
       fovSpeed: 6,
-      // rad; NEGATIVE = pitched DOWN, and pitching further down moves the whole
-      // interior UP the frame: at -0.075 the dash LCD's bottom row sat ~18 px
-      // from the bottom edge at 16:9 and went off it at 21:9.
-      pitch: -0.088, // rad; the wheel rim and the halo apex both read
-      visor: 1.0, // 0..1 strength of the helmet aperture at frame top
-      interior: true, // render the wheel / hands / mirrors / dash
-      // How far the helmet turns into the corner. The old 0.42 turned the head
-      // 14 deg and pushed the outside mirror off frame; 8 deg still reads.
+      // rad; negative pitches DOWN and moves the interior UP. -0.088 keeps the
+      // dash bottom row on-screen at 21:9.
+      pitch: -0.088,
+      visor: 1.0, // 0..1 helmet-aperture strength at frame top
+      interior: true,
+      // Corner-look gain: 0.24 turns the head ~8 deg; more pushes the outside
+      // mirror out of frame.
       lookInto: 0.24,
     }
-    this.interior = null // lazily built CockpitInterior
+    this.interior = null
 
     this.chase = {
       back: 5.95,
-      backSpeed: 0.85, // metres behind the car, + at speed
+      backSpeed: 0.85, // metres behind at speed
       height: 0.88,
-      heightSpeed: 0.24, // metres above the road behind the car
+      heightSpeed: 0.24, // metres above road at speed
       fov: 33.0,
       fovSpeed: 3.0, // vertical degrees; 36.0 flat out
       lookAhead: 0.13,
-      lookAheadSpeed: 0.11, // YAW ONLY (see solver)
+      lookAheadSpeed: 0.11, // yaw only
       swing: 0.145, // rad of follow-yaw lag allowed
-      outside: 0.45, // metres of cross-corner offset (see solver)
+      outside: 0.45, // metres of cross-corner offset
       rollPerG: 0.0155,
-      // Vertical framing, all as fractions of FRAME HEIGHT measured from the top.
-      horizon: 0.325, // where the true horizon wants to sit
-      floorFrac: 0.96, // the car's ground line may go no lower
-      ceilFrac: 0.3, // the airbox crown may go no higher
+      // Vertical framing as fractions of frame height from the top.
+      horizon: 0.325, // target horizon
+      floorFrac: 0.96, // lowest ground line
+      ceilFrac: 0.3, // highest airbox crown
       floorZ: 2.1, // car-local +Z of the ground reference
-      ceilY: 1.02, // car-local height of the crown
+      ceilY: 1.02, // car-local crown height
       maxPitch: 0.26, // rad, hard clamp either way
     }
 
@@ -457,7 +432,6 @@ export class CameraRig {
     if (!t) return
     dt = clamp(dt, 1e-4, 0.1)
     this.time += dt
-    this._live = t
 
     this._carFrame(t)
     this._roadNoise(t, dt)
@@ -492,8 +466,8 @@ export class CameraRig {
     this._updateInterior(t, dt)
   }
 
-  // The cockpit prop. Built on first use, so a game that never selects
-  // `cockpit` pays nothing, and added to the scene the circuit is already in.
+  // Build on first cockpit use so other modes pay nothing; attach to the
+  // circuit's existing scene root.
   _updateInterior(t: FollowTarget, dt: number): void {
     const K = this.cockpit
     const wIn =
@@ -515,7 +489,7 @@ export class CameraRig {
       let root: THREE.Object3D =
         this.circuit && this.circuit.group ? this.circuit.group : this.camera
       while (root.parent) root = root.parent
-      if (!(root as THREE.Scene).isScene) return // nothing to attach to yet
+      if (!(root as THREE.Scene).isScene) return
       this.interior = new CockpitInterior()
       this._scene = root
       root.add(this.interior.group)
@@ -524,18 +498,18 @@ export class CameraRig {
     const it = this.interior
     it.group.visible = true
     it.setEye(this.mounts.cockpitEye)
-    // Steering first, THEN the pose: `pose()` ends with a forced
-    // `updateMatrixWorld`, so the wheel's new angle is already in its matrix.
+    // Steering before pose: `pose()` forces `updateMatrixWorld`, so the wheel
+    // angle must already be in its matrix.
     it.update(dt, t.telemetry, t.telemetry ? t.telemetry.steer : 0)
     it.pose(t.position, t.quaternion)
     this.camera.updateMatrixWorld(true)
     it.poseVisor(this.camera, K.visor * w)
-    // The mirrors are a live pass of this same scene — it runs HERE so the
-    // target is filled before the frame's own render samples it.
+    // Render mirrors here so the live pass fills the target before the frame
+    // samples it.
     if (this._scene) it.renderMirror(this._scene, t.position, t.quaternion)
   }
 
-  /** Release the cockpit prop. The rig itself owns no other GPU resources. */
+  /** Release the cockpit prop; the rig owns no other GPU resources. */
   dispose(): this {
     if (this.target?.driver) this.target.driver.visible = true
     if (this.interior) {
@@ -557,8 +531,8 @@ export class CameraRig {
     this._carRoll = Math.atan2(-_right.y, Math.max(1e-4, _carUp.y))
   }
 
-  // Road excitation, measured from suspension VELOCITY: a car compressed under
-  // load does not shake but a kerb strike does.
+  // Road excitation uses suspension velocity, so a loaded car stays still but
+  // a kerb strike shakes.
   _roadNoise(t: FollowTarget, dt: number): void {
     const susp = t.telemetry && t.telemetry.suspension
     if (susp && susp.length) {
@@ -574,7 +548,7 @@ export class CameraRig {
         prev[i] = susp[i]
       }
       rate /= susp.length * Math.max(dt, 1e-4)
-      // 0 at a smooth surface, 1 at a kerb.
+      // 0 on a smooth surface, 1 over a kerb.
       this._suspRate = lerp(
         this._suspRate,
         clamp(rate / 1.5, 0, 1),
@@ -585,8 +559,8 @@ export class CameraRig {
     }
     const speed = t.speed ?? 0
     const speedN = clamp(speed / this.topSpeed, 0, 1)
-    // Fade out road vibration as the car settles, even if the suspension
-    // still moves slightly or telemetry still marks the car as off track.
+    // Fade road vibration with speed even if suspension still twitches or
+    // telemetry still flags off-track.
     const suspension = this._suspRate * 0.85 * smoothstep(0.5, 2, speed)
     const offTrack =
       t.telemetry?.onTrack === false ? 0.55 * smoothstep(0.5, 8, speed) : 0
@@ -607,7 +581,6 @@ export class CameraRig {
     out: Pose,
   ): Pose {
     const st = this._state(mode)
-    st.t += dt
     const first = snap || !st.ready
     switch (mode) {
       case 'cockpit':
@@ -652,17 +625,16 @@ export class CameraRig {
     const speedN = clamp(speed / this.topSpeed, 0, 1)
     const carYaw = this._carYaw
 
-    // --- follow basis -------------------------------------------------------
-    // Spring the yaw, not the position: a damped spring lags its target by `a /
-    // k` metres (3.2 m sideways at k = 11, 3.5 g). Feed-forward the car's own
-    // yaw rate and a constant-radius corner produces zero lag.
+    // --- follow basis ---
+    // Spring yaw, not position: a damped spring lags by `a / k` (3.2 m sideways
+    // at k = 11, 3.5 g), so feed-forward the yaw rate for zero lag on a
+    // constant-radius corner.
     const yawRate = first ? 0 : wrapAngle(carYaw - st.prevYaw) / dt
     st.prevYaw = carYaw
-    const k = 34 - speedN * 10 // looser at speed = more sweep
+    const k = 34 - speedN * 10 // looser at speed gives more sweep
     if (first) st.yaw.set(carYaw, yawRate)
     else st.yaw.step(carYaw, k, dt, yawRate * 0.85, 0.92)
-    // Swing limit: a fraction of the half-horizontal-FOV — on the long lens
-    // this rig uses, 11 deg of sweep is a third of the frame.
+    // Swing limit: on this long lens, 11 deg of sweep is a third of the frame.
     const swing = C.swing
     st.yaw.x = carYaw + clamp(wrapAngle(st.yaw.x - carYaw), -swing, swing)
 
@@ -676,17 +648,16 @@ export class CameraRig {
     yawDir(st.yaw.x, _basis)
     yawRight(st.yaw.x, _basisR)
 
-    // --- placement ----------------------------------------------------------
+    // --- placement ---
     const back = C.back + speedN * C.backSpeed
     const height = C.height + speedN * C.heightSpeed
-    // Follow the road's height, not the car's, so kerbs and crests do not
-    // launch the camera; blend towards the car under big elevation change.
+    // Follow road height, not the car's, so kerbs and crests do not launch the
+    // lens; blend toward the car under big elevation change.
     _tmp.copy(t.position).addScaledVector(_basis, -back)
     let baseY = t.position.y
     if (this.circuit && this.circuit.surfaceHeightAt) {
       const gy = this.circuit.surfaceHeightAt(_tmp.x, _tmp.z)
-      // Over a crest the ground behind is far below the car; never let that
-      // drop the lens under the car, or you end up filming the gearbox.
+      // Never let a crest's drop in road height pull the lens under the car.
       if (Number.isFinite(gy)) {
         baseY = clamp(
           lerp(t.position.y, gy, 0.55),
@@ -697,35 +668,34 @@ export class CameraRig {
       }
     }
     _pos.set(_tmp.x, baseY + height, _tmp.z)
-    // A cross-corner offset pushes the lens toward the INSIDE of the turn and
-    // then aims BACK AT THE CAR, so the focus of expansion moves off-axis by
-    // atan(offset / back): 0.45 m over a 6.4 m boom puts the FOE 77 px right of
-    // centre (tools/_c5foe.mjs).
+    // Cross-corner offset pushes the lens toward the INSIDE of the turn and
+    // aims back at the car, shifting the focus of expansion by atan(offset /
+    // back): 0.45 m over a 6.4 m boom puts it 77 px off-axis.
     _pos.addScaledVector(_basisR, clamp(kA * 260, -C.outside, C.outside))
-    // Pitch with the road so a crest does not point the lens at the sky. Kept
-    // SMALL: the aim solver below already holds the horizon.
+    // Pitch slightly with the road so a crest does not aim at the sky; the aim
+    // solver already holds the horizon.
     _pos.y += clamp(-this._carPitch, -0.35, 0.35) * back * 0.16
 
     // Residual spring: soft vertically (heave over kerbs), stiff horizontally.
     if (first) st.body.set(_pos)
     else {
-      _tmp2.copy(_pos).sub(st.prevLook) // reuse prevLook as prev desired pos
+      _tmp2.copy(_pos).sub(st.prevLook) // prevLook temporarily holds desired pos
       _tmp2.divideScalar(dt)
       st.body.step(_pos, 260, 46, dt, _tmp2)
     }
     st.prevLook.copy(_pos)
     out.pos.copy(st.body.x)
 
-    // --- lens ---------------------------------------------------------------
-    // The lens is chosen BEFORE the aim: every framing offset below is a
-    // fraction of the half-FOV it produces.
+    // --- lens ---
+    // Choose the lens before aiming: framing offsets below are fractions of the
+    // half-FOV it produces.
     out.fov = this._fovStep(st, C.fov + speedN * C.fovSpeed, first, 7, dt)
     const tanV = Math.tan(THREE.MathUtils.degToRad(out.fov) * 0.5)
 
-    // --- horizontal aim -----------------------------------------------------
-    // Look at the car, then blend a fraction of the way toward a point down the
-    // road. Blending DIRECTIONS (not points) bounds how far off-centre the car
-    // can get. YAW-ONLY: a vertical term walks the diffuser off frame.
+    // --- horizontal aim ---
+    // Blend horizontal look directions from the car toward the road ahead;
+    // blending directions bounds off-centre drift. Keep it yaw-only, since a
+    // vertical term walks the diffuser off frame.
     _tmp
       .copy(t.position)
       .addScaledVector(_fwd, this.mounts.chaseFocus.z)
@@ -747,19 +717,19 @@ export class CameraRig {
     if (_dirB.lengthSq() < 1e-8) _dirB.copy(_basis)
     else _dirB.normalize()
 
-    // --- vertical framing: a target plus two hard constraints ---------------
-    // The horizon sits at ndc y = tan(depression) / tan(halfV); a landmark at
-    // elevation `el` lands at tan(el + down) / tan(halfV). Ceiling first, floor
-    // second, so the floor always wins a conflict.
+    // --- vertical framing: a target plus two hard constraints ---
+    // The horizon sits at ndc y = tan(depression) / tan(halfV), and a landmark
+    // at elevation `el` lands at tan(el + down) / tan(halfV); solve the ceiling
+    // first so the floor wins a conflict.
     let down = Math.atan((1 - 2 * C.horizon) * tanV)
-    // Ceiling: the airbox crown may not climb above `ceilFrac`.
+    // Ceiling: keep the airbox crown below `ceilFrac`.
     down = Math.min(
       down,
       Math.atan((1 - 2 * C.ceilFrac) * tanV) -
         this._frameAngle(t, out.pos, _dirB, 0, C.ceilY),
     )
-    // Floor: the car's GROUND LINE (the tarmac under the diffuser) may not fall
-    // below `floorFrac`. Lose it and the car floats.
+    // Floor: keep the ground line under the diffuser above `floorFrac`, or the
+    // car floats.
     down = Math.max(
       down,
       Math.atan((1 - 2 * C.floorFrac) * tanV) -
@@ -785,11 +755,10 @@ export class CameraRig {
     out.shakeScale = 0.85
   }
 
-  // Elevation of a car-referenced framing landmark above the horizontal, as
-  // seen from `pos` along the horizontal unit `axis`. Positive = above.
-  //
-  // `localZ` is a car-local +Z (backward) station; `localY` a car-local height,
-  // or null for a GROUND reference. Distance is measured along the aim axis.
+  /** Elevation above horizontal of a car-referenced landmark seen from `pos`
+   * along `axis`; positive is above. `localZ` is car-local +Z (backward),
+   * `localY` is car-local height or null for ground, and distance is measured
+   * along the aim axis. */
   _frameAngle(
     t: FollowTarget,
     pos: THREE.Vector3,
@@ -841,7 +810,7 @@ export class CameraRig {
       fov: number
 
     if (kind === 'cockpit') {
-      // --- g-force head movement -------------------------------------------
+      // --- g-force head movement ---
       // The helmet is a mass on a neck: it lags the chassis, thrown OUTWARD in
       // a corner and forward under braking.
       _tmp
@@ -853,7 +822,7 @@ export class CameraRig {
       else st.head.step(_tmp, 90, 90, dt, null)
       _pos.add(st.head.x)
 
-      // --- helmet looks into the corner -------------------------------------
+      // --- helmet looks into the corner ---
       const kA = this._curvatureAhead(t, 34 + speedN * 34)
       const steer = t.telemetry?.steer ?? 0
       const K = this.cockpit
@@ -863,18 +832,18 @@ export class CameraRig {
         0.46,
       )
       yawOff = first ? st.aux.set(want) : st.aux.step(want, 26, dt, 0, 1)
-      // A REAL cockpit is pitched DOWN: the wheel rim, the dash screen and the
-      // gloves live 20–35 deg below the eyeline.
+      // A real cockpit is pitched down: rim, dash and gloves sit 20–35 deg
+      // below the eyeline.
       pitchOff = K.pitch
       // Drivers keep their eyes level: counter-roll most of the chassis roll,
-      // then add a touch of lateral-g head tilt.
+      // then add a little lateral-g head tilt.
       roll = -this._carRoll * 0.4 - gLat * 0.0085
       fov = K.fov + speedN * K.fovSpeed
       out.shakeScale = 1.35
     } else {
       yawOff = 0
-      // A low nose camera wants a level-to-slightly-down line:
-      // tipped up, two thirds of the frame is sky.
+      // A low nose camera wants level-to-slightly-down; tipped up, two-thirds
+      // of the frame is sky.
       pitchOff = -0.055
       roll = 0
       fov = 58 + speedN * 8
@@ -893,8 +862,6 @@ export class CameraRig {
     out.fov = this._fovStep(st, fov, first, 6, dt)
     out.roll = roll
     out.focus = kind === 'bumper' ? 12 : 22
-    // Onboards are bolted to the tub: the horizon banks with the chassis, and
-    // the driver's neck takes a fraction of it back out (see `roll` above).
     out.up.copy(_carUp)
   }
 
@@ -911,17 +878,11 @@ export class CameraRig {
   _apply(p: Pose, dt: number): void {
     this.fov = p.fov
 
-    this.velocity
-      .subVectors(p.pos, this.position)
-      .divideScalar(Math.max(dt, 1e-4))
-    this.lookVelocity
-      .subVectors(p.look, this.lookAt)
-      .divideScalar(Math.max(dt, 1e-4))
     this.position.copy(p.pos)
     this.lookAt.copy(p.look)
     this.focusDistance = p.focus
 
-    // ---- shake -------------------------------------------------------------
+    // --- shake ---
     const sc = p.shakeScale
     const road = this.roadShake * sc
     const T = this.time
@@ -951,5 +912,3 @@ export class CameraRig {
     }
   }
 }
-
-// --------------------------------------------------------------------------

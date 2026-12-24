@@ -1,4 +1,5 @@
 /** HUD data contracts: circuit slice, telemetry, standings and panel options. */
+import type { StandingSnapshot } from '../game/types'
 
 interface Vec2XZ {
   x: number
@@ -38,12 +39,9 @@ export interface Telemetry {
   ersDeployedLap?: number
   fuelKg?: number
   fuelLapsMargin?: number
-  steer?: number
-  gLat?: number
 }
 
 export type RaceSnapshot = Partial<import('../game/types').RaceSnapshot>
-type Standing = import('../game/types').StandingSnapshot
 
 export interface CarDot {
   position: number
@@ -76,9 +74,7 @@ export interface Cut {
 
 export interface PanelOptions {
   cut?: Cut
-  alpha?: number
   radius?: number
-  blur?: number
   flat?: boolean
   fill?: string
   top?: string
@@ -108,13 +104,13 @@ export interface TextOptions {
 export interface LabelOptions {
   size?: number
   colour?: string
-  spacing?: number
   align?: CanvasTextAlign
 }
 
 export interface BarOptions {
   track?: string
   glow?: boolean
+  glowBlur?: number
 }
 
 export interface TraceSink {
@@ -156,11 +152,10 @@ export interface SlotItem {
   value: string
   sub: string
   colour: string
-  urgent?: boolean
 }
 
 export interface TowerRowItem {
-  e: Standing
+  e: StandingSnapshot
   r: RowAnim
   i: number
   gap: number

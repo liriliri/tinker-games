@@ -36,7 +36,7 @@ export class RaceResults extends MenuPanel {
                   <td style="font-weight:700;letter-spacing:1.2px">${r.code}<span style="color:rgba(223,233,243,.42);font-weight:600;letter-spacing:.6px"> ${r.name}</span>${r.penalty ? `<span style="color:#ff9a17;font-size:10px;letter-spacing:1.4px"> +${r.penalty}s</span>` : ''}</td>
                   <td style="color:rgba(223,233,243,.55);font-size:11px;letter-spacing:1.1px">${r.team.toUpperCase()}</td>
                   <td class="t">${r.timeText}</td>
-                  <td class="t ${fl && fl.index === r.index ? 'purple' : ''}">${race ? r.bestText : r.position! === 1 ? '—' : isFinite(r.gap!) ? `+${r.gap!.toFixed(3)}` : '—'}${fl && fl.index === r.index ? '<span class="fl"></span>' : ''}</td>
+                  <td class="t ${fl && fl.index === r.index ? 'purple' : ''}">${race ? r.bestText : '—'}${fl && fl.index === r.index ? '<span class="fl"></span>' : ''}</td>
                   <td class="t">${r.laps}</td>
                   <td class="pts">${r.points || ''}</td>
                 </tr>`,

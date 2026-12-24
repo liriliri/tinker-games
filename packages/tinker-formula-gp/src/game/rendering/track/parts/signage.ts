@@ -1,6 +1,4 @@
-/**
- * Track signage, marshal posts, the timing towers and trackside furniture.
- */
+/** Track signage, marshal posts, timing towers and trackside furniture. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import {
@@ -118,26 +116,24 @@ export const signagePart = {
             envMapIntensity: 0.9,
           }),
       )
-      const inst = new THREE.InstancedMesh(geo, mat, g.list.length)
-      g.list.forEach((o, i) => {
-        _m.compose(o.p, o.q, _one)
-        inst.setMatrixAt(i, _m)
-      })
-      inst.instanceMatrix.needsUpdate = true
-      inst.castShadow = true
+      const inst = instancedMesh(
+        geo,
+        mat,
+        g.list.map((o) => new THREE.Matrix4().compose(o.p, o.q, _one)),
+        { castShadow: true },
+      )
       group.add(inst)
     }
 
     if (posts.length) {
       const postGeo = assets.geometry('env/signpost', signPostGeometry)
       const postMat = assets.material('env/signpost', signPostMaterial)
-      const inst = new THREE.InstancedMesh(postGeo, postMat, posts.length)
-      posts.forEach((o, i) => {
-        _m.compose(o.p, o.q, _one)
-        inst.setMatrixAt(i, _m)
-      })
-      inst.instanceMatrix.needsUpdate = true
-      inst.castShadow = true
+      const inst = instancedMesh(
+        postGeo,
+        postMat,
+        posts.map((o) => new THREE.Matrix4().compose(o.p, o.q, _one)),
+        { castShadow: true },
+      )
       group.add(inst)
     }
     return group
@@ -200,11 +196,9 @@ export const signagePart = {
     group.name = 'Towers'
 
     /**
-     * Broadcast camera scaffold. The old one was a white ladder-box: every member
-     * inherited vertex colour 0xffffff, so an 11 m tower of 160 mm tube read as
-     * a bright solid slab from 200 m. A real one is galvanised tube (mid grey,
-     * about 0.42 albedo), the deck is dark ply, the guard rail is open, and the
-     * whole thing carries a black shade canopy.
+     * Broadcast camera scaffold: galvanised tube (mid grey, ~0.42 albedo), dark
+     * ply deck, open guard rail and a black shade canopy, so an 11 m tower does
+     * not read as a bright solid slab from 200 m.
      */
     const tvGeo = assets.geometry('env/tvtower', timingTowerGeometry)
     const metalMat = assets.material('env/towerMat', towerMaterial)

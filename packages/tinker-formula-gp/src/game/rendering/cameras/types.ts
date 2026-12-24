@@ -1,27 +1,10 @@
 /** Camera contracts: the circuit slice, telemetry and mode options. */
 import * as THREE from 'three'
 
-interface CameraCircuitSample {
-  position: THREE.Vector3
-  right: THREE.Vector3
-  curvature: number
-}
-
-/** DRS zone fields the TV plan reads. */
-interface CameraCircuitDrsZone {
-  endS: number
-}
-
 /** Minimal structural view of `Circuit` used by the camera system. */
 export interface CameraCircuit {
-  step: number
-  length: number
-  halfWidth: number
-  samples: readonly CameraCircuitSample[]
-  drsZones?: readonly CameraCircuitDrsZone[]
   group?: THREE.Object3D
   wrapS(s: number): number
-  sampleAt(s: number, out?: CameraCircuitSample): CameraCircuitSample
   curvatureAt(s: number): number
   surfaceHeightAt?(x: number, z: number): number
 }
@@ -42,7 +25,6 @@ export interface CameraTelemetry {
   ers?: number
 }
 
-/** Live follow target: the car state passed to `follow()` / `update()`. */
 export interface FollowTarget {
   driver?: THREE.Object3D
   position: THREE.Vector3
@@ -51,13 +33,12 @@ export interface FollowTarget {
   telemetry?: CameraTelemetry | null
 }
 
-/** Constructor options for `CameraRig`. */
 export interface CameraRigOptions {
   circuit?: CameraCircuit | null
   topSpeed?: number
 }
 
-/** Chase framing / spring tunables (all live). */
+/** Chase framing and spring tunables; every value updates live. */
 export interface ChaseTunables {
   back: number
   backSpeed: number
@@ -78,7 +59,7 @@ export interface ChaseTunables {
   maxPitch: number
 }
 
-/** Cockpit framing tunables (all live). */
+/** Cockpit framing tunables; every value updates live. */
 export interface CockpitTunables {
   fov: number
   fovSpeed: number

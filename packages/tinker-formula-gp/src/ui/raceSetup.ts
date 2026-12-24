@@ -41,7 +41,7 @@ export class RaceSetup extends MenuPanel {
           <div class="row"><div class="lab">${t('circuit')}</div>
             <div class="opts">
               <div class="opt on" style="cursor:default">${t('circuitName')}</div>
-              <div class="opt" style="opacity:.35;cursor:default">${(circuit.length / 1000).toFixed(3)} KM · ${circuit.corners?.length ?? 16} ${t('corners')} · ${circuit.drsZones.length} DRS</div>
+              <div class="opt" style="opacity:.35;cursor:default">${(circuit.length / 1000).toFixed(3)} KM · ${circuit.corners.length} ${t('corners')} · ${circuit.drsZones.length} DRS</div>
             </div></div>
 
           <div class="row"><div class="lab">${t('difficulty')}</div>

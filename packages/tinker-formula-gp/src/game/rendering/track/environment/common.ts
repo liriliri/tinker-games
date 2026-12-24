@@ -1,14 +1,8 @@
 import { type TreeMassOptions } from 'tinker-share/textures/terrain/treeMass'
-/**
- * Shared types, constants and scratch objects for the environment builder.
- */
 import * as THREE from 'three'
 import type { Ctx2D } from 'tinker-share/lib/textures/canvas'
 
-/**
- * Clip the canvas to a rectangle and move the origin to its top-left, so the
- * drawing inside it can work in panel-local coordinates.
- */
+/** Clip to a rectangle and move the origin to its top-left for panel-local drawing. */
 export function clipTo(
   ctx: Ctx2D,
   x: number,
@@ -23,12 +17,7 @@ export function clipTo(
   ctx.translate(x, y)
 }
 
-/**
- * An instanced mesh over a list of composed transforms.
- *
- * `options.colours` writes the per-instance colour attribute; the shadow
- * flags and the name are the usual per-batch settings.
- */
+/** `options.colours` fills the per-instance colour attribute. */
 export function instancedMesh(
   geometry: THREE.BufferGeometry,
   material: THREE.Material,
@@ -56,7 +45,6 @@ export function instancedMesh(
   return inst
 }
 
-/** The dark rule down the right-hand edge of a board panel. */
 export function panelEdge(ctx: Ctx2D, w: number, h: number): void {
   ctx.fillStyle = 'rgba(0,0,0,0.42)'
   ctx.fillRect(w - Math.max(2, w * 0.006), 0, Math.max(2, w * 0.006), h)
@@ -98,14 +86,6 @@ export type EnvironmentDetail = 'low' | 'medium' | 'high'
 
 export interface EnvironmentOptions {
   detail?: EnvironmentDetail
-}
-
-export interface CorridorInfo {
-  runoff: number
-  margin: number
-  barrier: number
-  tail: number
-  type: number
 }
 
 export interface Sponsor {
@@ -282,8 +262,8 @@ export const ARMCO = 0,
 export const CHUNKS = 14
 
 /**
- * Advertising geometry. Board textures are painted as 4:1 panels, so a panel MUST
- * occupy `HOARD_H * 4` metres of world or the typography stretches.
+ * Board textures are painted as 4:1 panels, so a panel must occupy
+ * `HOARD_H * 4` metres of world or the typography stretches.
  */
 export const HOARD_H = 0.9
 export const HOARD_REPEAT = HOARD_H * 4

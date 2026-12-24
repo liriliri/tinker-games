@@ -1,7 +1,11 @@
 import type { QualityTier } from './rendering/quality'
 /** Race session data types: cars, timing and control state. */
 import * as THREE from 'three'
-import type { VehicleResetOptions } from './car/vehicle'
+import type {
+  AssistsConfig,
+  TrackOffset,
+  VehicleResetOptions,
+} from './car/vehicle'
 
 export interface DifficultyDef {
   labelKey: string
@@ -40,7 +44,7 @@ export interface RaceCircuit {
   nearest(p: THREE.Vector3): { s: number }
   wrapS(s: number): number
   sampleIndex(s: number): number
-  gridSlot(index: number): { s: number; lateral: number }
+  gridSlot(index: number): TrackOffset
   racingLineOffset(s: number): number
   drsZoneAt(s: number): RaceCircuitDrsZone | null
   sampleAt(s: number): RaceCircuitSample
@@ -72,12 +76,6 @@ interface VehicleTelemetryLike {
   fuelKg?: number
   fuelLaps?: number
   fuelLapsMargin?: number
-}
-
-interface VehicleAssistOverrides {
-  traction: number
-  abs: number
-  stability: number
 }
 
 interface RaceVehicle {
@@ -116,7 +114,7 @@ interface RaceVehicle {
   drsActive?: boolean
   drsAvailable?: boolean
   reset(opts?: VehicleResetOptions): unknown
-  setAssists?(assists: VehicleAssistOverrides): void
+  setAssists?(assists: AssistsConfig): void
   _updateTelemetry?(): void
   _deriveGeometry?(): void
 }
@@ -144,8 +142,6 @@ interface CarEntryView {
 }
 
 export interface RaceCar {
-  position?: number
-  index: number
   entry: CarEntryView
   vehicle: RaceVehicle
   ai?: RaceCarAi | null
@@ -239,12 +235,6 @@ interface TraceRing {
   last: number
 }
 
-interface PenaltyRecord {
-  seconds: number
-  reason: string
-  lap: number
-}
-
 export interface RaceControlMessage {
   title: string
   text: string
@@ -289,11 +279,9 @@ export interface RaceCarState {
   name: string
   number: number
   team: string
-  teamShort: string
   colour: string
 
   lapsDone: number
-  lap: number
   sector: number
   lapStart: number
   sectorStart: number
@@ -301,14 +289,12 @@ export interface RaceCarState {
   bestLap: number
   currentSectors: number[]
   lastSectors: number[]
-  lastSectorStatus: string[]
   shownSectors: number[]
   shownStatus: string[]
   bestSectorTimes: number[]
   sectorStatus: string[]
   timingArmed: boolean
   lapValid: boolean
-  deletedLaps: number
 
   lastS: number
   progress: number
@@ -323,7 +309,6 @@ export interface RaceCarState {
   drsOpen: boolean
   drsArmed: number
   penalty: number
-  penalties: PenaltyRecord[]
   warnings: number
   offTrackTimer: number
   blue: boolean
@@ -335,17 +320,11 @@ export interface RaceCarState {
   parkLat: number
   startProgress: number
   grid: number
-  _L: number
 
-  lastLapRaw?: number
-  lastLapDeleted?: boolean
-  lineTime?: number
   offFlagged?: boolean
-  offSide?: number
   gapText?: string
   heldSectors?: number[]
   _massTimer?: number
-  drsDetectGap?: number
 }
 
 export interface FastestLap {

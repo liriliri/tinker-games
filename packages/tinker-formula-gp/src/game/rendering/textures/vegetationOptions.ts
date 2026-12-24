@@ -1,4 +1,5 @@
 import type { TreeMassOptions } from 'tinker-share/textures/terrain/treeMass'
+import { grassBlade } from 'tinker-share/textures/terrain/grassBlade'
 
 export const vegetationOptions = {
   'env/scrubTex': {
@@ -38,3 +39,6 @@ export const vegetationOptions = {
     blobs: 1500,
   },
 } satisfies Record<string, TreeMassOptions>
+
+export const bladeTexture = () =>
+  grassBlade.create({ key: 'env/blade', dry: 0.34 })

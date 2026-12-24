@@ -1,7 +1,6 @@
-import { lookOptions } from './textures/surfaceOptions'
+import { createGradeLut } from './textures/surfaceOptions'
 import { assets } from 'tinker-share/lib/models/assets'
 import type { QualityTier } from './quality'
-import { makeLookLUT } from 'tinker-share/lib/textures/lookLut'
 import { lensDirt } from 'tinker-share/textures/masks/lensDirt'
 /** Post stack: HDR target, bloom, DOF, motion blur, TAA and the grade. */
 import * as THREE from 'three'
@@ -52,7 +51,7 @@ interface QualityTierConfig {
   farDof: boolean
 }
 
-/** Quality tiers. Each one is a full override of the cost-bearing knobs. */
+/** Each tier fully overrides every cost-bearing knob. */
 const QUALITY_TIERS: Record<QualityTier, QualityTierConfig> = {
   ultra: {
     aoSamples: 11,
@@ -155,7 +154,6 @@ interface MotionBlurSettings {
   depthGuard: number
   spinMaxPx: number
   preserve: number
-  maxPixels: number
 }
 
 interface TaaSettings {
@@ -193,7 +191,6 @@ interface PostFXSettings {
 
 interface PostFXOptions {
   quality?: QualityTier
-  msaa?: number
 }
 
 type PostFXEnableKey =
@@ -212,17 +209,21 @@ interface RenderableObject extends THREE.Object3D {
   isSprite?: boolean
 }
 
+const halfTargetSize = (n: number): number => Math.max(2, Math.floor(n / 2))
+const tileTargetSize = (n: number, tile: number): number =>
+  Math.max(1, Math.ceil(n / tile))
+const bloomTargetSize = (n: number, level: number): number =>
+  Math.max(2, Math.floor(n / 2 ** (level + 1)))
+
 export class PostFX {
   renderer: THREE.WebGLRenderer
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   time: number
   frameIndex: number
-  dpr: number
   width: number
   height: number
   settings: PostFXSettings
-  quality: string
 
   depthTexture!: THREE.DepthTexture
   gbuffer!: THREE.WebGLRenderTarget
@@ -291,20 +292,13 @@ export class PostFX {
     this.frameIndex = 0
 
     const size = renderer.getSize(new THREE.Vector2())
-    this.dpr = renderer.getPixelRatio()
-    this.width = Math.max(2, Math.floor(size.x * this.dpr))
-    this.height = Math.max(2, Math.floor(size.y * this.dpr))
+    const dpr = renderer.getPixelRatio()
+    this.width = Math.max(2, Math.floor(size.x * dpr))
+    this.height = Math.max(2, Math.floor(size.y * dpr))
 
     /** Live tunables. Mutate freely; `applySettings()` pushes them to the GPU. */
     this.settings = {
-      // BLOOM IS AUTHORED IN *EXPOSED* UNITS: the prefilter multiplies the
-      // scene by the same single exposure the composite uses, so 1.0 here means
-      // "diffuse white after exposure" — the tone map's shoulder starts around
-      // there, and the threshold must sit ABOVE it or ordinary sunlit paint
-      // blooms. threshold where the soft knee starts (1.0 = diffuse white) ·
-      // knee width of the quadratic shoulder below the threshold · clamp
-      // firefly ceiling, soft (a 40x sun disc contributes like a 6x one) ·
-      // scatter per-mip energy weight of the upsample chain (see render())
+      // Bloom is authored in exposed units: the prefilter shares the composite's exposure, so 1.0 is diffuse white after exposure and the threshold must sit above the tone-map shoulder. `scatter` is the per-mip upsample energy weight, and `clamp` a soft firefly ceiling.
       bloom: {
         enabled: true,
         strength: 0.8,
@@ -315,14 +309,7 @@ export class PostFX {
         scatter: 0.7,
         dirt: 0.1,
       },
-      // `contact` is a SECOND, much tighter AO that runs alongside GTAO in the
-      // resolve — see contactAO(): `radius` is world metres (the floor-to-road
-      // gap is 50-70 mm, so 0.30 m reads as contact rather than as ambient),
-      // `far` is where the gap goes sub-pixel and the term is skipped, `maxPx`
-      // caps the screen-space search so a wing 40 cm from the lens cannot cost
-      // a 900 px spiral, and `shadowGuard` is how much of the AO survives in a
-      // pixel that is already almost black: 1.0 = full AO everywhere (which is
-      // what turns a shadowed diffuser into a slab).
+      // `contact` is a tighter AO alongside GTAO: `radius` is in world metres (the 50-70 mm floor gap must read as contact, not ambient), `maxPx` caps the screen-space search, and `far` skips it once sub-pixel. `shadowGuard` limits AO in already-dark pixels, where 1.0 would turn a shadowed diffuser into a slab.
       ao: {
         enabled: true,
         intensity: 0.85,
@@ -339,20 +326,7 @@ export class PostFX {
         },
         shadowGuard: 0.45,
       },
-      // `farField` runs even when the thin lens is off — see COC_FRAG: `coc` is
-      // in full-res pixels at/after `end` metres, and `nearGuard` forces
-      // anything closer than that many metres to be in focus (the cockpit
-      // halo). THE FAR FIELD HAS TWO SETTINGS, AND WHICH ONE RUNS IS DECIDED BY
-      // THE THIN LENS: `dof.enabled` is true only for the photographic shots —
-      // the broadcast tower, the hero orbit, the wheel and front-wing details —
-      // and there a 2.6 px deep defocus starting at 55 m is exactly right, it
-      // is what turns a foreground catch fence into a grey veil, while on the
-      // onboard cameras the same numbers were the "whole deep field is mush"
-      // finding: 2.6 px from 55 m left a 150 m grandstand crowd as colour noise
-      // with no individual figures, and a chase cam is a short lens at a
-      // working f-stop with F1 24's background essentially sharp, so the
-      // gameplay far field is 1.5 px and does not start until 120 m — enough to
-      // separate the skyline from the barriers, not enough to erase either.
+      // `farField` runs even with the thin lens off: `coc` is the full-res defocus in pixels at/after `end` metres, and `nearGuard` protects the cockpit halo closer than that many metres. The thin lens selects the stronger hero pair for photographic shots; onboard/chase cameras use the shallower gameplay pair.
       dof: {
         enabled: false,
         focus: 12,
@@ -369,36 +343,15 @@ export class PostFX {
           heroStart: 55,
         },
       },
-      // THE SMEAR CEILING IS A FRACTION OF FRAME HEIGHT, GRADED BY DEPTH: a
-      // 1/60 s frame at 95 m/s puts several hundred pixels of ground velocity
-      // on screen and the old global 14 px ceiling threw away ~95% of it.
-      // maxPixelsFrac near-field ceiling, x frame height (0.055 -> 50 px @900)
-      // · radialMaxFrac the vanishing-point zoom's OWN ceiling (clamped
-      // separately; see radialAt()) · nearFactor/farFactor + gradeNear/gradeFar
-      // the depth grade: full ceiling inside 4 m, 18% past 40 m, so the horizon
-      // stays under 10 px and readable while the tarmac under the wing
-      // dissolves · shutterTrim postfx-side calibration on the shutter angle
-      // `engine.js` authors per camera mode (0.42 onboard -> 0.50 exposed) ·
-      // egoVel/egoNear the ego-subject test (see egoAt()): a pixel inside
-      // egoNear metres whose OWN screen velocity is under egoVel px/frame is
-      // exempted, measured on 'chase': bodywork 0.5-1.0 px, tyre 64 px, kerb
-      // 56, near tarmac 173, so 4 px sits clear of both sides.
+      // Smear limits are fractions of frame height graded by depth: `maxPixelsFrac` is the near-field ceiling, `radialMaxFrac` separately caps vanishing-point zoom, and near/far factors grade the ceiling from `gradeNear` to `gradeFar` metres. `shutterTrim` calibrates `engine.js`'s per-mode shutter angle, and `egoVel`/`egoNear` exempt pixels within `egoNear` metres whose own screen velocity is below `egoVel` px/frame.
       motionBlur: {
         enabled: true,
         strength: 0,
         maxStrength: 0.05,
-        // 0.30 (engine.js, onboard) x 1.00 = a 108-degree shutter. The trim was
-        // 1.19 (128 degrees), and every extra degree landed on the MID field:
-        // the near ground is pinned at its ceiling either way (173 px of raw
-        // velocity vs a 30 px cap), so trimming the shutter hands back the
-        // barriers and the grandstand for free.
+        // Exposed shutter angle: the per-mode shutter from engine.js multiplied by this post-side trim.
         shutter: 0.5,
         shutterTrim: 1.0,
-        // farFactor 0.18 still put ~9 px on a barrier 100 m away and ~6 px of
-        // radial zoom on a cumulus at 40 km; the deep field is where a frame
-        // gets read as "soft" rather than "fast", since at 333 km/h a 200 m
-        // object subtends sub-pixel motion over a 1/60 s shutter, so anything
-        // the grade leaves out there is pure loss and 0.05 past 60 m is 1.5 px.
+        // The far field must read fast, not soft: at racing speed distant motion is sub-pixel per 1/60 s frame, so the depth grade leaves only ~1.5 px past 60 m.
         maxPixelsFrac: 0.033,
         nearFactor: 1.0,
         farFactor: 0.05,
@@ -408,19 +361,10 @@ export class PostFX {
         radialFarFactor: 0.1,
         egoVel: 4.0,
         egoNear: 14.0,
-        // depthGuard the silhouette test, as a FRACTION of the centre pixel's
-        // depth: a tap whose depth differs from the LOCAL PLANE FIT by more
-        // than this much of the distance to it belongs to another object —
-        // 0.055 is ~0.39 m at the 7 m the hero's rear tyre sits at, which is
-        // the ~0.4 m the review asked for, expressed so it also holds at 60 m ·
-        // spinMaxPx the ceiling a rotation-dominated pixel (a tyre) gathers at,
-        // where the tread has to spin but the outline has to stay · preserve
-        // how much of an along-streak-only sample is folded back in so the
-        // asphalt keeps its low frequencies ACROSS the smear.
+        // `depthGuard` rejects taps whose depth differs from the local plane fit by more than this fraction of centre depth (0.055 is ~0.39 m at 7 m, scaling with distance). `spinMaxPx` caps rotation-only smear so tyre tread spins without losing its outline, and `preserve` folds along-streak samples back in to keep asphalt's low frequencies.
         depthGuard: 0.055,
         spinMaxPx: 24.0,
         preserve: 0.18,
-        maxPixels: 8, // legacy absolute hint; see setShutter()
       },
       taa: { enabled: true, blend: 0.9, jitter: 1.0, clampScale: 1.25 },
       aberration: 0.005,
@@ -433,15 +377,7 @@ export class PostFX {
       saturation: 1.06,
       exposureTrim: 1.0,
       smaa: true,
-      // ASC CDL on scene-referred linear, pre tone map: the negative offset is
-      // THE black anchor, the only lever in this file that can put the bottom
-      // of the histogram back on zero once the fog has lifted the toe, while
-      // the slope stays within a couple of percent of unity — this is a
-      // contrast move, not an exposure move, and exposure has exactly one
-      // owner. Slope had green LOWEST of the three and power had blue LOWEST,
-      // i.e. the CDL was itself a magenta/violet push on the midtones; both are
-      // now within 0.5% of each other, the contrast move survives and the cast
-      // does not.
+      // ASC CDL on scene-referred linear before the tone map: the negative offset anchors black, the only way to put the fog-lifted toe back on zero, while slopes near unity keep this a contrast move rather than a second exposure control.
       cdl: {
         slope: [1.02, 1.019, 1.02],
         offset: [-0.0085, -0.0075, -0.0035],
@@ -449,7 +385,6 @@ export class PostFX {
       },
       highlightRolloff: 0.35,
     }
-    this.quality = 'ultra'
 
     this._buildTargets()
     this._buildPasses(opts)
@@ -523,17 +458,15 @@ export class PostFX {
     this.historyIndex = 0
     this.historyValid = false
 
-    const hw = Math.max(2, Math.floor(w / 2)),
-      hh = Math.max(2, Math.floor(h / 2))
+    const hw = halfTargetSize(w),
+      hh = halfTargetSize(h)
     this.cocRT = this._hdrTarget(hw, hh)
     this.bokehRT = this._hdrTarget(hw, hh)
 
-    // Tile size must cover the longest smear the reconstruction filter can
-    // walk: the near-field ceiling is 0.055 * height (59 px at 1080p) plus
-    // 0.022 * height of radial zoom, and the filter samples half of that.
+    // Tile size must cover half the longest smear the reconstruction filter can walk: the near-field ceiling plus radial zoom.
     this.tile = 32
-    const tw = Math.max(1, Math.ceil(w / this.tile)),
-      th = Math.max(1, Math.ceil(h / this.tile))
+    const tw = tileTargetSize(w, this.tile),
+      th = tileTargetSize(h, this.tile)
     this.tileRTx = this._hdrTarget(tw, h, THREE.NearestFilter)
     this.tileRT = this._hdrTarget(tw, th, THREE.NearestFilter)
     this.neighbourRT = this._hdrTarget(tw, th, THREE.NearestFilter)
@@ -541,12 +474,8 @@ export class PostFX {
     this.bloomLevels = 6
     this.bloomRT = []
     for (let i = 0; i < this.bloomLevels; i++) {
-      const s = 2 ** (i + 1)
       this.bloomRT.push(
-        this._hdrTarget(
-          Math.max(2, Math.floor(w / s)),
-          Math.max(2, Math.floor(h / s)),
-        ),
+        this._hdrTarget(bloomTargetSize(w, i), bloomTargetSize(h, i)),
       )
     }
 
@@ -559,12 +488,11 @@ export class PostFX {
       h = this.height
     this.quad = new FullScreenQuad(null as unknown as THREE.Material)
 
-    // Prepass material archetypes; per-mesh instances carry their own previous world matrix.
     this._sharedGB = {
       uCurrViewProj: { value: new THREE.Matrix4() },
       uPrevViewProj: { value: new THREE.Matrix4() },
     }
-    this._gbMaterials = new Map() // mesh.uuid -> ShaderMaterial
+    this._gbMaterials = new Map()
     this._swapped = []
     this._hidden = []
 
@@ -580,10 +508,7 @@ export class PostFX {
       distanceFallOff: 0.9,
       screenSpaceRadius: false,
     })
-    // GTAO at 16 horizon samples plus a 16-tap poisson denoise, both at full
-    // 1080p, measured 2.9 ms of the frame — the most expensive pass, for a term
-    // that only darkens wheel arches and panel gaps. 11 + 8 costs 1.7 ms and is
-    // visually indistinguishable at 4x zoom.
+    // GTAO only darkens wheel arches and panel gaps, so 11 horizon samples and an 8-tap denoise suffice.
     this.aoPass.updatePdMaterial({
       lumaPhi: 10,
       depthPhi: 2,
@@ -710,10 +635,7 @@ export class PostFX {
       uRadial: { value: 0 },
       uRadialCentre: { value: new THREE.Vector2(0.5, 0.5) },
       uJitter: { value: 0 },
-      // THESE TWO WERE DECLARED IN THE SHADER AND NEVER DECLARED HERE, so the
-      // ego-subject branch ran with uEgoVel = uEgoNear = 0 and egoAt returned a
-      // hard zero for every pixel. A missing uniform is silent in three.js,
-      // which is why the code read as correct and the frame did not.
+      // Missing uniforms fail silently in three.js; without these the ego-subject branch always returned zero.
       uEgoVel: { value: 4.0 },
       uEgoNear: { value: 14.0 },
       uDepthGuard: { value: 0.055 },
@@ -744,9 +666,7 @@ export class PostFX {
       { blending: THREE.AdditiveBlending, transparent: true },
     )
 
-    this.lut = assets
-      .texture('effects/grade', () => makeLookLUT(32, lookOptions))
-      .clone()
+    this.lut = assets.texture('effects/grade', createGradeLut).clone()
     this.dirt = assets.texture('effects/lensDirt', lensDirt.create).clone()
     this.compositeMat = mat(COMPOSITE_FRAG, {
       tDiffuse: { value: null },
@@ -784,8 +704,7 @@ export class PostFX {
       uAspect: { value: w / h },
     })
 
-    // Toggle map kept for `enable()` / the engine's debug query flags. These
-    // gate the corresponding `settings.*.enabled` flag; both must be on.
+    // Gate for `enable()` and engine debug flags: both this toggle and the matching `settings.*.enabled` must be on.
     this._enabled = {
       ao: true,
       dof: true,
@@ -826,7 +745,6 @@ export class PostFX {
       name
     ]
     if (!t) return this
-    this.quality = name
     this.settings.ao.enabled = t.aoSamples > 0
     this.settings.ao.samples = Math.max(4, t.aoSamples)
     this.settings.taa.enabled = t.taa
@@ -848,7 +766,7 @@ export class PostFX {
     return THREE.MathUtils.clamp(this.settings.bloom.scatter ?? 0.7, 0.0, 0.92)
   }
 
-  /** ENERGY NORMALISATION — the single most important number in this file: the up chain is additive, so an unweighted chain (k = 1) hands the composite `levels` times the energy that was thresholded out, with six levels that is a 6x gain nothing downstream accounts for, and the result is fog, not a glow; weighting by k and dividing by the geometric sum 1/(1-k) makes the chain energy-preserving, so bloom.strength genuinely means the fraction of over-threshold energy scattered back into the frame. */
+  /** The additive upsample chain would otherwise amplify energy with its level count; weighting each level by `k` and multiplying by `1 - k` cancels the geometric sum `1 / (1 - k)`, keeping the chain energy-preserving so `bloom.strength` is the fraction of thresholded energy scattered back. */
   _bloomGain(): number {
     const k = this._bloomScatter()
     return (this.settings.bloom.strength ?? 0.6) * (1 - k)
@@ -906,9 +824,6 @@ export class PostFX {
       else delete this.resolveMat.defines.USE_CONTACT
       this.resolveMat.needsUpdate = true
     }
-    // `uAO` scales both terms, so with GTAO off the contact term still needs it.
-    if (!this.aoPass.enabled && ctOn) ru.uAO.value = s.ao.intensity
-
     this._updateDof()
 
     const mb = s.motionBlur
@@ -954,7 +869,7 @@ export class PostFX {
     return this
   }
 
-  /** Thin-lens DOF from the legacy BokehPass-style knobs. Depends on the live camera FOV, so it is refreshed every frame rather than only on change. */
+  /** Thin-lens DOF from legacy BokehPass-style knobs; it depends on live camera FOV, so it refreshes every frame. */
   _updateDof(): void {
     const s = this.settings.dof
     const u = this.cocMat.uniforms
@@ -962,9 +877,6 @@ export class PostFX {
     const ff = s.farField ?? {}
     const thin = !!(s.enabled && this._enabled.dof)
     const farOn = ff.enabled !== false && this._enabled.dof
-    // The thin lens is engaged only by the photographic shots, so it doubles as
-    // the long-lens-wide-open flag the far field needs; the onboard cameras get
-    // the shallower gameplay pair.
     const farCoC = farOn
       ? Math.max(0, (thin ? (ff.heroCoc ?? ff.coc) : ff.coc) ?? 1.5)
       : 0
@@ -1022,14 +934,13 @@ export class PostFX {
     this.motionMat.uniforms.uRadialCentre.value.set(u, v)
   }
 
-  /** Shutter angle and the per-pixel smear ceiling — i.e. the LENS, live: `strength`/`setMotionBlur` only control the radial vanishing-point term, the geometry velocity buffer blurs regardless, and they are separate quantities — how fast the camera is moving, and how long the shutter is open; THE CEILING IS NOT IN ABSOLUTE PIXELS, since `maxPixels` is a legacy hint divided by `LEGACY_PX_REF` into a fraction of frame height, which is what the shader clamps against, and a value below 1 is taken as that fraction directly. The reference maps the two hints engine.js sends — 13 px onboard, 5 px broadcast — onto 0.054 and 0.021 of frame height, i.e. ~49 px and ~19 px of NEAR-field ceiling at 900p, with maxPxAt() taking the far field to 18%. */
+  /** Sets live shutter angle and per-pixel smear ceiling, independent of `strength`/`setMotionBlur` (radial vanishing-point blur only); geometry velocity blur always applies. `maxPixels` is a legacy pixel hint converted to a frame-height fraction: below 1 passes through, otherwise divide by 240 and clamp to 0.004..0.1. */
   setShutter(shutter: number, maxPixels?: number): void {
     const s = this.settings.motionBlur
     s.shutter = shutter
     this.motionMat.uniforms.uScale.value = shutter * (s.shutterTrim ?? 1)
     if (maxPixels !== undefined) {
       const LEGACY_PX_REF = 240
-      s.maxPixels = maxPixels
       s.maxPixelsFrac = THREE.MathUtils.clamp(
         maxPixels < 1 ? maxPixels : maxPixels / LEGACY_PX_REF,
         0.004,
@@ -1049,18 +960,11 @@ export class PostFX {
     this.historyValid = false
   }
 
-  setCamera(camera: THREE.PerspectiveCamera): void {
-    if (camera !== this.camera) this.resetHistory()
-    this.camera = camera
-    this.aoPass.camera = camera
-  }
-
   setSize(width: number, height: number): void {
     const dpr = this.renderer.getPixelRatio()
     const w = Math.max(2, Math.floor(width * dpr))
     const h = Math.max(2, Math.floor(height * dpr))
     if (w === this.width && h === this.height) return
-    this.dpr = dpr
     this.width = w
     this.height = h
 
@@ -1070,19 +974,15 @@ export class PostFX {
     this.hdrB.setSize(w, h)
     this.history[0].setSize(w, h)
     this.history[1].setSize(w, h)
-    this.cocRT.setSize(Math.floor(w / 2), Math.floor(h / 2))
-    this.bokehRT.setSize(Math.floor(w / 2), Math.floor(h / 2))
-    const tw = Math.max(1, Math.ceil(w / this.tile)),
-      th = Math.max(1, Math.ceil(h / this.tile))
+    this.cocRT.setSize(halfTargetSize(w), halfTargetSize(h))
+    this.bokehRT.setSize(halfTargetSize(w), halfTargetSize(h))
+    const tw = tileTargetSize(w, this.tile),
+      th = tileTargetSize(h, this.tile)
     this.tileRTx.setSize(tw, h)
     this.tileRT.setSize(tw, th)
     this.neighbourRT.setSize(tw, th)
     for (let i = 0; i < this.bloomRT.length; i++) {
-      const s = 2 ** (i + 1)
-      this.bloomRT[i].setSize(
-        Math.max(2, Math.floor(w / s)),
-        Math.max(2, Math.floor(h / s)),
-      )
+      this.bloomRT[i].setSize(bloomTargetSize(w, i), bloomTargetSize(h, i))
     }
     this.ldrA.setSize(w, h)
     this.ldrB.setSize(w, h)
@@ -1106,7 +1006,7 @@ export class PostFX {
 
   // -- G-buffer ------------------------------------------------------------
 
-  /** Cached prepass material for a mesh (one instance per mesh: it carries the previous world matrix). */
+  /** Cached prepass material per mesh, since each carries its own previous world matrix. */
   _gbMaterialFor(
     mesh: THREE.Mesh,
     source: THREE.Material,
@@ -1268,7 +1168,7 @@ export class PostFX {
     nearFar(this.compositeMat)
     nearFar(this.dofCompMat)
 
-    // View-ray scale for the contact AO position reconstruction, read from the UNJITTERED lens: a TAA jitter here would wobble the occlusion field.
+    // View-ray scale for contact AO reconstruction comes from the unjittered lens; TAA jitter here would wobble the occlusion field.
     const tanHalf = Math.tan(THREE.MathUtils.degToRad(cam.fov ?? 50) * 0.5)
     this.resolveMat.uniforms.uProjXY.value.set(
       tanHalf * (cam.aspect ?? w / h),
@@ -1341,9 +1241,7 @@ export class PostFX {
     }
 
     // --- 7. bloom -----------------------------------------------------------
-    // ONE exposure value for the whole frame, resolved here and handed to both
-    // the bloom prefilter and the composite. Nothing else in the stack scales
-    // radiance: `renderer.toneMapping` is NoToneMapping, so this is it.
+    // One exposure value for the whole frame feeds both bloom prefilter and composite; with `renderer.toneMapping` set to NoToneMapping, nothing else scales radiance.
     const exposure = r.toneMappingExposure * s.exposureTrim
 
     if (s.bloom.enabled && this._enabled.bloom) {

@@ -30,6 +30,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "format": "prettier \"src/**/*.ts\" \"*.{html,json,ts}\" --write"
+    "format": "prettier \"src/**/*.ts\" \"src/**/*.{glsl,vert,frag}\" \"*.{html,json,ts}\" --write",
+    "format:glsl": "prettier \"src/**/*.{glsl,vert,frag}\" --write",
+    "check:glsl": "prettier \"src/**/*.{glsl,vert,frag}\" --check"
   }
 }

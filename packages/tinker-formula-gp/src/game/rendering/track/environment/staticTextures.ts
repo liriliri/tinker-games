@@ -66,9 +66,9 @@ export function pitBoxTexture() {
         const paint = '#c3c2ba'
         ctx.fillStyle = paint
         const lw = w * 0.055
-        ctx.fillRect(w * 0.055, RH * 0.04, lw, RH * 0.92) // left line
-        ctx.fillRect(w * 0.89, RH * 0.04, lw, RH * 0.92) // right line
-        ctx.fillRect(w * 0.055, RH * 0.86, w * 0.89, RH * 0.1) // stop line
+        ctx.fillRect(w * 0.055, RH * 0.04, lw, RH * 0.92)
+        ctx.fillRect(w * 0.89, RH * 0.04, lw, RH * 0.92)
+        ctx.fillRect(w * 0.055, RH * 0.86, w * 0.89, RH * 0.1)
         ctx.fillStyle = t.primary
         ctx.globalAlpha = 0.62
         ctx.fillRect(w * 0.11, RH * 0.08, w * 0.78, RH * 0.055)
@@ -78,8 +78,9 @@ export function pitBoxTexture() {
         ctx.textBaseline = 'middle'
         ctx.save()
         ctx.translate(w * 0.5, RH * 0.3)
-        fitFont(ctx, t.name.toUpperCase(), w * 0.7, 800, RH * 0.115, 0.1)
-        ctx.fillText(t.name.toUpperCase(), 0, 0)
+        const name = t.name.toUpperCase()
+        fitFont(ctx, name, w * 0.7, 800, RH * 0.115, 0.1)
+        ctx.fillText(name, 0, 0)
         ctx.letterSpacing = '0px'
         ctx.restore()
         ctx.fillStyle = 'rgba(200,200,192,0.72)'
@@ -110,20 +111,18 @@ export function hoardBackTexture() {
       ctx.fillStyle = '#8e9399'
       ctx.fillRect(0, 0, w, h)
       ctx.fillStyle = '#767c82'
-      ctx.fillRect(6, 0, 10, h) // stiffener
-      ctx.fillRect(0, h * 0.46, w, 9) // mid rail
+      ctx.fillRect(6, 0, 10, h)
+      ctx.fillRect(0, h * 0.46, w, 9)
       ctx.fillStyle = 'rgba(48,54,60,0.35)'
       ctx.fillRect(16, 0, 4, h)
       /**
-       * From an elevated shot OUTSIDE a corner this sheet is a band across
-       * the
-       * bottom third of frame, and a single flat grey is exactly the "bare
-       * grey concrete band" logged against `wide`. A real backing sheet has
-       * panel joints, weather staining and rust bleed off the fixings.
+       * From an elevated shot outside a corner this sheet fills a band across the
+       * bottom third of frame, where flat grey reads as bare concrete; panel
+       * joints, weather staining and rust bleed sell it as a backing sheet.
        */
       const r = makeRng(hashSeed('hoard-back', 5))
       ctx.fillStyle = 'rgba(30,34,39,0.55)'
-      ctx.fillRect(0, 0, 2, h) // panel joint
+      ctx.fillRect(0, 0, 2, h)
       for (let i = 0; i < 26; i++) {
         const x = r() * w
         ctx.fillStyle = `rgba(${(44 + r() * 40) | 0},${(48 + r() * 38) | 0},${(52 + r() * 36) | 0},${0.06 + r() * 0.16})`
@@ -138,7 +137,7 @@ export function hoardBackTexture() {
         ctx.fillRect(7 + r() * 12, y, 5, 26)
       }
       ctx.fillStyle = 'rgba(255,255,255,0.10)'
-      ctx.fillRect(0, h * 0.46 - 3, w, 3) // rail highlight
+      ctx.fillRect(0, h * 0.46 - 3, w, 3)
     },
     { wrapT: THREE.RepeatWrapping },
   )

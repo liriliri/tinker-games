@@ -2,9 +2,7 @@ import { screenFeedTexture } from '../environment/staticTextures'
 import { boardOptions } from '../../textures/boardOptions'
 import { spriteMaterial } from 'tinker-share/shaders/environment/spectators'
 import { wavingFlag } from 'tinker-share/shaders/environment/wavingFlag'
-/**
- * Grandstands, the crowd and the people on the infield.
- */
+/** Grandstands, the crowd and the people on the infield. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import {
@@ -53,22 +51,13 @@ export const standsPart = {
     return assets.geometry('env/standModule', grandstandModuleGeometry)
   },
   /**
-   * WHERE THE STANDS GO.
-   *
-   * A grand prix main straight is walled: the pit building runs one side and an
-   * unbroken tiered stand runs the other. So the main stand is placed by ARC
-   * LENGTH, not by a fraction, as one 12-module 365 m run on the non-pit side
-   * straddling s = 0, with a shorter opposing run on the pit side. `side` is
-   * explicit where it matters: deriving it from curvature on a straight always
-   * returned +1, which is why nothing ever landed opposite the pits.
-   *
-   * SETBACK IS A LIGHTING DECISION. On the `grid` clock the sun sits at azimuth
-   * EXACTLY along the straight's `right` axis (measured, `sunDir . right =
-   * 1.00`)
-   * and 31 degrees up, so the main stand's 19.75 m roof fascia throws a 32.7 m
-   * bar of shadow across the racing surface. The main straight carries 16 m of
-   * setback: 27.5 + 16 - 32.7 = +10.8, i.e. the terminator lands 3 m OUTBOARD
-   * of the right-hand white line and the grid is lit.
+   * Stands are placed by arc length, not lap fraction: one 12-module 365 m main
+   * stand straddles s = 0 on the non-pit side with a shorter opposing run on the
+   * pit side, and `side` is explicit where curvature on a straight would always return +1.
+   * Setback is a lighting decision: on the `grid` clock the sun lies exactly along
+   * `right` (sunDir . right = 1.00) at 31 degrees up, so the 19.75 m roof fascia
+   * throws a 32.7 m shadow bar and 16 m of setback (27.5 + 16 - 32.7 = +10.8)
+   * leaves the terminator 3 m outboard of the right-hand white line, keeping the grid lit.
    */
 
   _standPlacements(this: Environment): StandPlacement[] {
@@ -109,8 +98,7 @@ export const standsPart = {
       const outward = sm.right.clone().multiplyScalar(side)
       const halfSpan = (spot.mods * GRANDSTAND_WIDTH) / 2
       let edge = 0
-      // Keep the whole straight row outside the curved barrier, including
-      // the ends of its outermost modules.
+      // Keep the whole straight row, including its outermost module ends, outside the curved barrier.
       for (
         let offset = -halfSpan - 15;
         offset <= halfSpan + 15;
@@ -227,16 +215,23 @@ export const standsPart = {
       bannerMat,
       this._stands.length,
     )
-    this._stands.forEach((st, i) => {
-      this._faceTrack(st.sm, st.side, _q)
-      _v.copy(st.p)
-        .addScaledVector(UP, roofY)
-        .addScaledVector(st.sm.right, -st.side * 1.4)
-      _m.compose(_v, _q, _one)
-      banners.setMatrixAt(i, _m)
-    })
-    banners.instanceMatrix.needsUpdate = true
-    group.add(banners)
+    const placeAdverts = (
+      mesh: THREE.InstancedMesh,
+      up: number,
+      lateral: number,
+    ): void => {
+      this._stands!.forEach((st, i) => {
+        this._faceTrack(st.sm, st.side, _q)
+        _v.copy(st.p)
+          .addScaledVector(UP, up)
+          .addScaledVector(st.sm.right, -st.side * lateral)
+        _m.compose(_v, _q, _one)
+        mesh.setMatrixAt(i, _m)
+      })
+      mesh.instanceMatrix.needsUpdate = true
+      group.add(mesh)
+    }
+    placeAdverts(banners, roofY, 1.4)
 
     const frontGeo = new THREE.PlaneGeometry(GRANDSTAND_WIDTH, 1.02)
     const frontMat = boardMaterial(
@@ -250,16 +245,7 @@ export const standsPart = {
       frontMat,
       this._stands.length,
     )
-    this._stands.forEach((st, i) => {
-      this._faceTrack(st.sm, st.side, _q)
-      _v.copy(st.p)
-        .addScaledVector(UP, 2.72)
-        .addScaledVector(st.sm.right, -st.side * 0.43)
-      _m.compose(_v, _q, _one)
-      fronts.setMatrixAt(i, _m)
-    })
-    fronts.instanceMatrix.needsUpdate = true
-    group.add(fronts)
+    placeAdverts(fronts, 2.72, 0.43)
 
     const screenGeo = assets.geometry('env/bigscreen', grandstandScreenGeometry)
     const screenMat = assets.material(
@@ -393,9 +379,8 @@ export const standsPart = {
         const cell = Math.floor(rng() * CROWD_COLS * CROWD_ROWS)
         cells[i * 2] = (cell % CROWD_COLS) / CROWD_COLS
         cells[i * 2 + 1] = Math.floor(cell / CROWD_COLS) / CROWD_ROWS
-        // Saturation threw that palette away and repainted all ~4000 spectators
-        // in pure spectrum. The tint exists only to stop 60 atlas cells reading
-        // as one colour.
+        // The tint only stops 60 atlas cells reading as one colour; the palette stays
+        // muted rather than pure spectrum.
         if (rng() < 0.12)
           _col.setHSL(rng(), 0.42 + rng() * 0.2, 0.5 + rng() * 0.14)
         else
@@ -477,7 +462,7 @@ export const standsPart = {
     fill = 0,
   ): void {
     this._people.push({
-      p: p.clone ? p.clone() : p,
+      p: p.clone(),
       q,
       kit,
       pose,

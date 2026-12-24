@@ -2,7 +2,7 @@ import { t } from 'tinker-share/lib/i18n'
 import { TEAMS } from '../game/car/teams'
 import type { Circuit } from '../game/rendering/track/circuit'
 import type { FrontEndConfig } from '../game/types'
-import { MenuPanel, type MenuActions } from './menuPanel'
+import { MenuPanel, renderMenuItem, type MenuActions } from './menuPanel'
 
 export const wordmark = '<div class="wordmark"><b>FORMULA</b><i>GP</i></div>'
 
@@ -29,9 +29,7 @@ export class MainMenu extends MenuPanel {
         ${items
           .map(
             ([title, d, act], i) => `
-          <div class="item${i === 0 ? ' sel' : ''}" data-act="${act}">
-            <span class="t">${t(title)}</span><span class="d">${d}</span>
-          </div>`,
+          ${renderMenuItem(t(title), act, d, i === 0)}`,
           )
           .join('')}
       </div>

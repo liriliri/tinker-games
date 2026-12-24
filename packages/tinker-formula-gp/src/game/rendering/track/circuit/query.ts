@@ -1,30 +1,15 @@
-/**
- * The sampling API: positions, widths, gradients, surfaces and nearest-point queries.
- */
+/** Positions, widths, gradients and nearest-point queries over the samples. */
 import * as THREE from 'three'
 import { lerp } from 'tinker-share/lib/math'
-import { VERGE } from './layout'
-import type {
-  CornerInfo,
-  DrsZone,
-  GridSlot,
-  NearestResult,
-  Sample,
-  SurfaceProbe,
-} from './types'
+import type { DrsZone, GridSlot, NearestResult, Sample } from './types'
 import type { Circuit } from '.'
 import { emptySample } from './sample'
 
-/** Squared XZ distance from `p` to the sample at `i`. */
 function sampleDist2(samples: Sample[], i: number, p: THREE.Vector3): number {
   const q = samples[i].position
   return (q.x - p.x) ** 2 + (q.z - p.z) ** 2
 }
 
-/**
- * Index of the sample closest to `p` in the XZ plane, scanning `count`
- * samples from `start` and wrapping around the end of the track.
- */
 function closestSample(
   samples: Sample[],
   start: number,
@@ -47,21 +32,18 @@ function closestSample(
 }
 
 export const circuitQueryPart = {
-  /** Wrap an arc-length value into [0, length). */
+  /** Wrap arc length into [0, length). */
 
   wrapS(this: Circuit, s: number): number {
     const L = this.length
     return ((s % L) + L) % L
   },
-  /** Nearest stored sample (no interpolation). */
+  /** Nearest stored sample, without interpolation. */
 
   sampleIndex(this: Circuit, s: number): number {
     return Math.floor(this.wrapS(s) / this.step) % this.samples.length
   },
-  /**
-   * Interpolated sample at arc length `s`.
-   * @returns {{s:number, position:THREE.Vector3, tangent:THREE.Vector3, right:THREE.Vector3, up:THREE.Vector3, curvature:number, banking:number, racing:number, width:number}}
-   */
+  /** Interpolated sample at arc length `s`, written into `out` when supplied. */
 
   sampleAt(this: Circuit, s: number, out?: Sample): Sample {
     const n = this.samples.length
@@ -108,44 +90,8 @@ export const circuitQueryPart = {
     return this.sampleAt(s).racing
   },
   /**
-   * What is under the wheels.
-   * @returns {{type:string, grip:number, drag:number, rumble:number}}
-   *   type is 'track' | 'kerb' | 'sausage' | 'verge' | 'runoff'
-   */
-
-  surfaceAt(this: Circuit, s: number, lateral: number): SurfaceProbe {
-    const sm = this.sampleAt(s)
-    const al = Math.abs(lateral)
-    if (al <= sm.width) return { type: 'track', grip: 1, drag: 0, rumble: 0 }
-    const corner = this.cornerAt(s, 40)
-    const kerbSide = corner ? (lateral > 0 ? 1 : -1) : 0
-    const onKerb = corner && al <= sm.width + 1.35
-    if (onKerb) {
-      const sausage =
-        corner.sausage && kerbSide === -corner.side && al > sm.width + 0.9
-      return sausage
-        ? { type: 'sausage', grip: 0.55, drag: 0.3, rumble: 1.0 }
-        : { type: 'kerb', grip: 0.88, drag: 0.05, rumble: 0.75 }
-    }
-    if (al <= this.halfWidth + VERGE)
-      return { type: 'verge', grip: 0.94, drag: 0.02, rumble: 0.15 }
-    return { type: 'runoff', grip: 0.72, drag: 0.1, rumble: 0.1 }
-  },
-  /** The corner whose arc contains `s`, within `slack` metres. */
-
-  cornerAt(this: Circuit, s: number, slack = 0): CornerInfo | null {
-    const w = this.wrapS(s)
-    for (const c of this.corners) {
-      const a = this.wrapS(c.sIn - slack)
-      const b = this.wrapS(c.sOut + slack)
-      if (a < b ? w >= a && w <= b : w >= a || w <= b) return c
-    }
-    return null
-  },
-  /**
-   * Project a world position onto the track.
-   * @param {THREE.Vector3} p
-   * @param {number} [hintS] previous s — makes the search O(1)
+   * Project a world position onto the track; `hintS` restricts the search to
+   * samples around the previous arc length, making it O(1).
    */
 
   nearest(this: Circuit, p: THREE.Vector3, hintS?: number): NearestResult {
@@ -153,8 +99,6 @@ export const circuitQueryPart = {
     let bestI = 0
 
     if (hintS !== undefined) {
-      // A hint makes the search O(1): only the samples around the previous
-      // position are candidates.
       const centre = this.sampleIndex(hintS)
       const span = 40 // +-80 m
       bestI = closestSample(this.samples, centre - span, span * 2 + 1, p)
@@ -180,7 +124,6 @@ export const circuitQueryPart = {
           }
         }
       }
-      // The grid holds nothing near: fall back to every sample.
       if (!found) bestI = closestSample(this.samples, 0, n, p)
     }
 
@@ -198,12 +141,6 @@ export const circuitQueryPart = {
       surfaceY: surface.y,
       sample: sm,
     }
-  },
-  /** True if a lateral offset is on the racing surface (excluding kerbs). */
-
-  onTrack(this: Circuit, lateral: number, s?: number): boolean {
-    const hw = s === undefined ? this.halfWidth : this.sampleAt(s).width
-    return Math.abs(lateral) <= hw
   },
   sectorOf(this: Circuit, s: number): number {
     const w = this.wrapS(s)
@@ -246,7 +183,7 @@ export const circuitQueryPart = {
     return this.nearest(_q.set(x, 0, z)).surfaceY
   },
 }
-// Module-level scratch — never allocate inside the per-frame query path.
+// Module-level scratch: the per-frame query path must not allocate.
 const _v = new THREE.Vector3()
 const _p = new THREE.Vector3()
 const _q = new THREE.Vector3()

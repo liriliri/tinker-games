@@ -1,22 +1,16 @@
-/**
- * The authored layout: the corner polygon and the fillet solver that turns it
- * into a closed polyline with plausible corner radii.
- */
+/** Authored circuit layout and the tangent-fillet solver for its corner polygon. */
 import * as THREE from 'three'
 import { clamp, lerp } from 'tinker-share/lib/math'
 import type { LayoutVertex, FilletCorner, FilletResult } from './types'
 export const UP = new THREE.Vector3(0, 1, 0)
 
-/** Track crown: the drop from the centreline to the edge, in metres. */
+/** Centreline-to-edge crown drop, in metres. */
 const CROWN = 0.1
 
 /**
- * The layout. Order = direction of travel; the loop closes from the last entry
- * back to the first, and that closing leg is the pit straight.
- *
- *   r  fillet radius (m) · y  elevation (m) · width  FULL racing width (m)
- *   bank  degrees, positive = banked into the corner
- *   kerb  'none' | 'standard' | 'apex' | 'negative' · sausage  exit kerbs
+ * Corners in travel order; the closing leg from last to first is the pit straight.
+ * Units: `r` fillet radius (m), `y` elevation (m), `width` full racing width (m),
+ * `bank` degrees positive into the corner; `sausage` marks exit kerbs.
  */
 export const LAYOUT: LayoutVertex[] = [
   {
@@ -190,7 +184,7 @@ export const LAYOUT: LayoutVertex[] = [
   { name: 'Kink', x: 60, z: -34, y: 8, r: 620, width: 15.2, kerb: 'none' },
 ]
 
-/** Which corner the start/finish line sits in front of, and by how far. */
+/** Layout corner the start line sits in front of, and its distance in metres. */
 export const START_CORNER = 0
 export const START_BEFORE = 700
 
@@ -200,9 +194,10 @@ export const VERGE = 1.1 // paved shoulder outside halfWidth
 export const KERB_TILE = 4.0 // metres per kerbStripe tile (worldSize)
 
 /**
- * The height of the racing surface relative to the centreline: the crown
- * drops away towards the edge and the banking tilts it. The road, the kerbs
- * and the terrain all read the surface through this one expression.
+ * Racing-surface height relative to the centreline:
+ * `-|lateral| / halfWidth * CROWN + banking * lateral * 0.5`.
+ * `banking` is negative in a right-hand corner so the outside edge rises, and
+ * road, kerbs and terrain all read the surface through this expression.
  */
 export function crossSlope(
   halfWidth: number,
@@ -213,19 +208,20 @@ export function crossSlope(
 }
 
 /**
- * The drop from the road edge out across the paved shoulder. The road mesh,
- * the kerb flange and the carved terrain all share it, so the kerb cannot
- * float above the asphalt.
+ * Drop from the road edge across the paved shoulder; the road, kerb flange and
+ * carved terrain share it, so the kerb cannot float above the asphalt.
  */
 export function vergeDroop(halfWidth: number, lateralAbs: number): number {
   return (
-    clamp(VERGE / 22, 0, 1) * 0.85 * clamp((lateralAbs - halfWidth) / VERGE, 0, 1)
+    clamp(VERGE / 22, 0, 1) *
+    0.85 *
+    clamp((lateralAbs - halfWidth) / VERGE, 0, 1)
   )
 }
 
 /**
- * Rounds every vertex of a closed polygon with a tangent circular fillet.
- * `owner[i]` is the LAYOUT index whose arc produced point i, -1 on the straights.
+ * Round every vertex of a closed polygon with a tangent circular fillet;
+ * `owner[i]` is the LAYOUT index of the arc that produced point i, or -1 on straights.
  */
 export function filletPolygon(verts: readonly LayoutVertex[]): FilletResult {
   const n = verts.length
@@ -253,8 +249,7 @@ export function filletPolygon(verts: readonly LayoutVertex[]): FilletResult {
 
     const start = new THREE.Vector2(cur.x, cur.z).addScaledVector(inDir, -tan)
     const end = new THREE.Vector2(cur.x, cur.z).addScaledVector(outDir, tan)
-    // In the (x, z) plane a positive cross product means the path turns to the
-    // driver's right, which is also the sign convention for `curvature`.
+    // Positive (x, z) cross product turns right, matching the sign of `curvature`.
     const sign = inDir.x * outDir.y - inDir.y * outDir.x >= 0 ? 1 : -1
     const perp = new THREE.Vector2(-inDir.y, inDir.x).multiplyScalar(sign)
     const centre = start.clone().addScaledVector(perp, radius)
@@ -295,32 +290,9 @@ export function filletPolygon(verts: readonly LayoutVertex[]): FilletResult {
       owner.push(-1)
     }
   }
-  // Cumulative polyline length — the arcs are sampled far more densely than the
-  // straights, so index is a useless proxy for distance.
+  // Cumulative length: arcs are sampled denser than straights, so index is no distance proxy.
   const cum = new Float32Array(pts.length + 1)
   for (let i = 1; i <= pts.length; i++)
     cum[i] = cum[i - 1] + pts[i - 1].distanceTo(pts[i % pts.length])
   return { pts, owner, corners, cum, perimeter: cum[pts.length] }
-}
-
-/** Circular 1-D blur over `arr`, `radius` samples wide, `passes` times. */
-export function smoothLoop(
-  arr: Float32Array,
-  radius: number,
-  passes = 1,
-): Float32Array {
-  const n = arr.length
-  let src = arr
-  for (let p = 0; p < passes; p++) {
-    const out = new Float32Array(n)
-    let acc = 0
-    for (let k = -radius; k <= radius; k++) acc += src[((k % n) + n) % n]
-    const inv = 1 / (radius * 2 + 1)
-    for (let i = 0; i < n; i++) {
-      out[i] = acc * inv
-      acc += src[(i + radius + 1) % n] - src[(((i - radius) % n) + n) % n]
-    }
-    src = out
-  }
-  return src
 }

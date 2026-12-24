@@ -21,46 +21,13 @@ import type {
 } from './particleTypes'
 import { Pool } from './particlePool'
 import type { VehicleSurface } from '../../car/vehicle'
+import glowVert from './particleShaders/glow.vert?raw'
+import glowFrag from './particleShaders/glow.frag?raw'
 
-// -- Shaders --
+// -- Spark glow --
 
 const GLOW_LEN = 4.4 // metres of road behind the diffuser
 const GLOW_WIDE = 2.6 // metres across at its widest
-
-const GLOW_VERT = /* glsl */ `
-varying vec2 vUv;
-varying float vZ;
-void main() {
-  vUv = uv;
-  vec4 mv = modelViewMatrix * vec4( position, 1.0 );
-  vZ = -mv.z;
-  gl_Position = projectionMatrix * mv;
-}
-`
-
-const GLOW_FRAG = /* glsl */ `
-uniform vec3  uColour;
-uniform float uIntensity;
-uniform float uFogDensity;
-varying vec2 vUv;
-varying float vZ;
-void main() {
-  // v = 0 at the diffuser, 1 at the far end of the trail. WHERE THE PEAK SITS IS THE
-  // WHOLE FIXTURE: the first calibration peaked at v = 0.05 — 0.26 m behind the diffuser
-  // — so the bright part lived UNDER the floor, occluded by the car.
-  float v = vUv.y;
-  float halfW = mix( 0.30, 1.0, pow( v, 0.55 ) );
-  float across = clamp( 1.0 - abs( vUv.x * 2.0 - 1.0 ) / halfW, 0.0, 1.0 );
-  float along = pow( 1.0 - v, 1.5 ) * smoothstep( 0.0, 0.17, v );
-  float a = across * across * along;
-  a *= exp( -vZ * vZ * uFogDensity * uFogDensity );
-  if ( a < 0.002 ) discard;
-  // GAIN. 'uIntensity' is a strike weight running to ~1.05 and the tarmac sits at
-  // 0.03-0.06 linear, so 0.42 puts the peak at ~0.21 red over a 0.05 road — a warm pool
-  // that stays under the 1.25 bloom threshold.
-  gl_FragColor = vec4( uColour * ( a * uIntensity * 0.42 ), 1.0 );
-}
-`
 
 interface GlowCandidate {
   x: number
@@ -73,28 +40,29 @@ interface GlowCandidate {
 
 type GlowSlot = THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
 
+/** Flat additive road glow under the strongest spark showers, which additive
+ * billboards alone cannot light. Each of three slots is one draw call; a 55 mm
+ * lift and negative polygonOffset avoid z-fighting, and transparency keeps it
+ * out of the G-buffer so AO, DOF and motion-blur depth stay clean. */
 class SparkGlow {
-  scene: THREE.Scene
   geometry: THREE.PlaneGeometry
   slots: GlowSlot[]
   _cand: GlowCandidate[]
   _n: number
 
   constructor(scene: THREE.Scene, slots = 3) {
-    this.scene = scene
-    // Local XZ plane: x across the car, y (uv.y) running BACKWARDS along it.
+    // Local XZ plane: x across the car, +v initially toward -Z. Because the car
+    // also faces -Z, rotateY(PI) reverses +v so the patch trails it.
     const g = new THREE.PlaneGeometry(GLOW_WIDE, GLOW_LEN, 1, 1)
     g.rotateX(-Math.PI / 2)
-    // After the rotation the plane's +v edge points at -Z locally and the car
-    // faces -Z, so +v is FORWARD — flip it so the patch trails the car.
     g.rotateY(Math.PI)
     this.geometry = g
 
     this.slots = []
     for (let i = 0; i < slots; i++) {
       const m = new THREE.ShaderMaterial({
-        vertexShader: GLOW_VERT,
-        fragmentShader: GLOW_FRAG,
+        vertexShader: glowVert,
+        fragmentShader: glowFrag,
         uniforms: {
           uColour: { value: new THREE.Color(1.0, 0.4, 0.11) },
           uIntensity: { value: 0 },
@@ -140,7 +108,8 @@ class SparkGlow {
     c.z = pos.z + Math.cos(yaw) * back
     c.yaw = yaw
     c.w = w
-    // Rank by screen presence, not raw strength; 12 m is the chase camera's standoff.
+    // Rank by screen presence, not raw strength; 12 m is the chase camera's
+    // standoff.
     let d = 12
     if (camera) d = Math.max(6, camera.position.distanceTo(pos))
     c.key = w * (12 / d)
@@ -195,9 +164,8 @@ class SparkGlow {
 const _p = new THREE.Vector3()
 const _v = new THREE.Vector3()
 const _q = new THREE.Vector3()
-// ALIASING. Callers pass module-level scratch straight into an emitter, so an
-// emitter must never write its jitter into the vector it is still reading the
-// ORIGIN from.
+// Callers pass module-level scratch as input, so emitters must never overwrite
+// an origin vector while still reading it.
 const _sp = new THREE.Vector3()
 const _sv = new THREE.Vector3()
 const _fwd = new THREE.Vector3()
@@ -223,39 +191,16 @@ const OFF_TRACK_DUST = {
   grass: { rate: 0.1, density: 0.45, rise: 0.4 },
 }
 /**
- * SKID-BLOCK STATIONS — where an F1 car actually throws sparks. The titanium
- * skids are
- * two strips inset into the 1.0 m wide plank, ~0.30 m either side of the floor
- * centreline, one pair at the front and one at the rear: FOUR contact points,
- * not one.
- * `wr` / `tr` are the bilinear weights that read a skid's own suspension
- * travel out of
- * the four corner travels (`[FL,FR,RL,RR]`, compression positive) —
- * longitudinally from
- * the axle lines at z -1.62 / +1.98, laterally from the contact patches at x
- * -0.80 /
- * +0.80. Going through the plane rather than a front/rear average is what
- * makes ROLL
- * dig the outside skid into the road and lift the inside one. `bite` is the
- * travel at
- * which that skid reaches the tarmac; the car runs rake (28 mm front / 78 mm
- * rear).
- * CALIBRATED with `tools/_fxlat.mjs` (150 frames per staged shot, per-skid bilinear
- * travel in mm), valid only against the suspension rates and aero map:
+ * Four titanium skid contact points sit in the 1.0 m plank as two strips
+ * ~0.30 m either side of centre in front/rear pairs; `wr`/`tr` bilinearly read
+ * each skid's suspension travel from `[FL,FR,RL,RR]` (compression positive,
+ * axle z -1.62/+1.98, contact x -0.80/+0.80), so roll digs the outside skid in
+ * and lifts the inside, and `bite` is the travel that reaches tarmac with the
+ * car's 28 mm front / 78 mm rear rake.
  *
- * shot speed front skid p10/p50/p90/max rear skid p10/p50/p90/max
- * hud 93-106 m/s 17.1 / 18.9 / 21.7 / 26.8 22.3 / 23.1 / 24.8 / 30.4
- * chase 50-55 m/s 2.8 / 5.4 / 7.8 / 13.5 4.1 / 8.6 / 11.2 / 18.9
- * tv 48-51 m/s 2.6 / 5.3 / 7.4 / 11.0 4.8 / 9.1 / 11.9 / 18.0
- *
- * The pair below puts the DRS straight 1-4 mm INSIDE both bites while mid-corner at
- * chase/tv stays 3-4 mm CLEAR even at its 99th-percentile compression: peak
- * aero squat
- * happens at peak SPEED, so a car sparks down the straights and over crests
- * and goes
- * dark through a 190 km/h corner. Bite must sit 1-2 mm under the straight-line
- * p50 and
- * 3 mm over the mid-corner p99.
+ * Calibrated against the suspension rates and aero map: bite must sit 1-2 mm
+ * under straight-line p50 and 3 mm over mid-corner p99, keeping the DRS
+ * straight 1-4 mm inside both bites and mid-corner 3-4 mm clear.
  */
 interface SkidStation {
   z: number
@@ -271,7 +216,9 @@ const SKID: readonly SkidStation[] = [
   { z: 1.55, x: -0.3, wr: 0.881, tr: 0.3125, bite: 0.0222 },
   { z: 1.55, x: 0.3, wr: 0.881, tr: 0.6875, bite: 0.0222 },
 ]
-/** ROAD MICRO-PROFILE. The suspension model runs on a perfectly smooth road, so a skid held just inside its bite point would drag at a constant depth. Two irrational-ratio wavelengths (23.7 m and 8.3 m) on arc length lock the flicker to GROUND POSITION rather than to time. +-0.55 mm. */
+/** The suspension model assumes a smooth road; two irrational-ratio wavelengths
+ * (23.7 m and 8.3 m) on arc length at ±0.55 mm break constant-depth skid drag
+ * and lock flicker to ground position, not time. */
 const BUMP_AMP = 0.00055
 function roadBump(s: number): number {
   return (
@@ -282,13 +229,14 @@ function roadBump(s: number): number {
 function fogDensityOf(fog: THREE.Fog | THREE.FogExp2 | null): number {
   return fog && 'density' in fog ? fog.density : 0
 }
-/** Metres of plank intrusion at which a strike is throwing its full shower. */
+/** Plank intrusion in metres for a full-strength strike. */
 const SKID_SATURATE = 0.0016
-/** How fast a strike dies once the skid lifts again, 1/s. At 20 a strike is a ~120 ms shower. */
+/** Strike decay after the skid lifts, 1/s; at 20 a strike lasts ~120 ms. */
 const SKID_DECAY = 20
 /** Upper bound on one strike, so an impact flash cannot drain the pool. */
 const SKID_MAX = 1.6
-/** A kerb stands this far proud of the tarmac, so it bites that much earlier. 11 mm was under a quarter of a real sawtooth kerb's 40-50 mm rise: the `chase` capture had the car straddling the inside kerb of a right-hander with 1.8 mm of right-hand travel (-4.6 mm of intrusion), so the most reliable spark source threw nothing. 20 mm puts that frame 6.4 mm inside the bite. */
+/** Kerb stands this far proud, so skids bite earlier; 20 mm sparks when a car
+ * straddles the inside kerb, while a real sawtooth rises 40-50 mm. */
 const KERB_PROUD = 0.02
 
 const SURFACE_CHIP: Record<VehicleSurface, readonly number[]> = {
@@ -301,8 +249,6 @@ const SURFACE_CHIP: Record<VehicleSurface, readonly number[]> = {
 
 interface CarState {
   pos: THREE.Vector3
-  lockS: number
-  lockT: number
   kerb: number
   skid: Float32Array
   strike: Float32Array
@@ -340,7 +286,6 @@ export class Particles {
   _teleport: boolean
   _speed01: number
   _playerPos: THREE.Vector3
-  _playerVel: THREE.Vector3
   _shimmerAcc: number
   _windAcc: number
   _refractOK: boolean
@@ -411,20 +356,13 @@ export class Particles {
     })
 
     this.spark = new Pool(scene, {
-      // POOL BUDGET. 20 cars scraping their planks asked for ~5500
-      // sparks/second against a 1100-slot ring at ~0.5 s of life, so every
-      // spark was recycled after ~60 ms and none got to arc, bounce or cool.
-      // 12000 slots holds the player's shower (~5900) plus a couple of nearby
-      // cars.
-      // GRAIN IS THE WHOLE EFFECT: a titanium shower is HUNDREDS of fine chips.
-      // At ~18 chips a frame the capture came back as ten isolated smooth
-      // lozenges — the defect is sampling density, not colour.
-      // THE SPRITE STREAK AND THE POST SMEAR COMPOSE. Measured on 'hud' at 336
-      // km/h: with post's motion blur off the shower resolves into ~100
-      // separate filaments; on, a dozen fat ribbons. Post smears along the
-      // TARMAC's screen velocity (93 m/s) while a chip does ~35 m/s, so post
-      // alone over-smears by ~2.7x; 0.0035 s / 18 px leaves the composite at
-      // the length the chip actually travelled.
+      // 12000 slots hold the player's shower (~5900 live) plus nearby cars; 20
+      // scraping planks can request ~5500 sparks/s at ~0.5 s life.
+      // A titanium shower is hundreds of fine chips, so grain is a
+      // sampling-density problem, not colour. The 0.0035 s sprite streak
+      // composes with post motion blur: post follows tarmac at 93 m/s rather
+      // than the ~35 m/s chips and alone over-smears ~2.7x, while 18 px leaves
+      // the composite at the distance a chip actually travelled.
       count: o.maxSpark ?? 12000,
       map: puff,
       atlas: 2,
@@ -459,9 +397,9 @@ export class Particles {
     })
 
     this.haze = new Pool(scene, {
-      // maxPx: a refractive sprite carries a copy of the framebuffer, so a big
-      // one is a smear — 150 px fades out from 262 px. SOFT: without a depth
-      // fade a 2 m disc pops on and off as its depth crosses.
+      // A refractive sprite carries a copy of the framebuffer, so maxPx 150
+      // prevents a large smear. Without soft depth fade, a 2 m disc pops as its
+      // depth crosses.
       count: o.maxHaze ?? 300,
       map: swirl,
       atlas: 1,
@@ -508,7 +446,6 @@ export class Particles {
     this._teleport = false
     this._speed01 = 0
     this._playerPos = new THREE.Vector3()
-    this._playerVel = new THREE.Vector3()
     this._shimmerAcc = 0
     this._windAcc = 0
     this._refractOK = false
@@ -520,9 +457,11 @@ export class Particles {
     this.ambientScale = o.ambientScale ?? 0.8
   }
 
-  // -- render context ------------------------------------------------------
+  // -- render context --
 
-  /** Wire up the renderer-dependent features. Optional: without it the module still works, it just loses soft-particle depth fade and heat refraction. The depth source is GTAOPass's `depthTexture`: hides `isPoints`, so opaque-only and stale. */
+  /** Wire up renderer-dependent features; without this, soft depth fade and
+   * heat refraction are lost. The depth source is GTAOPass's `depthTexture`,
+   * which hides `isPoints` and is opaque-only and stale. */
   attachRenderer(
     renderer: THREE.WebGLRenderer,
     camera: THREE.PerspectiveCamera,
@@ -554,11 +493,12 @@ export class Particles {
       )
       this.renderer.initRenderTarget(this._sceneCopy!)
       this.haze.material.uniforms.uScene.value = this._sceneCopy.texture
-      // Grab the framebuffer immediately before the haze sprites draw, so the copy already contains the car and the track.
+      // Copy the framebuffer just before haze sprites draw so the car and track
+      // are present.
       this.haze.points.onBeforeRender = (renderer) => {
         if (!this._refractOK || this.haze.live === 0) return
         const rt = renderer.getRenderTarget()
-        if (rt && rt.samples > 0) return // cannot blit from an MSAA FBO
+        if (rt && rt.samples > 0) return // MSAA FBOs cannot be blitted
         try {
           renderer.copyFramebufferToTexture(this._sceneCopy!.texture)
         } catch {
@@ -582,13 +522,14 @@ export class Particles {
     }
   }
 
-  // -- emission ------------------------------------------------------------
+  // -- emission --
 
   _j(v: number, amount: number): number {
     return v + (this.rng() - 0.5) * amount
   }
 
-  /** Tyre smoke. `opts.colour` overrides the tint, `opts.density` (0..1) scales opacity and lifetime, `opts.rise` the buoyancy. */
+  /** Tyre smoke: `colour` overrides tint, `density` (0..1) scales opacity and
+   * lifetime, `rise` buoyancy. */
   emitSmoke(
     pos: THREE.Vector3,
     vel: THREE.Vector3,
@@ -612,9 +553,8 @@ export class Particles {
         grow: (1.5 + this.rng() * 1.2) * scale,
         lifetime: (1.3 + this.rng() * 1.5) * (0.6 + density * 0.7),
         colour: col,
-        // The puff atlas' soft knee tops out at ~0.83 instead of clipping to 1,
-        // so every alpha in this file is scaled by ~1.2 to hold the same
-        // optical depth.
+        // The puff atlas's soft knee tops out at ~0.83 rather than 1, so alphas
+        // here are scaled by ~1.2 to hold the same optical depth.
         alpha: (0.18 + this.rng() * 0.16) * density,
         seed: this.rng(),
         drag: 1.35,
@@ -623,7 +563,8 @@ export class Particles {
     }
   }
 
-  /** The pale-blue cloud that hangs in the air where a car locked up. Anchored in world space, so the car drives out of its own smoke. */
+  /** Lockup haze anchored in world space, so the car drives out of its own
+   * pale-blue cloud. */
   emitLockupHaze(
     pos: THREE.Vector3,
     amount: number,
@@ -650,7 +591,8 @@ export class Particles {
     }
   }
 
-  /** Dirt lifted off a surface. `opts.surface` picks the colour; `size`, `grow` and `lifetime` scale the plume — a run-off excursion throws a real cloud, the film off a clean lap must not. */
+  /** Surface dirt: `surface` selects colour and `size`/`grow`/`lifetime` scale
+   * the plume for a runoff cloud versus a clean-lap film. */
   emitDust(
     pos: THREE.Vector3,
     vel: THREE.Vector3,
@@ -662,9 +604,8 @@ export class Particles {
     const size = o.size ?? 0.14
     const grow = o.grow ?? 1.2
     const life = o.lifetime ?? 1.4
-    // BUOYANCY. A gravel or grass excursion throws a cloud upward, but the film
-    // a clean lap lifts off dry tarmac does not: a puff climbs 1.3 m and hangs
-    // in mid-air.
+    // Excursions throw dust upward; a clean-lap film stays low instead of
+    // climbing ~1.3 m into mid-air.
     const rise = o.rise ?? 1.0
     for (let i = 0; i < n; i++) {
       _sp.set(
@@ -690,7 +631,10 @@ export class Particles {
     }
   }
 
-  /** Titanium plank / kerb sparks: stretched, black-body cooled, bouncing. `vel` is the WORLD velocity the particles are launched with — for plank sparks a fraction of the car's own velocity, NOT a relative velocity: getting that wrong made the streaks fly backwards through the world. `o.tangent` biases the launch cone into a flat fan. */
+  /** Titanium plank/kerb sparks: stretched, black-body cooled and bouncing.
+   * `vel` is the WORLD launch velocity (for plank sparks a fraction of car
+   * velocity, not relative), and `tangent` biases the launch cone into a flat
+   * fan. */
   emitSparks(
     pos: THREE.Vector3,
     vel: THREE.Vector3,
@@ -715,9 +659,8 @@ export class Particles {
       tx = o.tangent.x / m
       tz = o.tangent.z / m
     }
-    // SUB-FRAME EMISSION. At 93 m/s the car covers 1.55 m in one 1/60 step, so
-    // spawning a frame's batch at one point lays the shower down as clumps 1.55
-    // m apart.
+    // Sub-frame emission: at 93 m/s the car covers 1.55 m in a 1/60 step, so a
+    // single spawn point clumps the shower 1.55 m apart.
     const stride = o.stride ?? 0
     for (let i = 0; i < n; i++) {
       const across = (this.rng() - 0.5) * (o.jitter ?? 0.3)
@@ -727,24 +670,21 @@ export class Particles {
         pos.y + this.rng() * 0.02,
         pos.z + az * across - tz * back,
       )
-      // LATERAL KICK IS BIMODAL: a uniform fan gives every chip the same
-      // sideways push and the shower resolves into two parallel ribbons. One
-      // chip in seven catches an edge and flies wide.
+      // Lateral kick is bimodal so the shower does not collapse into two
+      // parallel ribbons: about one chip in seven catches an edge and flies
+      // wide.
       const w = this.rng() - 0.5
       const s = (Math.abs(w) < 0.43 ? w * 0.55 : w * 2.0) * spread
-      // RISE IS BIMODAL: a uniform 0..rise kick gives every chip the same
-      // little hop and the shower reads as a fountain. Most chips skitter flat;
-      // the rest take the whole range.
+      // Rise is bimodal: most chips skitter flat and the rest take the full
+      // range, avoiding a uniform fountain.
       const hop = this.rng()
       const up = (hop < 0.78 ? hop * 0.26 : 0.2 + (hop - 0.78) * 3.6) * rise
-      // LAUNCH SPEED IS NOT UNIFORM: a single fraction of the car's velocity
-      // keeps the batch in lockstep, overlapping additively as two solid jets.
+      // Vary launch speed so the batch does not stay in lockstep as two solid
+      // additive jets.
       const kv = 0.72 + this.rng() * 0.46
       _sv.set(vel.x * kv + ax * s, up, vel.z * kv + az * s)
-      // SIZE AND LIFE ARE HEAVILY SKEWED: a uniform 0.026..0.060 range is only
-      // 2.3:1, so every chip drew at nearly the same width. r^3 over
-      // 0.0055..0.0375 measured a p10 of 0.17 px and a p90 of 5.2 px of screen
-      // RADIUS on 'hud'.
+      // Skew size and life so chip widths vary widely rather than drawing at a
+      // uniform scale.
       const rs = this.rng()
       const rl = this.rng()
       this.spark.spawn(_sp, _sv, {
@@ -752,13 +692,11 @@ export class Particles {
         grow: -0.0015,
         lifetime: 0.2 + rl * rl * 0.62,
         colour: o.colour ?? [1, 1, 1],
-        // 0.40..0.82 is 2:1 and its mean sits high, so every chip drew at
-        // nearly the same brightness. A grinding contact tears off chips of
-        // different mass: r^1.7 over 0.22..0.98 is 4.5:1.
+        // Skew brightness with r^1.7 over 0.22..0.98 (4.5:1) to suggest chips
+        // of different mass instead of one uniform brightness.
         alpha: 0.22 + Math.pow(this.rng(), 1.7) * 0.76,
-        // Real gravity, and a flatter launch (see `rise` at the call site),
-        // keeps the fan in the road plane: a chase camera foreshortens the
-        // longitudinal component.
+        // Real gravity and a flatter launch keep the fan in the road plane; a
+        // chase camera foreshortens the longitudinal component.
         seed: this.rng(),
         drag: o.drag ?? 0.85,
         gravity: -9.81,
@@ -856,20 +794,17 @@ export class Particles {
     return n + (this.rng() < amount - n ? 1 : 0)
   }
 
-  // -- car-driven emission -------------------------------------------------
+  // -- car-driven emission --
 
-  /** Reads a car's physics state and emits everything it should be producing. */
   driveFromCar(car: ParticleCar, dt: number, circuit: ParticleCircuit): void {
     const v = car.vehicle
     const speed = v.speed
 
-    // A capture or a reset teleports the whole field; drop the stale trail once.
+    // A capture or reset teleports the field; drop the stale trail once.
     let st = this._carState.get(car)
     if (!st) {
       st = {
         pos: new THREE.Vector3().copy(v.position),
-        lockS: -1,
-        lockT: 0,
         kerb: 0,
 
         skid: new Float32Array(4),
@@ -881,8 +816,8 @@ export class Particles {
     const moved = st.pos.distanceToSquared(v.position)
     st.pos.copy(v.position)
     if (moved > 36) {
-      // A move of > 6 m in one 1/60 step is a restage: differencing the travel
-      // history across it would read as a 100 m/s floor strike.
+      // Moving > 6 m in one 1/60 step is a restage; differencing travel across
+      // it would read as a 100 m/s floor strike.
       st.skidReady = false
       st.strike.fill(0)
       if (!this._teleport) {
@@ -911,10 +846,9 @@ export class Particles {
     _fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw))
     _rgt.set(Math.cos(yaw), 0, -Math.sin(yaw))
 
-    // THE TRACK EDGE IS LOCAL, NOT GLOBAL. Every corner carries its own
-    // `sample.width` (6.2-7.6 m) and circuit.js lays the kerb, the verge and
-    // the run-off against that local edge; the global maximum reported the car
-    // 1.1 m from the edge.
+    // Track width is local, not global: each corner's `sample.width` (6.2-7.6
+    // m) defines where circuit.js lays kerb, verge and run-off, so using the
+    // global halfWidth would misplace emissions.
     const sample = circuit.samples?.[circuit.sampleIndex(v.trackS)]
     const hw = sample && sample.width > 0 ? sample.width : circuit.halfWidth
     const lat = Math.abs(v.trackLateral ?? 0)
@@ -923,7 +857,7 @@ export class Particles {
     const speedFade = clamp((speed - 8) / 18, 0, 1)
     const backwash = -speed * 0.24
 
-    // --- rear tyres: wheelspin, scrub haze, marbles, surface dirt ------------
+    // --- rear tyres ---
     for (let i = 2; i < 4; i++) {
       const surface = v.wheelSurface[i]
       const side = i === 2 ? -1 : 1
@@ -953,24 +887,15 @@ export class Particles {
             this.emitMarbles(_p, _v, 1 + this.rng() * 2, { floor: groundY })
           }
         }
-        // Even a clean fast lap lifts a fine film of dust and rubber dust.
-        // BUDGET. This is the only emitter that fires on EVERY car on EVERY
-        // frame, so its rate sets the floor of the whole FX budget: at `speed *
-        // 0.020` it was ~1300/s against a 1400-deep pool, so the pool sat
-        // permanently full and nothing could spawn into it. SIZE, NOT RATE: at
-        // grow 0.85 (jittered to 1.6) over a 0.6 s life a single film puff
-        // reached ~0.9 m of RADIUS — 340 px across in the `hud` capture. SCRUB
-        // SCALES THE FILM, IT DOES NOT SWITCH ON SMOKE: the `heat` gate only
-        // opens at 8 degrees of slip angle, past the peak of the tyre curve, so
-        // a car balanced ON the limit (measured 5-6 degrees at `chase`/`tv`)
-        // produced the same wake.
+        // Even a clean fast lap lifts a fine film; scrub buys count and opacity
+        // because the smoke heat gate only opens past peak slip. This runs for
+        // every car every frame, so keep grow 0.34, lifetime 0.55 and size 0.08
+        // (puffs ~1.1 m across) to protect the FX budget floor instead of
+        // tuning rate.
         if (speed > 30 && lod > 0.4) {
           const scrub =
             clamp((Math.abs(v.slipAngle[i]) - 0.045) * 6.5, 0, 1) +
             clamp(v.slipRatio[i] - 0.1, 0, 0.4)
-          // `size`, `grow` and `lifetime` are deliberately NOT on the scrub
-          // term: the tuned trio (0.080 / 0.34 / 0.55) tops out at ~1.1 m
-          // across. Scrub buys COUNT and OPACITY.
           this.emitDust(
             _p,
             _v,
@@ -1011,8 +936,8 @@ export class Particles {
           .addScaledVector(_fwd, -1.98)
           .addScaledVector(_rgt, side * 0.55)
         _q.y += 0.3
-        // Explicit small parcels: the emitter's defaults are sized for a gravel
-        // excursion, and brake dust put 1.5 m grey domes on the rear wheels.
+        // Explicit small parcels: emitter defaults are sized for a gravel
+        // excursion, not brake dust.
         this.emitDust(_q, _v, 4.5 * lod * dt * 60, {
           colour: [0.2, 0.17, 0.16],
           density: 0.34,
@@ -1024,7 +949,7 @@ export class Particles {
       }
     }
 
-    // --- front tyres: lockups (the money shot) -------------------------------
+    // --- front tyres: lockups ---
     for (let i = 0; i < 2; i++) {
       const surface = v.wheelSurface[i]
       const side = i === 0 ? -1 : 1
@@ -1074,27 +999,25 @@ export class Particles {
       }
     }
 
-    // --- titanium skid-block sparks -----------------------------------------
-    // SPARKS ARE AN EVENT, NOT A FUNCTION OF SPEED: what makes a car spark is
-    // the PLANK REACHING THE ROAD, and a strike persists for the 60-150 ms the
-    // titanium drags.
-    // KERB PROUD IS A PLANK TEST, NOT A CAR TEST: a skid sits 0.30 m off the
-    // centreline while the wheel that puts the car on the kerb is at 0.80 m,
-    // and circuit.js laps the kerb's inner edge 0.10 m over the road ribbon.
-    // `st.kerb` is the CAR-level smoothed gate for kerb dust and the launch
-    // fan, with a rise/decay that keeps a brushed kerb from strobing.
+    // --- titanium skid-block sparks ---
+    // Sparks are an event, not a speed curve: the plank must reach the road,
+    // and a strike lasts the 60-150 ms the titanium drags. Kerb contact is
+    // tested per skid: skids sit 0.30 m off centreline while the wheel is at
+    // 0.80 m, and circuit.js laps the kerb's inner edge 0.10 m over the road
+    // ribbon; `st.kerb` smooths the car-level gate for kerb dust and launch fan
+    // so a brushed kerb cannot strobe.
     const kerbRamp =
       clamp((lat + 0.8 - (hw - 0.1)) / 0.7, 0, 1) * (lat < hw + 1.6 ? 1 : 0)
     if (kerbRamp > st.kerb) st.kerb = Math.min(kerbRamp, st.kerb + dt * 7)
     else st.kerb = Math.max(kerbRamp, st.kerb - dt * 9)
-    // Signed lateral of a skid: +ve lateral is the driver's right and car-local +X is the car's right, so the skid's offset is `trackLateral + S.x`.
+    // Signed lateral: +ve is the driver's right and car-local +X is right, so a
+    // skid's offset is `trackLateral + S.x`.
     const carLat = v.trackLateral ?? 0
     const skidOverKerb = (sx: number): number =>
       clamp((Math.abs(carLat + sx) - (hw - 0.1)) / 0.3, 0, 1)
     const skidSpeed = clamp((speed - 14) / 26, 0, 1)
-    // The road the plank is actually riding, sampled where the plank is. One
-    // evaluation per car per frame — the skid rows are 2.5 m apart, so same
-    // bump.
+    // Sample the road where the plank rides, once per car per frame; skid rows
+    // are 2.5 m apart and share the bump.
     const bump = roadBump(v.trackS ?? 0)
 
     let glowStrike = 0,
@@ -1107,13 +1030,13 @@ export class Particles {
       const travel = colL * (1 - S.tr) + colR * S.tr
       const prev = st.skid[k]
       st.skid[k] = travel
-      // Collapse rate, m/s. First frame after a (re)stage has no history.
+      // Collapse rate in m/s; the first frame after a (re)stage has no history.
       const closing = st.skidReady ? (travel - prev) / Math.max(dt, 1e-4) : 0
 
       const onKerb = skidOverKerb(S.x)
       const intrusion = travel - S.bite + onKerb * KERB_PROUD + bump
-      // Depth sets how wide the shower is; the closing SPEED sets the flash at
-      // the instant of impact — a strike reads as a burst, a drag as a trickle.
+      // Depth sets shower width; closing speed adds the impact flash, so a
+      // strike bursts and a drag trickles.
       let strike = st.strike[k] * Math.exp(-dt * SKID_DECAY)
       if (intrusion > 0) {
         const depth = clamp(intrusion / SKID_SATURATE, 0, 1)
@@ -1125,29 +1048,25 @@ export class Particles {
       st.strike[k] = strike
       if (strike < 0.08 || skidSpeed <= 0) continue
 
-      // ATTACHMENT: on the road surface under the skid itself, not the body origin.
+      // Attach on the road under the skid itself, not the body origin.
       _p.copy(v.position).addScaledVector(_fwd, -S.z).addScaledVector(_rgt, S.x)
       _p.y = groundY + 0.01
-      // VELOCITY BASIS. A chip scraped off the plank leaves it moving with the
-      // car and then air-brakes, so its WORLD velocity is a forward-decaying
-      // fraction of it.
+      // A scraped chip leaves moving with the car then air-brakes, so its world
+      // velocity is a forward-decaying fraction of the car's.
       _v.copy(_fwd)
         .multiplyScalar(v.u * 0.62)
         .addScaledVector(_rgt, v.v * 0.62)
-      // RATE. `strike` runs 0.4 for a drag and up to SKID_MAX for an impact. A
-      // shower is a DENSITY: at 9.5 the DRS straight came back as about ten fat
-      // lozenges; 170 puts ~190 chips a frame (~6300 alive).
+      // `strike` runs 0.4 for a drag up to `SKID_MAX` for an impact; density
+      // 170 emits ~190 chips/frame (~6300 alive).
       this.emitSparks(_p, _v, strike * 170 * skidSpeed * lod * dt * 60, {
         floor: groundY + 0.01,
         tangent: _fwd,
-        // A plank scrape throws chips ALONG the floor, not out to the side: a
-        // 5.5 m/s lateral fan over a 0.5 s life read as pyrotechnics. A kerb
-        // throws them wider.
+        // Plank chips launch along the floor, not sideways; a kerb throws them
+        // wider.
         spread: 2.4 + onKerb * 2.6,
         rise: 0.85 + onKerb * 1.4,
-        // The plank is 300 mm wide and the skid it wears is not a point: 0.16 m
-        // launched the shower from two pencil-thin jets. 0.34 m is the real
-        // footprint.
+        // The plank is 300 mm wide and its skid is not a point; 0.34 m matches
+        // the real contact footprint.
         jitter: 0.34,
         stride: speed * dt,
       })
@@ -1159,31 +1078,25 @@ export class Particles {
     }
     st.skidReady = true
 
-    // --- bounce light under the shower --------------------------------------
-    // Hundreds of incandescent chips skittering down a metre of road ARE a
-    // light source, but additive billboards add radiance to the frame, never to
-    // the surface they bounce off — so the road needs its own flat additive
-    // patch, keyed to the same `strike` and smoothed, because a strike is a 120
-    // ms burst and an unfiltered patch would strobe.
+    // --- bounce light under the shower ---
+    // Smooth the glow keyed to the same `strike`: unfiltered, its 120 ms bursts
+    // would strobe.
     st.glow = st.glow ?? 0
     const glowTarget = clamp(glowStrike * 0.62, 0, 1.25)
     st.glow +=
       (glowTarget - st.glow) * Math.min(1, dt * (glowTarget > st.glow ? 26 : 9))
     if (st.glow > 0.012 && lod > 0.45) {
-      // Behind the rear skids, offset toward whichever pair is digging in.
       const off = glowStrike > 1e-4 ? clamp(glowX / glowStrike, -0.3, 0.3) : 0
       _q.copy(v.position)
         .addScaledVector(_fwd, -2.05)
         .addScaledVector(_rgt, off)
-      // RIDE HEIGHT. `groundY` is the road under the car's CG; the patch is a
-      // FLAT quad and the road it lies on is crowned, cambered and cresting, so
-      // 14 mm was measured (green-tinted debug capture, 'hud') to be entirely
-      // buried. 55 mm clears it.
+      // The glow is a flat quad over crowned, cambered road, so it rides 55 mm
+      // above the ground under the car's CoG to clear the surface.
       _q.y = groundY + 0.055
       this._glow.request(_q, yaw, st.glow * lod, this.camera)
     }
 
-    // --- exhaust heat haze ---------------------------------------------------
+    // --- exhaust heat haze ---
     if (lod > 0.9 && this._refractOK) {
       const throttle = v.controls.throttle ?? 0
       const plume = 0.35 + throttle * 0.9
@@ -1212,7 +1125,7 @@ export class Particles {
     }
   }
 
-  // -- ambient effects -----------------------------------------------------
+  // -- ambient effects --
 
   _ambient(dt: number): void {
     if (!this.camera) return
@@ -1223,9 +1136,8 @@ export class Particles {
       this._shimmerAcc += dt * 11 * this.tarmacShimmer
       const n = Math.floor(this._shimmerAcc)
       this._shimmerAcc -= n
-      // SHIMMER IS A FAR-FIELD PHENOMENON: you see the road boil at 100 m,
-      // never on your own bonnet — the effect is an integral along a long
-      // grazing path through hot air.
+      // Shimmer is far-field: road boil appears around 100 m along a long
+      // grazing hot-air path, never on the car's bonnet.
       const closing = Math.min(60, this._camVel.length() * 1.35)
       for (let i = 0; i < n; i++) {
         const dist = 58 + closing + this.rng() * 95
@@ -1278,7 +1190,7 @@ export class Particles {
     }
   }
 
-  // -- frame update --------------------------------------------------------
+  // -- frame update --
 
   setViewport(heightPx: number, fovDeg: number): this {
     // gl_PointSize is in DRAWING-BUFFER pixels, so fold the pixel ratio in.
@@ -1293,7 +1205,8 @@ export class Particles {
     for (const p of this.pools) p.clear()
     this._glow.hide()
     this._shimmerAcc = this._windAcc = 0
-    // Per-car trail state is stale after a restage too — the skid travel history is differenced.
+    // Restage invalidates per-car trail state because skid travel is
+    // differenced.
     for (const st of this._carState.values()) {
       st.skidReady = false
       st.strike.fill(0)
@@ -1303,14 +1216,16 @@ export class Particles {
     return this
   }
 
-  /** Finite-difference the camera's own world velocity, which the streak-rendered families need to smear along apparent rather than world motion. A cut or a restage teleports the rig, so superluminal goes. */
+  /** Finite-difference camera world velocity for streak-rendered families,
+   * which smear along apparent rather than world motion. A cut or restage
+   * teleports the rig, so reject >200 m/s spikes. */
   _trackCamera(dt: number): void {
     if (!this.camera || dt <= 1e-5) return
     this.camera.getWorldPosition(_cam)
     if (this._camPrevValid) {
       _q.subVectors(_cam, this._camPrev).divideScalar(dt)
-      if (_q.lengthSq() > 4e4) _q.set(0, 0, 0) // > 200 m/s: a teleport
-      this._camVel.lerp(_q, 0.5) // one-pole smoothing
+      if (_q.lengthSq() > 4e4) _q.set(0, 0, 0) // > 200 m/s means a teleport
+      this._camVel.lerp(_q, 0.5)
     }
     this._camPrev.copy(_cam)
     this._camPrevValid = true
@@ -1331,7 +1246,6 @@ export class Particles {
     }
   }
 
-  /** Pull the sun, ambient, fog and depth buffer out of the live scene. */
   _syncLighting(): void {
     const scene = this.scene
     if (!this._sunLight || !this._sunLight.parent) {
@@ -1363,7 +1277,8 @@ export class Particles {
       this._resizeRefraction(res.x, res.y)
     }
 
-    // `scene.fog.color` is locked to the sky radiance, the cheapest honest proxy for the ambient a smoke puff sees — the real ambient is the PMREM sky.
+    // `scene.fog.color` tracks sky radiance, a cheap proxy for the ambient
+    // smoke sees; the real ambient is the PMREM sky.
     if (fog) _amb.copy(fog.color).multiplyScalar(this.ambientScale)
     else if (this._hemi)
       _amb.copy(this._hemi.color).multiplyScalar(this._hemi.intensity)

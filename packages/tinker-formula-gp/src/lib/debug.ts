@@ -1,8 +1,7 @@
 import type { Engine } from '../game/game'
 import * as THREE from 'three'
-// `Material.onBeforeCompile` is ONE slot: assigning it over a hook another
-// module installed silently drops that injection, so `?obcaudit=1` proves which
-// modules chain correctly.
+// `Material.onBeforeCompile` is one slot: overwriting another module's hook
+// silently drops it, so `?obcaudit=1` reports which modules chain correctly.
 export function installAudit() {
   if (new URLSearchParams(location.search).get('obcaudit') !== '1') return
   const KEY = Symbol('formulaOBC')
@@ -39,12 +38,11 @@ export function installAudit() {
 /** The post-processing passes the `?fx` and per-pass flags switch. */
 const POST_PASSES = ['ao', 'dof', 'bloom', 'smaa', 'look', 'preGrade'] as const
 
-/** Query-string overrides for isolating a subsystem while debugging; every flag is documented at its branch below. `?fx=0` bypasses the whole post stack, `?ao=0&bloom=0&look=0&smaa=0&dof=0` switches one pass each. */
+/** Debug query-string overrides for isolating subsystems; `?fx=0` bypasses the whole post stack. */
 export function applyDebugFlags(engine: Engine): void {
   const q = new URLSearchParams(location.search)
   if (!q.toString()) return
-  const num = (k: string, d: number): number =>
-    q.has(k) ? parseFloat(q.get(k) as string) : d
+  const num = (k: string): number => parseFloat(q.get(k)!)
   if (q.get('fx') === '0') {
     for (const name of POST_PASSES) engine.postfx.enable(name, false)
   }
@@ -53,25 +51,16 @@ export function applyDebugFlags(engine: Engine): void {
   }
   // `?env=<float>` — the IBL intensity.
   if (q.has('env')) {
-    const env = num('env', 1)
-    engine.lighting.baseEnvironmentIntensity = env
-    engine.lighting.setEnvironmentIntensity(env)
+    engine.lighting.setEnvironmentIntensity(num('env'))
   }
-  if (q.has('exposure'))
-    engine.renderer.toneMappingExposure = num('exposure', 0.95)
   if (q.has('fog') && q.get('fog') === '0') {
     engine.fog = null
     engine.scene.fog = null
   }
-  // `?fogk=1.8` — scale the atmospheric extinction without an edit/rebuild
-  // cycle. The A/B switch the aerial-perspective curve was measured with; 1 is
-  // the shipping look.
-  if (q.has('fogk')) engine._fogK = num('fogk', 1)
-  // `?fogh=420` — sweep the aerosol scale height
-  // (`lighting.aerialHeightScale`). Diagnostic only: the shipping value is
-  // lighting's.
-  if (q.has('fogh')) engine._fogH = num('fogh', 0)
-  // `?lod=0` — every car at full detail, no off-frustum culling. The A/B switch
-  // the draw-call numbers in the CarLOD header were measured with.
+  // `?fogk` scales atmospheric extinction without a rebuild; 1 is the shipping aerial-perspective look.
+  if (q.has('fogk')) engine._fogK = num('fogk')
+  // `?fogh` overrides aerosol scale height (`lighting.aerialHeightScale`); diagnostic only, shipping uses lighting's value.
+  if (q.has('fogh')) engine._fogH = num('fogh')
+  // `?lod=0` forces full detail and disables off-frustum culling for draw-call isolation.
   if (q.get('lod') === '0') engine.lodEnabled = false
 }

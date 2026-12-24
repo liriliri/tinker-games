@@ -1,4 +1,4 @@
-/** The championship roster: ten teams, twenty drivers, and the grid order. Names, colours and numbers are this game's; the car model itself lives in the tinker-share formula1 family and takes a palette from here. */
+/** Championship roster: ten teams, twenty drivers and the grid order; palettes are local, the car models come from tinker-share's formula1 family. */
 import {
   w17,
   sf26,
@@ -180,7 +180,9 @@ export const TEAMS: RaceTeam[] = roster.map((team, sponsorIndex) => ({
   sponsorIndex,
 }))
 
-/** All 20 entries in championship order: { team, driver, number, index, seat }. */
+const gridIndex = (teamIndex: number, driverIndex: number): number =>
+  teamIndex * 2 + driverIndex
+
 export function fullGrid(): GridEntry[] {
   const out: GridEntry[] = []
   TEAMS.forEach((team, ti) => {
@@ -189,7 +191,7 @@ export function fullGrid(): GridEntry[] {
         team,
         driver,
         number: driver.number,
-        index: ti * 2 + di,
+        index: gridIndex(ti, di),
         seat: di,
       })
     })
@@ -197,16 +199,14 @@ export function fullGrid(): GridEntry[] {
   return out
 }
 
-/** The player is handed a seat rather than picking one. The CHASSIS is drawn FIRST, so all four cars come up equally often: drawing uniformly over the twenty entries would hand the two chassis that run three teams a 30% share of the draw instead of 25%. */
+/** Draw the CHASSIS first so all four models come up equally often (25% each); drawing uniformly over the twenty entries would give the two three-team chassis a 30% share. */
 export function randomEntryIndex(random: () => number = Math.random): number {
   const chassis = [...new Set(TEAMS.map((team) => team.model))]
   const model = chassis[Math.floor(random() * chassis.length)]
   const runners = TEAMS.filter((team) => team.model === model)
   const team = runners[Math.floor(random() * runners.length)]
   const driver = team.drivers[Math.floor(random() * team.drivers.length)]
-  return fullGrid().findIndex(
-    (entry) => entry.team === team && entry.driver === driver,
-  )
+  return gridIndex(TEAMS.indexOf(team), team.drivers.indexOf(driver))
 }
 
 /** Alternate paint is scoped to the player model. Timing and team identity stay unchanged. */

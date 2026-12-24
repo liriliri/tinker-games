@@ -185,8 +185,7 @@ canvas {
     sans-serif;
 }
 
-/* The root never eats input; only a live screen does. The session-intro card
-   flashes over the running game, and must not block the mouse while it does. */
+/* Only a live screen eats input; the intro card must not block the mouse. */
 #formula-frontend {
   position: absolute;
   inset: 0;
@@ -523,12 +522,6 @@ canvas {
   grid-template-columns: 150px minmax(0, 1fr);
   align-items: center;
   gap: 18px;
-}
-#formula-frontend .row.top {
-  align-items: start;
-}
-#formula-frontend .row.top > .lab {
-  padding-top: 9px;
 }
 #formula-frontend .opts {
   display: flex;

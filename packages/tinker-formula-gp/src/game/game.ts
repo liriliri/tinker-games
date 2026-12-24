@@ -7,11 +7,7 @@ import {
 } from './rendering/track/sceneryLod'
 import { DEFAULT_QUALITY, QUALITY, type QualityTier } from './rendering/quality'
 import { applyDebugFlags } from '../lib/debug'
-/**
- * FORMULA GP — engine core. Owns the renderer, scene and fixed-timestep sim
- * loop. `debug.ts`'s obcaudit patch must be installed on
- * `THREE.Material.prototype` before any material is built.
- */
+/** Engine core: owns the renderer, scene and fixed-timestep sim loop. `debug.ts`'s obcaudit patch must be installed on `THREE.Material.prototype` before any material is built. */
 
 import * as THREE from 'three'
 
@@ -35,9 +31,9 @@ import {
   type EnvironmentDetail,
 } from './rendering/track/environment'
 
-import { OpponentField, AIDriver, type OpponentCar } from './car/opponents'
+import { OpponentField, type OpponentCar } from './car/opponents'
 
-import { fullGrid, withLivery, type GridEntry } from './car/teams'
+import { fullGrid, type GridEntry } from './car/teams'
 
 import { CameraRig } from './rendering/cameras/rig'
 import type { FollowTarget } from './rendering/cameras/types'
@@ -182,7 +178,7 @@ class CarLOD {
     return t
   }
 
-  /** @param camera matrices must already be current; @param heightPx viewport height in CSS pixels; @param enabled `?lod=0` turns the whole thing off. */
+  /** Requires current camera matrices; `heightPx` is viewport height in CSS pixels and `enabled` is false for `?lod=0`. */
   update(
     cars: readonly OpponentCar[],
     camera: THREE.PerspectiveCamera,
@@ -239,8 +235,7 @@ class CarLOD {
       const pickup = table.set ? table.set.pickup > 0.02 : false
       for (const m of table.marbles) m.visible = tier === 0 && pickup
 
-      // SHADOW LOD. A shadow only needs the silhouette, so the casters are
-      // graded on a coarser ladder than the parts that are drawn.
+      // SHADOW LOD: a shadow only needs the silhouette, so casters use a coarser ladder than the parts that are drawn.
       const inRange =
         !enabled ||
         group.position.distanceTo(camera.position) < SHADOW_CAST_RANGE
@@ -266,18 +261,15 @@ class CarLOD {
   }
 }
 
-// An InstancedMesh has ONE bounding sphere, so instancing a set across the
-// whole
-// circuit turns cullable objects into one uncullable one: split, don't merge.
+// An InstancedMesh has one bounding sphere, so instancing a set across the circuit makes it uncullable: split, don't merge.
 
 /** Below this a mesh is already cheap enough that another draw call costs more. */
 const CHUNK_MIN_TRIS = 12000
-/** Aim for roughly this many triangles per chunk: the triangle saving is flat across a wide range while the draw-call cost is linear in chunk count. */
+/** Target triangles per chunk: triangle savings flatten over a wide range while draw-call cost grows linearly with chunk count. */
 const CHUNK_TARGET_TRIS = 16000
 const CHUNK_MAX = 14
 /** Metres of bounding-sphere slack: vertex-shader displacement (crowd bob, grass, tree sway) pops an exact bound at the frustum edge. */
-// KNOWN COST: the CSM's last cascade box only fits its frustum slice, so far
-// structures lose their self-shadow; the fix is a fifth cascade in lighting.js.
+// KNOWN COST: the CSM's last cascade box only fits its frustum slice, so far structures lose their self-shadow; a fifth cascade in lighting.js would fix it.
 const CHUNK_PAD = 6
 
 // Preserve gameplay objects, animated flags and invisible audio proxies.
@@ -310,7 +302,7 @@ interface ChunkWorldResult {
   log: string[]
 }
 
-/** Bucket `n` items by XZ centroid into `want` cells. A uniform grid, not a k-d tree: most cells of a 4.8 km ribbon are empty, so it is O(n). */
+/** Bucket `n` items by XZ centroid into `want` cells with a uniform grid, not a k-d tree: most cells of a 4.8 km ribbon are empty, so it is O(n). */
 function bucketXZ(
   n: number,
   cx: Float32Array,
@@ -343,8 +335,7 @@ function bucketXZ(
     if (cz[i] > maxZ) maxZ = cz[i]
   }
   const span = Math.max(maxX - minX, maxZ - minZ, 1)
-  // Seed from the ribbon's own scale, then coarsen until the bucket count is
-  // inside budget.
+  // Seed from the ribbon's own scale, then coarsen until the bucket count is inside budget.
   let cell = Math.max(24, span / Math.max(2, Math.sqrt(want) * 3))
   let out: number[][] | null = null
   for (let guard = 0; guard < 12; guard++) {
@@ -364,9 +355,7 @@ function bucketXZ(
   }
   if (!out || out.length < 2) return null
 
-  // A grid over a ribbon leaves a long tail of nearly empty cells, and each
-  // still costs a full draw call: fold small cells into their nearest
-  // neighbour.
+  // A grid over a ribbon leaves many nearly empty cells, each still costing a draw call: fold small cells into their nearest neighbour.
   const floor = Math.max(1, (n / want) * 0.25)
   const cen = out.map((l) => {
     let x = 0,
@@ -559,8 +548,7 @@ function chunkMesh(
       index[k * 3 + 2] = at(pick[k], 2)
     }
     const g = shareGeometry(geo, new THREE.BufferAttribute(index, 1), null)
-    // three's computeBoundingSphere ignores the index and returns the parent
-    // mesh's bounds — the very thing that made this uncullable.
+    // three's computeBoundingSphere ignores the index and returns the parent mesh's bounds — the uncullability this split fixes.
     boundsFromIndex(pos, index, _boxA)
     g.boundingBox = _boxA.clone()
     g.boundingSphere = _boxA.getBoundingSphere(new THREE.Sphere())
@@ -617,15 +605,9 @@ function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
         o.parent?.add(p)
       }
       o.parent?.remove(o)
-      ;(
-        o as THREE.Object3D & {
-          __apexChunked?: (THREE.Mesh | THREE.InstancedMesh)[]
-        }
-      ).__apexChunked = parts
     }
   }
-  // Second walk: cache a WORLD-space bounding sphere so the per-frame caster
-  // gate is a distance compare and never touches matrices.
+  // Second walk: cache a WORLD-space bounding sphere so the per-frame caster gate is a distance compare and never touches matrices.
   for (const root of roots) {
     root.updateMatrixWorld(true)
     root.traverse((o) => {
@@ -633,8 +615,7 @@ function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
       const rule = o instanceof THREE.InstancedMesh ? sceneryRule(o) : undefined
       const fadeDepth = o.userData.fadeDepth as number | undefined
       if (!o.castShadow && !rule && !fadeDepth) return
-      // Measure an InstancedMesh through its own `boundingSphere`, not the
-      // geometry's: the geometry's is one instance at the local origin.
+      // Measure an InstancedMesh through its own `boundingSphere`, not the geometry's: the geometry's covers one instance at the local origin.
       let local: THREE.Sphere | null = null
       if (o instanceof THREE.InstancedMesh) {
         if (!o.boundingSphere) o.computeBoundingSphere()
@@ -685,7 +666,6 @@ export class Engine {
   simTime: number
   frame: number
   lastTime: number
-  /** True once `init()` has finished. */
   ready: boolean
 
   stats: EngineStats
@@ -728,7 +708,6 @@ export class Engine {
   _prevCamPos: THREE.Vector3
   _camCut: boolean
 
-  /** Static world meshes with a cached world-space shadow sphere. */
   _worldChunks: WorldChunk[]
   /** Latched by the first manual shift. */
   _manualGearbox: boolean
@@ -799,21 +778,11 @@ export class Engine {
     this.renderer.setPixelRatio(this.renderRatio(width, height))
     this.renderer.setSize(width, height)
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
-    // TONE MAPPING IS OWNED BY PostFX, NOWHERE ELSE. Every post-stack pass
-    // renders into
-    // a render target and three only applies `renderer.toneMapping` when
-    // drawing to the
-    // canvas, so ACESFilmic here double tone-mapped anything drawn straight to
-    // screen;
-    // `toneMappingExposure` survives as the shared scalar `lighting.js` meters
-    // into.
+    // Tone mapping belongs to PostFX: three only applies `renderer.toneMapping` when drawing to the canvas, so ACESFilmic here double-maps anything drawn straight to screen. `toneMappingExposure` remains the shared scalar lighting.js meters into.
     this.renderer.toneMapping = THREE.NoToneMapping
     this.renderer.toneMappingExposure = 1.0
     this.renderer.shadowMap.enabled = true
-    // PCFSoftShadowMap is deprecated in three r185 (warns, then falls back to
-    // PCFShadowMap),
-    // and `lighting.js` runs its own cascaded PCSS kernel, so ask for the mode
-    // we get.
+    // PCFSoftShadowMap is deprecated in three r185 and falls back to PCFShadowMap, so ask for what we get; lighting.js runs its own cascaded PCSS kernel.
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.renderer.shadowMap.autoUpdate = true
     this.renderer.info.autoReset = false
@@ -838,7 +807,6 @@ export class Engine {
     this.sky.mesh.userData.excludeFromGBuffer = true
     this.scene.add(this.sky.mesh)
     this.lighting = new Lighting(this.renderer, this.scene, this.sky, {
-      shadowRadius: 52,
       mapSizes: QUALITY[this.quality].shadows,
     })
     this.lighting.setCamera(this.camera) // cascaded shadows are fitted to the view frustum
@@ -867,9 +835,7 @@ export class Engine {
     )
     this.scene.add(envGroup)
 
-    // Split the track-wide meshes so the frustum and the shadow cascades can
-    // reject them
-    // (see WORLD CHUNKING above); `?chunk=0` skips it.
+    // Split track-wide meshes so the frustum and shadow cascades can reject them; `?chunk=0` skips it.
     this._worldChunks = []
     if (new URLSearchParams(location.search).get('chunk') !== '0') {
       await this.ui.loadingStep('loadingCulling')
@@ -920,8 +886,7 @@ export class Engine {
     this.audio = new EngineAudio()
     this.audio.attachPlayer(this.player.vehicle)
 
-    // Audio needs the world to spatialise opponents, occlude behind stands and
-    // pick the camera mix. Everything it reads is read-only.
+    // Audio needs the world to spatialise opponents, occlude behind stands and pick the camera mix; everything it reads is read-only.
     this.audio.attachWorld({
       camera: this.camera,
       rig: this.rig,
@@ -942,11 +907,9 @@ export class Engine {
 
     await this.ui.loadingStep('loadingPostFX')
     this.postfx = new PostFX(this.renderer, this.scene, this.camera, {
-      msaa: 0,
       quality: this.quality,
     })
-    // FX hook: soft-particle depth fade reads the GTAO G-buffer; heat haze
-    // needs the renderer to blit the framebuffer.
+    // FX hook: soft-particle depth fade reads the GTAO G-buffer; heat haze needs the renderer to blit the framebuffer.
     this.particles.attachRenderer(this.renderer, this.camera, this.postfx)
     await this.ui.loadingStep('loadingSession')
     if (config) this.session.beginConfiguredSession(config)
@@ -982,13 +945,7 @@ export class Engine {
         (i !== 0 || this.selectedLivery === livery)
       )
         continue
-      const paint = i === 0 ? withLivery(entry, livery) : entry
-      const model = entry.team.model.createCar(
-        paint,
-        i === 0 ? 'high' : 'medium',
-        entry.seat,
-        i !== 0,
-      )
+      const model = this.field.createModel(entry, i, livery)
       this.postfx.releaseObject(car.model.group)
       car.model.group.removeFromParent()
       car.model.dispose()
@@ -996,16 +953,7 @@ export class Engine {
       car.model = model
       this.scene.add(model.group)
       if (car.ai) {
-        car.ai = new AIDriver({
-          vehicle: car.vehicle,
-          circuit: this.circuit,
-          profile: this.field.profile,
-          line: this.field.line,
-          seed: entry.index,
-          name: entry.driver.code,
-          gridIndex: i,
-          fieldSize: grid.length,
-        })
+        car.ai = this.field.createAi(car.vehicle, entry, i, grid.length)
       }
     }
     this.entries = grid
@@ -1035,8 +983,7 @@ export class Engine {
       this.rig.snap()
       this._camCut = true
       this.particles.reset()
-      // A reset is a fresh start: hand the gearbox back to the auto box so the
-      // driver is never dumped on track holding a gear they forgot they picked.
+      // A reset hands the gearbox back to the auto box so the driver is never left holding a manually selected gear.
       this._manualGearbox = false
     })
     const kick = () => this.audio.resume()
@@ -1095,8 +1042,7 @@ export class Engine {
     this.input.update(dt)
     const player = this.player.vehicle
 
-    // The session positions the field throughout formation and owns the grid
-    // until lights out; keep polling input so held pedals work on release.
+    // The session owns the grid until lights out; keep polling input so held pedals work on release.
     const staged = this.session.staging
     if (!staged) {
       const s = this.input.state
@@ -1135,7 +1081,7 @@ export class Engine {
     this.stats.simMs = performance.now() - t0
   }
 
-  /** Per-render-frame visual updates (interpolation-friendly, no physics). */
+  /** Per-frame visuals only (interpolation-friendly, no physics). */
   updateVisuals(dt: number, alpha = 1): void {
     const player = this.player.vehicle
 
@@ -1143,10 +1089,7 @@ export class Engine {
     this.sky.update(dt)
     this.environment.update(dt)
 
-    // ORDER IS LOAD BEARING. `lighting.update()` fits its shadow cascades to
-    // the camera
-    // FRUSTUM, so metering them before `rig.update()` has moved the camera fits
-    // them to last frame's view — ~1.5 m behind the car at racing pace.
+    // ORDER IS LOAD BEARING: `lighting.update()` fits shadow cascades to the camera frustum, so it must run after `rig.update()` moves the camera. Otherwise cascades fit last frame's view — ~1.5 m behind the car at racing pace.
     const rear = !this.frozen && this.input.state.lookBack
     if (this.rig.lookBack !== rear) this._camCut = true
     this.rig.lookBack = rear
@@ -1157,10 +1100,7 @@ export class Engine {
     )
     this.rig.update(dt)
 
-    // `rig.focusDistance` is the live subject distance; a rig-driven DOF shot
-    // must track it
-    // or the subject drifts out of focus, and `postfx.render` re-derives the
-    // CoC every frame.
+    // Track the rig's live focus distance or a rig-driven DOF subject drifts out of focus; `postfx.render` re-derives CoC every frame.
     if (this.postfx.settings.dof.enabled && this.rig.focusDistance > 0.1) {
       this.postfx.settings.dof.focus = this.rig.focusDistance
     }
@@ -1170,16 +1110,10 @@ export class Engine {
       this.renderer.domElement.height / this.renderer.getPixelRatio(),
       this.camera.fov,
     )
-    // `project()` below and the shadow cascade fit both read
-    // matrixWorldInverse, which
-    // three only refreshes during render — without this they are a frame behind
-    // the camera.
+    // `project()` and the shadow cascade fit read `matrixWorldInverse`, which three only refreshes during render; without this they lag the camera by a frame.
     this.camera.updateMatrixWorld(true)
 
-    // CAR LOD — the largest single item in the frame budget. It has to run
-    // AFTER the
-    // camera is final (the tier is a pixel size) and BEFORE the shadow cascades
-    // are fitted.
+    // Car LOD is the largest frame-budget item: it must run after the camera is final (the tier is a pixel size) and before shadow cascades are fitted.
     this.carLod.update(
       this.field.activeCars,
       this.camera,
@@ -1192,10 +1126,7 @@ export class Engine {
 
     this.lighting.update(dt, player.position)
 
-    // A hard cut (restage or rig.snap) teleports the camera, and
-    // the TAA
-    // history and motion-blur velocity buffer describe the OLD view — detect
-    // the teleport from the camera's own displacement.
+    // A hard cut (restage or rig.snap) teleports the camera while TAA history and motion blur still describe the old view; detect it from camera displacement.
     const camMove = _camVel
       .subVectors(this.camera.position, this._prevCamPos)
       .length()
@@ -1209,21 +1140,7 @@ export class Engine {
       _camVel.divideScalar(Math.max(dt, 1e-4))
     }
 
-    // Fog + sun-flare follow the sky.
-    //
-    // AERIAL PERSPECTIVE IS AN EXTINCTION COEFFICIENT, SO READ IT AS VISIBILITY.
-    // `sky.js` replaced three's fog chunk with a single-scattering integral:
-    // the haze
-    // fraction at range d is 1 - exp(-d * density * lighting.aerialStrength),
-    // i.e.
-    // Koschmieder with a visibility of 3.912 / (density * strength).
-    //
-    // Shipping density 0.00072 = 6.0 km: hillside 652 m 34 % haze, skyline 4.2
-    // km 94 %.
-    // The old 0.00044 gave 11 km and inverted the depth order; MEASURED with
-    // `?fogk=`
-    // on `wide`, fogk 0.63 lost no cells and gained edge (+0.39), fogk 1.00
-    // lost 4.
+    // Aerial perspective is an extinction coefficient: `sky.js` replaces three's fog with a single-scattering integral, haze = 1 - exp(-d * density * aerialStrength), i.e. Koschmieder visibility 3.912 / (density * strength). Shipping density 0.00072 gives 6.0 km visibility; the old 0.00044 gave 11 km and inverted the depth order.
     const sunUp = clamp(this.sky.sunDirection.y, 0, 1)
     if (this.fog) {
       this.fog.color.copy(this.sky.skyColour()).multiplyScalar(1.15)
@@ -1247,21 +1164,10 @@ export class Engine {
         : 0,
     )
 
-    // MOTION BLUR FOLLOWS THE CAMERA, NOT THE CAR. The radial term in
-    // Drive radial blur from the camera's forward speed. The velocity buffer
-    // handles the cars' own motion.
+    // Motion blur follows the camera, not the car: radial blur comes from camera forward speed, while the velocity buffer handles the cars' own motion.
     const along = Math.max(0, _camVel.dot(fwd))
     const onboard = ONBOARD_MODES.has(this.rig.mode)
-    // SHUTTER CALIBRATION. 0.42 / 13 px put a ~49 px near-field ceiling on a
-    // 900-line
-    // frame and the onboard shots came back as mush, and the plank sparks —
-    // which already
-    // bake a 54 px camera-relative streak into the SPRITE — came out as 200 px
-    // ribbons
-    // because the two smears compose. A real onboard camera runs about 1/100 s
-    // at 60 fps,
-    // but a game frame reads softer than film: 0.30 / 8 px keeps the tarmac
-    // dissolving.
+    // Onboard shots use a longer shutter (0.30 s, 8 px) than the default 0.1 s / 4 px so the tarmac dissolves like an onboard camera without stacking radial blur onto the sprites' baked streaks.
     this.postfx.setShutter(onboard ? 0.3 : 0.1, onboard ? 8 : 4)
     this.postfx.setMotionBlur(
       clamp(along / 105, 0, 1) * (this.rig.mode === 'cockpit' ? 1.0 : 0.8),
@@ -1356,9 +1262,7 @@ export class Engine {
     const loop = (now: number): void => {
       if (!this.running) return
       this._raf = requestAnimationFrame(loop)
-      // rAF hands us a `now` on the frame clock, but `lastTime` was seeded from
-      // performance.now() at start(); after a resume the two can disagree by a
-      // whole frame and produce a NEGATIVE dt.
+      // rAF's `now` and `performance.now()` at start() can disagree by a frame after a resume, producing a negative dt.
       let dt = (now - this.lastTime) / 1000
       this.lastTime = now
       if (!(dt > 0)) dt = FIXED_DT

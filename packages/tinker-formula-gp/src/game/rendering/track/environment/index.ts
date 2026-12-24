@@ -1,14 +1,9 @@
 /**
- * FORMULA GP — everything around the racing surface.
- *
- * Every trackside object is placed off ONE per-sample corridor description
- * (`_computeCorridor`), low-pass filtered along `s`: runoff, margin, barrier,
- * tail, carve and the barrier type (ARMCO | TECPRO | TYRES | WALL). Every
- * consumer reads the same numbers, which is what keeps them gap-free.
- *
- * Furniture that must FACE the track uses the basis `(-side*tangent, up,
- * -side*right)` — right-handed for both sides; `(tangent, up, -right)` is
- * mirrored and silently corrupts `setFromRotationMatrix`.
+ * Every trackside object is placed from one corridor description along `s`
+ * (`_computeCorridor`), low-pass filtered and shared by all consumers so
+ * adjacent parts stay gap-free. Facing furniture must use the right-handed
+ * basis `(-side*tangent, up, -side*right)`; the mirrored `(tangent, up, -right)`
+ * silently corrupts `setFromRotationMatrix`.
  */
 import * as THREE from 'three'
 import { loadBroadleafTextures } from 'tinker-share/models/environments/tree/broadleafTree'
@@ -20,7 +15,6 @@ import type {
   BaseField,
   Bounds2D,
   CorridorData,
-  CorridorInfo,
   EnvironmentCircuit,
   EnvironmentCircuitNearest,
   EnvironmentCircuitSample,
@@ -45,7 +39,6 @@ export class Environment {
   group: THREE.Group
   rng: Rng
   grandstands: THREE.Object3D[]
-  barriers: THREE.Object3D[]
   readonly barrierContacts = new BarrierContacts()
   animated: { value: number }[]
   readonly gantries: { dispose(): void }[] = []
@@ -70,7 +63,6 @@ export class Environment {
     this.group.name = 'Environment'
     this.rng = makeRng(hashSeed('environment'))
     this.grandstands = []
-    this.barriers = []
     this.animated = []
     this._people = []
     this._time = 0
@@ -137,14 +129,14 @@ interface EnvironmentParts {
   _computeBounds(): void
   _ci(i: number, side: number): number
   _computeCorridor(): void
-  corridorAt(s: number, side: number): CorridorInfo
   _apron(ck: number): number
   _edgeY(sm: EnvironmentCircuitSample, lat: number): number
-  _vergeY(i: number, side: number, lat: number): number
+  _vergeY(i: number, side: number, lat: number, dropT?: number): number
   _buildBaseField(): void
   _inStructure(x: number, z: number, margin?: number): boolean
   _sampleField(x: number, z: number): { y: number; d: number }
   _relief(x: number, z: number): number
+  _analyticHeight(f: { y: number; d: number }, x: number, z: number): number
   terrainHeightAt(x: number, z: number): number
   sampleDrivingGround(
     s: number,

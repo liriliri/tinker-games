@@ -1,12 +1,8 @@
 import * as THREE from 'three'
 
 /**
- * The track's own geometry helpers.
- *
- * Every surface the circuit is made of — road, kerbs, painted lines, run-off,
- * verge, service road and the pit lane — is a triangle strip built from a
- * position list, a uv list and one index list, so they all share these two
- * builders.
+ * Shared triangle-strip builders for every track surface: road, kerbs, painted
+ * lines, run-off, verge, service road and pit lane.
  */
 
 /** A vertex-coloured strip: position, uv and colour over one index list. */
@@ -17,17 +13,11 @@ export function ribbonGeometry(
   idx: number[],
   options: { boundingSphere?: boolean } = {},
 ): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  const g = stripGeometry(pos, uv, idx, options)
   if (col) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
-  g.setIndex(idx)
-  g.computeVertexNormals()
-  if (options.boundingSphere) g.computeBoundingSphere()
   return g
 }
 
-/** A plain strip: position and uv over one index list. */
 export function stripGeometry(
   pos: number[] | Float32Array,
   uv: number[] | Float32Array | null,
@@ -41,4 +31,27 @@ export function stripGeometry(
   g.computeVertexNormals()
   if (options.boundingSphere) g.computeBoundingSphere()
   return g
+}
+
+/**
+ * Append triangles for a row-major `rows × cols` grid; quads wind
+ * `(a, b, d) (b, e, d)`, and `flip` reverses them for mirrored strips.
+ */
+export function appendGridIndices(
+  idx: number[],
+  rows: number,
+  cols: number,
+  base = 0,
+  flip = false,
+): void {
+  for (let r = 0; r < rows - 1; r++) {
+    for (let c = 0; c < cols - 1; c++) {
+      const a = base + r * cols + c
+      const b = a + 1
+      const d = a + cols
+      const e = d + 1
+      if (flip) idx.push(a, d, b, b, d, e)
+      else idx.push(a, b, d, b, e, d)
+    }
+  }
 }

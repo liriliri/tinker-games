@@ -1,37 +1,60 @@
 import type { Ctx2D } from 'tinker-share/lib/textures/canvas'
 import { signTexture } from './textures'
 
-export const detectionSign = () =>
-  signTexture('env/signDrsDetect', (ctx: Ctx2D, w: number, h: number) => {
-    ctx.fillStyle = '#0b1626'
+interface DrsSignOptions {
+  key: string
+  background: string
+  border: string
+  subtitle: string
+  subtitleColour: string
+  mainPx: number
+  subPx: number
+  mainY: number
+  subY: number
+}
+
+function drsSign(o: DrsSignOptions) {
+  return signTexture(o.key, (ctx: Ctx2D, w: number, h: number) => {
+    ctx.fillStyle = o.background
     ctx.fillRect(0, 0, w, h)
-    ctx.strokeStyle = '#5f7fb0'
+    ctx.strokeStyle = o.border
     ctx.lineWidth = 8
     ctx.strokeRect(6, 6, w - 12, h - 12)
     ctx.fillStyle = '#ffffff'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.font = '900 118px Helvetica, Arial, sans-serif'
-    ctx.fillText('DRS', w / 2, h * 0.38)
-    ctx.font = '700 50px Helvetica, Arial, sans-serif'
-    ctx.fillStyle = '#9fc4ff'
-    ctx.fillText('DETECTION', w / 2, h * 0.76)
+    ctx.font = `900 ${o.mainPx}px Helvetica, Arial, sans-serif`
+    ctx.fillText('DRS', w / 2, h * o.mainY)
+    ctx.font = `700 ${o.subPx}px Helvetica, Arial, sans-serif`
+    ctx.fillStyle = o.subtitleColour
+    ctx.fillText(o.subtitle, w / 2, h * o.subY)
   })
+}
+
+export const detectionSign = () =>
+  drsSign({
+    key: 'env/signDrsDetect',
+    background: '#0b1626',
+    border: '#5f7fb0',
+    subtitle: 'DETECTION',
+    subtitleColour: '#9fc4ff',
+    mainPx: 118,
+    subPx: 50,
+    mainY: 0.38,
+    subY: 0.76,
+  })
+
 export const startSign = () =>
-  signTexture('env/signDrsStart', (ctx: Ctx2D, w: number, h: number) => {
-    ctx.fillStyle = '#06331c'
-    ctx.fillRect(0, 0, w, h)
-    ctx.strokeStyle = '#3fd07a'
-    ctx.lineWidth = 8
-    ctx.strokeRect(6, 6, w - 12, h - 12)
-    ctx.fillStyle = '#ffffff'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.font = '900 128px Helvetica, Arial, sans-serif'
-    ctx.fillText('DRS', w / 2, h * 0.4)
-    ctx.font = '700 54px Helvetica, Arial, sans-serif'
-    ctx.fillStyle = '#8dffbc'
-    ctx.fillText('ZONE', w / 2, h * 0.77)
+  drsSign({
+    key: 'env/signDrsStart',
+    background: '#06331c',
+    border: '#3fd07a',
+    subtitle: 'ZONE',
+    subtitleColour: '#8dffbc',
+    mainPx: 128,
+    subPx: 54,
+    mainY: 0.4,
+    subY: 0.77,
   })
 export const brakingDistances = [50, 100, 150, 200]
 

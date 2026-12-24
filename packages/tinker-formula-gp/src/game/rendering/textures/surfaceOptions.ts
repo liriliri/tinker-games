@@ -1,5 +1,6 @@
 import type { AsphaltOptions } from 'tinker-share/textures/road/asphalt'
 import type { KerbStripeOptions } from 'tinker-share/textures/road/kerbStripe'
+import { makeLookLUT } from 'tinker-share/lib/textures/lookLut'
 
 export const trackAsphalt = {
   race: { size: 2048, wear: 0.24, coarse: 2.1, key: 'track/asphalt-race' },
@@ -48,3 +49,5 @@ export const lookOptions = {
   highlightDesat: 0.3,
   highlightDesatPower: 6.0,
 }
+
+export const createGradeLut = () => makeLookLUT(32, lookOptions)

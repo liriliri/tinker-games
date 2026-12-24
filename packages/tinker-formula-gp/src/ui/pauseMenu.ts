@@ -1,6 +1,6 @@
 import { t } from 'tinker-share/lib/i18n'
 import type { RaceSession } from '../game/session'
-import { MenuPanel, type MenuActions } from './menuPanel'
+import { MenuPanel, renderMenuItem, type MenuActions } from './menuPanel'
 
 export class PauseMenu extends MenuPanel {
   constructor(
@@ -22,7 +22,7 @@ export class PauseMenu extends MenuPanel {
         <div class="head"><h2>${t('paused')}</h2><div class="sub">${t(session.def.labelKey)}</div></div>
         <div class="body">
           <div class="menu">
-            ${items.map(([title, act], i) => `<div class="item${i === 0 ? ' sel' : ''}" data-act="${act}"><span class="t">${t(title)}</span></div>`).join('')}
+            ${items.map(([title, act], i) => renderMenuItem(t(title), act, undefined, i === 0)).join('')}
           </div>
         </div>
       </div>`,

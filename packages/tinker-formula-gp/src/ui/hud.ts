@@ -2,6 +2,7 @@ import isFinite from 'licia/isFinite'
 import isStr from 'licia/isStr'
 import { t } from 'tinker-share/lib/i18n'
 import { formatDelta, formatLapTime } from '../game/rules'
+import { boundsOfXZ } from '../lib/bounds'
 import { clamp } from 'tinker-share/lib/math'
 /** The heads-up display: instruments, timing tower and the minimap. */
 import {
@@ -43,7 +44,6 @@ import type {
 
 export class HUD {
   circuit: Circuit | undefined
-  container: HTMLElement
   glassRoot: HTMLDivElement
   canvas: HTMLCanvasElement
   ctx: CanvasRenderingContext2D
@@ -79,7 +79,6 @@ export class HUD {
 
   constructor(container: HTMLElement, { circuit }: HUDAttach = {}) {
     this.circuit = circuit
-    this.container = container
 
     this.glassRoot = document.createElement('div')
     Object.assign(this.glassRoot.style, {
@@ -122,9 +121,8 @@ export class HUD {
   }
 
   /**
-   * COMING BACK FROM HIDDEN, THE TOWER SNAPS. `this.time` only advances inside
-   * `render()`, so the "just scrolled into the window" guard never fires
-   * across a stretch when nothing was drawn.
+   * After a hidden stretch the tower snaps: `this.time` only advances in
+   * `render()`, so the "just scrolled into the window" guard never sees the gap.
    */
   setVisible(v: boolean): void {
     const was = this.visible
@@ -173,9 +171,9 @@ export class HUD {
   }
 
   /**
-   * Chamfered rectangle. `cut` = { tl, tr, br, bl } in design px; `r` softens
-   * every corner that carries NO chamfer. Traced into a sink so the same
-   * geometry serves the live path (`_shape`) and a `Path2D` (`_path`).
+   * Chamfered rectangle: `cut` is in design px and `r` softens only corners
+   * without a chamfer. Tracing into a sink lets the same geometry serve
+   * `_shape` and `_path`.
    */
   _trace(
     p: TraceSink,
@@ -248,7 +246,7 @@ export class HUD {
     return p
   }
 
-  /** THE pill: one shape for every chip — a rectangle with a single 45 degree chamfer on the leading corner. */
+  /** Shared pill for every chip: a rectangle with one 45-degree chamfer on the leading corner. */
   _chip(x: number, y: number, w: number, h: number): void {
     this._shape(x, y, w, h, { tl: Math.min(LAYOUT.cut, h * 0.42) })
   }
@@ -278,7 +276,6 @@ export class HUD {
     w: number,
     h: number,
     cut: Cut = {},
-    blur = PANEL_BLUR,
     r = 0,
   ): void {
     if (!this.supportsGlass) return
@@ -313,10 +310,8 @@ export class HUD {
     el.style.width = `${(w * k).toFixed(1)}px`
     el.style.height = `${(h * k).toFixed(1)}px`
     el.style.borderRadius = r ? `${(r * k).toFixed(1)}px` : '0'
-    // `brightness` buys the type its contrast, so the CANVAS ink can stay
-    // translucent: darkening the plate keeps contrast and lets the world
-    // through.
-    const f = `blur(${(blur * k).toFixed(1)}px) saturate(1.16) brightness(${PANEL_DIM})`
+    // Brightness buys the type its contrast, so the canvas ink can stay translucent.
+    const f = `blur(${(PANEL_BLUR * k).toFixed(1)}px) saturate(1.16) brightness(${PANEL_DIM})`
     el.style.backdropFilter = f
     el.style.setProperty('-webkit-backdrop-filter', f)
     el.style.display = 'block'
@@ -324,10 +319,10 @@ export class HUD {
   }
 
   /**
-   * A frosted panel: DOM blur behind, translucent tint + hairline edge on the
-   * canvas, optional coloured accent rule along the top. THE SHADOW IS MASKED:
-   * a canvas shadow paints behind the WHOLE shape, so the old fill stacked
-   * 0.55 black under a 0.70 wash and every panel came out opaque.
+   * Frosted panel: DOM blur behind, translucent tint and hairline edge on canvas.
+   * The shadow is clipped outside the silhouette because a canvas shadow paints
+   * behind the whole shape; an unmasked fill would stack dark washes and turn
+   * every panel opaque.
    */
   _panel(
     id: string,
@@ -339,12 +334,10 @@ export class HUD {
   ): void {
     const c = this.ctx
     const cut = o.cut ?? { br: LAYOUT.cut }
-    const alpha = o.alpha ?? 1
     const r = o.radius ?? PANEL_R
-    this._glass(id, x, y, w, h, cut, o.blur ?? PANEL_BLUR, r)
+    this._glass(id, x, y, w, h, cut, r)
     const body = this._path(x, y, w, h, cut, r)
     c.save()
-    c.globalAlpha = alpha
 
     // ── cast shadow, outside the silhouette only
     const ring = new Path2D()
@@ -370,9 +363,8 @@ export class HUD {
     }
     c.fill(body)
 
-    // Inner top highlight: a 1px lift that reads as a bevelled edge. A `flat`
-    // panel skips it AND the gradient, so it reads as a button from a different
-    // game.
+    // A 1 px inner highlight gives a bevelled edge; a flat panel skips it and
+    // the gradient so it reads as a button from another game.
     c.save()
     c.clip(body)
     if (!o.flat) {
@@ -441,25 +433,27 @@ export class HUD {
     return w
   }
 
-  /** All-caps label. Floored at LABEL_SIZE, tracking capped at LABEL_TRACK. */
-  _label(str: string, x: number, y: number, o: LabelOptions = {}): void {
-    this._text(str, x, y, {
+  _labelStyle(o: LabelOptions = {}): TextOptions {
+    return {
       size: Math.max(LABEL_SIZE, o.size ?? LABEL_SIZE),
       weight: 700,
-      colour: o.colour ?? C.faint,
-      spacing: Math.min(LABEL_TRACK, o.spacing ?? LABEL_TRACK),
-      align: o.align,
+      spacing: LABEL_TRACK,
       font: F_UI,
+    }
+  }
+
+  /** All-caps label at fixed tracking, floored at LABEL_SIZE. */
+  _label(str: string, x: number, y: number, o: LabelOptions = {}): void {
+    this._text(str, x, y, {
+      ...this._labelStyle(o),
+      colour: o.colour ?? C.faint,
+      align: o.align,
       baseline: 'middle',
     })
   }
 
   _labelW(str: string, o: LabelOptions = {}): number {
-    return this._measure(str, {
-      size: Math.max(LABEL_SIZE, o.size ?? LABEL_SIZE),
-      weight: 700,
-      spacing: Math.min(LABEL_TRACK, o.spacing ?? LABEL_TRACK),
-    })
+    return this._measure(str, this._labelStyle(o))
   }
 
   _bar(
@@ -479,7 +473,7 @@ export class HUD {
       if (o.glow) {
         c.save()
         c.shadowColor = colour
-        c.shadowBlur = 10
+        c.shadowBlur = o.glowBlur ?? 10
       }
       c.fillStyle = colour
       c.fillRect(x, y, fill, h)
@@ -489,7 +483,7 @@ export class HUD {
 
   // ── timing tower ──────────────────────────────────────────────────────────
 
-  /** Five rows around the player, plus the leader — the whole of what a world feed shows between full-tower stings. */
+  /** Five rows around the player plus the leader, as a broadcast world feed shows. */
   _tower(
     x: number,
     y: number,
@@ -504,8 +498,7 @@ export class HUD {
     const standings = race.standings ?? []
     const n = standings.length
 
-    // The window: the player plus two either side, with the leader always
-    // present (broadcast never drops P1).
+    // Window: player plus two either side; the leader is always kept (broadcast never drops P1).
     const win = LAYOUT.towerRows
     let rows = standings
     let split = -1
@@ -531,9 +524,8 @@ export class HUD {
       bottom: 'rgba(5,8,13,0.72)',
     })
 
-    // Header — the lap counter lives HERE and nowhere else on the HUD. Clipped
-    // to a region that runs PAST the header bottom edge, so the shared corners
-    // round and the interior ones stay square.
+    // Header: the lap counter lives only here. The clip region runs past the
+    // header bottom so shared corners round and interior ones stay square.
     c.save()
     this._shape(x, y, w, headH + 20, {}, PANEL_R)
     c.clip()
@@ -576,9 +568,9 @@ export class HUD {
       colour: 'rgba(255,255,255,0.62)',
     })
 
-    // Column header. The right-hand number is the INTERVAL to the car in front,
-    // not the gap to the leader — unlabelled it reads as a gap column, and a
-    // non-monotonic gap column is impossible.
+    // The right-hand column is the interval to the car ahead, not the gap to the
+    // leader. Unlabelled it reads as a gap column, and a non-monotonic gap
+    // column is impossible.
     c.fillStyle = 'rgba(255,255,255,0.045)'
     c.fillRect(x + 1, y + headH, w - 2, colH)
     this._hair(
@@ -634,18 +626,18 @@ export class HUD {
       if (!r) {
         r = {
           y: targetY,
-          pos: e.position ?? i + 1,
+          pos: e.position,
           flash: 0,
           dir: 0,
           seen: this.time,
         }
         this._rows.set(e.index, r)
       }
-      // A row that has just scrolled into the window must not fly in from its
-      // old slot — snap it, then animate only genuine position changes.
+      // A row newly scrolled into the window must snap rather than fly in from
+      // its old slot; animate only genuine position changes.
       if (this.time - r.seen > 0.5) r.y = targetY
       r.seen = this.time
-      const pos = e.position ?? i + 1
+      const pos = e.position
       if (r.pos !== pos) {
         r.dir = pos < r.pos ? 1 : -1
         r.flash = 1
@@ -683,7 +675,7 @@ export class HUD {
     const c = this.ctx
     const ry = this._snap(r.y)
     const isPlayer = e.index === playerIndex
-    const colour = e.colour ?? '#888'
+    const colour = e.colour
     const mid = ry + rowH / 2
 
     c.fillStyle = isPlayer
@@ -708,13 +700,13 @@ export class HUD {
       c.fillRect(x + 1, ry, w - 2, rowH - 1.5)
     }
 
-    // Team colour flash — dark gutter behind it so dark liveries still read.
+    // Dark gutter behind the team colour so dark liveries still read.
     c.fillStyle = 'rgba(255,255,255,0.09)'
     c.fillRect(x + 1, ry, 6, rowH - 1.5)
     c.fillStyle = colour
     c.fillRect(x + 1, ry + 1, 5, rowH - 3.5)
 
-    this._text(String(e.position ?? i + 1), x + 30, mid, {
+    this._text(String(e.position), x + 30, mid, {
       size: 15.5,
       weight: 700,
       align: 'right',
@@ -744,7 +736,7 @@ export class HUD {
       c.restore()
     }
 
-    this._text(e.code ?? '---', x + 48, mid, {
+    this._text(e.code, x + 48, mid, {
       size: 15,
       weight: 700,
       spacing: 0.6,
@@ -767,7 +759,7 @@ export class HUD {
 
     // Interval to the car ahead (falls back to the leader gap when unknown).
     let gapText: string
-    if ((e.position ?? i + 1) === 1) gapText = 'leader'
+    if (e.position === 1) gapText = 'leader'
     else if (typeof e.interval === 'number')
       gapText = `+${e.interval.toFixed(3)}`
     else if (isFinite(gap) && isFinite(prev))
@@ -775,10 +767,10 @@ export class HUD {
     else gapText = e.gapText ?? '--'
     this._text(gapText, x + w - 10, mid, {
       size: 14,
-      weight: (e.position ?? i + 1) === 1 ? 700 : 600,
+      weight: e.position === 1 ? 700 : 600,
       align: 'right',
       font: F_NUM,
-      colour: (e.position ?? i + 1) === 1 || isPlayer ? C.text : C.dim,
+      colour: e.position === 1 || isPlayer ? C.text : C.dim,
     })
   }
 
@@ -873,9 +865,9 @@ export class HUD {
     const energyX = left + radius
     const drsW = 44
     const drsX = energyX - drsW / 2
-    // DRS is disabled the moment the race is not green, so the pill must go
-    // dark under a yellow even while the entitlement is latched. It reads the
-    // RESOLVED flag passed in from `render()`, not `race.flag`.
+    // DRS is disabled whenever the race is not green, so the pill goes dark
+    // under a yellow even while entitlement is latched. It uses the resolved
+    // flag passed in from `render()`, not `race.flag`.
     const racing = flag === 'green'
     const drsActive = !!tel.drs && racing
     const drsAvail = !!tel.drsAvailable && racing
@@ -909,11 +901,10 @@ export class HUD {
     })
 
     // ── ERS: mode, store, and the per-lap deployment allowance ──────────────
-    // Steel, not cyan: cyan is the speed group's, and #8fd0ff sat 40 px from it
-    // and ate its priority. Deploy is the BRIGHT end of the slate ramp; harvest
-    // is the one green; holding is steel. The MODE is a real state read off the
-    // car: `ersPower` is the MGU-K actually pushing and `ersDeployedLap` is the
-    // regulation 4 MJ per lap.
+    // Steel, not cyan (reserved for the speed group): deploy is the bright slate
+    // end, harvest the one green, hold steel. Mode is real car state: `ersPower`
+    // is MGU-K output actually pushing, `ersDeployedLap` the regulation 4 MJ
+    // per-lap allowance.
     const ers = clamp(tel.ers ?? 0, 0, 1)
     this._shownErs = approach(this._shownErs, ers, 10, dt)
     const harvesting =
@@ -948,8 +939,7 @@ export class HUD {
       glow: deploying || harvesting,
       track: 'rgba(255,255,255,0.07)',
     })
-    // The per-lap allowance is a lit ceiling INSIDE the store bar: a hairline
-    // at how much of this lap's 4 MJ has already gone.
+    // Per-lap allowance: a lit hairline inside the store bar marks how much of this lap's 4 MJ has gone.
     const used = clamp(tel.ersDeployedLap ?? 0, 0, 1)
     if (used > 0.01)
       this._hair(
@@ -1000,9 +990,9 @@ export class HUD {
   }
 
   /**
-   * One labelled pedal trace. The word is set INSIDE the left end of the
-   * track, in the panel dark ink where the fill has reached it and in the
-   * pedal colour where it has not — legible against both states.
+   * Labelled pedal bar: the word sits inside the left end of the track and is
+   * split at the fill edge, panel ink over fill and pedal colour beyond, so it
+   * stays legible at any level.
    */
   _pedalBar(
     x: number,
@@ -1015,19 +1005,13 @@ export class HUD {
   ): void {
     const c = this.ctx
     const v = clamp(t, 0, 1)
-    c.fillStyle = 'rgba(255,255,255,0.07)'
-    c.fillRect(x, y, w, h)
     const fw = v * w
-    if (fw > 0.5) {
-      c.save()
-      c.shadowColor = colour
-      c.shadowBlur = 8
-      c.fillStyle = colour
-      c.fillRect(x, y, fw, h)
-      c.restore()
-    }
-    // Quarter ticks, so a partial pedal reads as a fraction — but never through
-    // the word: a tick the label reaches is simply not drawn.
+    this._bar(x, y, w, h, v, colour, {
+      glow: true,
+      glowBlur: 8,
+      track: 'rgba(255,255,255,0.07)',
+    })
+    // Quarter ticks make a partial pedal read as a fraction, but any tick the label reaches is skipped.
     const lw = this._labelW(label, { size: 11 })
     const labelEnd = 5 + lw + 2
     for (let i = 1; i < 4; i++) {
@@ -1039,8 +1023,6 @@ export class HUD {
     c.lineWidth = this._dev(1)
     c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
 
-    // THE WORD IS DRAWN TWICE AND SPLIT AT THE FILL EDGE. One colour is right
-    // at 0 % and 100 % and wrong in between: at 22 % the fill swallowed `TH`.
     const half = (colr: string, cx: number, cw: number): void => {
       if (cw <= 0.25) return
       c.save()
@@ -1061,12 +1043,7 @@ export class HUD {
 
   // ── timing block (lap / sectors / delta) ──────────────────────────────────
 
-  _timing(
-    x: number,
-    y: number,
-    race: RaceSnapshot,
-    dt: number,
-  ): number {
+  _timing(x: number, y: number, race: RaceSnapshot, dt: number): number {
     const c = this.ctx
     const w = LAYOUT.timingW,
       h = LAYOUT.timingH
@@ -1089,16 +1066,9 @@ export class HUD {
     })
 
     // ── sector strip ────────────────────────────────────────────────────────
-    // ONE LAP RECORD, and it is the lap in progress: banked splits read in
-    // their status colour, the sector being driven runs live, the rest are
-    // dashes.
-    //
-    // A RUNNING SECTOR IS NOT A SECTOR TIME. A live S2 of 15.594 beside a
-    // banked S1 of 28.237 is an impossible timesheet, so the live cell differs
-    // four ways — lit tag with a caret, slate numeral, hollow bar, the only
-    // cell that moves — and every cell that HAS a time gets a bar filled
-    // against the longest sector of the lap, so a bar length is a real
-    // comparison.
+    // One lap record, with the sector in progress styled as live rather than a
+    // sector time: lit tag with caret, slate numeral, hollow bar, and the only
+    // moving cell.
     const st = race.sectorStatus ?? ['', '', '']
     const times = race.sectorTimes
     const liveIdx = race.sectorIndex ?? -1
@@ -1108,8 +1078,8 @@ export class HUD {
       const v = times?.[i]
       return isFiniteNumber(v) && v > 0 ? v : 0
     }
-    // The reference is the longest BANKED split, so the bars on screen hold
-    // still while the live one grows past them.
+    // Bars fill against the longest BANKED split, so lengths compare directly
+    // and hold still while the live one grows past them.
     let ref = 0
     for (let i = 0; i < 3; i++) {
       const v = times?.[i]
@@ -1124,8 +1094,6 @@ export class HUD {
       const running = !banked && i === liveIdx && liveT > 0.05
       const t = val(i)
 
-      // Tag. The live one is white with a caret; the rest carry their banked
-      // colour.
       const tagCol = banked
         ? sectorColour(st[i])
         : running
@@ -1153,9 +1121,7 @@ export class HUD {
         baseline: 'middle',
       })
 
-      // Numeral. Slate for the stopwatch, status colour for a banked split. AND
-      // THE STOPWATCH IS QUOTED TO A TENTH, NOT A THOUSANDTH: the live cell
-      // reads `15.6` beside a banked `28.237`, so the two cannot be confused.
+      // Live stopwatch rounds to a tenth, banked splits to a thousandth, so the two cannot be confused.
       this._text(
         t <= 0 ? '--.---' : running ? t.toFixed(1) : t.toFixed(3),
         sx + cell - 2,
@@ -1182,7 +1148,7 @@ export class HUD {
           c.fillStyle = sectorColour(st[i])
           c.fillRect(sx, sby, fw, 4)
         } else {
-          // Hollow + a lit leading edge: a bar that is still being drawn.
+          // Hollow fill with a lit leading edge reads as a bar still being drawn.
           c.fillStyle = hexA(C.slate, 0.2)
           c.fillRect(sx, sby, fw, 4)
           c.fillStyle = 'rgba(255,255,255,0.85)'
@@ -1193,7 +1159,7 @@ export class HUD {
 
     this._hair(x + 12, y + 86, w - 24, this._dev(1))
 
-    // LAST / BEST. This is the only place either appears on the HUD.
+    // LAST / BEST appear only here on the HUD.
     const bestT = parseTime(race.bestLapText)
     const hasBest = isFinite(bestT)
     const sessionBest = race.bestOverall
@@ -1228,19 +1194,14 @@ export class HUD {
     const col = d < 0 ? C.green : C.red
     this._label('delta', x + 12, y + h - 17)
     if (live) {
-      this._text(
-        formatDelta(d),
-        x + w - 12,
-        y + h - 16,
-        {
-          size: 19,
-          weight: 700,
-          align: 'right',
-          font: F_NUM,
-          baseline: 'middle',
-          colour: col,
-        },
-      )
+      this._text(formatDelta(d), x + w - 12, y + h - 16, {
+        size: 19,
+        weight: 700,
+        align: 'right',
+        font: F_NUM,
+        baseline: 'middle',
+        colour: col,
+      })
     } else {
       this._text('--.---', x + w - 12, y + h - 16, {
         size: 19,
@@ -1270,9 +1231,9 @@ export class HUD {
   // ── minimap ───────────────────────────────────────────────────────────────
 
   /**
-   * No title, no footer, no glow. A 2-device-pixel trace, DRS zones stroked
-   * UNDER it so a dot pile can never hide them, and a de-clutter rule that
-   * fans a train of cars out perpendicular to the track.
+   * Minimal map: a 2-device-pixel trace with DRS zones stroked under it so dots
+   * can never hide them, and a de-clutter rule that fans a train of cars out
+   * perpendicular to the track.
    */
   _minimap(
     x: number,
@@ -1297,9 +1258,7 @@ export class HUD {
     c.lineJoin = 'round'
     c.lineCap = 'round'
 
-    // Casing, DRS zones, then the trace on top. The DRS band is stroked from
-    // the SAME spline at a narrower width, so its edges stay parallel to the
-    // road.
+    // DRS zones reuse the same spline at a narrower width so their edges stay parallel to the road.
     c.strokeStyle = 'rgba(4,7,11,0.82)'
     c.lineWidth = this._dev(8)
     c.stroke(miniPath)
@@ -1369,8 +1328,7 @@ export class HUD {
       })
     }
     dots.sort((a, b) => a.s - b.s)
-    // De-clutter, BOUNDED. An unbounded ladder threw dots 40 px clear of the
-    // trace; the fan is a 5-slot cycle — centre, +1, -1, +2, -2.
+    // De-clutter is bounded to a 5-slot fan (centre, +1, -1, +2, -2) so dots stay near the trace.
     const FAN = R * 1.15
     const OFFSET = [0, 1, -1, 2, -2]
     let tier = 0,
@@ -1383,8 +1341,7 @@ export class HUD {
       d.y = d.by + d.ny * mag
       prev = d
     }
-    // Z-ORDER BY POSITION. Draw from the back of the field forwards, the player
-    // last of all.
+    // Draw from the back of the field forward so the player's marker is painted last.
     const painted = dots.slice().sort((a, b) => b.pos - a.pos)
     for (const d of painted) {
       if (d.me) continue
@@ -1414,16 +1371,10 @@ export class HUD {
   _buildMiniPath(size: number): void {
     const circuit = this.circuit
     if (!circuit) return
-    let minX = Infinity,
-      maxX = -Infinity,
-      minZ = Infinity,
-      maxZ = -Infinity
-    for (const s of circuit.samples) {
-      minX = Math.min(minX, s.position.x)
-      maxX = Math.max(maxX, s.position.x)
-      minZ = Math.min(minZ, s.position.z)
-      maxZ = Math.max(maxZ, s.position.z)
-    }
+    const { minX, maxX, minZ, maxZ } = boundsOfXZ(
+      circuit.samples,
+      (s) => s.position,
+    )
     const pad = 18
     const avail = size - pad * 2
     const scale = Math.min(avail / (maxX - minX), avail / (maxZ - minZ))
@@ -1433,8 +1384,8 @@ export class HUD {
       oy: pad + (avail - (maxZ - minZ) * scale) / 2 - minZ * scale,
     }
     this._mini = mini
-    // NEVER SNAP THE VERTICES: at map scale consecutive samples land 0.06 px
-    // apart, so rounding each one quantised the curve into a staircase.
+    // Never snap vertices: at map scale samples land 0.06 px apart, so rounding
+    // each one turns the curve into a staircase.
     const P = (s: CircuitSample): [number, number, number] => [
       mini.ox + s.position.x * mini.scale,
       mini.oy + s.position.z * mini.scale,
@@ -1500,8 +1451,8 @@ export class HUD {
       return spline(a, b, false)
     })
 
-    // The tick normal is the circuit's `right`, which points inboard on half
-    // the lap, so the LABEL always faces away from the empty middle of the map.
+    // The circuit's `right` points inboard on half the lap, so the label is
+    // flipped to face away from the empty middle of the map.
     this._miniSectorMarks = starts.map((s) => {
       const sm = circuit.sampleAt(s)
       const [px, py] = P(sm)
@@ -1517,8 +1468,8 @@ export class HUD {
   // ── the contextual slot ───────────────────────────────────────────────────
 
   /**
-   * ONE slot, top centre. A flag or a race-control call owns it while it is
-   * true; otherwise the newest personal-best / sector toast gets it for ~3 s.
+   * One top-centre slot: a flag or race-control call owns it while true;
+   * otherwise the newest personal-best or sector toast gets it for ~3 s.
    */
   _pumpEvents(race: RaceSnapshot, dt: number): void {
     const st = race.sectorStatus ?? ['', '', '']
@@ -1573,32 +1524,21 @@ export class HUD {
     this._toasts.push(next)
   }
 
-  _slot(frame: HUDFrame, race: RaceSnapshot, dt: number): void {
+  _slot(frame: HUDFrame, race: RaceSnapshot, dt: number, flag: string): void {
     const c = this.ctx
-    const flag = frame.flag ?? race.flag ?? 'green'
     const banner = frame.banner ?? race.banner ?? null
     let item: SlotItem | null = null
     if (flag !== 'green' || banner) {
-      // A flag owns its colour; an informational race-control call is neutral,
-      // because green here means personal best and DRS, nothing else.
+      // A flag owns its colour; informational race-control calls stay neutral,
+      // because green here means only personal best or DRS.
       const flagCol =
-        flag === 'yellow' || flag === 'double'
-          ? C.yellow
-          : flag === 'blue'
-            ? '#4aa3ff'
-            : C.slate
+        flag === 'yellow' || flag === 'double' ? C.yellow : C.slate
       item = {
         title:
-          banner ??
-          (flag === 'blue'
-            ? 'flagBlue'
-            : flag === 'double'
-              ? 'flagDoubleYellow'
-              : 'flagYellow'),
+          banner ?? (flag === 'double' ? 'flagDoubleYellow' : 'flagYellow'),
         value: '',
         sub: race.message?.text ?? '',
         colour: flagCol,
-        urgent: flag !== 'green',
       }
     } else if (this._toasts.length) {
       item = this._toasts[this._toasts.length - 1]
@@ -1613,12 +1553,11 @@ export class HUD {
       ? this._measure(item.value, { size: 24, weight: 700, font: F_NUM })
       : 0
     const subW = item.sub ? this._labelW(item.sub) : 0
-    // The rule between title and sub is positioned from the MEASURED width of
-    // the run before it plus a fixed gutter, never from the panel's own edge.
+    // The title/sub rule sits at measured text width plus a fixed gutter, never at the panel edge.
     const GUT = LAYOUT.U * 1.5
     const inner =
       titleW + (subW ? subW + GUT * 2 : 0) + (valW ? valW + LAYOUT.U * 2 : 0)
-    // 2U of pad on each side, plus the width of the accent edge on the left.
+    // 2U of padding per side plus the width of the left accent edge.
     const ACC = 3
     const w = Math.round(inner + LAYOUT.U * 4 + ACC)
     const h = 34
@@ -1627,9 +1566,8 @@ export class HUD {
 
     c.save()
     c.globalAlpha = clamp(e, 0, 1)
-    // Same furniture as the tower and the timing block: flat #10141a-ish at
-    // 85%, one hairline, no gradient and no bevel. The flag / call colour rides
-    // a 3 px edge on the left — the device the tower uses for team colour.
+    // Flat translucent fill with one hairline, no gradient or bevel; the flag or
+    // call colour rides a 3 px left edge.
     this._panel('slot', x, y, w, h, {
       cut: { tl: LAYOUT.cut },
       flat: true,
@@ -1688,8 +1626,7 @@ export class HUD {
 
     this._pumpEvents(race, dt)
 
-    // ONE resolved flag for the whole frame: the cluster, the slot and the wash
-    // must never disagree about what the race is doing.
+    // One resolved flag per frame so the cluster, slot and wash never disagree about race state.
     const flag = frame.flag ?? race.flag ?? 'green'
 
     this._tower(L.inset, L.inset, race, playerIndex, dt)
@@ -1703,7 +1640,7 @@ export class HUD {
       race,
     )
     this._cluster(tel, dt, flag)
-    this._slot(frame, race, dt)
+    this._slot(frame, race, dt, flag)
 
     const countdown = race.countdown ?? 0
     if (race.phase === 'countdown' && countdown > 0) {
@@ -1785,4 +1722,3 @@ function hexA(hex: string, a: number): string {
   const n = parseInt(h, 16)
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`
 }
-

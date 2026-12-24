@@ -67,7 +67,6 @@ export class RaceSession {
   declare rng: Rng
 
   declare time: number
-  declare sessionTime: number
   declare phase: string
   declare flag: string
   declare countdown: number
@@ -135,7 +134,6 @@ export class RaceSession {
     this.rng = makeRng(hashSeed(`race:${seed}`))
 
     this.time = 0 // session clock, seconds since update() began
-    this.sessionTime = 0 // clock for the *current* session
     this.phase = 'countdown'
     this.flag = 'green'
     this.countdown = 0
@@ -166,8 +164,7 @@ export class RaceSession {
 
     this.state = cars.map((c, i) => this._makeState(c, i))
 
-    // Physics baselines, captured once so repeated `beginSession()` calls never
-    // compound them.
+    // Physics baselines, captured once so repeated `beginSession()` calls never compound them.
     for (const c of cars) {
       const cfg = c.vehicle.cfg
       if (cfg._baseMass == null) cfg._baseMass = cfg.mass
@@ -178,10 +175,8 @@ export class RaceSession {
   }
 
   _makeState(c: RaceCar, i: number): RaceCarState {
-    const L = this.circuit.length
     const s = isFinite(c.vehicle.trackS) ? c.vehicle.trackS : 0
-    // Reuse the ring buffers across `beginSession()`: 650 kB per session
-    // otherwise.
+    // Reuse the ring buffers across `beginSession()`: 650 kB per session otherwise.
     const trace = this.state?.[i]?.trace ?? {
       p: new Float64Array(TRACE_N),
       t: new Float64Array(TRACE_N),
@@ -199,11 +194,9 @@ export class RaceSession {
       name: c.entry.driver.name,
       number: c.entry.driver.number,
       team: c.entry.team.name,
-      teamShort: c.entry.team.short,
       colour: c.entry.team.primary,
 
       lapsDone: 0, // completed timing-line crossings
-      lap: 1,
       sector: this.circuit.sectorOf(s),
       lapStart: 0,
       sectorStart: 0,
@@ -211,14 +204,12 @@ export class RaceSession {
       bestLap: Infinity,
       currentSectors: [0, 0, 0],
       lastSectors: [0, 0, 0],
-      lastSectorStatus: ['', '', ''],
       shownSectors: [0, 0, 0],
       shownStatus: ['', '', ''],
       bestSectorTimes: [Infinity, Infinity, Infinity],
       sectorStatus: ['', '', ''],
       timingArmed: false, // true once the car has crossed the line once
       lapValid: true,
-      deletedLaps: 0,
 
       lastS: s,
       progress: s, // monotonic metres travelled
@@ -232,7 +223,6 @@ export class RaceSession {
       drsOpen: false,
       drsArmed: -1,
       penalty: 0,
-      penalties: [],
       warnings: 0,
       offTrackTimer: 0,
       blue: false,
@@ -244,7 +234,6 @@ export class RaceSession {
       parkLat: 0,
       startProgress: 0,
       grid: i + 1,
-      _L: L,
     }
   }
 
@@ -253,7 +242,6 @@ export class RaceSession {
     const eng = this.engine
     if (!eng) return
     this._bound = true
-    this.engine = eng
     this.field = this.field ?? eng.field
     this.environment = this.environment ?? eng.environment
 
@@ -345,7 +333,6 @@ export class RaceSession {
     const def = SESSION_DEFS[type]
     this.sessionType = type
     this.def = def
-    this.sessionTime = 0
     this.sessionRemaining = def.minutes * 60
     this.classification = null
     this.fastestLap = null
@@ -393,8 +380,7 @@ export class RaceSession {
       .filter(isFinite)
       .sort((a, b) => a - b)
     const median = paces.length ? paces[paces.length >> 1] : 1
-    // The player has no persona; their team-mate in the same car is the honest
-    // estimate, else the field median.
+    // The player has no persona; their team-mate in the same car is the honest estimate, else the field median.
     const mate = this.cars.findIndex(
       (c, i) =>
         i !== this.playerIndex &&
@@ -438,8 +424,7 @@ export class RaceSession {
       st.grid = slotIndex + 1
       st.position = slotIndex + 1
       st.lastS = slot.s
-      // `progress` is monotonic metres, so the grid sits BEHIND the line: pole
-      // on -18 m, each car 8.4 m further back.
+      // `progress` is monotonic metres, so the grid sits BEHIND the line: pole at -18 m, each car 8.4 m further back.
       st.progress = slot.s - this.circuit.length
       st.startProgress = st.progress
       if (car.ai) {
@@ -621,7 +606,7 @@ export class RaceSession {
     }
   }
 
-  /** The formation lap is choreographed, not simulated: the field snakes round in grid order at warm-up pace and slots back onto the boxes — far more robust than asking twenty AI drivers to hold formation, and closer to television. */
+  /** Choreographed, not simulated: the field snakes round in grid order at warm-up pace and slots back onto the boxes, far more robust than asking twenty AI drivers to hold formation. */
   _updateFormation(dt: number): void {
     const c = this.circuit
     const f = this._formation!
@@ -674,7 +659,7 @@ export class RaceSession {
     }
   }
 
-  /** Integrating `1/v` along the AI speed profile gives the time to any point on the circuit — the delta reference used before a driver has set a lap. */
+  /** Integrating `1/v` along the AI speed profile gives the time to any point — the delta reference before a driver has set a lap. */
   _reference() {
     if (this._ref) return this._ref
     const p = this.field?.profile
@@ -743,8 +728,7 @@ export class RaceSession {
     v.rpm = clamp(3200 + speed * 120, 3000, v.cfg.redline ?? 12500)
     v.gear = speed < 6 ? 1 : speed < 20 ? 2 : 3
 
-    // Physics kept stepping on a surface it has no business on, so the vertical
-    // state is nonsense — settle it or the car bounces on its springs.
+    // Physics kept stepping on a surface it has no business on, so settle the vertical state or the car bounces on its springs.
     v.heave = 0
     v.heaveVel = 0
     v.pitchBody = 0
@@ -784,7 +768,6 @@ export class RaceSession {
 
     const t0 = this.time
     this.time += dt
-    this.sessionTime += dt
 
     switch (this.phase) {
       case 'formation':
@@ -827,8 +810,7 @@ export class RaceSession {
     const ds = wrapDelta(st.lastS, s, L)
     const prevS = st.lastS
     st.lastS = s
-    // A teleport must not fake a lap or corrupt `progress`: `wrapDelta` caps
-    // the step at half a lap, so rebuild the distance from laps completed.
+    // A teleport must not fake a lap or corrupt `progress`: `wrapDelta` caps the step at half a lap, so rebuild distance from laps completed.
     const teleport = Math.abs(ds) > TELEPORT_M
     if (teleport) {
       st.progress = st.lapsDone * L + s
@@ -849,16 +831,13 @@ export class RaceSession {
           this._onTimingLine(car, st, k, tCross)
         }
       }
-      // Being within a second HERE grants the flap for the zone that follows.
-      // Measuring continuously on the straight would grant DRS to a whole train
-      // and take it away when the driver closes up.
+      // Being within a second HERE grants the flap for the zone that follows; measuring continuously on the straight would grant DRS to a whole train and take it away as the driver closes up.
       const zones = this.circuit.drsZones
       for (let z = 0; z < zones.length; z++) {
         if (forwardDelta(prevS, zones[z].detectS, L) < ds) this._armDRS(st, z)
       }
     }
 
-    st.lap = clamp(st.lapsDone + 1, 1, Math.max(1, this.totalLaps))
     this._trackLimits(car, st, dt)
   }
 
@@ -886,21 +865,17 @@ export class RaceSession {
     if (k !== 0) return
 
     if (!st.timingArmed) {
-      // First crossing of the session: the clock starts here. In a race the lap
-      // is already running (F1 times lap 1 from lights out).
+      // First crossing of the session: the clock starts here, except in a race the lap is already running (F1 times lap 1 from lights out).
       st.timingArmed = true
       st.lapStart =
         this.sessionType === 'race' && this.raceStart > 0
           ? this.raceStart
           : tCross
-      // A LAP IS A LAP WORTH OF ROAD, not just a crossing. `_stageGrid` puts
-      // the field tens of metres BEHIND the line, so the first crossing was
-      // banked as a complete lap — a 13-second "fastest lap of the race" that
-      // poisoned every delta, gap and sector grade on the tower.
+      // A lap must be a lap's worth of road: `_stageGrid` puts the field tens of metres BEHIND the line, so without the distance check the first crossing was banked as a complete lap and poisoned every delta, gap and sector grade.
       const covered = st.progress - (st.startProgress ?? st.progress)
       if (this.sessionType === 'race' && covered > this.circuit.length * 0.5) {
         st.lapsDone += 1
-        this._recordLap(st, tCross - st.lapStart, tCross)
+        this._recordLap(st, tCross - st.lapStart)
       }
       st.lapStart = tCross
       st.lapValid = true
@@ -909,10 +884,9 @@ export class RaceSession {
     }
 
     st.lapsDone += 1
-    this._recordLap(st, tCross - st.lapStart, tCross)
+    this._recordLap(st, tCross - st.lapStart)
     st.lapStart = tCross
     st.lastSectors = [...st.currentSectors]
-    st.lastSectorStatus = [...st.sectorStatus]
     st.currentSectors = [0, 0, 0]
     st.sectorStatus = ['', '', '']
     st.lapValid = true
@@ -920,17 +894,13 @@ export class RaceSession {
     if (this.sessionType === 'race') this._checkRaceFinish(car, st, tCross)
   }
 
-  _recordLap(st: RaceCarState, lapTime: number, tCross: number): void {
+  _recordLap(st: RaceCarState, lapTime: number): void {
     if (!(lapTime > 12 && lapTime < 500)) return
-    st.lastLapRaw = lapTime
     if (!st.lapValid) {
-      st.deletedLaps++
       st.lastLap = lapTime
-      st.lastLapDeleted = true
       this._say('lapDeleted', tf('msgLapDeleted', { code: st.code }), 'warn')
       return
     }
-    st.lastLapDeleted = false
     st.lastLap = lapTime
     if (lapTime < st.bestLap) st.bestLap = lapTime
     if (lapTime < this.bestLapOverall) {
@@ -944,7 +914,6 @@ export class RaceSession {
       }
       this._say('fastestLap', `${st.code}  ${formatLapTime(lapTime)}`, 'purple')
     }
-    st.lineTime = tCross
   }
 
   _gradeSector(st: RaceCarState, i: number, t: number): void {
@@ -961,7 +930,7 @@ export class RaceSession {
 
   /** All four wheels beyond the white line for more than `TRACK_LIMIT_HOLD` seconds is a violation: time trials invalidate the lap, the race gives three warnings then five seconds per further offence. */
   _trackLimits(car: RaceCar, st: RaceCarState, dt: number): void {
-    if (st.out || this.phase === 'formation') {
+    if (this.phase === 'formation') {
       st.offTrackTimer = 0
       return
     }
@@ -974,7 +943,6 @@ export class RaceSession {
         st.offFlagged = true
         st.lapValid = false
         st.warnings++
-        st.offSide = Math.sign(v.trackLateral)
         if (this.sessionType === 'race') {
           if (st.warnings > 3) this.addPenalty(st.index, 5, 'trackLimits')
           else if (st.index === this.playerIndex) {
@@ -1028,8 +996,7 @@ export class RaceSession {
     }
     this.sectorFlags = next
 
-    // Blue flags: a car about to be lapped, within two seconds of the leader of
-    // the class ahead on the road.
+    // Blue flags: a car about to be lapped, within two seconds of the leader of the class ahead on the road.
     if (this.sessionType === 'race' && this.phase === 'green') {
       this._updateBlueFlags()
     }
@@ -1041,7 +1008,6 @@ export class RaceSession {
     else this.flag = 'green'
   }
 
-  /** Flag cars about to be lapped. */
   _updateBlueFlags() {
     const L = this.circuit.length
     const list = this.standings
@@ -1052,8 +1018,7 @@ export class RaceSession {
       const vSlow = this.cars[slow.index].vehicle
       for (const fast of live) {
         if (fast === slow) continue
-        // The forward distance from the lapped car to the car catching it is
-        // meaningless; we want how far BEHIND `slow` the faster car is.
+        // The forward distance from the lapped car to its catcher is meaningless; we want how far BEHIND `slow` the faster car is.
         const behind = forwardDelta(
           this.cars[fast.index].vehicle.trackS,
           vSlow.trackS,
@@ -1124,7 +1089,6 @@ export class RaceSession {
     const vb = this.cars[ahead.st.index].vehicle.speed
     const gap = ahead.distance / Math.max(30, (va + vb) * 0.5)
     st.drsArmed = gap < DRS_WINDOW ? z : -1
-    st.drsDetectGap = gap
   }
 
   /** DRS is enabled from lap 3, disabled under yellow, and usable only in the zone granted at the preceding detection point. */
@@ -1147,8 +1111,7 @@ export class RaceSession {
       st.drs = this.drsEnabled && z >= 0 && st.drsArmed === z
       v.drsAvailable = st.drs
       if (!st.drs) v.drsActive = false
-      // A timing tower's DRS pill means the flap is OPEN, not that the driver
-      // is entitled to open it.
+      // A timing tower's DRS pill means the flap is OPEN, not merely that the driver is entitled to open it.
       st.drsOpen =
         st.drs &&
         ((v.telemetry?.drs ?? v.controls?.drs ?? 0) as unknown as number) > 0.5
@@ -1157,8 +1120,7 @@ export class RaceSession {
 
   _resetFuel(): void {
     const laps = Math.max(1, this.totalLaps)
-    // Fuel is a *load*, 0–103 units: a full tank covers the race distance plus
-    // a small reserve.
+    // Fuel is a *load*, 0–103 units: a full tank covers the race distance plus a small reserve.
     const ref = this._reference()
     this._fuelPerLap = 103 / (laps + 0.8)
     this._fuelBurnRate = this._fuelPerLap / Math.max(45, ref?.lap ?? 90)
@@ -1178,17 +1140,14 @@ export class RaceSession {
       const v = car.vehicle
       if (st.out) continue
 
-      // Fuel: the burn is dominated by throttle, normalised so an average lap
-      // costs exactly one lap's worth of the load.
+      // Burn is dominated by throttle, normalised so an average lap costs exactly one lap's worth of the load.
       if (racing && this._fuelBurnRate) {
         const throttle = v.controls.throttle ?? 0
         const mix = 0.34 + 0.82 * throttle
         const lean = st.index === this.playerIndex ? d.fuel : 1
         st.fuel = Math.max(0, st.fuel - this._fuelBurnRate * mix * lean * dt)
       }
-      // ...and the car gets lighter for it. `cfg.mass` is the mid-stint mass,
-      // so the correction is centred on half a tank and the static corner loads
-      // re-derived.
+      // The car gets lighter as fuel burns; `cfg.mass` is the mid-stint mass, so the correction is centred on half a tank and the static corner loads are re-derived.
       st._massTimer = (st._massTimer ?? 0) + dt
       if (st._massTimer! > 1.0) {
         st._massTimer = 0
@@ -1203,9 +1162,7 @@ export class RaceSession {
       }
       const tel = v.telemetry
       if (tel) {
-        // `st.fuel` is a 0–103 LOAD, not a mass — publishing it as `fuelKg` put
-        // "103.0 KG" on a dashboard whose tank the mass model values at ~44 kg.
-        // Both are published under names that mean it.
+        // `st.fuel` is a 0–103 LOAD, not a mass; publish `fuelKg` separately or a ~44 kg tank reads "103.0 KG" on the dashboard.
         const fuelPerLap = this._fuelPerLap ?? 0
         tel.fuelLoad = st.fuel
         tel.fuelKg = st.fuel * (this._fuelKgPerUnit ?? 0.45)
@@ -1222,7 +1179,6 @@ export class RaceSession {
     const st = this.state[index]
     if (!st) return this
     st.penalty += seconds
-    st.penalties.push({ seconds, reason, lap: st.lapsDone + 1 })
     this._say('penalty', `${st.code} — ${seconds}s, ${t(reason)}`, 'danger')
     return this
   }
@@ -1258,7 +1214,7 @@ export class RaceSession {
     return this.classification
   }
 
-  /** Official classification. Race: laps completed then finishing time, penalties added to elapsed time. Time trial: by best lap. */
+  /** Official classification: in a race, laps completed then finishing time with penalties added to elapsed; in a time trial, best lap. */
   classify(): ClassificationRow[] {
     const race = this.sessionType === 'race'
     const rows: ClassificationRow[] = (
@@ -1300,9 +1256,7 @@ export class RaceSession {
     rows.forEach((r, i) => {
       r.position = i + 1
       const down = Math.max(0, leader.laps - r.laps)
-      // A gap is only a time when BOTH cars have one — subtracting two
-      // Infinities (a field that never took the flag) put a literal "+NaN" in
-      // every row.
+      // A gap is only a time when BOTH cars have one; subtracting two Infinities (a field that never took the flag) put a literal "+NaN" in every row.
       const timed = isFinite(r.elapsed) && isFinite(leader.elapsed)
       r.gap =
         i === 0
@@ -1329,10 +1283,10 @@ export class RaceSession {
     })
     if (race && this.fastestLap) {
       const fl = rows.find((r) => r.index === this.fastestLap!.index)
-      if (fl && fl.position! <= 10) {
-        fl.points! += FASTEST_LAP_POINT
+      if (fl) {
+        if (fl.position! <= 10) fl.points! += FASTEST_LAP_POINT
         fl.fastest = true
-      } else if (fl) fl.fastest = true
+      }
     }
     return rows
   }
@@ -1367,7 +1321,7 @@ export class RaceSession {
     if (tr.count < TRACE_N) tr.count++
   }
 
-  /** When was `st` at monotonic distance `p`? A gap is `now - _traceTimeAt(carAhead, myProgress)`; the ring is sorted, so it is a binary search interpolated to a millisecond. NaN when the trace does not reach back that far — callers fall back to metres. */
+  /** Time `st` was at monotonic distance `p` (a gap is now minus this for the car ahead), found by binary search over the sorted ring and interpolated. Returns NaN when the trace does not reach back that far, so callers fall back to metres. */
   _traceTimeAt(st: RaceCarState, p: number): number {
     const tr = st.trace
     const n = tr.count
@@ -1390,21 +1344,18 @@ export class RaceSession {
     return tr.t[a] + (tr.t[b] - tr.t[a]) * f
   }
 
-  /** Seconds `behind` is adrift of `ahead`, right now. The trace is the truth; when it cannot answer (first seconds of a session, straight after a restage) fall back to metres over the *pair* mean speed, which does not jitter as one of the two brakes. */
+  /** Seconds `behind` is adrift of `ahead` right now, taken from the timing trace; when the trace cannot answer (session start, just after a restage) it falls back to the reference lap or pair-mean speed. The speed fallback uses the pair mean so it does not jitter when one of the two brakes. */
   _gapBetween(ahead: RaceCarState, behind: RaceCarState): number {
     const t = this._traceTimeAt(ahead, behind.progress)
     if (isFinite(t)) return Math.max(0, this.time - t)
     const d = ahead.progress - behind.progress
-    // REFERENCE-LAP FALLBACK. Metres divided by a speed is wrong by 2x between
-    // a hairpin and a straight and is not monotonic in progress, so a staged
-    // field reported the SAME gap for three cars. Integrating 1/v along the
-    // circuit is the honest conversion.
+    // REFERENCE-LAP FALLBACK: metres over speed is wrong by 2x between a hairpin and a straight and is not monotonic in progress, so integrating 1/v along the circuit is the honest conversion.
     const ref = this._reference()
     const L = this.circuit.length
     if (ref && d >= 0) {
       const sA = this.cars[ahead.index].vehicle.trackS
       const sB = this.cars[behind.index].vehicle.trackS
-      const within = (((sA - sB) % L) + L) % L
+      const within = forwardDelta(sB, sA, L)
       const laps = Math.max(0, Math.round((d - within) / L))
       let dt = ref.timeAt(sA) - ref.timeAt(sB)
       if (dt < 0) dt += ref.lap
@@ -1415,7 +1366,7 @@ export class RaceSession {
     return Math.max(0, d / Math.max(22, (va + vb) * 0.5))
   }
 
-  /** Rank the field and produce the gap to the leader and the interval to the car in front. Both come from the timing trace — the time the car ahead stood where this car is now — which is stable through a braking zone where metres/speed swings by tenths. */
+  /** Rank the field and compute gap to the leader and interval to the car ahead from the timing trace (when the car ahead stood here), which stays stable through braking zones where metres/speed swings by tenths. */
   _rank(): void {
     const race = this.sessionType === 'race'
     const list = this.standings
@@ -1447,7 +1398,7 @@ export class RaceSession {
     const leader = list[0]
     for (let i = 0; i < list.length; i++) {
       const st = list[i]
-      st.position = this.cars[st.index].position = i + 1
+      st.position = i + 1
       if (race || this.phase !== 'running') {
         const dd = leader.progress - st.progress
         st.lapped = dd > this.circuit.length * 0.98
@@ -1455,10 +1406,7 @@ export class RaceSession {
           st.gap = 0
           st.interval = 0
         } else {
-          // The gap to the leader is measured; the interval is its first
-          // difference, which is what makes the tower telescope — the intervals
-          // sum to the gap. `max` with the car ahead guards the frame where a
-          // pass completes and two lookups cross over.
+          // Gap to the leader is measured; the interval is its first difference, so intervals sum to the gap and the tower telescopes. The `max` with the car ahead guards the frame where a pass completes and two lookups cross over.
           st.gap = Math.max(this._gapBetween(leader, st), list[i - 1].gap)
           st.interval = st.gap - list[i - 1].gap
         }
@@ -1504,7 +1452,7 @@ export class RaceSession {
     }
   }
 
-  /** The three sector cells. Only splits banked on the CURRENT lap are reported: the HUD treats any non-empty sector status as "a sector was just set" and raises an event card for it. */
+  /** Fill the three sector cells with only splits banked on the CURRENT lap; the HUD treats any non-empty sector status as "a sector was just set" and raises an event card. */
   _composeSectors(st: RaceCarState): void {
     const shown = st.shownSectors,
       status = st.shownStatus
@@ -1513,8 +1461,7 @@ export class RaceSession {
       const done = st.currentSectors[i] > 0
       shown[i] = done ? st.currentSectors[i] : 0
       status[i] = done ? st.sectorStatus[i] : ''
-      // The PREVIOUS lap's split, published alongside so the timing block can
-      // hold it greyed instead of printing '--.---'.
+      // The PREVIOUS lap's split, published alongside so the timing block can hold it greyed instead of printing '--.---'.
       held[i] = st.lastSectors?.[i] > 0 ? st.lastSectors[i] : 0
     }
   }
@@ -1582,9 +1529,7 @@ export class RaceSession {
       lastLapText: formatLapTime(st.lastLap),
       bestLapText: formatLapTime(st.bestLap),
       sectorStatus: st.shownStatus,
-      // ONE LAP RECORD. Everything below belongs to the LAP IN PROGRESS:
-      // `sectorTimes[i]` for the splits banked, `sectorLive` for the one being
-      // driven, zero for the ones to come.
+      // ONE LAP RECORD: everything below belongs to the lap in progress — `sectorTimes[i]` for splits banked, `sectorLive` for the one being driven, zero for those to come.
       sectorTimes: st.shownSectors,
       sectorIndex: sector,
       sectorLive:
@@ -1594,12 +1539,9 @@ export class RaceSession {
         this.time - st.sectorStart < 400
           ? this.time - st.sectorStart
           : 0,
-      // Kept for anything that still wants the carry-forward (the front end);
-      // the HUD no longer draws it.
+      // Kept for anything that still wants the carry-forward (the front end); the HUD no longer draws it.
       prevSectorTimes: st.heldSectors,
-      // Laps still to be completed INCLUDING the one in progress — one
-      // definition, published once, so nothing can disagree with
-      // `lap/totalLaps`.
+      // Laps still to be completed INCLUDING the one in progress, defined once so nothing can disagree with `lap/totalLaps`.
       lapsRemaining: Math.max(
         0,
         this.totalLaps - clamp(st.lapsDone + 1, 1, this.totalLaps) + 1,
