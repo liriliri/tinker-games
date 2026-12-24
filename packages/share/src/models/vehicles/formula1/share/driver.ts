@@ -19,7 +19,7 @@ function arm(
   side: number,
   detail: DetailLevel,
   suit: THREE.Material,
-  group: THREE.Group,
+  body: THREE.Group,
 ) {
   const upper = new THREE.Mesh(
     assets.geometry('driver/upper/' + detail, () =>
@@ -33,7 +33,7 @@ function arm(
     ),
     suit,
   )
-  group.add(upper, fore)
+  body.add(upper, fore)
   const shoulder = new THREE.Vector3(side * 0.157, 0.535, -0.15)
   const target = wristPoint(side)
   // Tuck the sleeve into the glove so the wrist stays covered at full lock.
@@ -53,14 +53,15 @@ function arm(
     mesh.scale.y = distance / length
     mesh.quaternion.setFromUnitVectors(UP, axis.divideScalar(distance))
   }
-  return (wheel: THREE.Object3D) => {
+  return (wheel: THREE.Object3D, cockpitView: boolean) => {
     wrist.copy(target).applyMatrix4(wheel.matrix)
+    shoulder.x = side * (cockpitView ? 0.133 : 0.157)
     const reach = axis.subVectors(wrist, shoulder).length()
     axis.divideScalar(reach)
     // Intersect the two arm-length spheres, choosing the elbow below and outside the wrist.
     const along =
       (reach * reach + upperLength ** 2 - foreLength ** 2) / (2 * reach)
-    bend.set(side * 0.22, -1, 0)
+    bend.set(side * (cockpitView ? -0.22 : 0.22), -1, 0)
     bend.addScaledVector(axis, -bend.dot(axis)).normalize()
     elbow
       .copy(shoulder)
@@ -69,7 +70,13 @@ function arm(
         bend,
         Math.sqrt(Math.max(0, upperLength ** 2 - along ** 2)),
       )
-    elbow.x = side * THREE.MathUtils.clamp(side * elbow.x, 0.157, 0.177)
+    if (cockpitView) {
+      // Tuck the elbow inside the liner and keep the continuous sleeve in view.
+      elbow.x = side * THREE.MathUtils.clamp(side * elbow.x, 0.105, 0.14)
+      elbow.y = Math.max(elbow.y, 0.47)
+    } else {
+      elbow.x = side * THREE.MathUtils.clamp(side * elbow.x, 0.157, 0.177)
+    }
     fit(upper, shoulder, elbow, upperLength)
     fit(fore, elbow, wrist, foreLength)
   }
@@ -131,19 +138,31 @@ export function createRacer(
   const left = arm(-1, detail, sleeves, body),
     right = arm(1, detail, sleeves, body)
   let last = NaN
-  function steer(input: number) {
-    if (last === input) return
-    last = input
+  let cockpitView = false
+  function pose(input: number) {
     const turn = THREE.MathUtils.clamp(input, -1, 1)
-    hands.rotation.z = steeringAngle(turn)
+    // Keep the wheel and wrists clear of the cockpit during large steering inputs.
+    hands.rotation.z = steeringAngle(turn * (cockpitView ? 0.58 : 1))
     hands.updateMatrix()
-    left(hands)
-    right(hands)
+    left(hands, cockpitView)
+    right(hands, cockpitView)
     helmet.rotation.y = -turn * 0.22
     helmet.rotation.z = -turn * 0.065
   }
+  function steer(input: number) {
+    if (last === input) return
+    last = input
+    pose(input)
+  }
   steer(0)
-  return { root, helmet, body, hands, steer }
+  function setCockpitView(active: boolean) {
+    if (active === cockpitView) return
+    cockpitView = active
+    helmet.visible = !active
+    trunk.visible = !active
+    pose(last)
+  }
+  return { root, helmet, body, hands, steer, setCockpitView }
 }
 export function createDriver(
   entry: CarEntry,

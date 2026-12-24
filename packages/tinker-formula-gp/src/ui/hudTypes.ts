@@ -91,6 +91,7 @@ export interface TextOptions {
   font?: string
   align?: CanvasTextAlign
   baseline?: CanvasTextBaseline
+  centerGlyphVertically?: boolean
   spacing?: number
   slant?: number
   shadow?: string
@@ -105,12 +106,6 @@ export interface LabelOptions {
   size?: number
   colour?: string
   align?: CanvasTextAlign
-}
-
-export interface BarOptions {
-  track?: string
-  glow?: boolean
-  glowBlur?: number
 }
 
 export interface TraceSink {

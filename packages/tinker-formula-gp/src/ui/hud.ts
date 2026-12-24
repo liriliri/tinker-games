@@ -19,7 +19,6 @@ import {
   isFiniteNumber,
 } from './hudTheme'
 import type {
-  BarOptions,
   CarDot,
   Circuit,
   CircuitSample,
@@ -66,9 +65,7 @@ export class HUD {
   _personalBest = Infinity
   _shownSpeed = 0
   _shownRpm = 0
-  _shownErs = 0
   _deltaSmooth = 0
-  _drsGlow = 0
   _slotOpen = 0
   _miniPath: Path2D | null
   _mini: MiniTransform | null = null
@@ -406,7 +403,9 @@ export class HUD {
     }
     c.font = `${o.weight ?? 600} ${size}px ${o.font ?? F_UI}`
     c.textAlign = o.align ?? 'left'
-    c.textBaseline = o.baseline ?? 'middle'
+    c.textBaseline = o.centerGlyphVertically
+      ? 'alphabetic'
+      : (o.baseline ?? 'middle')
     c.letterSpacing = `${o.spacing ?? 0}px`
     if (o.shadow) {
       c.shadowColor = o.shadow
@@ -418,7 +417,13 @@ export class HUD {
       c.shadowBlur = o.glowBlur ?? 14
     }
     c.fillStyle = o.colour ?? C.text
-    c.fillText(t(str) || str, x, y)
+    const label = t(str) || str
+    if (o.centerGlyphVertically) {
+      const { actualBoundingBoxAscent, actualBoundingBoxDescent } =
+        c.measureText(label)
+      y += (actualBoundingBoxAscent - actualBoundingBoxDescent) / 2
+    }
+    c.fillText(label, x, y)
     c.restore()
     c.letterSpacing = '0px'
   }
@@ -454,31 +459,6 @@ export class HUD {
 
   _labelW(str: string, o: LabelOptions = {}): number {
     return this._measure(str, this._labelStyle(o))
-  }
-
-  _bar(
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    t: number,
-    colour: string,
-    o: BarOptions = {},
-  ): void {
-    const c = this.ctx
-    c.fillStyle = o.track ?? 'rgba(255,255,255,0.09)'
-    c.fillRect(x, y, w, h)
-    const fill = clamp(t, 0, 1) * w
-    if (fill > 0.5) {
-      if (o.glow) {
-        c.save()
-        c.shadowColor = colour
-        c.shadowBlur = o.glowBlur ?? 10
-      }
-      c.fillStyle = colour
-      c.fillRect(x, y, fill, h)
-      if (o.glow) c.restore()
-    }
   }
 
   // ── timing tower ──────────────────────────────────────────────────────────
@@ -774,184 +754,104 @@ export class HUD {
     })
   }
 
-  // ── bottom cluster ────────────────────────────────────────────────────────
+  // ── driving gauge ────────────────────────────────────────────────────────
 
-  _cluster(tel: Telemetry, dt: number, flag = 'green'): void {
+  _driveGauge(tel: Telemetry, dt: number, flag: string): void {
     const c = this.ctx
-    const { gaugeSize, gaugeGap, inset } = LAYOUT
-    const center = this.uw / 2
+    const { gaugeSize, inset } = LAYOUT
     const radius = gaugeSize / 2
+    const x = this.uw - inset - gaugeSize
     const y = this.uh - inset - gaugeSize
-    const left = Math.round(center - gaugeGap / 2 - gaugeSize)
-    const right = Math.round(center + gaugeGap / 2)
-    const speedX = right + radius
-    const glass = {
-      cut: {},
-      radius,
-      top: 'rgba(14,19,27,0.30)',
-      bottom: 'rgba(5,8,13,0.53)',
-    }
-    this._panel('energyGauge', left, y, gaugeSize, gaugeSize, glass)
-    this._panel('driveGauge', right, y, gaugeSize, gaugeSize, glass)
+    const cx = x + radius
+    const cy = y + radius
 
-    c.save()
-    c.beginPath()
-    c.arc(speedX, y + radius, radius - this._dev(1), 0, Math.PI * 2)
-    c.clip()
+    this._panel('driveGauge', x, y, gaugeSize, gaugeSize, { cut: {}, radius })
 
     this._shownRpm = approach(this._shownRpm, tel.rpmNorm ?? 0, 30, dt)
     const limiter = this._shownRpm > 0.985
-    this._rpmStrip(speedX, y + radius, radius - 9, limiter)
+    this._rpmStrip(cx, cy, radius - 10, limiter)
 
     this._shownSpeed = approach(this._shownSpeed, tel.speedKph ?? 0, 22, dt)
-    this._text(String(Math.round(this._shownSpeed)), speedX, y + 61, {
-      size: 43,
+    this._text(String(Math.round(this._shownSpeed)), cx, cy - 43, {
+      size: 62,
       weight: 700,
       align: 'center',
       font: F_NUM,
       slant: 8,
-      shadow: 'rgba(0,0,0,0.7)',
-      shadowBlur: 8,
     })
-    this._label('KM/H', speedX, y + 83, {
+    this._label('KM/H', cx, cy - 12, { align: 'center', colour: C.dim })
+
+    const gear = tel.gear ?? 0
+    const gearText = gear === 0 ? 'N' : gear < 0 ? 'R' : String(gear)
+    this._shape(cx - 24, cy + 2, 48, 44, {}, 6)
+    c.fillStyle = hexA(C.cyan, 0.14)
+    c.fill()
+    c.strokeStyle = hexA(C.cyan, limiter ? 0.9 : 0.45)
+    c.lineWidth = this._dev(1)
+    c.stroke()
+    this._text(gearText, cx, cy + 24, {
+      size: 36,
+      weight: 700,
       align: 'center',
+      centerGlyphVertically: true,
+      font: F_NUM,
       colour: C.cyan,
     })
 
-    const pedalY = y + 96
-    this._pedalBar(
-      speedX - 40,
-      pedalY,
-      38,
-      14,
-      tel.throttle ?? 0,
-      C.green,
-      'THR',
+    const ers = tel.ers
+    const fuel = tel.fuelKg
+    const fuelMargin = tel.fuelLapsMargin
+    const fuelLow = isFiniteNumber(fuelMargin) && fuelMargin < 0
+    this._label('ERS', cx - 64, cy + 10, { align: 'center', colour: C.dim })
+    this._text(
+      isFiniteNumber(ers) ? `${Math.round(clamp(ers, 0, 1) * 100)}%` : '–',
+      cx - 64,
+      cy + 31,
+      { size: 20, align: 'center', font: F_NUM, colour: C.slate },
     )
-    this._pedalBar(speedX + 2, pedalY, 38, 14, tel.brake ?? 0, C.red, 'BRK')
-    c.restore()
+    this._label('fuel', cx + 64, cy + 10, { align: 'center', colour: C.dim })
+    this._text(
+      isFiniteNumber(fuel) ? `${fuel.toFixed(1)} kg` : '–',
+      cx + 64,
+      cy + 31,
+      {
+        size: 20,
+        align: 'center',
+        font: F_NUM,
+        colour: fuelLow ? C.amber : C.text,
+      },
+    )
 
-    const gear = tel.gear ?? 0
-    const gearStr = gear === 0 ? 'N' : gear < 0 ? 'R' : String(gear)
-    this._text(gearStr, center, y + 55, {
-      size: 38,
-      weight: 700,
-      align: 'center',
-      font: F_NUM,
-      colour: limiter ? C.cyan : C.text,
-      shadow: 'rgba(0,0,0,0.9)',
-      shadowBlur: 8,
-    })
-    this._text('GEAR', center, y + 79, {
-      weight: 700,
-      align: 'center',
-      colour: C.text,
-      shadow: 'rgba(0,0,0,0.9)',
-    })
-
-    const fuelKg = tel.fuelKg
-    const margin = tel.fuelLapsMargin
-    const short = isFiniteNumber(margin) && margin < 0
-    const fuelText =
-      isFiniteNumber(fuelKg) && fuelKg > 0 ? `${fuelKg.toFixed(1)} kg` : '-- kg'
-    this._text(fuelText, center, y + 105, {
-      size: 14,
-      align: 'center',
-      font: F_NUM,
-      colour: short ? C.amber : C.text,
-      shadow: 'rgba(0,0,0,0.9)',
-    })
-
-    const energyX = left + radius
-    const drsW = 44
-    const drsX = energyX - drsW / 2
-    // DRS is disabled whenever the race is not green, so the pill goes dark
-    // under a yellow even while entitlement is latched. It uses the resolved
-    // flag passed in from `render()`, not `race.flag`.
-    const racing = flag === 'green'
-    const drsActive = !!tel.drs && racing
-    const drsAvail = !!tel.drsAvailable && racing
-    this._drsGlow = approach(this._drsGlow, drsActive ? 1 : 0, 12, dt)
-    c.save()
-    this._shape(drsX, y + 17, drsW, 20, {}, 6)
-    if (drsActive) {
-      c.fillStyle = hexA(C.green, 0.92)
-      c.shadowColor = C.green
-      c.shadowBlur = 18 * this._drsGlow
-      c.fill()
-      c.shadowBlur = 0
-    } else {
-      c.fillStyle = drsAvail ? hexA(C.green, 0.16) : 'rgba(255,255,255,0.04)'
-      c.fill()
-    }
-    c.lineWidth = this._dev(1)
-    c.strokeStyle = drsActive
-      ? '#ffffff'
-      : drsAvail
-        ? hexA(C.green, 0.75)
-        : 'rgba(255,255,255,0.13)'
-    c.stroke()
-    c.restore()
-    this._text('DRS', energyX, y + 27, {
-      size: 16,
-      weight: 700,
-      align: 'center',
-      spacing: 0.8,
-      colour: drsActive ? C.ink : drsAvail ? C.green : 'rgba(230,240,250,0.30)',
-    })
-
-    // ── ERS: mode, store, and the per-lap deployment allowance ──────────────
-    // Steel, not cyan (reserved for the speed group): deploy is the bright slate
-    // end, harvest the one green, hold steel. Mode is real car state: `ersPower`
-    // is MGU-K output actually pushing, `ersDeployedLap` the regulation 4 MJ
-    // per-lap allowance.
-    const ers = clamp(tel.ers ?? 0, 0, 1)
-    this._shownErs = approach(this._shownErs, ers, 10, dt)
-    const harvesting =
-      (tel.brake ?? 0) > 0.12 && (tel.speedKph ?? 0) > 45 && ers < 0.995
-    const deploying =
-      !harvesting &&
-      ((tel.ersPower ?? 0) > 1000 || ((tel.throttle ?? 0) > 0.85 && ers > 0.02))
-    const ersCol = deploying ? '#a9c6dc' : harvesting ? C.green : C.steel
-    const mode = deploying ? 'deploy' : harvesting ? 'harvest' : 'hold'
-
-    this._text(`${Math.round(this._shownErs * 100)}%`, energyX, y + 58, {
-      size: 34,
-      weight: 700,
-      align: 'center',
-      font: F_NUM,
-      colour: C.text,
-    })
-    this._text(`ERS · ${t(mode)}`, energyX, y + 83, {
-      size: 13,
-      weight: 700,
-      align: 'center',
-      colour: deploying || harvesting ? ersCol : C.dim,
-    })
-
-    const eW = 68
-    const eX = energyX - eW / 2
-    const eY = y + 99
-    const eH = 8
-    c.fillStyle = 'rgba(0,0,0,0.35)'
-    c.fillRect(eX, eY, eW, eH)
-    this._bar(eX + 1.5, eY + 1.5, eW - 3, eH - 3, this._shownErs, ersCol, {
-      glow: deploying || harvesting,
-      track: 'rgba(255,255,255,0.07)',
-    })
-    // Per-lap allowance: a lit hairline inside the store bar marks how much of this lap's 4 MJ has gone.
-    const used = clamp(tel.ersDeployedLap ?? 0, 0, 1)
-    if (used > 0.01)
-      this._hair(
-        eX + 1.5 + (eW - 3) * used,
-        eY + 1.5,
-        this._dev(1.5),
-        eH - 3,
-        hexA(C.amber, 0.85),
+    const pedalWidth = 60
+    const pedals = [
+      {
+        offset: -39,
+        label: 'throttleShort',
+        value: tel.throttle,
+        colour: C.green,
+      },
+      { offset: 39, label: 'brakeShort', value: tel.brake, colour: C.red },
+    ]
+    for (const { offset, label, value, colour } of pedals) {
+      const pedalX = cx + offset
+      this._label(label, pedalX, cy + 58, { align: 'center', colour: C.dim })
+      c.fillStyle = 'rgba(255,255,255,0.12)'
+      c.fillRect(pedalX - pedalWidth / 2, cy + 69, pedalWidth, 4)
+      c.fillStyle = colour
+      c.fillRect(
+        pedalX - pedalWidth / 2,
+        cy + 69,
+        pedalWidth * clamp(value ?? 0, 0, 1),
+        4,
       )
-    c.strokeStyle = 'rgba(255,255,255,0.20)'
-    c.lineWidth = this._dev(1)
-    c.strokeRect(eX + 0.5, eY + 0.5, eW - 1, eH - 1)
+    }
+
+    if (flag === 'green' && (tel.drs || tel.drsAvailable)) {
+      this._label('DRS', cx, cy + 89, {
+        align: 'center',
+        colour: tel.drs ? C.green : C.dim,
+      })
+    }
   }
 
   /** Shift LEDs wrap across the upper edge of the driving gauge. */
@@ -987,58 +887,6 @@ export class HUD {
       c.stroke()
     }
     c.restore()
-  }
-
-  /**
-   * Labelled pedal bar: the word sits inside the left end of the track and is
-   * split at the fill edge, panel ink over fill and pedal colour beyond, so it
-   * stays legible at any level.
-   */
-  _pedalBar(
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    t: number,
-    colour: string,
-    label: string,
-  ): void {
-    const c = this.ctx
-    const v = clamp(t, 0, 1)
-    const fw = v * w
-    this._bar(x, y, w, h, v, colour, {
-      glow: true,
-      glowBlur: 8,
-      track: 'rgba(255,255,255,0.07)',
-    })
-    // Quarter ticks make a partial pedal read as a fraction, but any tick the label reaches is skipped.
-    const lw = this._labelW(label, { size: 11 })
-    const labelEnd = 5 + lw + 2
-    for (let i = 1; i < 4; i++) {
-      const tx = (w * i) / 4
-      if (tx < labelEnd) continue
-      this._hair(x + tx, y + 1, this._dev(1), h - 2, 'rgba(5,8,13,0.45)')
-    }
-    c.strokeStyle = 'rgba(255,255,255,0.16)'
-    c.lineWidth = this._dev(1)
-    c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
-
-    const half = (colr: string, cx: number, cw: number): void => {
-      if (cw <= 0.25) return
-      c.save()
-      c.beginPath()
-      c.rect(cx, y, cw, h)
-      c.clip()
-      this._text(label, x + 5, y + h / 2 + 0.5, {
-        size: 11,
-        weight: 700,
-        spacing: 0.5,
-        colour: colr,
-      })
-      c.restore()
-    }
-    half(C.ink, x, fw)
-    half(hexA(colour, 0.95), x + fw, w - fw)
   }
 
   // ── timing block (lap / sectors / delta) ──────────────────────────────────
@@ -1626,7 +1474,7 @@ export class HUD {
 
     this._pumpEvents(race, dt)
 
-    // One resolved flag per frame so the cluster, slot and wash never disagree about race state.
+    // One resolved flag per frame so the gauge, slot and wash never disagree about race state.
     const flag = frame.flag ?? race.flag ?? 'green'
 
     this._tower(L.inset, L.inset, race, playerIndex, dt)
@@ -1639,7 +1487,7 @@ export class HUD {
       playerIndex,
       race,
     )
-    this._cluster(tel, dt, flag)
+    this._driveGauge(tel, dt, flag)
     this._slot(frame, race, dt, flag)
 
     const countdown = race.countdown ?? 0

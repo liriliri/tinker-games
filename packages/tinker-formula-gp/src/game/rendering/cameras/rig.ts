@@ -30,6 +30,7 @@ const CAMERA_MODES = ['highChase', 'chase', 'cockpit', 'bumper'] as const
 type CameraMode = (typeof CAMERA_MODES)[number]
 
 const CAMERA_MODE_LOOKUP: readonly string[] = CAMERA_MODES
+const COCKPIT_NEAR = 0.055
 
 /** Car-local mount points. Ground plane under the CoG is the origin, -Z fwd. */
 const MOUNTS = {
@@ -230,6 +231,7 @@ class Pose {
 
 export class CameraRig {
   camera: THREE.PerspectiveCamera
+  private readonly defaultNear: number
   circuit: CameraCircuit | null
   topSpeed: number
   mode: CameraMode
@@ -287,6 +289,7 @@ export class CameraRig {
     { circuit, topSpeed = 95 }: CameraRigOptions = {},
   ) {
     this.camera = camera
+    this.defaultNear = camera.near
     this.circuit = circuit ?? null
     this.topSpeed = topSpeed
     this.mode = 'chase'
@@ -316,7 +319,7 @@ export class CameraRig {
       visor: 1.0, // 0..1 helmet-aperture strength at frame top
       interior: true,
       // Keep the view ahead while letting the driver glance into a bend.
-      lookInto: 0.15,
+      lookInto: 0.06,
     }
     this.interior = null
 
@@ -366,7 +369,7 @@ export class CameraRig {
   }
 
   follow(target: FollowTarget): this {
-    if (this.target?.driver) this.target.driver.helmet.visible = true
+    this.target?.driver?.setCockpitView(false)
     this.target = target
     return this
   }
@@ -462,7 +465,7 @@ export class CameraRig {
     const K = this.cockpit
     const inCockpit = this.mode === 'cockpit' && !this.lookBack
     const driver = t.driver
-    if (driver) driver.helmet.visible = !inCockpit
+    driver?.setCockpitView(inCockpit)
     if (!K.interior || !inCockpit) {
       if (this.interior) {
         this.interior.bindDriver()
@@ -495,7 +498,9 @@ export class CameraRig {
 
   /** Release the cockpit prop; the rig owns no other GPU resources. */
   dispose(): this {
-    if (this.target?.driver) this.target.driver.helmet.visible = true
+    this.target?.driver?.setCockpitView(false)
+    this.camera.near = this.defaultNear
+    this.camera.updateProjectionMatrix()
     if (this.interior) {
       this.interior.group.removeFromParent()
       this.interior.visor.removeFromParent()
@@ -803,16 +808,10 @@ export class CameraRig {
       _pos.add(st.head.x)
 
       // --- helmet looks into the corner ---
-      const kA = this._curvatureAhead(t, 34 + speedN * 34)
-      const steer = t.telemetry?.steer ?? 0
       const K = this.cockpit
-      const want = clamp(
-        (-kA * 62 - steer * 0.1) * (K.lookInto / 0.42),
-        -0.46,
-        0.46,
-      )
-      yawOff = first ? st.aux.set(want) : st.aux.step(want, 26, dt, 0, 1)
-      // The eye is below the front hoop, with only a slight downward bias.
+      const steer = clamp(t.telemetry?.steer ?? 0, -1, 1)
+      const want = K.lookInto * steer
+      yawOff = first ? st.aux.set(want) : st.aux.step(want, 18, dt, 0, 1)
       pitchOff = K.pitch
       // Drivers keep their eyes level: counter-roll most of the chassis roll,
       // then add a little lateral-g head tilt.
@@ -885,7 +884,16 @@ export class CameraRig {
     this.camera.rotateY(rx * rotAmp)
     this.camera.rotateZ(this.roll + rx * 0.4 * rotAmp * 1.4)
 
-    if (Math.abs(this.camera.fov - this.fov) > 0.005) {
+    const cockpitFraming =
+      !this.lookBack &&
+      (this.mode === 'cockpit' ||
+        (this.prevMode === 'cockpit' && this._blend < 1))
+    const near = cockpitFraming ? COCKPIT_NEAR : this.defaultNear
+    if (
+      this.camera.near !== near ||
+      Math.abs(this.camera.fov - this.fov) > 0.005
+    ) {
+      this.camera.near = near
       this.camera.fov = this.fov
       this.camera.updateProjectionMatrix()
     }
