@@ -1,7 +1,7 @@
 import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import * as THREE from 'three'
-import { makeRng, hashSeed, seamlessFbm } from '../../lib/textures/noise'
+import { makeRng, hashSeed, createFbm } from '../../lib/textures/noise'
 import { dataTexture, toByte } from '../../lib/textures/dataTexture'
 
 interface SmokeLobe {
@@ -34,6 +34,9 @@ function smokePuffAtlas(cell = 256): THREE.DataTexture {
   for (let cy = 0; cy < 2; cy++) {
     for (let cx = 0; cx < 2; cx++) {
       const c = cells[cy * 2 + cx]
+      const n1At = createFbm({ freq: 4, octaves: 4, seed: c.seed })
+      const n2At = createFbm({ freq: 11, octaves: 4, seed: c.seed + 11 })
+      const n3At = createFbm({ freq: 27, octaves: 3, seed: c.seed + 23 })
       for (let y = 0; y < cell; y++) {
         for (let x = 0; x < cell; x++) {
           const u = (x + 0.5) / cell - 0.5
@@ -44,21 +47,9 @@ function smokePuffAtlas(cell = 256): THREE.DataTexture {
             d += Math.max(0, 1 - dr * dr) * l.w
           }
           d = Math.min(1, d * 0.85)
-          const n1 = seamlessFbm(x / cell, y / cell, {
-            freq: 4,
-            octaves: 4,
-            seed: c.seed,
-          })
-          const n2 = seamlessFbm(x / cell + 0.31, y / cell + 0.17, {
-            freq: 11,
-            octaves: 4,
-            seed: c.seed + 11,
-          })
-          const n3 = seamlessFbm(x / cell + 0.62, y / cell + 0.44, {
-            freq: 27,
-            octaves: 3,
-            seed: c.seed + 23,
-          })
+          const n1 = n1At(x / cell, y / cell)
+          const n2 = n2At(x / cell + 0.31, y / cell + 0.17)
+          const n3 = n3At(x / cell + 0.62, y / cell + 0.44)
           let a =
             d * (0.35 + 1.05 * n1) * (0.6 + 0.75 * n2) * (0.78 + 0.42 * n3)
           const edge = Math.max(Math.abs(u), Math.abs(v)) * 2

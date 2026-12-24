@@ -9,6 +9,7 @@ interface CanvasTextureOptions {
   srgb?: boolean
   repeat?: boolean
   mips?: boolean
+  flipY?: boolean
 }
 
 export function makeCanvas(w: number, h: number): Canvas2D {
@@ -37,7 +38,12 @@ export function canvas2d(
 
 export function canvasTexture(
   c: Canvas2D,
-  { srgb = true, repeat = false, mips = true }: CanvasTextureOptions = {},
+  {
+    srgb = true,
+    repeat = false,
+    mips = true,
+    flipY,
+  }: CanvasTextureOptions = {},
 ): THREE.CanvasTexture<Canvas2D> {
   const t = new THREE.CanvasTexture<Canvas2D>(c)
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
@@ -46,6 +52,7 @@ export function canvasTexture(
   t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter
   t.magFilter = THREE.LinearFilter
   t.anisotropy = textureAnisotropy
+  if (flipY !== undefined) t.flipY = flipY
   t.needsUpdate = true
   return t
 }

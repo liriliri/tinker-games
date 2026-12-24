@@ -19,8 +19,7 @@
  */
 
 import * as THREE from 'three'
-import { clamp } from '../math'
-import { dataToTexture, sobelNormalBytes } from './texture'
+import { dataToTexture, sobelNormalBytes, toByte } from './texture'
 import { defineTexture } from '../../textures/defineTexture'
 import type { CachedSurfaceOptions, TextureInfo } from '../../textures/types'
 
@@ -121,8 +120,6 @@ export function dataTexture(
   return dataToTexture(bytes, size, colorSpace, textureAnisotropy)
 }
 
-const b = (v: number): number => clamp(Math.round(v * 255), 0, 255)
-
 const _srgbLut = new Float32Array(256)
 for (let i = 0; i < 256; i++) {
   const c = i / 255
@@ -196,13 +193,13 @@ export function bakeSurfacePixels(
       out.metal = 0
       fn(u, v, out)
       const i = (y * size + x) * 4
-      albedo[i] = b(out.r)
-      albedo[i + 1] = b(out.g)
-      albedo[i + 2] = b(out.b)
+      albedo[i] = toByte(out.r)
+      albedo[i + 1] = toByte(out.g)
+      albedo[i + 2] = toByte(out.b)
       albedo[i + 3] = 255
-      orm[i] = b(out.ao)
-      orm[i + 1] = b(out.rough)
-      orm[i + 2] = b(out.metal)
+      orm[i] = toByte(out.ao)
+      orm[i + 1] = toByte(out.rough)
+      orm[i + 2] = toByte(out.metal)
       orm[i + 3] = 255
       height[y * size + x] = out.h
       mr += srgbToLinear(albedo[i])

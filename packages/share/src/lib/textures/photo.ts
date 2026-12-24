@@ -1,5 +1,10 @@
 import * as THREE from 'three'
-import type { PhotoSurface, PhotoSurfaceOptions } from '../../textures/types'
+import { defineTexture } from '../../textures/defineTexture'
+import type {
+  PhotoSurface,
+  PhotoSurfaceOptions,
+  TextureInfo,
+} from '../../textures/types'
 
 const DEFAULT_ANISOTROPY = 4
 
@@ -47,4 +52,20 @@ export function createPhotoSurface(
   normalMap.rotation = rotation
 
   return { map, normalMap }
+}
+
+type PhotoTextureInfo = TextureInfo & { type: 'photo' }
+
+export function definePhotoTexture<T extends PhotoTextureInfo>(
+  info: T,
+  mapUrl: string,
+  normalUrl: string,
+  factory: typeof createPhotoSurface = createPhotoSurface,
+) {
+  return defineTexture({
+    ...info,
+    create(options: PhotoSurfaceOptions = {}): PhotoSurface {
+      return factory(mapUrl, normalUrl, options)
+    },
+  })
 }

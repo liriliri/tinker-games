@@ -3,7 +3,7 @@ import textures from './textures'
 import { dataTexture, type MaterialMaps } from '../../lib/textures/surface'
 import { sobelNormalBytes } from '../../lib/textures/texture'
 import { clamp } from '../../lib/math'
-import { seamlessFbm } from '../../lib/textures/noise'
+import { createFbm } from '../../lib/textures/noise'
 import * as THREE from 'three'
 
 interface MipLevel {
@@ -140,6 +140,9 @@ function create({ size = 1024 }: TextureOptions = {}): CarbonTwillMaps {
   const orm = new Uint8Array(size * size * 4)
   const aniso = new Uint8Array(size * size * 4)
   const height = new Float32Array(size * size)
+  const filamentAt = createFbm({ freq: 380, octaves: 2, seed: 17 })
+  const grainAt = createFbm({ freq: 9, octaves: 3, seed: 53 })
+  const sheenAt = createFbm({ freq: 1.7, octaves: 2, seed: 401 })
 
   for (let y = 0; y < size; y++) {
     const v = (y + 0.5) / size
@@ -161,12 +164,8 @@ function create({ size = 1024 }: TextureOptions = {}): CarbonTwillMaps {
       const floatPhase = warpOver ? phase : 4 - phase
       const dip = 1 - 0.16 * Math.abs((floatPhase + along) / 2 - 0.5) * 2
 
-      const fil = seamlessFbm(
-        warpOver ? u : v,
-        warpOver ? v * 0.04 : u * 0.04,
-        { freq: 380, octaves: 2, seed: 17 },
-      )
-      const grain = seamlessFbm(u, v, { freq: 9, octaves: 3, seed: 53 })
+      const fil = filamentAt(warpOver ? u : v, warpOver ? v * 0.04 : u * 0.04)
+      const grain = grainAt(u, v)
 
       const l = 0.0205 + bulge * 0.0135 * dip + fil * 0.0055 + grain * 0.0035
       const i = (y * size + x) * 4
@@ -181,8 +180,7 @@ function create({ size = 1024 }: TextureOptions = {}): CarbonTwillMaps {
       height[y * size + x] = bulge * dip * 0.86 + fil * 0.06
 
       const edge = 1 - bulge
-      const sheenBreak =
-        (seamlessFbm(u, v, { freq: 1.7, octaves: 2, seed: 401 }) - 0.5) * 0.13
+      const sheenBreak = (sheenAt(u, v) - 0.5) * 0.13
       orm[i] = clamp(0.56 + bulge * 0.44, 0, 1) * 255
       orm[i + 1] =
         clamp(

@@ -1,7 +1,7 @@
 import textures from './textures'
 import type { CachedSurfaceOptions } from '../types'
 import { clamp } from '../../lib/math'
-import { seamlessFbm } from '../../lib/textures/noise'
+import { createFbm } from '../../lib/textures/noise'
 import {
   bakeSurfacePixels,
   defineSurfaceTexture,
@@ -14,16 +14,14 @@ export interface BrushedMetalOptions extends CachedSurfaceOptions {
 
 function surface(options: BrushedMetalOptions = {}) {
   const { size = 512, roughBase = 0.28, anisotropy = 1 } = options
+  const streakAt = createFbm({ freq: 300, octaves: 3, seed: 13 })
+  const macroAt = createFbm({ freq: 5, octaves: 3, seed: 71 })
   return {
     key: options.key ?? `metal:${size}:${roughBase}:${anisotropy}`,
     bake: () =>
       bakeSurfacePixels(size, 0.6, 0.3, (u, v, t) => {
-        const streak = seamlessFbm(u, v * 0.02, {
-          freq: 300,
-          octaves: 3,
-          seed: 13,
-        })
-        const macro = seamlessFbm(u, v, { freq: 5, octaves: 3, seed: 71 })
+        const streak = streakAt(u, v * 0.02)
+        const macro = macroAt(u, v)
         const l = 0.62 + streak * 0.14 + macro * 0.06
         t.r = l
         t.g = l * 0.995

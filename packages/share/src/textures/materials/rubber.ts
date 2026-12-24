@@ -1,7 +1,7 @@
 import textures from './textures'
 import type { CachedSurfaceOptions } from '../types'
 import { clamp } from '../../lib/math'
-import { seamlessFbm } from '../../lib/textures/noise'
+import { createFbm } from '../../lib/textures/noise'
 import {
   bakeSurfacePixels,
   defineSurfaceTexture,
@@ -13,17 +13,16 @@ export interface RubberOptions extends CachedSurfaceOptions {
 
 function surface(options: RubberOptions = {}) {
   const { size = 512, scuff = 0.3 } = options
+  const grainAt = createFbm({ freq: 140, octaves: 3, seed: 31 })
+  const blotchAt = createFbm({ freq: 6, octaves: 4, seed: 57 })
+  const warpAt = createFbm({ freq: 8, seed: 3 })
   return {
     key: options.key ?? `rubber:${size}:${scuff}`,
     bake: () =>
       bakeSurfacePixels(size, 1.0, 0.5, (u, v, t) => {
-        const grain = seamlessFbm(u, v, { freq: 140, octaves: 3, seed: 31 })
-        const blotch = seamlessFbm(u, v, { freq: 6, octaves: 4, seed: 57 })
-        const flow = Math.abs(
-          Math.sin(
-            (v + seamlessFbm(u, v, { freq: 8, seed: 3 }) * 0.1) * Math.PI * 60,
-          ),
-        )
+        const grain = grainAt(u, v)
+        const blotch = blotchAt(u, v)
+        const flow = Math.abs(Math.sin((v + warpAt(u, v) * 0.1) * Math.PI * 60))
         const l = 0.032 + grain * 0.022 + blotch * 0.018 + flow * 0.006
         t.r = l
         t.g = l * 0.99

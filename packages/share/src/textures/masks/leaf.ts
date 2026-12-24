@@ -2,8 +2,8 @@ import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import type { TextureOptions } from '../types'
 import * as THREE from 'three'
-import { clamp, fbm, smoothstep } from '../../lib/math'
-import { dataToTexture } from '../../lib/textures/texture'
+import { fbm, smoothstep } from '../../lib/math'
+import { dataToTexture, toByte } from '../../lib/textures/texture'
 
 /** Jagged leaf-cluster mask (Three.js alphaMap reads the green channel). */
 function create({ size = 128 }: TextureOptions = {}) {
@@ -24,7 +24,7 @@ function create({ size = 128 }: TextureOptions = {}) {
         0.08 * Math.sin(ang * 11) +
         (blotch - 0.5) * 0.18
       const alpha = smoothstep(edge + 0.1, edge - 0.06, dist)
-      const g = clamp(alpha * 255, 0, 255)
+      const g = toByte(alpha)
       data[i] = g
       data[i + 1] = g
       data[i + 2] = g

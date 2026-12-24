@@ -1,15 +1,8 @@
-import { defineTexture } from '../defineTexture'
+import { definePhotoTexture } from '../../lib/textures/photo'
 import textures from './textures'
-import { createPhotoSurface } from '../../lib/textures/photo'
-import type { PhotoSurface, PhotoSurfaceOptions } from '../types'
 import sandMapUrl from './assets/sand.jpg'
 import sandNormalUrl from './assets/sand_normal.jpg'
 
-export const sand = defineTexture({
-  ...textures.sand,
-  create(options: PhotoSurfaceOptions = {}): PhotoSurface {
-    return createPhotoSurface(sandMapUrl, sandNormalUrl, options)
-  },
-})
+export const sand = definePhotoTexture(textures.sand, sandMapUrl, sandNormalUrl)
 
 export default textures.sand

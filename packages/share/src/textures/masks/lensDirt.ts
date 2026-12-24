@@ -2,6 +2,7 @@ import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import * as THREE from 'three'
 import { makeRng } from '../../lib/textures/noise'
+import { toByte } from '../../lib/textures/texture'
 interface LensBlob {
   x: number
   y: number
@@ -66,11 +67,11 @@ function makeLensDirt(size = 256): THREE.DataTexture {
       // Edges of a lens are always dirtier than the middle.
       const r2 = (u - 0.5) ** 2 + (v - 0.5) ** 2
       acc *= 0.45 + r2 * 2.6
-      const c = Math.min(1, acc) * 255
+      const c = Math.min(1, acc)
       const i4 = (y * size + x) * 4
-      data[i4] = c
-      data[i4 + 1] = c * 0.94
-      data[i4 + 2] = c * 0.86
+      data[i4] = toByte(c)
+      data[i4 + 1] = toByte(c * 0.94)
+      data[i4 + 2] = toByte(c * 0.86)
       data[i4 + 3] = 255
     }
   }

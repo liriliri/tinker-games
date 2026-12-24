@@ -11,7 +11,7 @@ export interface Rng {
   gauss(): number
 }
 
-/** Options accepted by `fbm` and `ridged`. */
+/** Options accepted by the FBM helpers. */
 export interface FbmOptions {
   freq?: number
   octaves?: number
@@ -130,10 +130,97 @@ export function seamlessFbm(
   return sum / norm
 }
 
+/** Returns a `seamlessFbm` sampler with its octave plan resolved once. */
+export function createFbm(
+  options: FbmOptions = {},
+): (x: number, y: number) => number {
+  const {
+    freq = 8,
+    octaves = 5,
+    gain = 0.5,
+    lacunarity = 2,
+    seed = 1,
+  } = options
+  const ls: Float32Array[] = []
+  const ns: number[] = []
+  const amps: number[] = []
+  let amp = 1
+  let norm = 0
+  let f = freq
+  for (let o = 0; o < octaves; o++) {
+    const n = Math.max(2, Math.round(f))
+    ns.push(n)
+    ls.push(lattice(n, seed + o * 7919))
+    amps.push(amp)
+    norm += amp
+    amp *= gain
+    f *= lacunarity
+  }
+  const count = ns.length
+  return (x, y) => {
+    let sum = 0
+    for (let o = 0; o < count; o++) {
+      const n = ns[o]
+      sum += amps[o] * valueNoise(ls[o], n, x * n, y * n)
+    }
+    return sum / norm
+  }
+}
+
 /** Ridged variant — good for cracks, rock, cloud edges. */
 export function ridged(x: number, y: number, opts: FbmOptions = {}): number {
   const n = seamlessFbm(x, y, opts)
   return 1 - Math.abs(n * 2 - 1)
+}
+
+function worleyPoints(cells: number, seed: number): Float32Array {
+  const key = `w:${cells}:${seed}`
+  let pts = _latticeCache.get(key)
+  if (!pts) {
+    const rng = makeRng(seed)
+    pts = new Float32Array(cells * cells * 2)
+    for (let i = 0; i < pts.length; i++) pts[i] = rng()
+    _latticeCache.set(key, pts)
+  }
+  return pts
+}
+
+function worleyAt(
+  pts: Float32Array,
+  cells: number,
+  x: number,
+  y: number,
+): number {
+  const cx = Math.floor(x * cells)
+  const cy = Math.floor(y * cells)
+  const wcx = ((cx % cells) + cells) % cells
+  const wcy = ((cy % cells) + cells) % cells
+  let best = 1e9
+  for (let dy = -1; dy <= 1; dy++) {
+    let gy = wcy + dy
+    if (gy < 0) gy += cells
+    else if (gy === cells) gy = 0
+    for (let dx = -1; dx <= 1; dx++) {
+      let gx = wcx + dx
+      if (gx < 0) gx += cells
+      else if (gx === cells) gx = 0
+      const i = (gy * cells + gx) * 2
+      const px = (cx + dx + pts[i]) / cells
+      const py = (cy + dy + pts[i + 1]) / cells
+      const d = (px - x) * (px - x) + (py - y) * (py - y)
+      if (d < best) best = d
+    }
+  }
+  return Math.min(1, Math.sqrt(best) * cells)
+}
+
+/** Returns a `worley` sampler with its feature points resolved once. */
+export function createWorley(
+  cells = 8,
+  seed = 3,
+): (x: number, y: number) => number {
+  const pts = worleyPoints(cells, seed)
+  return (x, y) => worleyAt(pts, cells, x, y)
 }
 
 /**
@@ -146,28 +233,5 @@ export function worley(
   cells: number = 8,
   seed: number = 3,
 ): number {
-  const rng = makeRng(seed)
-  // Feature points are regenerated per call from a cached jitter table.
-  const key = `w:${cells}:${seed}`
-  let pts = _latticeCache.get(key)
-  if (!pts) {
-    pts = new Float32Array(cells * cells * 2)
-    for (let i = 0; i < pts.length; i++) pts[i] = rng()
-    _latticeCache.set(key, pts)
-  }
-  const cx = Math.floor(x * cells),
-    cy = Math.floor(y * cells)
-  let best = 1e9
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      const gx = (((cx + dx) % cells) + cells) % cells
-      const gy = (((cy + dy) % cells) + cells) % cells
-      const i = (gy * cells + gx) * 2
-      const px = (cx + dx + pts[i]) / cells
-      const py = (cy + dy + pts[i + 1]) / cells
-      const d = (px - x) * (px - x) + (py - y) * (py - y)
-      if (d < best) best = d
-    }
-  }
-  return Math.min(1, Math.sqrt(best) * cells)
+  return worleyAt(worleyPoints(cells, seed), cells, x, y)
 }

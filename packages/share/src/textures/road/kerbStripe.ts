@@ -1,7 +1,7 @@
 import textures from './textures'
 import type { CachedSurfaceOptions } from '../types'
 import { clamp, lerp, smoothstep } from '../../lib/math'
-import { seamlessFbm } from '../../lib/textures/noise'
+import { createFbm } from '../../lib/textures/noise'
 import {
   bakeSurfacePixels,
   defineSurfaceTexture,
@@ -43,6 +43,9 @@ function surface(options: KerbStripeOptions = {}) {
   const key =
     options.key ??
     `kerb:${size}:${a.join()}:${c.join()}:${blocks}:${ribs}:${bands}:${ribCycles}`
+  const grimeAt = createFbm({ freq: 12, octaves: 4, seed: 173 })
+  const gritAt = createFbm({ freq: 46, octaves: 3, seed: 191 })
+  const rubberAt = createFbm({ freq: 7, octaves: 3, seed: 199 })
   return {
     key,
     bake: () =>
@@ -50,14 +53,10 @@ function surface(options: KerbStripeOptions = {}) {
         const band = Math.floor(u * blocks)
         const red = (band & 1) === 0
         const col: RGB = bands ? (red ? a : c) : [1, 1, 1]
-        const grime = seamlessFbm(u, v, { freq: 12, octaves: 4, seed: 173 })
+        const grime = grimeAt(u, v)
         // Grit frequency 46: 180 was a 2.8 px feature at 512 — pure Nyquist mush.
-        const grit = seamlessFbm(u, v, { freq: 46, octaves: 3, seed: 191 })
-        const rubberMark = smoothstep(
-          0.55,
-          0.95,
-          seamlessFbm(u * 0.7, v, { freq: 7, octaves: 3, seed: 199 }),
-        )
+        const grit = gritAt(u, v)
+        const rubberMark = smoothstep(0.55, 0.95, rubberAt(u * 0.7, v))
         const rib = ribs
           ? 0.5 - 0.5 * Math.cos(u * Math.PI * 2 * ribCycles)
           : 0.5

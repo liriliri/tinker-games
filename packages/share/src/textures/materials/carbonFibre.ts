@@ -1,7 +1,7 @@
 import textures from './textures'
 import type { CachedSurfaceOptions } from '../types'
 import { clamp } from '../../lib/math'
-import { seamlessFbm } from '../../lib/textures/noise'
+import { createFbm } from '../../lib/textures/noise'
 import {
   bakeSurfacePixels,
   defineSurfaceTexture,
@@ -14,6 +14,7 @@ export interface CarbonFibreOptions extends CachedSurfaceOptions {
 
 function surface(options: CarbonFibreOptions = {}) {
   const { size = 512, tows = 12, tint = 0.0 } = options
+  const filamentAt = createFbm({ freq: 220, octaves: 2, seed: 9 })
   return {
     key: options.key ?? `carbon:${size}:${tows}:${tint}`,
     bake: () =>
@@ -25,14 +26,9 @@ function surface(options: CarbonFibreOptions = {}) {
         const fu = su - cu
         const fv = sv - cv
         const over = ((cu + cv) & 2) === 0
-        const along = over ? fv : fu
         const across = over ? fu : fv
         const bulge = Math.sin(Math.PI * clamp(across, 0, 1))
-        const fil = seamlessFbm(over ? u : v, over ? v * 0.06 : u * 0.06, {
-          freq: 220,
-          octaves: 2,
-          seed: 9,
-        })
+        const fil = filamentAt(over ? u : v, over ? v * 0.06 : u * 0.06)
         const shade = 0.045 + bulge * 0.055 + fil * 0.03
         t.r = shade * (1 + tint * 0.8)
         t.g = shade
@@ -41,7 +37,6 @@ function surface(options: CarbonFibreOptions = {}) {
         t.ao = 0.55 + bulge * 0.45
         t.rough = clamp(0.26 + (1 - bulge) * 0.26 + fil * 0.05, 0.15, 0.75)
         t.metal = 0.0
-        void along
       }),
   }
 }

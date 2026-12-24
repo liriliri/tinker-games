@@ -1,8 +1,13 @@
 import { defineTexture } from '../defineTexture'
 import textures from './textures'
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import { makeRng, hashSeed } from '../../lib/textures/noise'
-import { makeCanvas, ctx2d, type Canvas2D } from '../../lib/textures/canvas'
+import {
+  canvasTexture,
+  ctx2d,
+  makeCanvas,
+  type Canvas2D,
+} from '../../lib/textures/canvas'
 
 function wrap(
   size: number,
@@ -218,12 +223,7 @@ function create(): THREE.CanvasTexture<Canvas2D> {
   for (const r of runs) stroke(r, 2.9, 0.26) // weathering halo
   for (const r of runs) stroke(r, 1.0, 1.0) // sealant band
 
-  const tex = new THREE.CanvasTexture(cv)
-  tex.colorSpace = THREE.NoColorSpace
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
-  tex.anisotropy = 8
-  tex.needsUpdate = true
-  return tex
+  return canvasTexture(cv, { srgb: false, repeat: true })
 }
 
 export const asphaltDetail = defineTexture({

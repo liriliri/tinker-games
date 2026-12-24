@@ -1,7 +1,7 @@
 import textures from './textures'
 import type { CachedSurfaceOptions } from '../types'
 import { clamp } from '../../lib/math'
-import { seamlessFbm } from '../../lib/textures/noise'
+import { createFbm } from '../../lib/textures/noise'
 import {
   bakeSurfacePixels,
   defineSurfaceTexture,
@@ -14,6 +14,7 @@ export interface FabricOptions extends CachedSurfaceOptions {
 
 function surface(options: FabricOptions = {}) {
   const { size = 256, colour = [0.8, 0.8, 0.82] } = options
+  const fuzzAt = createFbm({ freq: 120, octaves: 2, seed: 211 })
   return {
     key: options.key ?? `fabric:${size}:${colour.join()}`,
     bake: () =>
@@ -21,7 +22,7 @@ function surface(options: FabricOptions = {}) {
         const wu = Math.abs(Math.sin(u * Math.PI * 90))
         const wv = Math.abs(Math.sin(v * Math.PI * 90))
         const weave = (wu + wv) * 0.5
-        const fuzz = seamlessFbm(u, v, { freq: 120, octaves: 2, seed: 211 })
+        const fuzz = fuzzAt(u, v)
         const l = 0.78 + weave * 0.2 + fuzz * 0.1
         t.r = colour[0] * l
         t.g = colour[1] * l

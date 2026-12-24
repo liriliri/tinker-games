@@ -1,8 +1,13 @@
 import { defineTexture } from '../defineTexture'
 import textures from './textures'
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import { makeRng, hashSeed } from '../../lib/textures/noise'
-import { makeCanvas, ctx2d, type Canvas2D } from '../../lib/textures/canvas'
+import {
+  canvasTexture,
+  ctx2d,
+  makeCanvas,
+  type Canvas2D,
+} from '../../lib/textures/canvas'
 /**
  * 4 x 5 atlas of painted starting-grid boxes, one per grid slot, drawn as worn
  * paint on transparent. Each cell covers GRID_BOX_W x GRID_BOX_L metres, and
@@ -109,13 +114,7 @@ function create(): THREE.CanvasTexture<Canvas2D> {
     g.restore()
   }
 
-  const tex = new THREE.CanvasTexture(cv)
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping
-  tex.flipY = false // v = 0 is the top of the cell = ahead
-  tex.anisotropy = 8
-  tex.needsUpdate = true
-  return tex
+  return canvasTexture(cv, { flipY: false })
 }
 
 export const gridBox = defineTexture({ ...textures.gridBox, create })

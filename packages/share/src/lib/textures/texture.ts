@@ -34,6 +34,10 @@ export function writeGray(data: Uint8Array, pixel: number, value: number) {
   writeRgba(data, pixel, value, value, value)
 }
 
+export function toByte(value: number): number {
+  return Math.max(0, Math.min(255, Math.round(value * 255)))
+}
+
 /**
  * RGBA DataTexture with repeat + mipmaps for procedural albedo / maps.
  *
@@ -106,9 +110,9 @@ export function writeHeightNormals(
       const dy = (sample(x, down) - sample(x, up)) * strength
       const invLen = 1 / Math.hypot(dx, dy, 1)
       const pixel = (y * width + x) * 4
-      normals[pixel] = byte(0.5 - dx * invLen * 0.5)
-      normals[pixel + 1] = byte(0.5 - dy * invLen * 0.5)
-      normals[pixel + 2] = byte(0.5 + 0.5 * invLen)
+      normals[pixel] = toByte(0.5 - dx * invLen * 0.5)
+      normals[pixel + 1] = toByte(0.5 - dy * invLen * 0.5)
+      normals[pixel + 2] = toByte(0.5 + 0.5 * invLen)
       normals[pixel + 3] = 255
     }
   }
@@ -128,38 +132,33 @@ export function sobelNormalBytes(
   strength: number,
 ): Uint8Array {
   const px = new Uint8Array(width * height * 4)
-  const at = (x: number, y: number) =>
-    h[
-      (((y % height) + height) % height) * width +
-        (((x % width) + width) % width)
-    ]
   for (let y = 0; y < height; y++) {
+    const row = y * width
+    const rowM = (y === 0 ? height - 1 : y - 1) * width
+    const rowP = (y === height - 1 ? 0 : y + 1) * width
     for (let x = 0; x < width; x++) {
+      const xm = x === 0 ? width - 1 : x - 1
+      const xp = x === width - 1 ? 0 : x + 1
       const dx =
-        at(x + 1, y - 1) +
-        2 * at(x + 1, y) +
-        at(x + 1, y + 1) -
-        (at(x - 1, y - 1) + 2 * at(x - 1, y) + at(x - 1, y + 1))
+        h[rowM + xp] +
+        2 * h[row + xp] +
+        h[rowP + xp] -
+        (h[rowM + xm] + 2 * h[row + xm] + h[rowP + xm])
       const dy =
-        at(x - 1, y + 1) +
-        2 * at(x, y + 1) +
-        at(x + 1, y + 1) -
-        (at(x - 1, y - 1) + 2 * at(x, y - 1) + at(x + 1, y - 1))
+        h[rowP + xm] +
+        2 * h[rowP + x] +
+        h[rowP + xp] -
+        (h[rowM + xm] + 2 * h[rowM + x] + h[rowM + xp])
       const nx = -dx * strength
       const ny = -dy * strength
       const nz = 1
       const inv = 1 / Math.hypot(nx, ny, nz)
-      const i = (y * width + x) * 4
-      px[i] = byte(nx * inv * 0.5 + 0.5)
-      px[i + 1] = byte(ny * inv * 0.5 + 0.5)
-      px[i + 2] = byte(nz * inv * 0.5 + 0.5)
+      const i = (row + x) * 4
+      px[i] = toByte(nx * inv * 0.5 + 0.5)
+      px[i + 1] = toByte(ny * inv * 0.5 + 0.5)
+      px[i + 2] = toByte(nz * inv * 0.5 + 0.5)
       px[i + 3] = 255
     }
   }
   return px
-}
-
-/** Rounds a [0, 1] value into a byte. */
-function byte(value: number): number {
-  return Math.round(Math.min(1, Math.max(0, value)) * 255)
 }

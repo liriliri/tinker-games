@@ -137,7 +137,8 @@ await bake(brick, { size: 128 })
 `math.ts` holds the scalar maths (`clamp`, `lerp`, `smoothstep`) and the
 plain value-noise pair (`hash2`, `fbm`). `lib/textures/noise.ts` provides a
 second, lattice-based noise set for surfaces that must tile across u,v; the two
-are not interchangeable.
+are not interchangeable. `createFbm` / `createWorley` pre-plan those samplers
+for per-pixel loops.
 
 ## i18n
 

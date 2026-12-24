@@ -1,7 +1,7 @@
 import textures from './textures'
 import type { CachedSurfaceOptions } from '../types'
 import { clamp, lerp, smoothstep } from '../../lib/math'
-import { seamlessFbm } from '../../lib/textures/noise'
+import { createFbm } from '../../lib/textures/noise'
 import {
   bakeSurfacePixels,
   defineSurfaceTexture,
@@ -29,13 +29,16 @@ function surface(options: PaintedLineOptions = {}) {
     wear = 0.35,
     edgeDirt = 1,
   } = options
+  const chipAt = createFbm({ freq: 40, octaves: 4, seed: 137 })
+  const gritAt = createFbm({ freq: 200, octaves: 2, seed: 151 })
+  const frayAt = createFbm({ freq: 90, octaves: 3, seed: 163 })
   return {
     key: options.key ?? `line:${size}:${colour.join()}:${wear}:${edgeDirt}`,
     bake: () =>
       bakeSurfacePixels(size, 0.8, 2, (u, v, t) => {
-        const chip = seamlessFbm(u, v, { freq: 40, octaves: 4, seed: 137 })
-        const grit = seamlessFbm(u, v, { freq: 200, octaves: 2, seed: 151 })
-        const fray = seamlessFbm(u, v, { freq: 90, octaves: 3, seed: 163 })
+        const chip = chipAt(u, v)
+        const grit = gritAt(u, v)
+        const fray = frayAt(u, v)
         const worn = smoothstep(0.45, 0.8, chip) * wear
         const rim = smoothstep(0.4, 0.5, Math.abs(u - 0.5))
         const dirt = clamp(edgeDirt * rim * (0.45 + fray * 0.85), 0, 1)

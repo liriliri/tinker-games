@@ -2,6 +2,7 @@ import { defineTexture } from '../defineTexture'
 import textures from './textures'
 import * as THREE from 'three'
 import { clamp } from '../../lib/math'
+import { toByte, dataToTexture } from '../../lib/textures/texture'
 /**
  * Debris-fence mesh. One tile = 0.8 m of real fence, so a 512 tile puts the
  * 50 mm chain-link aperture at 32 px. The wire is DARK: galvanised steel at
@@ -22,24 +23,16 @@ function create() {
       const m1 = clamp(wire - d1 + 0.5, 0, 1)
       const m2 = clamp(wire - d2 + 0.5, 0, 1)
       const over = (x + y) % (CELL * 2) < CELL ? 1 : 0
-      // NO TENSION CABLE IN THE TILE. A 6 mm cable baked at every half tile
+      // No tension cable: a 6 mm one would repeat every half tile.
       const a = Math.max(m1, m2)
       const lit = over ? (m1 > m2 ? 1.0 : 0.62) : m2 > m1 ? 1.0 : 0.62
       px[i] = 118 * lit
       px[i + 1] = 124 * lit
       px[i + 2] = 130 * lit
-      px[i + 3] = Math.round(clamp(a, 0, 1) * 255)
+      px[i + 3] = toByte(a)
     }
   }
-  const t = new THREE.DataTexture(px, S, S, THREE.RGBAFormat)
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.colorSpace = THREE.SRGBColorSpace
-  t.magFilter = THREE.LinearFilter
-  t.minFilter = THREE.LinearMipmapLinearFilter
-  t.generateMipmaps = true
-  t.anisotropy = 16
-  t.needsUpdate = true
-  return t
+  return dataToTexture(px, S, THREE.SRGBColorSpace, 16)
 }
 
 export const chainLink = defineTexture({ ...textures.chainLink, create })

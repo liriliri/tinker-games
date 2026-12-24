@@ -6,6 +6,8 @@ import { clamp, fbm, smoothstep } from '../../lib/math'
 import {
   dataToTexture,
   heightToNormalData,
+  writeGray,
+  writeRgba,
   type SurfaceMaps,
 } from '../../lib/textures/texture'
 
@@ -46,17 +48,17 @@ function create({ size = 256 }: TextureOptions = {}): SurfaceMaps {
       b *= 1 - pore * 0.1
 
       const pixel = index * 4
-      albedo[pixel] = Math.round(clamp(r, 0, 1) * 255)
-      albedo[pixel + 1] = Math.round(clamp(g, 0, 1) * 255)
-      albedo[pixel + 2] = Math.round(clamp(b, 0, 1) * 255)
-      albedo[pixel + 3] = 255
+      writeRgba(
+        albedo,
+        pixel,
+        Math.round(clamp(r, 0, 1) * 255),
+        Math.round(clamp(g, 0, 1) * 255),
+        Math.round(clamp(b, 0, 1) * 255),
+      )
 
       const roughness = 0.88 + (mid - 0.5) * 0.06 + pore * 0.04
       const rb = Math.round(clamp(roughness, 0, 1) * 255)
-      rough[pixel] = rb
-      rough[pixel + 1] = rb
-      rough[pixel + 2] = rb
-      rough[pixel + 3] = 255
+      writeGray(rough, pixel, rb)
     }
   }
 

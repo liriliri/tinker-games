@@ -1,70 +1,11 @@
 import textures from './textures'
 import type { CachedSurfaceOptions } from '../types'
 import { clamp, lerp, smoothstep } from '../../lib/math'
-import { valueNoise, makeRng, type FbmOptions } from '../../lib/textures/noise'
+import { createFbm, makeRng } from '../../lib/textures/noise'
 import {
   bakeSurfacePixels,
   defineSurfaceTexture,
 } from '../../lib/textures/surface'
-
-// Pre-planned noise. `noise.ts`'s `seamlessFbm`/`worley` build a TEMPLATE-STRING cache key
-// on every call: at 2048^2 the asphalt bake makes ~50 M throwaway strings and
-// spends 3.1 s in the garbage collector instead of ~0.9 s of arithmetic.
-
-const _latPlan = new Map<number, Float32Array>()
-
-function latticeFor(n: number, seed: number): Float32Array {
-  const k = n * 131071 + seed
-  let l = _latPlan.get(k)
-  if (!l) {
-    const r = makeRng(seed)
-    l = new Float32Array(n * n)
-    for (let i = 0; i < l.length; i++) l[i] = r()
-    _latPlan.set(k, l)
-  }
-  return l
-}
-
-interface FbmPlan {
-  ls: Float32Array[]
-  ns: number[]
-  amps: number[]
-  inv: number
-}
-
-function fbmPlan({
-  freq = 8,
-  octaves = 5,
-  gain = 0.5,
-  lacunarity = 2,
-  seed = 1,
-}: FbmOptions = {}): FbmPlan {
-  const ls: Float32Array[] = []
-  const ns: number[] = []
-  const amps: number[] = []
-  let amp = 1
-  let norm = 0
-  let f = freq
-  for (let o = 0; o < octaves; o++) {
-    const n = Math.max(2, Math.round(f))
-    ns.push(n)
-    ls.push(latticeFor(n, seed + o * 7919))
-    amps.push(amp)
-    norm += amp
-    amp *= gain
-    f *= lacunarity
-  }
-  return { ls, ns, amps, inv: 1 / norm }
-}
-
-function fbmAt(p: FbmPlan, x: number, y: number): number {
-  let sum = 0
-  for (let o = 0; o < p.ns.length; o++) {
-    const n = p.ns[o]
-    sum += p.amps[o] * valueNoise(p.ls[o], n, x * n, y * n)
-  }
-  return sum * p.inv
-}
 
 const _chipPlan = new Map<number, Float32Array>()
 
@@ -98,10 +39,14 @@ function chipAt(
   let best = 1e9
   let bi = 2
   for (let dy = -1; dy <= 1; dy++) {
-    const gy = (((cy + dy) % cells) + cells) % cells
+    let gy = cy + dy
+    if (gy < 0) gy += cells
+    else if (gy === cells) gy = 0
     const row = gy * cells
     for (let dx = -1; dx <= 1; dx++) {
-      const gx = (((cx + dx) % cells) + cells) % cells
+      let gx = cx + dx
+      if (gx < 0) gx += cells
+      else if (gx === cells) gx = 0
       const i = (row + gx) * 4
       const px = (cx + dx + pts[i]) / cells - x
       const py = (cy + dy + pts[i + 1]) / cells - y
@@ -150,9 +95,9 @@ function bake(size: number, wear: number, coarse: number) {
   const cellsF = Math.max(10, Math.round(cells * 1.618)) // 8 mm, incommensurate
   const pCoarse = chipPlan(cells, 11)
   const pFine = chipPlan(cellsF, 29)
-  const pGrit = fbmPlan({ freq: 190, octaves: 3, seed: 41 })
-  const pLay = fbmPlan({ freq: 26, octaves: 2, seed: 67 })
-  const pBind = fbmPlan({ freq: 46, octaves: 3, seed: 91 })
+  const gritAt = createFbm({ freq: 190, octaves: 3, seed: 41 })
+  const layAt = createFbm({ freq: 26, octaves: 2, seed: 67 })
+  const bindAt = createFbm({ freq: 46, octaves: 3, seed: 91 })
 
   const chipTone = (tn: number): number =>
     tn < 0.44
@@ -167,10 +112,10 @@ function bake(size: number, wear: number, coarse: number) {
     const dF = _chipB[0]
     const toneF = _chipB[1]
 
-    const grit = fbmAt(pGrit, u, v)
+    const grit = gritAt(u, v)
     // Bitumen-rich vs stone-rich pockets: 9 cm scale, above the chip pitch.
-    const bind = fbmAt(pBind, u, v)
-    const lay = fbmAt(pLay, u, v * 0.09)
+    const bind = bindAt(u, v)
+    const lay = layAt(u, v * 0.09)
 
     const topC = smoothstep(0.94, 0.42, dC)
     const topF = smoothstep(0.97, 0.52, dF) * (1 - topC * 0.85)

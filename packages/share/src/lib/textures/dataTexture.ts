@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+export { toByte } from './texture'
+
 export function dataTexture(
   px: Uint8Array,
   w: number,
@@ -21,6 +23,3 @@ export function dataTexture(
   t.needsUpdate = true
   return t
 }
-
-export const toByte = (v: number): number =>
-  Math.max(0, Math.min(255, Math.round(v * 255)))

@@ -3,6 +3,7 @@ import textures from './textures'
 import type { TextureOptions, MaskData } from '../types'
 import * as THREE from 'three'
 import { clamp, fbm, hash2 } from '../../lib/math'
+import { dataTexture, toByte } from '../../lib/textures/dataTexture'
 
 export interface WetnessOptions extends TextureOptions {
   seed?: number
@@ -49,22 +50,15 @@ function create({ size = 256, seed = 0 }: WetnessOptions = {}): MaskData {
       }
 
       const pixel = (y * size + x) * 4
-      const byte = Math.round(clamp(height, 0, 1) * 255)
+      const byte = toByte(clamp(height, 0, 1))
       data[pixel] = byte
       data[pixel + 1] = byte
       data[pixel + 2] = byte
       data[pixel + 3] = 255
     }
   }
-  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
   // Clamp — field maps to 0..1 once; no tiling outside the arena.
-  texture.wrapS = THREE.ClampToEdgeWrapping
-  texture.wrapT = THREE.ClampToEdgeWrapping
-  texture.magFilter = THREE.LinearFilter
-  texture.minFilter = THREE.LinearMipmapLinearFilter
-  texture.generateMipmaps = true
-  texture.needsUpdate = true
-  texture.colorSpace = THREE.NoColorSpace
+  const texture = dataTexture(data, size, size, THREE.NoColorSpace)
   return { texture, data, size }
 }
 

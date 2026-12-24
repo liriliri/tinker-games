@@ -1,7 +1,7 @@
 import textures from './textures'
 import type { CachedSurfaceOptions } from '../types'
 import { lerp, smoothstep } from '../../lib/math'
-import { seamlessFbm } from '../../lib/textures/noise'
+import { createFbm } from '../../lib/textures/noise'
 import {
   bakeSurfacePixels,
   defineSurfaceTexture,
@@ -13,24 +13,23 @@ export interface ConcreteOptions extends CachedSurfaceOptions {
 
 function surface(options: ConcreteOptions = {}) {
   const { size = 512, stain = 0.5 } = options
-  const mottling = { freq: 4, octaves: 4, seed: 31 }
-  const grain = { freq: 42, octaves: 3, seed: 32 }
-  const blotches = { freq: 11, octaves: 4, seed: 33 }
-  const formwork = { freq: 7, octaves: 3, seed: 35 }
-  const pores = { freq: 64, octaves: 2, seed: 37 }
-  const salt = { freq: 2, octaves: 3, seed: 38 }
+  const mottlingAt = createFbm({ freq: 4, octaves: 4, seed: 31 })
+  const grainAt = createFbm({ freq: 42, octaves: 3, seed: 32 })
+  const blotchesAt = createFbm({ freq: 11, octaves: 4, seed: 33 })
+  const formworkAt = createFbm({ freq: 7, octaves: 3, seed: 35 })
+  const poresAt = createFbm({ freq: 64, octaves: 2, seed: 37 })
+  const saltAt = createFbm({ freq: 2, octaves: 3, seed: 38 })
   return {
     key: options.key ?? `concrete:${size}:${stain}`,
     bake: () =>
       bakeSurfacePixels(size, 1, 2, (u, v, t) => {
         // Match the slab's cast surface with periodic sampling and no edge mask.
-        const base = seamlessFbm(u, v, mottling)
-        const fine = seamlessFbm(u, v, grain)
-        const blotch = seamlessFbm(u, v, blotches)
-        const form = smoothstep(0.35, 0.72, seamlessFbm(u * 3, v, formwork))
-        const pits = smoothstep(0.78, 0.92, seamlessFbm(u, v, pores)) * 0.55
-        const deposits =
-          smoothstep(0.62, 0.88, seamlessFbm(u * 4, v, salt)) * 0.35
+        const base = mottlingAt(u, v)
+        const fine = grainAt(u, v)
+        const blotch = blotchesAt(u, v)
+        const form = smoothstep(0.35, 0.72, formworkAt(u * 3, v))
+        const pits = smoothstep(0.78, 0.92, poresAt(u, v)) * 0.55
+        const deposits = smoothstep(0.62, 0.88, saltAt(u * 4, v)) * 0.35
         const dirt = smoothstep(0.45, 0.88, base) * stain * 0.4
         const tone =
           0.68 +
