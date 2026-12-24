@@ -44,6 +44,7 @@ import {
   distanceSign,
 } from '../environment/signTextures'
 import type { Environment } from '../environment'
+import { sampleTerrainHeight } from './terrain'
 export const signagePart = {
   _buildSignage(this: Environment): THREE.Group {
     const c = this.circuit
@@ -55,6 +56,7 @@ export const signagePart = {
     const drsStart = startSign()
     const distBoards = brakingDistances.map(distanceSign)
 
+    const boardWidth = (wide: boolean) => (wide ? 2.8 : 1.5)
     const groups = new Map<string, SignFace>()
     const posts: FlagPlacement[] = []
     const add = (
@@ -78,6 +80,10 @@ export const signagePart = {
       if (!g) groups.set(key, (g = { tex, wide, list: [] }))
       g.list.push({ p: _v.clone(), q })
       posts.push({ p: _v.clone(), q })
+      const halfWidth = boardWidth(wide) / 2
+      const a = _v2.set(-halfWidth, 0, 0).applyQuaternion(q).add(_v)
+      const b = _v3.set(halfWidth, 0, 0).applyQuaternion(q).add(_v)
+      this.barrierContacts.add(a.x, a.z, b.x, b.z, 0.05)
     }
 
     for (const z of c.drsZones) {
@@ -101,7 +107,7 @@ export const signagePart = {
 
     for (const [key, g] of groups) {
       const geo = new THREE.PlaneGeometry(
-        g.wide ? 2.8 : 1.5,
+        boardWidth(g.wide),
         g.wide ? 1.4 : 1.5,
       )
       geo.translate(0, g.wide ? 2.3 : 2.0, 0)
@@ -270,6 +276,60 @@ export const signagePart = {
       stack: [],
     }
     const SITES = 72
+    cabin.computeBoundingBox()
+    marquee.computeBoundingBox()
+    const footprints = {
+      cabin: cabin.boundingBox!,
+      marquee: marquee.boundingBox!,
+    }
+    const foundations: THREE.Matrix4[] = []
+    const position = new THREE.Vector3()
+    const corner = new THREE.Vector3()
+    const ground = { height: 0, grass: 0, gravel: 0 }
+    const foundation = (
+      kind: keyof typeof footprints,
+      sc: number,
+      s: number,
+    ) => {
+      const box = footprints[kind]
+      const minX = box.min.x * sc - 0.12
+      const maxX = box.max.x * sc + 0.12
+      const minZ = box.min.z * sc - 0.12
+      const maxZ = box.max.z * sc + 0.12
+      let top = -Infinity
+      let bottom = Infinity
+      for (let j = 0; j <= 4; j++) {
+        for (let i = 0; i <= 4; i++) {
+          corner
+            .set(
+              minX + ((maxX - minX) * i) / 4,
+              0,
+              minZ + ((maxZ - minZ) * j) / 4,
+            )
+            .applyQuaternion(_q)
+            .add(position)
+          const near = c.nearest(corner, s)
+          this.sampleDrivingGround(near.s, near.lateral, ground)
+          const meshY = this.terrain
+            ? sampleTerrainHeight(this.terrain, corner.x, corner.z)
+            : ground.height
+          const surface = Math.max(ground.height, meshY)
+          top = Math.max(top, surface)
+          bottom = Math.min(bottom, surface)
+        }
+      }
+      // The building stands on a horizontal plinth whose sides extend into the slope.
+      top += 0.04
+      bottom -= 0.3
+      corner
+        .set((minX + maxX) / 2, 0, (minZ + maxZ) / 2)
+        .applyQuaternion(_q)
+        .add(position)
+      corner.y = (top + bottom) / 2
+      _m.compose(corner, _q, _v2.set(maxX - minX, top - bottom, maxZ - minZ))
+      foundations.push(_m.clone())
+      position.y = top - box.min.y * sc
+    }
     const margins = { cabin: 4.5, marquee: 7, stack: 1.5 }
     for (let k = 0; k < SITES; k++) {
       const s = c.wrapS((k + 0.42) * (c.length / SITES) + (rng() - 0.5) * 60)
@@ -277,7 +337,8 @@ export const signagePart = {
       const side = rng() < 0.5 ? -1 : 1
       if (this.corr.skip[this._ci(i, side)]) continue
       const sm = c.samples[i]
-      const q = this._faceTrack(sm, side, new THREE.Quaternion())
+      const yaw = Math.atan2(sm.tangent.z * side, -sm.tangent.x * side)
+      const q = new THREE.Quaternion().setFromAxisAngle(UP, yaw)
       const basis = new THREE.Matrix4().makeRotationFromQuaternion(q)
       const b = this.corr.barrier[this._ci(i, side)]
       const roll = rng()
@@ -290,13 +351,19 @@ export const signagePart = {
         sc = 1,
       ): void => {
         const local = _v3.set(dx, 0, -out).applyMatrix4(basis)
-        _v.copy(sm.position)
+        position
+          .copy(sm.position)
           .addScaledVector(sm.right, side * b)
           .add(local)
-        if (this._inStructure(_v.x, _v.z, margins[kind] * sc)) return
-        _v.y = this._vergeY(i, side, side * (b + out)) + 0.02
+        if (this._inStructure(position.x, position.z, margins[kind] * sc))
+          return
         _q.copy(q).multiply(_qb.setFromAxisAngle(UP, extraYaw))
-        _m.compose(_v, _q, _v2.set(sc, sc, sc))
+        if (kind === 'stack') {
+          position.y = this._vergeY(i, side, side * (b + out)) + 0.02
+        } else {
+          foundation(kind, sc, s)
+        }
+        _m.compose(position, _q, _v2.set(sc, sc, sc))
         sets[kind].push(_m.clone())
       }
 
@@ -320,6 +387,25 @@ export const signagePart = {
         for (let r = 0; r < 3; r++)
           put('stack', (r - 1) * 2.9, 6.4 + rng() * 1.2, rng())
       }
+    }
+
+    if (foundations.length) {
+      const geo = assets.geometry(
+        'env/furnitureFoundation',
+        () => new THREE.BoxGeometry(1, 1, 1),
+      )
+      const material = assets.material(
+        'env/furnitureFoundation',
+        () =>
+          new THREE.MeshStandardMaterial({ color: 0x91938c, roughness: 0.94 }),
+      )
+      group.add(
+        instancedMesh(geo, material, foundations, {
+          name: 'FurnitureFoundations',
+          castShadow: true,
+          receiveShadow: true,
+        }),
+      )
     }
 
     for (const [name, geo, material = mat] of [

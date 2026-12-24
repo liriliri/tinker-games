@@ -24,7 +24,6 @@ const _dirC = new THREE.Vector3()
 const _m = new THREE.Matrix4()
 const _q = new THREE.Quaternion()
 const _basis = new THREE.Vector3()
-const _basisR = new THREE.Vector3()
 
 const CAMERA_MODES = ['highChase', 'chase', 'cockpit', 'bumper'] as const
 
@@ -34,9 +33,8 @@ const CAMERA_MODE_LOOKUP: readonly string[] = CAMERA_MODES
 
 /** Car-local mount points. Ground plane under the CoG is the origin, -Z fwd. */
 const MOUNTS = {
-  // Eye height 0.91 keeps the halo in the lower third with open road above; do
-  // not move it past z = -0.15.
-  cockpitEye: new THREE.Vector3(0.0, 0.91, -0.215),
+  // Visor eye line, below the front Halo hoop.
+  cockpitEye: new THREE.Vector3(0, 0.695, -0.18),
   // Mount the camera above the nose, clear of the body across car kits.
   bumper: new THREE.Vector3(0.0, 0.72, -2.6),
   // Chase subject anchor: y is the height the lens aims at, not the car's.
@@ -173,10 +171,6 @@ class Spring3 {
 function yawDir(yaw: number, out: THREE.Vector3): THREE.Vector3 {
   return out.set(-Math.sin(yaw), 0, -Math.cos(yaw))
 }
-function yawRight(yaw: number, out: THREE.Vector3): THREE.Vector3 {
-  return out.set(Math.cos(yaw), 0, -Math.sin(yaw))
-}
-
 class SolverState {
   ready: boolean
   yaw: SpringAngle
@@ -187,7 +181,7 @@ class SolverState {
   lookS: Spring3
   head: Spring3
   prevYaw: number
-  prevLook: THREE.Vector3
+  prevCarPosition: THREE.Vector3
 
   constructor(fov: number) {
     this.ready = false
@@ -199,7 +193,7 @@ class SolverState {
     this.lookS = new Spring3()
     this.head = new Spring3()
     this.prevYaw = 0
-    this.prevLook = new THREE.Vector3()
+    this.prevCarPosition = new THREE.Vector3()
   }
 }
 
@@ -316,32 +310,26 @@ export class CameraRig {
     }
 
     this.cockpit = {
-      // 52 deg vertical (~82 deg horizontal): at 62 deg the front tyres subtend
-      // 29 deg each at 1.4 m and fill the frame.
-      fov: 52,
-      fovSpeed: 6,
-      // rad; negative pitches DOWN and moves the interior UP. -0.088 keeps the
-      // dash bottom row on-screen at 21:9.
-      pitch: -0.088,
+      fov: 60,
+      fovSpeed: 4,
+      pitch: -0.04,
       visor: 1.0, // 0..1 helmet-aperture strength at frame top
       interior: true,
-      // Corner-look gain: 0.24 turns the head ~8 deg; more pushes the outside
-      // mirror out of frame.
-      lookInto: 0.24,
+      // Keep the view ahead while letting the driver glance into a bend.
+      lookInto: 0.15,
     }
     this.interior = null
 
     this.chase = {
       back: 5.95,
       backSpeed: 0.85, // metres behind at speed
-      height: 0.88,
+      height: 1.13,
       heightSpeed: 0.24, // metres above road at speed
       fov: 33.0,
       fovSpeed: 3.0, // vertical degrees; 36.0 flat out
       lookAhead: 0.13,
       lookAheadSpeed: 0.11, // yaw only
       swing: 0.145, // rad of follow-yaw lag allowed
-      outside: 0.45, // metres of cross-corner offset
       rollPerG: 0.0155,
       // Vertical framing as fractions of frame height from the top.
       horizon: 0.325, // target horizon
@@ -378,7 +366,7 @@ export class CameraRig {
   }
 
   follow(target: FollowTarget): this {
-    if (this.target?.driver) this.target.driver.visible = true
+    if (this.target?.driver) this.target.driver.helmet.visible = true
     this.target = target
     return this
   }
@@ -391,6 +379,8 @@ export class CameraRig {
     this.mode = next
     if (
       instant ||
+      this.mode === 'cockpit' ||
+      this.prevMode === 'cockpit' ||
       this.transitionTime <= 0 ||
       !this._states.has(this.prevMode)
     ) {
@@ -470,16 +460,12 @@ export class CameraRig {
   // circuit's existing scene root.
   _updateInterior(t: FollowTarget, dt: number): void {
     const K = this.cockpit
-    const wIn =
-      this.mode === 'cockpit' ? (this._blend < 1 ? this._blend : 1) : 0
-    const wOut =
-      this.prevMode === 'cockpit' && this._blend < 1 ? 1 - this._blend : 0
-    const w = this.lookBack ? 0 : Math.max(wIn, wOut)
-
-    const driver = this.target?.driver
-    if (driver) driver.visible = !K.interior || w <= 0.001
-    if (!K.interior || w <= 0.001) {
+    const inCockpit = this.mode === 'cockpit' && !this.lookBack
+    const driver = t.driver
+    if (driver) driver.helmet.visible = !inCockpit
+    if (!K.interior || !inCockpit) {
       if (this.interior) {
+        this.interior.bindDriver()
         this.interior.group.visible = false
         this.interior.visor.visible = false
       }
@@ -497,13 +483,11 @@ export class CameraRig {
     }
     const it = this.interior
     it.group.visible = true
-    it.setEye(this.mounts.cockpitEye)
-    // Steering before pose: `pose()` forces `updateMatrixWorld`, so the wheel
-    // angle must already be in its matrix.
-    it.update(dt, t.telemetry, t.telemetry ? t.telemetry.steer : 0)
+    it.bindDriver(driver)
+    it.update(dt, t.telemetry)
     it.pose(t.position, t.quaternion)
     this.camera.updateMatrixWorld(true)
-    it.poseVisor(this.camera, K.visor * w)
+    it.poseVisor(this.camera, K.visor)
     // Render mirrors here so the live pass fills the target before the frame
     // samples it.
     if (this._scene) it.renderMirror(this._scene, t.position, t.quaternion)
@@ -511,7 +495,7 @@ export class CameraRig {
 
   /** Release the cockpit prop; the rig owns no other GPU resources. */
   dispose(): this {
-    if (this.target?.driver) this.target.driver.visible = true
+    if (this.target?.driver) this.target.driver.helmet.visible = true
     if (this.interior) {
       this.interior.group.removeFromParent()
       this.interior.visor.removeFromParent()
@@ -646,7 +630,6 @@ export class CameraRig {
 
     const basisYaw = st.yaw.x + st.aux.x * 0.55
     yawDir(st.yaw.x, _basis)
-    yawRight(st.yaw.x, _basisR)
 
     // --- placement ---
     const back = C.back + speedN * C.backSpeed
@@ -668,10 +651,6 @@ export class CameraRig {
       }
     }
     _pos.set(_tmp.x, baseY + height, _tmp.z)
-    // Cross-corner offset pushes the lens toward the INSIDE of the turn and
-    // aims back at the car, shifting the focus of expansion by atan(offset /
-    // back): 0.45 m over a 6.4 m boom puts it 77 px off-axis.
-    _pos.addScaledVector(_basisR, clamp(kA * 260, -C.outside, C.outside))
     // Pitch slightly with the road so a crest does not aim at the sky; the aim
     // solver already holds the horizon.
     _pos.y += clamp(-this._carPitch, -0.35, 0.35) * back * 0.16
@@ -679,11 +658,12 @@ export class CameraRig {
     // Residual spring: soft vertically (heave over kerbs), stiff horizontally.
     if (first) st.body.set(_pos)
     else {
-      _tmp2.copy(_pos).sub(st.prevLook) // prevLook temporarily holds desired pos
-      _tmp2.divideScalar(dt)
+      // Feed forward the car's motion. Changes in the mount and sampled
+      // road height should pass through the spring.
+      _tmp2.copy(t.position).sub(st.prevCarPosition).divideScalar(dt)
       st.body.step(_pos, 260, 46, dt, _tmp2)
     }
-    st.prevLook.copy(_pos)
+    st.prevCarPosition.copy(t.position)
     out.pos.copy(st.body.x)
 
     // --- lens ---
@@ -832,8 +812,7 @@ export class CameraRig {
         0.46,
       )
       yawOff = first ? st.aux.set(want) : st.aux.step(want, 26, dt, 0, 1)
-      // A real cockpit is pitched down: rim, dash and gloves sit 20–35 deg
-      // below the eyeline.
+      // The eye is below the front hoop, with only a slight downward bias.
       pitchOff = K.pitch
       // Drivers keep their eyes level: counter-roll most of the chassis roll,
       // then add a little lateral-g head tilt.

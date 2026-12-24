@@ -18,7 +18,11 @@ import {
   pitBlanketMaterial,
 } from 'tinker-share/models/environments/pitlane/tyreBlanket'
 import { pitKitMaterial } from 'tinker-share/models/environments/pitlane/share/materials'
-import { startGantry } from 'tinker-share/models/environments/trackside/startGantry'
+import {
+  gantryFooting,
+  gantryFootingX,
+  startGantry,
+} from 'tinker-share/models/environments/trackside/startGantry'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { trackAsphalt } from '../../textures/surfaceOptions'
 import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
@@ -505,6 +509,25 @@ export const pitlanePart = {
       mount.quaternion.setFromRotationMatrix(
         _m2.makeBasis(sm.right, UP, _fb.crossVectors(sm.right, UP)),
       )
+      for (const side of [-1, 1]) {
+        const x = gantryFootingX(span, side)
+        const halfWidth = gantryFooting.width / 2
+        const halfDepth = gantryFooting.depth / 2
+        const corners = [
+          [x - halfWidth, -halfDepth],
+          [x + halfWidth, -halfDepth],
+          [x + halfWidth, halfDepth],
+          [x - halfWidth, halfDepth],
+        ].map(([localX, localZ]) =>
+          new THREE.Vector3(localX, 0, localZ)
+            .applyQuaternion(mount.quaternion)
+            .add(mount.position),
+        )
+        for (const [i, a] of corners.entries()) {
+          const b = corners[(i + 1) % corners.length]
+          this.barrierContacts.add(a.x, a.z, b.x, b.z)
+        }
+      }
       const banner = new THREE.Mesh(bannerGeo, bannerMat)
       banner.position.y = 11.3
       mount.add(banner)

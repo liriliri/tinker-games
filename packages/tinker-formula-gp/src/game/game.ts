@@ -710,7 +710,6 @@ export class Engine {
 
   _worldChunks: WorldChunk[]
   /** Latched by the first manual shift. */
-  _manualGearbox: boolean
   /** `?fogk=` extinction scale. */
   _fogK: number | undefined
   /** `?fogh=` aerosol scale height. */
@@ -753,7 +752,6 @@ export class Engine {
 
     this.fog = null
     this._worldChunks = []
-    this._manualGearbox = false
     this._fogK = undefined
     this._fogH = undefined
     this._raf = null
@@ -874,7 +872,7 @@ export class Engine {
       quaternion: this.player.model.group.quaternion,
       speed: 0,
       telemetry: this.player.vehicle.telemetry,
-      driver: this.player.model.driver.root,
+      driver: this.player.model.driver,
     }
     this.rig.follow(this._target)
 
@@ -960,8 +958,7 @@ export class Engine {
     this.selectedLivery = livery
     this._target.position = this.player.model.group.position
     this._target.quaternion = this.player.model.group.quaternion
-    this._target.driver = this.player.model.driver.root
-    this._manualGearbox = false
+    this._target.driver = this.player.model.driver
     this._camCut = true
   }
 
@@ -984,7 +981,6 @@ export class Engine {
       this._camCut = true
       this.particles.reset()
       // A reset hands the gearbox back to the auto box so the driver is never left holding a manually selected gear.
-      this._manualGearbox = false
     })
     const kick = () => this.audio.resume()
     window.addEventListener('pointerdown', kick, {
@@ -1039,15 +1035,13 @@ export class Engine {
     const t0 = performance.now()
 
     this.field.savePoses()
-    this.input.update(dt)
     const player = this.player.vehicle
+    this.input.update(dt, player.speed)
 
     // The session owns the grid until lights out; keep polling input so held pedals work on release.
     const staged = this.session.staging
     if (!staged) {
       const s = this.input.state
-      const { shiftUp, shiftDown } = this.input.actions
-      if (shiftUp || shiftDown) this._manualGearbox = true
 
       player.setPlayerControls(
         {
@@ -1056,11 +1050,9 @@ export class Engine {
           brake: s.brake,
           drs: s.drs,
           ers: s.ers,
-          autoGearbox: !this._manualGearbox,
-          shiftUp,
-          shiftDown,
         },
         dt,
+        s.brakeHeld,
       )
       player.drsActive = s.drs && player.drsAvailable
     }

@@ -62,6 +62,46 @@ import type { Environment } from '../environment'
 const PIT_FENCE_SETBACK = 40 // distance beyond the racing surface, behind the garages
 const PIT_FENCE_TAPER = 70
 
+const TECPRO_INSET = 0.56
+const TYRE_INSET = 0.56
+const TYRE_ROW_SPACING = 0.74
+const _railNext = new THREE.Vector3()
+
+/** Align a module to the same segment as the rail, including changes in setback. */
+function placeBarrierModule(
+  env: Environment,
+  i: number,
+  side: number,
+  along: number,
+  inset: number,
+): void {
+  const c = env.circuit
+  const direction = along < 0 ? -1 : 1
+  const j = (i + direction + c.samples.length) % c.samples.length
+  const a = c.samples[i]
+  const b = c.samples[j]
+  const latA = side * env._outerBarrierWidth(i, side)
+  const latB = side * env._outerBarrierWidth(j, side)
+  _v.copy(a.position).addScaledVector(a.right, latA)
+  _railNext.copy(b.position).addScaledVector(b.right, latB)
+  const dx = (_railNext.x - _v.x) * direction
+  const dz = (_railNext.z - _v.z) * direction
+  const length = Math.hypot(dx, dz)
+  const t = Math.min(1, Math.abs(along) / c.step)
+  _v.lerp(_railNext, t)
+  _v.x += (dz / length) * side * inset
+  _v.z -= (dx / length) * side * inset
+  _v.y = lerp(env._vergeY(i, side, latA), env._vergeY(j, side, latB), t)
+  _q.setFromAxisAngle(UP, Math.atan2(dz * side, -dx * side))
+}
+
+function barrierFaceOffset(type: number): number {
+  // The collision edge already has 18 cm of padding.
+  if (type === TYRES) return TYRE_INSET + TYRE_ROW_SPACING + 0.25
+  if (type === TECPRO) return TECPRO_INSET + 0.11
+  return 0
+}
+
 export const tracksidePart = {
   _outerBarrierWidth(this: Environment, i: number, side: number): number {
     const c = this.circuit
@@ -314,8 +354,8 @@ export const tracksidePart = {
         for (let i = 1; i < rows.length; i++) {
           const a = rows[i - 1]
           const b = rows[i]
-          const aOffset = a.type === TYRES ? -1.4 * side : 0
-          const bOffset = b.type === TYRES ? -1.4 * side : 0
+          const aOffset = -side * barrierFaceOffset(a.type)
+          const bOffset = -side * barrierFaceOffset(b.type)
           this.barrierContacts.add(
             a.p.x + a.r.x * aOffset,
             a.p.z + a.r.z * aOffset,
@@ -412,8 +452,7 @@ export const tracksidePart = {
               block++
             ) {
               tec.push({
-                p: row.p,
-                sm: c.samples[row.i],
+                i: row.i,
                 side,
                 k: block,
                 along: block * TECPRO_BLOCK_PITCH - sArc,
@@ -534,11 +573,7 @@ export const tracksidePart = {
     const rng = makeRng(hashSeed('tecpro'))
     for (let i = 0; i < list.length; i++) {
       const o = list[i]
-      this._faceTrack(o.sm, o.side, _q)
-      _q.multiply(_qb.setFromAxisAngle(UP, (rng() - 0.5) * 0.015))
-      _v.copy(o.p)
-        .addScaledVector(o.sm.right, -o.side * (0.44 + (rng() - 0.5) * 0.055))
-        .addScaledVector(o.sm.tangent, o.along)
+      placeBarrierModule(this, o.i, o.side, o.along, TECPRO_INSET)
       _m.compose(_v, _q, _one)
       inst.setMatrixAt(i, _m)
       // Each block is sun-bleached by its own amount; colour runs in ~6 m batches
@@ -577,27 +612,31 @@ export const tracksidePart = {
       for (let i = 0; i < n; i++) {
         const ix = this._ci(i, side)
         if (this.corr.type[ix] !== TYRES) continue
-        const sm = c.samples[i]
-        const lat = side * this.corr.barrier[ix]
-        _v.copy(sm.position).addScaledVector(sm.right, lat)
-        _v.y = this._vergeY(i, side, lat)
-        const p = _v.clone()
-        this._faceTrack(sm, side, _q)
         // A tyre wall is stacks touching, so fill each sample step end to end:
         // `nPer` rounds `c.step / 0.76`, about 3 stacks per 2 m.
         const nPer = Math.max(1, Math.round(c.step / 0.76))
         for (let t = 0; t < nPer; t++) {
           const along = (t - (nPer - 1) / 2) * (c.step / nPer)
           for (let row = 0; row < 2; row++) {
-            _v.copy(p)
-              .addScaledVector(sm.right, -side * (0.44 + row * 0.74))
-              .addScaledVector(sm.tangent, along + (row ? 0.38 : 0))
+            placeBarrierModule(
+              this,
+              i,
+              side,
+              along + (row ? 0.38 : 0),
+              TYRE_INSET + row * TYRE_ROW_SPACING,
+            )
             _m.compose(_v, _q, _one)
             stacks.push(_m.clone())
           }
-          _v.copy(p)
-            .addScaledVector(sm.right, -side * 0.44)
-            .addScaledVector(sm.tangent, along)
+          placeBarrierModule(
+            this,
+            i,
+            side,
+            along,
+            TYRE_INSET + TYRE_ROW_SPACING,
+          )
+          // The belt mesh sits on local -Z. Turn it toward the racing surface.
+          _q.multiply(_qb.setFromAxisAngle(UP, Math.PI))
           _m.compose(_v, _q, _one)
           belts.push(_m.clone())
           _col.setHex(

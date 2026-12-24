@@ -264,12 +264,27 @@ export const standsPart = {
         envMapIntensity: 0.3,
       })
     })
-    // Pick two fixed stands, so the big screens do not silently move them.
     const screenSpots = [this._stands[11], this._stands[24]].filter(Boolean)
+    const screenRadius = 7.5 // Covers the frame, panel and support legs in XZ.
+    const c = this.circuit
+    const clearance = (c.halfWidth + screenRadius + 1 + c.step / 2) ** 2
     for (const st of screenSpots) {
+      let placed = false
+      // Start in front of the stand, then move toward it until the whole
+      // screen clears the racing surface, including any nearby track section.
+      for (let setback = 26; setback >= 10; setback -= 2) {
+        _v.copy(st.p).addScaledVector(st.sm.right, -st.side * setback)
+        if (this._inStructure(_v.x, _v.z, screenRadius)) continue
+        const overTrack = c.samples.some(
+          ({ position }) =>
+            (position.x - _v.x) ** 2 + (position.z - _v.z) ** 2 < clearance,
+        )
+        if (overTrack) continue
+        placed = true
+        break
+      }
+      if (!placed) continue
       const q = this._faceTrack(st.sm, st.side, new THREE.Quaternion())
-      _v.copy(st.p).addScaledVector(st.sm.right, -st.side * 26)
-      if (this._inStructure(_v.x, _v.z, 7.5)) continue
       _v.y = this.terrainHeightAt(_v.x, _v.z) + 6.4
       const frame = new THREE.Mesh(screenGeo, screenMat)
       frame.position.copy(_v)

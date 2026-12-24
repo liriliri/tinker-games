@@ -1,7 +1,7 @@
 /** Vehicle dynamics: planar surge/sway/yaw body over a heave/pitch/roll sprung mass, with Pacejka combined-slip tyres, ground-effect aero, a fuel-limited V6 hybrid, LSD and brakes. Frame: F = (-sin psi, 0, -cos psi), R = (cos psi, 0, -sin psi); u runs along F, v along R, yaw rate r > 0 turns LEFT, steer delta > 0 turns RIGHT, wheels are always [FL, FR, RL, RR], and `position` is the model origin while dynamics run at the real CG `cgBehind` metres behind it (45/55 split). */
 
 import * as THREE from 'three'
-import { clamp, lerp } from 'tinker-share/lib/math'
+import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 
 interface PacejkaConfig {
@@ -10,7 +10,7 @@ interface PacejkaConfig {
   E: number
 }
 
-export interface AssistsConfig {
+interface AssistsConfig {
   traction: number
   abs: number
   stability: number
@@ -167,9 +167,6 @@ interface VehicleControls {
   brake: number
   drs: boolean
   ers: boolean
-  shiftUp: boolean
-  shiftDown: boolean
-  autoGearbox: boolean
 }
 
 const NEUTRAL_CONTROLS: VehicleControls = {
@@ -178,9 +175,6 @@ const NEUTRAL_CONTROLS: VehicleControls = {
   brake: 0,
   drs: false,
   ers: false,
-  shiftUp: false,
-  shiftDown: false,
-  autoGearbox: true,
 }
 
 interface VehicleWake {
@@ -228,6 +222,7 @@ export interface VehicleCircuit {
 }
 
 interface VehicleOptions {
+  player?: boolean
   circuit?: VehicleCircuit | null
   config?: VehicleConfigInput
   groundProbe?: VehicleGroundProbe
@@ -295,8 +290,8 @@ const G = 9.81
 function perWheel(front: number, rear: number): number[] {
   return [front, front, rear, rear]
 }
-const PLAYER_STEER_LATERAL_ACCEL = 22 // m/s², reference for the steering envelope
-const PLAYER_STEER_UNDERSTEER = 0.00065 // s²/m, allowance for tyre slip
+const PLAYER_STEER_LATERAL_ACCEL = 17 // m/s², reference for the steering envelope
+const PLAYER_STEER_UNDERSTEER = 0.0004 // s²/m, allowance for tyre slip
 
 const DEFAULT_CONFIG: VehicleConfig = {
   // ---- mass and geometry ----
@@ -428,8 +423,8 @@ const DEFAULT_CONFIG: VehicleConfig = {
   kerbWidth: 1.15,
   kerbGrip: 0.86,
   runoffGrip: 0.88,
-  gravelGrip: 0.46,
-  grassGrip: 0.44,
+  gravelGrip: 0.59,
+  grassGrip: 0.62,
   roadRoughness: 1.0, // scales the baked bump profile
 
   // ---- what the AI is allowed to BELIEVE about this car ----
@@ -686,6 +681,7 @@ export class Vehicle {
   onTrack = true
   airborne = false
 
+  private readonly player: boolean
   private readonly groundProbe?: VehicleGroundProbe
   private readonly groundWheels = Array.from({ length: 4 }, () => ({
     height: 0,
@@ -701,7 +697,9 @@ export class Vehicle {
   _mfLong: MfCalibration
   _shiftTimer = 0
   _shiftLock = 0
+  private brakeHeld = false
   private reverseHold = 0
+  private reverseStopping = false
   _tcCut = 0
   _absRelease = [0, 0, 0, 0]
   _lastS = 0
@@ -722,14 +720,19 @@ export class Vehicle {
   _halfWidth: number | undefined = undefined
   _kerbFade = 0
 
-  constructor({ circuit, config = {}, groundProbe }: VehicleOptions = {}) {
+  constructor({
+    circuit,
+    config = {},
+    groundProbe,
+    player = false,
+  }: VehicleOptions = {}) {
+    this.player = player
     this.groundProbe = groundProbe
     this.circuit = circuit
     this.cfg = { ...DEFAULT_CONFIG, ...config } as VehicleConfig
-    this.cfg.assists = {
-      ...DEFAULT_CONFIG.assists,
-      ...(config.assists ?? {}),
-    }
+    this.cfg.assists = player
+      ? { traction: 0, abs: 0, stability: 0 }
+      : { ...DEFAULT_CONFIG.assists, ...config.assists }
     this._deriveGeometry()
 
     this.position = new THREE.Vector3() // model origin, world
@@ -798,8 +801,11 @@ export class Vehicle {
     this._lastS = this.trackS
     this.trackLateral = lateral
     this.setControls(NEUTRAL_CONTROLS)
-    this.wheelSurface.fill('track')
+    this.brakeHeld = false
     this.reverseHold = 0
+    this.reverseStopping = false
+    this.wheelSurface.fill('track')
+    this.surfaceGrip.fill(1)
 
     this.heave = 0
     this.heaveVel = 0
@@ -845,46 +851,79 @@ export class Vehicle {
     Object.assign(this.controls, c)
   }
 
-  setPlayerControls(controls: VehicleControls, dt: number): void {
-    this.setControls(controls)
+  setPlayerControls(
+    controls: VehicleControls,
+    dt: number,
+    brakeHeld: boolean,
+  ): void {
     const speed = this.speed
-    const speedSquared = speed * speed
-    // Convert a lateral-acceleration target into a road-wheel angle; the wheelbase term keeps full lock available at low speed.
-    const playerLock = Math.atan(
-      PLAYER_STEER_LATERAL_ACCEL *
-        (this.cfg.wheelbase / Math.max(1, speedSquared) +
-          PLAYER_STEER_UNDERSTEER),
-    )
     const lock = this.steerLock(speed)
-    if (playerLock < lock) this.controls.steer *= playerLock / lock
-    const { autoGearbox, throttle, brake } = controls
-    if (!autoGearbox) {
+    const previous = this.controls.steer * lock
+    // Give slow corners more lock and response, then blend back into the
+    // high-speed envelope so steering stays progressive under braking.
+    const roadSpeed = Math.max(1, speed)
+    const frontGrip = Math.min(this.surfaceGrip[0], this.surfaceGrip[1])
+    const pavedGrip = smoothstep(
+      Math.max(this.cfg.grassGrip, this.cfg.gravelGrip),
+      1,
+      frontGrip,
+    )
+    const slowCorner = (1 - smoothstep(10, 28, roadSpeed)) * pavedGrip
+    const corneringRate = lerp(0.72, 1.15, slowCorner)
+    const lateralAccel = Math.min(
+      PLAYER_STEER_LATERAL_ACCEL,
+      roadSpeed * corneringRate,
+    )
+    const playerLock = Math.min(
+      lock,
+      Math.atan(
+        lateralAccel *
+          (this.cfg.wheelbase / (roadSpeed * roadSpeed) +
+            PLAYER_STEER_UNDERSTEER),
+      ),
+    )
+    const brakeReduction = lerp(0.25, 0.08, slowCorner)
+    const target =
+      controls.steer * playerLock * (1 - brakeReduction * controls.brake)
+    const rate = 0.35 + playerLock * 2 + slowCorner * 0.3
+    const angle = previous + clamp(target - previous, -rate * dt, rate * dt)
+    this.setControls(controls)
+    this.controls.steer = angle / lock
+
+    const brakePressed = brakeHeld && !this.brakeHeld
+    this.brakeHeld = brakeHeld
+    const stopped = speed <= 0.5
+    const forwardRequested = controls.throttle > 0.05
+    if (this.gear > 0) {
+      if (!stopped || !brakeHeld || forwardRequested) {
+        this.reverseHold = 0
+        return
+      }
+      // A press during forward movement remains a brake input through the stop.
+      if (!brakePressed && this.reverseHold === 0) return
+      this.reverseHold += dt
+      if (this.reverseHold < 0.3) return
       this.reverseHold = 0
+      this._engageGear(-1)
+    }
+
+    this.reverseStopping ||= !brakeHeld || forwardRequested
+    if (this.reverseStopping) {
+      if (stopped) {
+        // Finish the stop before releasing the brake on an uphill verge.
+        this.u = 0
+        this._engageGear(1)
+        this.reverseStopping = false
+        if (!brakeHeld) this.controls.brake = 0
+      } else {
+        this.controls.throttle = 0
+        this.controls.brake = 1
+      }
       return
     }
 
-    const stopped = speed <= 0.5
-    if (this.gear > 0) {
-      this.reverseHold =
-        stopped && brake > 0.15 && throttle < 0.05 ? this.reverseHold + dt : 0
-      if (this.reverseHold < 0.3) return
-      this._engageGear(-1)
-      this.reverseHold = 0
-    }
-
-    if (throttle > 0.05 && brake < 0.05 && stopped) {
-      this._engageGear(1)
-    } else if (throttle > 0.05) {
-      this.controls.throttle = 0
-      this.controls.brake = Math.max(throttle, brake)
-    } else {
-      this.controls.throttle = brake
-      this.controls.brake = 0
-    }
-  }
-
-  setAssists(a: Partial<AssistsConfig>): void {
-    Object.assign(this.cfg.assists, a)
+    this.controls.throttle = controls.brake
+    this.controls.brake = 0
   }
 
   get speed(): number {
@@ -897,7 +936,8 @@ export class Vehicle {
   steerLock(speed: number): number {
     const cfg = this.cfg
     const speedFactor = 1 - cfg.steerSpeedFalloff * clamp(speed / 85, 0, 1)
-    return cfg.maxSteerAngle * speedFactor
+    const parkingLock = this.player ? 0.065 * (1 - smoothstep(8, 20, speed)) : 0
+    return cfg.maxSteerAngle * speedFactor + parkingLock
   }
 
   steerAngle(): number {
@@ -914,7 +954,7 @@ export class Vehicle {
     this._beginStep()
     this.sampleGround()
     for (let i = 0; i < n; i++) this._substep(h)
-    this._endStep(dt)
+    this.syncTrackPose()
   }
 
   _beginStep(): void {
@@ -1123,7 +1163,7 @@ export class Vehicle {
 
       let st = 0
       if (front) {
-        const inner = Math.sign(bx) === Math.sign(delta) ? -1 : 1
+        const inner = Math.sign(bx) === Math.sign(delta) ? 1 : -1
         st =
           delta * (1 + cfg.ackermann * inner * clamp(Math.abs(delta) * 4, 0, 1))
         st += cfg.toeFront * Math.sign(bx)
@@ -1168,7 +1208,19 @@ export class Vehicle {
         const nx = kappa / cfg.peakSlipRatio
         const ny = tanA / cfg.peakSlipAngle
         const rho = Math.hypot(nx, ny)
-        if (rho > 1e-6) {
+        if (this.player) {
+          // Give longitudinal and lateral slip their own force curves before
+          // sharing the grip budget. Power application should progressively
+          // reduce lateral grip instead of flattening the rear cornering
+          // stiffness as soon as driven-wheel slip builds.
+          const longForce = Math.sign(nx) * mf(Math.abs(nx), this._mfLong)
+          const lateralForce = Math.tanh(tanA / (front ? 0.075 : 0.05))
+          const budget =
+            (mu * Fz) / Math.max(1, Math.hypot(longForce, lateralForce))
+          const sliding = clamp((Math.abs(kappa) - 0.2) / 0.8, 0, 1)
+          fx = longForce * budget * cfg.muLongBonus
+          fy = -lateralForce * budget * (1 - 0.75 * sliding)
+        } else if (rho > 1e-6) {
           const share = mf(rho, this._mfLong)
           const wx = nx / rho,
             wy = ny / rho
@@ -1528,32 +1580,20 @@ export class Vehicle {
 
     this._shiftTimer = Math.max(0, this._shiftTimer - h)
     this._shiftLock = Math.max(0, this._shiftLock - h)
-    if (this.controls.autoGearbox && !reversing) {
-      if (this._shiftLock === 0) {
-        const roadRpm = this._roadRpm()
-        if (roadRpm > cfg.shiftRpm && this.gear < cfg.gearRatios.length)
-          this._shift(1)
-        else if (this.gear > 1) {
-          const lower =
-            cfg.gearRatios[this.gear - 2] / cfg.gearRatios[this.gear - 1]
-          if (
-            roadRpm * lower < cfg.shiftRpm * 0.94 &&
-            roadRpm < cfg.shiftRpm * 0.7
-          )
-            this._shift(-1)
-        }
+    if (!reversing && this._shiftLock === 0) {
+      const roadRpm = this._roadRpm()
+      if (roadRpm > cfg.shiftRpm && this.gear < cfg.gearRatios.length) {
+        this._engageGear(this.gear + 1)
+      } else if (this.gear > 1) {
+        const lower =
+          cfg.gearRatios[this.gear - 2] / cfg.gearRatios[this.gear - 1]
+        if (
+          roadRpm * lower < cfg.shiftRpm * 0.94 &&
+          roadRpm < cfg.shiftRpm * 0.7
+        )
+          this._engageGear(this.gear - 1)
       }
-    } else {
-      if (
-        this.controls.shiftUp &&
-        this.gear < cfg.gearRatios.length &&
-        this._shiftLock === 0
-      )
-        this._shift(1)
-      if (this.controls.shiftDown && this.gear > 0 && this._shiftLock === 0)
-        this._shift(-1)
     }
-    this.controls.shiftUp = this.controls.shiftDown = false
 
     const spool = throttle > 0.15 && this.rpm > 6000
     const tau = this._ersDeploying ? cfg.turboAntiLag : cfg.turboLag
@@ -1630,18 +1670,28 @@ export class Vehicle {
     } else this._tcCut = 0
 
     const crank = ice * (1 - this._tcCut * 0.97)
-    return crank * ratio * cfg.driveEfficiency * clutch
+    const wheelTorque = crank * ratio * cfg.driveEfficiency * clutch
+    if (!this.player || crank <= 0) return wheelTorque
+
+    // Limit the short gears' torque multiplication. This pedal map uses
+    // road speed, pedal position and surface type, so it cannot correct wheelspin.
+    const speedFactor = clamp(Math.abs(this.u) / 65, 0, 1) ** 2
+    const rearLooseSurface = Math.max(
+      this._looseSurface(2),
+      this._looseSurface(3),
+    )
+    const torqueLimit =
+      lerp(1300, 4000, speedFactor) * throttle * lerp(1, 0.4, rearLooseSurface)
+    return clamp(wheelTorque, -torqueLimit, torqueLimit)
   }
 
-  _shift(dir: number): void {
-    const changesDirection =
-      (this.gear === 1 && dir < 0) || (this.gear < 0 && dir > 0)
-    if (changesDirection && (this.speed > 0.5 || this.controls.throttle > 0.05))
-      return
-    const next = changesDirection
-      ? -this.gear
-      : clamp(this.gear + dir, -1, this.cfg.gearRatios.length)
-    if (next !== this.gear) this._engageGear(next)
+  private _looseSurface(i: number): number {
+    if (this.groundHeight !== undefined) {
+      const { grass, gravel } = this.groundWheels[i]
+      return grass + gravel
+    }
+    const surface = this.wheelSurface[i]
+    return Number(surface === 'grass' || surface === 'gravel')
   }
 
   private _engageGear(next: number): void {
@@ -1665,14 +1715,21 @@ export class Vehicle {
     const pedal = clamp(this.controls.brake, 0, 1)
     const out = _brakeT
     const abs = cfg.assists.abs
+    // Calibrate pedal torque for the available dry grip at road speed.
+    // The pedal map is open loop; individual wheels can still lock.
+    const speedFactor = clamp(Math.abs(this.u) / 75, 0, 1) ** 2
+    const frontTorque = this.player
+      ? lerp(2300, 5100, speedFactor)
+      : cfg.brakeTorqueFront
+    const rearTorque = this.player
+      ? lerp(1000, 3000, speedFactor)
+      : cfg.brakeTorqueRear
     const biasF = cfg.brakeBias / 0.585
     const biasR = (1 - cfg.brakeBias) / 0.415
 
     for (let i = 0; i < 4; i++) {
       const front = i < 2
-      const axle = front
-        ? cfg.brakeTorqueFront * biasF
-        : cfg.brakeTorqueRear * biasR
+      const axle = front ? frontTorque * biasF : rearTorque * biasR
       let t = pedal * axle * 0.5
       t *= brakeFriction(this.brakeTemp[i], cfg)
 
@@ -1707,9 +1764,16 @@ export class Vehicle {
       )
       const harvestW = cfg.ersHarvestPowerW * Math.min(1, pedal * 1.6)
       const torque = Math.min(2600, harvestW / rearOmega) // reaction at the wheels
-      out[2] += torque * 0.5
-      out[3] += torque * 0.5
-      const e = harvestW * h
+      // On the player's car, regeneration replaces part of the rear friction
+      // braking so battery charge does not change the total pedal torque.
+      if (!this.player) {
+        out[2] += torque * 0.5
+        out[3] += torque * 0.5
+      }
+      const e =
+        (this.player
+          ? Math.min(torque, out[2] + out[3]) * rearOmega
+          : harvestW) * h
       this.ers = Math.min(cfg.ersCapacityJ, this.ers + e)
       this.ersLapHarvested += e
     }
@@ -1822,9 +1886,9 @@ export class Vehicle {
     this._cg.z += dz
   }
 
-  syncContact(dt: number): void {
+  syncContact(): void {
     this._beginStep()
-    this._endStep(dt)
+    this.syncTrackPose()
   }
 
   _updateCg(): void {
@@ -1832,18 +1896,18 @@ export class Vehicle {
     this._cg.copy(this.position).addScaledVector(_F, -this.cfg.cgBehind)
   }
 
-  _endStep(dt: number): void {
+  syncTrackPose(): void {
     const sm = this.circuit ? this.circuit.sampleAt(this.trackS, _sample) : null
     if (sm) {
       this._trackHeading = Math.atan2(-sm.tangent.x, -sm.tangent.z)
       this._curvature = sm.curvature
     }
     this.sampleGround()
-    this._syncPose(sm, dt)
+    this._syncPose(sm)
     this._updateTelemetry()
   }
 
-  _syncPose(sm: VehicleCircuitSample | null, dt: number = 1 / 60): void {
+  private _syncPose(sm: VehicleCircuitSample | null): void {
     const circuit = this.circuit
     if (this.groundHeight !== undefined) {
       this.position.y = this.groundHeight + this.heave
@@ -1852,23 +1916,29 @@ export class Vehicle {
       this.position.y = _surf.y + this.heave
     }
 
-    let slope = 0,
-      cross = 0
-    if (sm && circuit) {
-      slope = Math.asin(clamp(sm.tangent.y, -1, 1))
-      const lat = this.trackLateral
-      cross = sm.banking * 0.5 - (Math.sign(lat) * 0.1) / circuit.halfWidth
+    let roadPitch = this.groundPitch
+    let roadRoll = this.groundRoll
+    if (this.groundHeight === undefined) {
+      roadPitch = 0
+      roadRoll = 0
+      if (sm && circuit) {
+        const slope = sm.tangent.y / Math.hypot(sm.tangent.x, sm.tangent.z)
+        const camber =
+          sm.banking * 0.5 -
+          (Math.sign(this.trackLateral) * 0.1) / circuit.halfWidth
+        const heading = Math.atan2(-sm.tangent.x, -sm.tangent.z)
+        const angle = this.yaw - heading
+        const cos = Math.cos(angle)
+        const sin = Math.sin(angle)
+        roadPitch = Math.atan(slope * cos - camber * sin)
+        roadRoll = Math.atan(slope * sin + camber * cos)
+      }
     }
 
-    const targetPitch =
-      (this.groundHeight === undefined ? slope : this.groundPitch) +
-      this.pitchBody
-    const targetRoll =
-      (this.groundHeight === undefined ? Math.atan(cross) : this.groundRoll) -
-      this.rollBody
-    const k = 1 - Math.exp(-dt * 26)
-    this.pitch = lerp(this.pitch, targetPitch, k)
-    this.roll = lerp(this.roll, targetRoll, k)
+    // Match the slope at the current position. Render interpolation already
+    // smooths the pose between steps, and the suspension supplies body motion.
+    this.pitch = roadPitch + this.pitchBody
+    this.roll = roadRoll - this.rollBody
 
     _euler.set(this.pitch, this.yaw, this.roll, 'YXZ')
     this.quaternion.setFromEuler(_euler)

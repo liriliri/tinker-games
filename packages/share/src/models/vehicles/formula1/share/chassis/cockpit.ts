@@ -1,6 +1,11 @@
 import * as THREE from 'three'
 import { loft, mergeGeometries } from '../../../../../lib/models/geometry'
-import { HUB_Z, WHEEL_CENTER, WHEEL_TILT } from '../steering/geometry'
+import {
+  HUB_Z,
+  STEERING_WHEEL_SCALE,
+  WHEEL_CENTER,
+  WHEEL_TILT,
+} from '../steering/geometry'
 import type { BodySpec } from './body'
 import {
   bodySection,
@@ -128,7 +133,7 @@ export function buildCockpit(D: BodySpec) {
   const columnLength = 0.05
   const column = new THREE.CylinderGeometry(0.012, 0.02, columnLength, 16)
     .rotateX(Math.PI / 2)
-    .translate(0, 0, HUB_Z - columnLength / 2)
+    .translate(0, 0, HUB_Z * STEERING_WHEEL_SCALE - columnLength / 2)
     .rotateX(WHEEL_TILT)
     .translate(WHEEL_CENTER.x, WHEEL_CENTER.y, WHEEL_CENTER.z)
   return {

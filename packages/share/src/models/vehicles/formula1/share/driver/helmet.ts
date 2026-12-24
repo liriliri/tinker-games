@@ -142,8 +142,8 @@ export function createHelmet(entry: CarEntry, detail: DetailLevel) {
   const profile = detail === 'low' ? shell.filter((_, i) => i % 2 === 0) : shell
   const root = new T.Group()
   root.name = 'helmet'
-  root.position.set(0, 0.674, -0.159)
-  root.scale.setScalar(0.7)
+  root.position.set(0, 0.666, -0.159)
+  root.scale.setScalar(0.76)
   const glass = assets.texture('helmet/glass', () => {
     const { c, x } = canvas2d(64, 256)
     const grad = x.createLinearGradient(0, 0, 0, 256)

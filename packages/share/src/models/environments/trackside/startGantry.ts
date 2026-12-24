@@ -12,6 +12,12 @@ const railOffset = 0.55
 const railSize = 0.2
 const legH = trussY - railOffset - railSize / 2
 
+export const gantryFooting = { width: 2, depth: 1.7 }
+
+export function gantryFootingX(span: number, side: number): number {
+  return side * (span / 2 - 0.6 - 1.15 / 2)
+}
+
 function startGantryGeometry(
   span: number,
   footingY?: GantryOptions['footingY'],
@@ -36,8 +42,8 @@ function startGantryGeometry(
     if (i % 2 === 0) k.box(0.13, 0.13, 1.2, { x, y: trussY + railOffset })
   }
   for (const side of [-1, 1]) {
-    const lx = side * (span / 2 - 0.6)
-    const x = lx - (side * 1.15) / 2
+    const x = gantryFootingX(span, side)
+    const lx = x + (side * 1.15) / 2
     const bottom = footingY?.(x) ?? 0
     const height = legH - bottom
     for (const z of [-0.55, 0.55])
@@ -57,7 +63,11 @@ function startGantryGeometry(
         rz: angle * (i % 2 ? 1 : -1),
       })
     }
-    k.box(2.0, 0.4, 1.7, { x, y: bottom + 0.2, colour: 0xd0d4d8 })
+    k.box(gantryFooting.width, 0.4, gantryFooting.depth, {
+      x,
+      y: bottom + 0.2,
+      colour: 0xd0d4d8,
+    })
   }
   return k.build()
 }

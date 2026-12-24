@@ -259,7 +259,7 @@ export class GameUI extends Component {
     >
     config[group] = numeric.includes(group)
       ? parseInt(value, 10)
-      : group === 'hud' || group === 'assists'
+      : group === 'hud'
         ? value === '1'
         : value
     const container = el.closest('[data-group]')!

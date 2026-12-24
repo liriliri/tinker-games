@@ -21,31 +21,26 @@ export const DIFFICULTIES: Record<string, DifficultyDef> = {
   rookie: {
     labelKey: 'difficultyRookie',
     ai: 0.86,
-    assists: { tc: 1.0, abs: 1.0, stability: 1.0 },
     fuel: 0.7,
   },
   amateur: {
     labelKey: 'difficultyAmateur',
     ai: 0.905,
-    assists: { tc: 0.7, abs: 0.8, stability: 0.6 },
     fuel: 0.85,
   },
   pro: {
     labelKey: 'difficultyPro',
     ai: 0.945,
-    assists: { tc: 0.35, abs: 0.5, stability: 0.3 },
     fuel: 1.0,
   },
   expert: {
     labelKey: 'difficultyExpert',
     ai: 0.975,
-    assists: { tc: 0.1, abs: 0.2, stability: 0.1 },
     fuel: 1.0,
   },
   legend: {
     labelKey: 'difficultyLegend',
     ai: 1.0,
-    assists: { tc: 0, abs: 0, stability: 0 },
     fuel: 1.0,
   },
 }

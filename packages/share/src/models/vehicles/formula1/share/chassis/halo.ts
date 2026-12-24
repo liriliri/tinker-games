@@ -15,11 +15,11 @@ import type { DetailSpec } from './spec'
 const HALO_SPINE: THREE.Vector3[] = [
   new THREE.Vector3(-0.352, 0.512, 0.216),
   new THREE.Vector3(-0.378, 0.606, -0.13),
-  new THREE.Vector3(-0.32, 0.694, -0.47),
-  new THREE.Vector3(-0.16, 0.742, -0.69),
-  new THREE.Vector3(0.0, 0.752, -0.752),
-  new THREE.Vector3(0.16, 0.742, -0.69),
-  new THREE.Vector3(0.32, 0.694, -0.47),
+  new THREE.Vector3(-0.32, 0.721, -0.47),
+  new THREE.Vector3(-0.16, 0.796, -0.69),
+  new THREE.Vector3(0.0, 0.812, -0.752),
+  new THREE.Vector3(0.16, 0.796, -0.69),
+  new THREE.Vector3(0.32, 0.721, -0.47),
   new THREE.Vector3(0.378, 0.606, -0.13),
   new THREE.Vector3(0.352, 0.512, 0.216),
 ]
@@ -34,7 +34,7 @@ export function haloProfile(n: number, grow = 0): THREE.Vector2[] {
     pts.push(
       new THREE.Vector2(
         ca * (0.017 * taper + grow),
-        sa * (sa > 0 ? 0.05 + grow : 0.044 + grow),
+        sa * (sa > 0 ? 0.028 + grow : 0.023 + grow),
       ),
     )
   }
@@ -95,7 +95,7 @@ export function buildHalo(D: DetailSpec): THREE.BufferGeometry {
   )
 
   const PYL_Y0 = 0.56,
-    PYL_Y1 = 0.762
+    PYL_Y1 = 0.822
   const PYL_Z0 = -0.755,
     PYL_Z1 = -0.764
   const rows: VerticalRow[] = []
@@ -108,7 +108,7 @@ export function buildHalo(D: DetailSpec): THREE.BufferGeometry {
         D.extras ? 14 : 8,
         PYL_Z0 + t * (PYL_Z1 - PYL_Z0),
         0.15 - t * 0.036,
-        0.056 - t * 0.026,
+        0.023 - t * 0.008,
       ),
     })
   }
@@ -126,15 +126,15 @@ export function buildHalo(D: DetailSpec): THREE.BufferGeometry {
           D.extras ? 14 : 8,
           PYL_Z0 - flare * 0.025,
           0.15 + flare * 0.05,
-          0.056 + flare * 0.086,
+          0.023 + flare * 0.053,
         ),
       })
     }
     parts.push(verticalLoft(fillet))
 
     const collar = new THREE.SphereGeometry(0.038, 12, 8)
-    collar.scale(0.66, 0.72, 1.5)
-    collar.translate(0, 0.744, -0.756)
+    collar.scale(0.38, 0.55, 1.5)
+    collar.translate(0, 0.804, -0.756)
     parts.push(matteUV(collar))
   }
 

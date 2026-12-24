@@ -2,9 +2,11 @@ import type { DetailLevel } from '../types'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { PaintedParts, tube } from '../parts'
+import { metricUV } from '../chassis/geometry'
 
 export const WHEEL_CENTER = new T.Vector3(0, 0.551, -0.566)
 export const WHEEL_TILT = -0.32
+export const STEERING_WHEEL_SCALE = 0.94
 export const HUB_Z = -0.071
 export const GRIP_X = 0.131
 export const GRIP_Z = 0.014
@@ -30,6 +32,8 @@ export function steeringGeometry(detail: DetailLevel) {
   const high = detail === 'high'
   const low = detail === 'low'
   const parts = new PaintedParts()
+  const face = high ? new PaintedParts() : parts
+  const grips = high ? new PaintedParts() : parts
   const disk = (
     x: number,
     y: number,
@@ -66,7 +70,7 @@ export function steeringGeometry(detail: DetailLevel) {
       .reverse()
       .map(([x, y]) => [-x, y]),
   ]
-  parts.add(plate(loop, 0.024, 0.004).translate(0, 0, -0.013), 0x21252d)
+  face.add(plate(loop, 0.024, 0.004).translate(0, 0, -0.013), 0x21252d)
   parts.add(
     box(0.128, 0.079, 0.012, 0.006).translate(0, 0.036, 0.017),
     0x090d14,
@@ -87,7 +91,7 @@ export function steeringGeometry(detail: DetailLevel) {
       [0.101, 0.074, 0.006],
       [0.079, 0.063, 0],
     ]
-    parts.add(
+    grips.add(
       tube(
         grip.map(([a, b, c]) => [a * side, b, c]),
         0.017,
@@ -96,7 +100,7 @@ export function steeringGeometry(detail: DetailLevel) {
       ),
       0x24272e,
     )
-    parts.add(
+    grips.add(
       new T.SphereGeometry(
         0.017,
         high ? 12 : low ? 4 : 9,
@@ -131,7 +135,7 @@ export function steeringGeometry(detail: DetailLevel) {
         : new T.BoxGeometry(0.089, 0.038, 0.005).translate(0.0685, 0, 0.0025)
       if (side < 0) paddle.rotateY(Math.PI).translate(0, 0, 0.005)
       paddle.rotateY(-side * 0.16).translate(0, y, -0.053)
-      parts.add(paddle, 0x404651)
+      face.add(paddle, 0x404651)
     }
     const buttons = [
       [0.115, 0.06, 0x39eabc],
@@ -218,5 +222,9 @@ export function steeringGeometry(detail: DetailLevel) {
         6,
       )
     }
-  return parts.finish()
+  return {
+    body: parts.finish(),
+    face: high ? face.finish() : undefined,
+    grips: high ? metricUV(grips.finish(), 0.09, 0.09) : undefined,
+  }
 }

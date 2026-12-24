@@ -49,11 +49,7 @@ import {
 
 const _v = new THREE.Vector3()
 
-const _q = new THREE.Quaternion()
-
 const _m = new THREE.Matrix4()
-
-const _up = new THREE.Vector3(0, 1, 0)
 
 export class RaceSession {
   declare circuit: RaceCircuit
@@ -319,7 +315,7 @@ export class RaceSession {
   }
 
   beginConfiguredSession(config: FrontEndConfig): void {
-    this.setDifficulty(config.difficulty, config.assists)
+    this.setDifficulty(config.difficulty)
     this.engine?.audio?.setMasterVolume?.(config.volume)
     this.beginSession(config.sessionType, {
       laps: config.laps,
@@ -524,8 +520,7 @@ export class RaceSession {
     return p[this.circuit.sampleIndex(s)] ?? 55
   }
 
-  assistsEnabled = true
-  setDifficulty(key: string, assists = this.assistsEnabled): this {
+  setDifficulty(key: string): this {
     const d = DIFFICULTIES[key] ?? DIFFICULTIES.pro
     this.difficulty = DIFFICULTIES[key] ? key : 'pro'
     for (const c of this.cars) {
@@ -541,18 +536,6 @@ export class RaceSession {
         c.ai.persona.brakeConfidence = clamp(0.8 + s * 0.155, 0.72, 0.965)
       }
     }
-    return this.setAssists(assists)
-  }
-
-  setAssists(assists: boolean): this {
-    this.assistsEnabled = assists
-    const d = DIFFICULTIES[this.difficulty]
-    const player = this.cars[this.playerIndex]?.vehicle
-    player?.setAssists?.({
-      traction: assists ? d.assists.tc : 0,
-      abs: assists ? d.assists.abs : 0,
-      stability: assists ? d.assists.stability : 0,
-    })
     return this
   }
 
@@ -707,8 +690,6 @@ export class RaceSession {
     const sm = c.sampleAt(s)
     c.pointAt(s, lateral, 0, v.position)
     v.yaw = Math.atan2(-sm.tangent.x, -sm.tangent.z)
-    _q.setFromAxisAngle(_up, v.yaw)
-    v.quaternion.copy(_q)
     // `speed`/`speedKph` are getters over (u, v) — drive the body velocity.
     v.u = speed
     v.v = 0
@@ -735,8 +716,6 @@ export class RaceSession {
     v.pitchVel = 0
     v.rollBody = 0
     v.rollVel = 0
-    v.pitch = 0
-    v.roll = 0
     v.gLat = 0
     v.gLong = 0
     for (let i = 0; i < 4; i++) {
@@ -745,7 +724,7 @@ export class RaceSession {
       v.suspension[i] = 0
       v.lockup[i] = 0
     }
-    v._updateTelemetry?.()
+    v.syncTrackPose()
   }
 
   _parkInGarage(car: RaceCar, st: RaceCarState): void {

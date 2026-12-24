@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { loftSolid } from '../chassis/geometry'
+import { loft } from '../../../../../lib/models/geometry'
+import { loftSolid, metricUV } from '../chassis/geometry'
 import { PaintedParts, tube } from '../parts'
 import { GRIP_X, GRIP_Z } from '../steering/geometry'
 import type { DetailLevel } from '../types'
@@ -19,23 +20,32 @@ type Section = [
   thickness: number,
   width: number,
 ]
+function sectionPoint(
+  side: number,
+  rows: Section[],
+  i: number,
+  angle: number,
+  lift = 0,
+): T.Vector3 {
+  const [x, y, z, thickness, width] = rows[i]
+  const a = rows[Math.max(i - 1, 0)]
+  const b = rows[Math.min(i + 1, rows.length - 1)]
+  const dz = b[2] - a[2]
+  const dx = b[0] - a[0]
+  const offset = ((thickness + lift) * Math.cos(angle)) / Math.hypot(dx, dz)
+  return new T.Vector3(
+    side * (GRIP_X + x + offset * dz),
+    y + Math.sin(angle) * width,
+    GRIP_Z + z - offset * dx,
+  )
+}
+
 function sweep(side: number, rows: Section[], n: number) {
-  const rings = rows.map(([x, y, z, r, w], i) => {
-    const a = rows[Math.max(i - 1, 0)],
-      b = rows[Math.min(i + 1, rows.length - 1)]
-    const dz = b[2] - a[2],
-      dx = b[0] - a[0],
-      len = Math.hypot(dx, dz)
-    return Array.from({ length: n }, (_, j) => {
-      const angle = (side * j * 2 * Math.PI) / n
-      const offset = (r * Math.cos(angle)) / len
-      return new T.Vector3(
-        side * (GRIP_X + x + offset * dz),
-        y + Math.sin(angle) * w,
-        GRIP_Z + z - offset * dx,
-      )
-    })
-  })
+  const rings = rows.map((_, i) =>
+    Array.from({ length: n }, (_, j) =>
+      sectionPoint(side, rows, i, (side * j * 2 * Math.PI) / n),
+    ),
+  )
   return loftSolid(rings, { closed: true })
 }
 
@@ -91,24 +101,32 @@ export function gloves(detail: DetailLevel) {
       leather,
     )
     if (!high) continue
-    for (const y of [-0.018, 0, 0.018]) {
-      const points = [
-        [0.035, y - 0.009, 0.061],
-        [0.044, y - 0.004, 0.046],
-        [0.042, y, 0.028],
-        [0.039, y, 0.013],
-        [0.038, y, 0],
-      ]
-      parts.add(
-        tube(
-          points.map(([x, h, z]) => [side * (GRIP_X + x), h, GRIP_Z + z]),
-          0.0012,
-          10,
-          5,
-        ),
-        0x89909a,
-      )
-    }
+    const padAngles = [0.48, 0.86, 0.95, 0.84, 0.55]
+    const padRows = padAngles.map((halfArc, i) =>
+      Array.from({ length: 11 }, (_, j) => {
+        const across = j / 5 - 1
+        const blend =
+          Math.sin((i / (padAngles.length - 1)) * Math.PI) *
+          (1 - across * across)
+        return sectionPoint(
+          side,
+          palm,
+          i + 1,
+          side * (Math.PI + across * halfArc),
+          -0.001 + 0.0025 * blend,
+        )
+      }),
+    )
+    parts.add(loft(padRows), 0x414b57)
+    const wristZ = wrist.z - GRIP_Z
+    const wristX = Math.abs(wrist.x) - GRIP_X
+    const cuff: Section[] = [
+      [wristX, wrist.y - 0.004, wristZ + 0.007, 0.023, 0.024],
+      [wristX, wrist.y - 0.002, wristZ + 0.003, 0.027, 0.028],
+      [wristX, wrist.y, wristZ - 0.009, 0.031, 0.032],
+      [wristX, wrist.y + 0.003, wristZ - 0.014, 0.029, 0.032],
+    ]
+    parts.add(sweep(side, cuff, 20), 0x1e2834)
     parts.add(
       tube(
         [
@@ -123,5 +141,6 @@ export function gloves(detail: DetailLevel) {
       0xf45e29,
     )
   }
-  return parts.finish()
+  const geometry = parts.finish()
+  return high ? metricUV(geometry, 0.09, 0.09) : geometry
 }

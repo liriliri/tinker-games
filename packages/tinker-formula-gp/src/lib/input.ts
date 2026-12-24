@@ -3,7 +3,7 @@
  * keyboard axes ramp like analog input, while gamepad axes use a deadzone and
  * response curve.
  */
-import clamp from 'licia/clamp'
+import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { gamepads, type GamepadState } from 'tinker-share/lib/gamepad'
 
 interface ControlState {
@@ -12,6 +12,7 @@ interface ControlState {
   /** throttle / brake: 0 .. 1. */
   throttle: number
   brake: number
+  brakeHeld: boolean
   drs: boolean
   ers: boolean
   lookBack: boolean
@@ -19,8 +20,6 @@ interface ControlState {
 
 /** Edge-triggered actions, cleared by `endFrame()`. */
 interface InputActions {
-  shiftUp: boolean
-  shiftDown: boolean
   camera: boolean
   reset: boolean
 }
@@ -32,8 +31,6 @@ const KEYMAP: Readonly<Record<string, readonly string[] | undefined>> = {
   right: ['ArrowRight', 'KeyD'],
   throttle: ['ArrowUp', 'KeyW'],
   brake: ['ArrowDown', 'KeyS'],
-  shiftUp: ['KeyE', 'ShiftRight'],
-  shiftDown: ['KeyQ', 'ShiftLeft'],
   drs: ['KeyF'],
   ers: ['KeyR'],
   camera: ['KeyC'],
@@ -41,10 +38,14 @@ const KEYMAP: Readonly<Record<string, readonly string[] | undefined>> = {
   look: ['KeyV'],
 }
 
-/** Keyboard steering and pedal response rates (1/s); `DEADZONE` is the normalised gamepad stick deadzone. */
-const STEER_RATE = 3.2
-const STEER_RETURN = 12
-const PEDAL_RATE = 6.0
+// Time in seconds for a keyboard axis to travel from zero to full input.
+const STEER_IN_SLOW = 0.27
+const STEER_IN_FAST = 0.58
+const STEER_CENTER = 0.16
+const THROTTLE_PRESS = 0.22
+const THROTTLE_RELEASE = 0.11
+const BRAKE_PRESS = 0.15
+const BRAKE_RELEASE = 0.1
 const DEADZONE = 0.08
 
 function approach(
@@ -64,9 +65,7 @@ export class Input {
   target: EventTarget
   keys: Set<string>
 
-  steerRate: number
-  steerReturn: number
-  pedalRate: number
+  private keySteer = 0
   deadzone: number
 
   state: ControlState
@@ -77,10 +76,6 @@ export class Input {
   // Preserve taps shorter than one physics step.
   _tapped: Set<string>
 
-  /** Previous-frame R1 / L1, so a held shoulder only shifts once. */
-  _padUp: boolean | undefined
-  _padDown: boolean | undefined
-
   _onKeyDown: (e: Event) => void
   _onKeyUp: (e: Event) => void
   _onBlur: () => void
@@ -89,23 +84,19 @@ export class Input {
     this.target = target
     this.keys = new Set<string>()
 
-    this.steerRate = STEER_RATE
-    this.steerReturn = STEER_RETURN
-    this.pedalRate = PEDAL_RATE
     this.deadzone = DEADZONE
 
     this.state = {
       steer: 0,
       throttle: 0,
       brake: 0,
+      brakeHeld: false,
       drs: false,
       ers: false,
       lookBack: false,
     }
 
     this.actions = {
-      shiftUp: false,
-      shiftDown: false,
       camera: false,
       reset: false,
     }
@@ -170,36 +161,56 @@ export class Input {
     return s * n * n * 0.65 + s * n * 0.35 // mild expo around centre
   }
 
-  update(dt: number): ControlState {
+  update(dt: number, speed: number): ControlState {
     const s = this.state
 
     const pad = this._readGamepad()
 
     if (pad) {
+      this.keySteer = 0
       s.steer = this._curve(pad.leftStick.x)
       // Triggers stay analog; A is a digital full-throttle fallback.
       s.throttle = pad.buttons[7]?.value ?? 0
       s.brake = pad.buttons[6]?.value ?? 0
+      s.brakeHeld = s.brake > 0.15
       if (pad.A) s.throttle = Math.max(s.throttle, 1)
       s.drs = pad.X
       s.ers = pad.Y
-      if (pad.R1 && !this._padUp) this.actions.shiftUp = true
-      if (pad.L1 && !this._padDown) this.actions.shiftDown = true
-      this._padUp = pad.R1
-      this._padDown = pad.L1
     } else {
-      // Smooth the key target and center the wheel faster on release.
+      // Round the ends of the key ramp so short corrections at speed stay small.
       const want =
         Number(this.isDown('right') || this._pressed('right')) -
         Number(this.isDown('left') || this._pressed('left'))
-      const returning = want === 0 || want * s.steer < 0
-      const rate = returning ? this.steerReturn : this.steerRate
-      s.steer += (want - s.steer) * (1 - Math.exp(-rate * dt))
-      if (want === 0 && Math.abs(s.steer) < 0.001) s.steer = 0
+      const returning = want === 0 || want * this.keySteer < 0
+      const speedBlend = smoothstep(16, 56, speed)
+      const steerTime = returning
+        ? STEER_CENTER
+        : lerp(STEER_IN_SLOW, STEER_IN_FAST, speedBlend)
+      this.keySteer = approach(
+        this.keySteer,
+        returning ? 0 : want,
+        1 / steerTime,
+        dt,
+      )
+      const magnitude = Math.abs(this.keySteer)
+      s.steer =
+        Math.sign(this.keySteer) *
+        lerp(magnitude, smoothstep(0, 1, magnitude), 0.55)
       const tTarget = this.isDown('throttle') ? 1 : 0
-      const bTarget = this.isDown('brake') ? 1 : 0
-      s.throttle = approach(s.throttle, tTarget, this.pedalRate, dt)
-      s.brake = approach(s.brake, bTarget, this.pedalRate, dt)
+      s.brakeHeld = this.isDown('brake')
+      const bTarget = s.brakeHeld ? 1 : 0
+      s.throttle = approach(
+        s.throttle,
+        tTarget,
+        1 / (tTarget ? THROTTLE_PRESS : THROTTLE_RELEASE),
+        dt,
+      )
+      s.brake = approach(
+        s.brake,
+        bTarget,
+        1 / (bTarget ? BRAKE_PRESS : BRAKE_RELEASE),
+        dt,
+      )
       s.drs = this.isDown('drs')
       s.ers = this.isDown('ers')
       s.lookBack = this.isDown('look')
@@ -209,9 +220,6 @@ export class Input {
     s.throttle = clamp(s.throttle, 0, 1)
     s.brake = clamp(s.brake, 0, 1)
 
-    this.actions.shiftUp = this.actions.shiftUp || this._pressed('shiftUp')
-    this.actions.shiftDown =
-      this.actions.shiftDown || this._pressed('shiftDown')
     this.actions.camera = this._pressed('camera')
     this.actions.reset = this._pressed('reset')
 
@@ -230,7 +238,9 @@ export class Input {
   reset() {
     this._onBlur()
     this.endFrame()
+    this.keySteer = 0
     this.state.steer = this.state.throttle = this.state.brake = 0
+    this.state.brakeHeld = false
     this.state.lookBack = this.state.drs = this.state.ers = false
   }
 

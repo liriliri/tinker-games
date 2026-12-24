@@ -27,7 +27,11 @@ import {
 import { buildCockpit } from './chassis/cockpit'
 import { createDriver } from './driver'
 import { createSteering } from './steering/controller'
-import { WHEEL_CENTER, WHEEL_TILT } from './steering/geometry'
+import {
+  STEERING_WHEEL_SCALE,
+  WHEEL_CENTER,
+  WHEEL_TILT,
+} from './steering/geometry'
 import {
   buildLouvres,
   buildMirrorGlass,
@@ -237,6 +241,7 @@ export function createDisplayCar(
   const { root: steeringWheel } = createSteering('high')
   steeringWheel.position.copy(WHEEL_CENTER)
   steeringWheel.rotation.x = WHEEL_TILT
+  steeringWheel.scale.setScalar(STEERING_WHEEL_SCALE)
   root.add(steeringWheel)
 
   mountWheels(root, materials, 'high')
@@ -294,7 +299,9 @@ export class CarModel {
     this.setDRS(0)
 
     const driverDetail = this.detail === 'high' ? 'medium' : 'low'
-    this.driver = createDriver(entry, driverDetail)
+    const controlsDetail =
+      this.detail === 'high' && !opts.distant ? 'high' : driverDetail
+    this.driver = createDriver(entry, driverDetail, controlsDetail)
     this.group.add(this.driver.root)
     this.wheels = mountWheels(this.group, this.materials, this.detail)
 

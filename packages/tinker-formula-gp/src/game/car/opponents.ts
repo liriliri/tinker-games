@@ -619,7 +619,6 @@ export class AIDriver {
       steer: this._steer,
       throttle,
       brake,
-      autoGearbox: true,
     })
   }
 
@@ -938,7 +937,7 @@ export class AIDriver {
     const steer = clamp(delta / veh.cfg.maxSteerAngle, -1, 1)
 
     if (veh.speed >= ctx.aheadSpeedLimit) {
-      veh.setControls({ steer, throttle: 0, brake: 0.85, autoGearbox: true })
+      veh.setControls({ steer, throttle: 0, brake: 0.85 })
       return
     }
     if (this.launchTimer < go) {
@@ -946,14 +945,13 @@ export class AIDriver {
         steer,
         throttle: 0.3,
         brake: 0.9,
-        autoGearbox: true,
       })
       return
     }
     const t = this.launchTimer - go
     const throttle = clamp(0.62 + t * (1.4 + this.persona.skill), 0, 1)
     this._throttle = throttle
-    veh.setControls({ steer, throttle, brake: 0, autoGearbox: true })
+    veh.setControls({ steer, throttle, brake: 0 })
   }
 }
 
@@ -1001,7 +999,11 @@ export class OpponentField {
     this.profile = speedProfileFor(circuit, probe, { line: this.line })
 
     entries.forEach((entry, i) => {
-      const vehicle = new Vehicle({ circuit, groundProbe })
+      const vehicle = new Vehicle({
+        circuit,
+        groundProbe,
+        player: i === playerIndex,
+      })
       const slot = circuit.gridSlot(i)
       vehicle.reset({ s: slot.s, lateral: slot.lateral })
 
@@ -1090,7 +1092,7 @@ export class OpponentField {
     this._resolveBarriers()
     this._separate()
     this._resolveBarriers()
-    for (const car of this.contacts) car.syncContact(dt)
+    for (const car of this.contacts) car.syncContact()
     this._trackProgress()
   }
 

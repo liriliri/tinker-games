@@ -16,8 +16,7 @@ const store = new LocalStore('tinker-formula-gp')
 export function loadPrefs(defaultLaps: number): Prefs {
   const saved = store.get<Partial<Prefs> | undefined>('prefs') ?? {}
 
-  const { livery, difficulty, laps, gridSlot, hud, volume, assists, quality } =
-    saved
+  const { livery, difficulty, laps, gridSlot, hud, volume, quality } = saved
   return {
     livery:
       typeof livery === 'number' && Object.hasOwn(LIVERY_LABELS, livery)
@@ -36,7 +35,6 @@ export function loadPrefs(defaultLaps: number): Prefs {
       typeof volume === 'number' && Number.isFinite(volume)
         ? clamp(volume, 0, 1)
         : 0.7,
-    assists: typeof assists === 'boolean' ? assists : true,
     quality:
       typeof quality === 'string' && Object.hasOwn(QUALITY, quality)
         ? quality
@@ -51,7 +49,6 @@ export function savePrefs({
   gridSlot,
   hud,
   volume,
-  assists,
   quality,
 }: Prefs): void {
   store.set('prefs', {
@@ -61,7 +58,6 @@ export function savePrefs({
     gridSlot,
     hud,
     volume,
-    assists,
     quality,
   })
 }

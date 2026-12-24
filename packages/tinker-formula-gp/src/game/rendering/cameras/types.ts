@@ -1,5 +1,6 @@
 /** Camera contracts: the circuit slice, telemetry and mode options. */
 import * as THREE from 'three'
+import type { CarModel } from 'tinker-share/models/vehicles/formula1'
 
 /** Minimal structural view of `Circuit` used by the camera system. */
 export interface CameraCircuit {
@@ -26,7 +27,7 @@ export interface CameraTelemetry {
 }
 
 export interface FollowTarget {
-  driver?: THREE.Object3D
+  driver?: CarModel['driver']
   position: THREE.Vector3
   quaternion: THREE.Quaternion
   speed?: number
@@ -49,7 +50,6 @@ export interface ChaseTunables {
   lookAhead: number
   lookAheadSpeed: number
   swing: number
-  outside: number
   rollPerG: number
   horizon: number
   floorFrac: number

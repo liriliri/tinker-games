@@ -4,11 +4,24 @@ export { createCarModel, type CarModel } from './share/buildCar'
 export { buildWheelSet, type WheelSet } from './share/wheels/wheelSet'
 export { COMPOUNDS, tyreMaps } from './share/wheels/tyre'
 export { steeringDisplay } from './share/steering/controller'
+export {
+  controlWeaveOptions,
+  controlKnitOptions,
+} from './share/steering/surfaces'
+export {
+  STEERING_WHEEL_SCALE,
+  WHEEL_TILT,
+  steeringAngle,
+} from './share/steering/geometry'
 export { bodySurfaceMaps } from './share/livery/surface'
 export type { TyreCompound } from './share/wheels/tyre'
 export { createCarMaterials } from './share/materials/createMaterials'
 export { flakeNormalMap } from './share/materials/maps'
 export type { CarMaterials } from './share/materials/types'
+export {
+  gloves as driverGloves,
+  wristPoint as driverWristPoint,
+} from './share/driver/gloves'
 export { sleeveMap, torsoMap } from './share/driver/suit'
 export { paintHelmet, helmetTextureKey } from './share/driver/helmet'
 export {

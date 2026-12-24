@@ -1,16 +1,11 @@
 import type { QualityTier } from './rendering/quality'
 /** Race session data types: cars, timing and control state. */
 import * as THREE from 'three'
-import type {
-  AssistsConfig,
-  TrackOffset,
-  VehicleResetOptions,
-} from './car/vehicle'
+import type { TrackOffset, VehicleResetOptions } from './car/vehicle'
 
 export interface DifficultyDef {
   labelKey: string
   ai: number
-  assists: { tc: number; abs: number; stability: number }
   fuel: number
 }
 
@@ -114,7 +109,7 @@ interface RaceVehicle {
   drsActive?: boolean
   drsAvailable?: boolean
   reset(opts?: VehicleResetOptions): unknown
-  setAssists?(assists: AssistsConfig): void
+  syncTrackPose(): void
   _updateTelemetry?(): void
   _deriveGeometry?(): void
 }
@@ -415,6 +410,5 @@ export interface FrontEndConfig {
   gridSlot: number
   hud: boolean
   volume: number
-  assists: boolean
   quality: QualityTier
 }

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { canvas2d, canvasTexture } from '../../../../../lib/textures/canvas'
 import { assets } from '../assets'
 import { steeringGeometry } from './geometry'
+import { controlFabricSurface } from './surfaces'
 import type { DetailLevel } from '../types'
 
 export function steeringDisplay(gear: number) {
@@ -42,17 +43,63 @@ export function steeringDisplay(gear: number) {
   })
 }
 
+function rotaryLegend(): T.Mesh {
+  const map = assets.texture('controls/rotary-legend', () => {
+    const { c, x } = canvas2d(416, 48)
+    x.font = 'bold 26px monospace'
+    x.textAlign = 'center'
+    x.textBaseline = 'middle'
+    x.fillStyle = '#d8dadd'
+    for (const [i, label] of ['BBAL', 'DIFF', 'ERS'].entries())
+      x.fillText(label, 67 + i * 141, 25)
+    return canvasTexture(c)
+  })
+  const geometry = assets.geometry(
+    'controls/rotary-legend',
+    () => new T.PlaneGeometry(0.13, 0.015),
+  )
+  const legend = new T.Mesh(
+    geometry,
+    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+  )
+  legend.position.set(0, -0.071, 0.017)
+  return legend
+}
+
 export function createSteering(detail: DetailLevel) {
   const material = new T.MeshStandardMaterial({
     vertexColors: true,
     metalness: 0.18,
     roughness: 0.47,
   })
-  const root = new T.Mesh(
-    assets.geometry('controls/body/' + detail, () => steeringGeometry(detail)),
-    material,
+  const geometry = assets.get(
+    'controls/body/' + detail,
+    () => steeringGeometry(detail),
+    ({ body, face, grips }) => {
+      body.dispose()
+      face?.dispose()
+      grips?.dispose()
+    },
   )
+  const root = new T.Mesh(geometry.body, material)
   root.name = 'steeringWheel'
+  if (geometry.face && geometry.grips) {
+    const face = new T.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.82,
+      metalness: 0.03,
+    })
+    const grips = new T.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 1,
+      ...controlFabricSurface(0.16),
+    })
+    root.add(
+      new T.Mesh(geometry.face, face),
+      new T.Mesh(geometry.grips, grips),
+      rotaryLegend(),
+    )
+  }
   const panel = new T.MeshBasicMaterial({
     map: steeringDisplay(1),
     toneMapped: false,
@@ -93,12 +140,20 @@ export function createSteering(detail: DetailLevel) {
   lights.position.set(0, 0.083, 0.021)
   root.add(lights)
   let gear = 1
+  let live = false
   return {
     root,
     setGear(value: number) {
       if (value === gear) return
       gear = value
-      panel.map = steeringDisplay(value)
+      if (!live) panel.map = steeringDisplay(value)
+    },
+    setDisplayTextures(screenMap?: T.Texture, ledMap?: T.Texture) {
+      live = screenMap !== undefined
+      panel.map = screenMap ?? steeringDisplay(gear)
+      leds.map = ledMap ?? null
+      leds.vertexColors = ledMap === undefined
+      leds.needsUpdate = true
     },
   }
 }

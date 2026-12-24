@@ -53,10 +53,6 @@ export class RaceSetup extends MenuPanel {
                 .join('')}
             </div></div>
 
-          <div class="row"><div class="lab">${t('drivingAids')}</div><div class="opts" data-group="assists">
-            ${renderOption('1', t('on'), c.assists)}${renderOption('0', t('off'), !c.assists)}
-          </div></div>
-
           <div class="row"><div class="lab">${t('raceDistance')}</div>
             <div class="opts" data-group="laps">
               ${RACE_LAPS.map((n) => renderOption(n, `${n} ${t('laps')}`, n === c.laps)).join('')}

@@ -180,7 +180,9 @@ export interface RailPostPlacement extends TracksidePost {
   gate: boolean
 }
 
-export interface TecproPlacement extends TracksidePost {
+export interface TecproPlacement {
+  i: number
+  side: number
   k: number
   along: number
 }

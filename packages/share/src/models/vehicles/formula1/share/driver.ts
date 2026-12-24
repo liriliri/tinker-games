@@ -3,8 +3,14 @@ import { assets } from './assets'
 import { createHelmet } from './driver/helmet'
 import { torso, torsoMap, harness, sleeve, sleeveMap } from './driver/suit'
 import { gloves, wristPoint } from './driver/gloves'
-import { WHEEL_CENTER, WHEEL_TILT, steeringAngle } from './steering/geometry'
+import {
+  STEERING_WHEEL_SCALE,
+  WHEEL_CENTER,
+  WHEEL_TILT,
+  steeringAngle,
+} from './steering/geometry'
 import { createSteering } from './steering/controller'
+import { controlFabricSurface } from './steering/surfaces'
 import type { DetailLevel, CarEntry } from './types'
 const UP = new THREE.Vector3(0, 1, 0)
 const upperLength = 0.222,
@@ -28,8 +34,10 @@ function arm(
     suit,
   )
   group.add(upper, fore)
-  const shoulder = new THREE.Vector3(side * 0.148, 0.54, -0.146)
+  const shoulder = new THREE.Vector3(side * 0.157, 0.535, -0.15)
   const target = wristPoint(side)
+  // Tuck the sleeve into the glove so the wrist stays covered at full lock.
+  target.z -= 0.012
   const wrist = new THREE.Vector3(),
     elbow = new THREE.Vector3(),
     axis = new THREE.Vector3(),
@@ -67,7 +75,11 @@ function arm(
   }
 }
 
-export function createRacer(entry: CarEntry, detail: DetailLevel) {
+export function createRacer(
+  entry: CarEntry,
+  detail: DetailLevel,
+  controlsDetail = detail,
+) {
   const high = detail === 'high'
   const root = new THREE.Group(),
     body = new THREE.Group()
@@ -84,15 +96,23 @@ export function createRacer(entry: CarEntry, detail: DetailLevel) {
     roughness: 0.8,
   })
   const hands = new THREE.Mesh(
-    assets.geometry('gloves/' + detail, () => gloves(detail)),
-    fabric,
+    assets.geometry('gloves/' + controlsDetail, () => gloves(controlsDetail)),
+    controlsDetail === 'high'
+      ? new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.98,
+          side: THREE.DoubleSide,
+          ...controlFabricSurface(0.45),
+        })
+      : fabric,
   )
   hands.name = 'gloves'
   hands.position.copy(WHEEL_CENTER)
   hands.rotation.x = WHEEL_TILT
+  hands.scale.setScalar(STEERING_WHEEL_SCALE)
   const trunk = new THREE.Group()
-  trunk.scale.set(0.89, 0.8, 0.84)
-  trunk.position.set(0, 0.084, -0.045)
+  trunk.scale.set(0.93, 0.8, 0.84)
+  trunk.position.set(0, 0.076, -0.045)
   body.add(hands, trunk)
   trunk.add(
     new THREE.Mesh(
@@ -125,14 +145,23 @@ export function createRacer(entry: CarEntry, detail: DetailLevel) {
   steer(0)
   return { root, helmet, body, hands, steer }
 }
-export function createDriver(entry: CarEntry, detail: DetailLevel) {
-  const racer = createRacer(entry, detail)
-  const { root: wheel, setGear } = createSteering(detail)
+export function createDriver(
+  entry: CarEntry,
+  detail: DetailLevel,
+  controlsDetail = detail,
+) {
+  const racer = createRacer(entry, detail, controlsDetail)
+  const {
+    root: wheel,
+    setGear,
+    setDisplayTextures,
+  } = createSteering(controlsDetail)
   racer.hands.add(wheel)
   return {
     ...racer,
     wheel,
     setGear,
+    setDisplayTextures,
     dispose() {
       const materials = new Set<THREE.Material>()
       racer.root.traverse((o) => {

@@ -23,7 +23,7 @@ Play directly in [browser](https://tinker.liriliri.io/games/formula-gp/), or ins
 2. Pick **Quick Race** for a full-grid race or **Time Trial** to run alone
 3. Choose your driver and livery, then set the weather, difficulty and race distance
 4. Steer with `A` / `D` or the arrow keys; throttle and brake with `W` / `S`
-5. Shift up with `E` and down with `Q`; open DRS with `F` and deploy ERS with `R`
+5. Open DRS with `F` and deploy ERS with `R`
 6. Change camera with `C`, look back with `V`, and recover the car with `X`
 
 ## Controls
@@ -32,7 +32,6 @@ Play directly in [browser](https://tinker.liriliri.io/games/formula-gp/), or ins
 | ------------------ | --------------------------------- | -------------------------------------- |
 | Steer              | `A` / `D` or `←` / `→`            | Left stick                             |
 | Throttle / brake   | `W` / `S` or `↑` / `↓`            | RT / LT (`A` also gives full throttle) |
-| Shift up / down    | `E` / `Q` (or right / left Shift) | RB / LB                                |
 | DRS                | `F`                               | X                                      |
 | ERS                | `R`                               | Y                                      |
 | Change camera      | `C`                               | —                                      |
@@ -41,7 +40,7 @@ Play directly in [browser](https://tinker.liriliri.io/games/formula-gp/), or ins
 | Skip formation lap | `Space`                           | —                                      |
 | Pause              | `P` or `Esc`                      | —                                      |
 
-With the automatic gearbox, keep holding brake after stopping to reverse. Press throttle to stop reversing and drive forward again. With manual gears, shift down from first while stopped and off the throttle, then use the throttle to reverse.
+The gearbox shifts automatically. To reverse, stop, release the brake, then press and hold it again. Release the brake while reversing to stop and return to first gear.
 
 Use the arrow keys and `Enter` in the main and pause menus. Click options in Setup or Settings. Settings offers four graphics quality levels. English and Simplified Chinese follow the system language.
 

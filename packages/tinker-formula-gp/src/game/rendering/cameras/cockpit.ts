@@ -4,19 +4,15 @@ import * as THREE from 'three'
 import { clamp } from 'tinker-share/lib/math'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { carbonFibre } from 'tinker-share/textures/materials/carbonFibre'
-import { fabric } from 'tinker-share/textures/materials/fabric'
 import {
   mapsToMaterial,
   cloneMaps,
   setRepeat,
-  type MaterialMaps,
 } from 'tinker-share/lib/textures/surface'
-import { mergeGeometries, superellipse } from 'tinker-share/lib/models/geometry'
-import type { CameraTelemetry } from './types'
+import { mergeGeometries } from 'tinker-share/lib/models/geometry'
+import type { CameraTelemetry, FollowTarget } from './types'
 
 const _cv = new THREE.Vector3()
-
-const _cv2 = new THREE.Vector3()
 
 const _cq = new THREE.Quaternion()
 
@@ -24,12 +20,6 @@ const _mirrorEuler = new THREE.Euler()
 
 const LED_COUNT = 15
 
-// The cockpit lives in the camera module because `car/chassis.js` caches one
-// body geometry for all twenty cars, so a steering wheel and live telemetry
-// display cannot join that shared, static merged bucket.
-//
-// Geometry is authored against `AUTHOR_EYE` and a 0.25 m near plane; moving the
-// eye requires re-checking rim, grips, mirror framing and screen legibility.
 const MIRROR_X = 0.345,
   MIRROR_Y = 0.658,
   MIRROR_Z = -0.815
@@ -50,26 +40,14 @@ const MIRROR_GAIN = 0.64
 const MIRROR_CAM = new THREE.Vector3(0, 0.94, 3.05)
 const MIRROR_CAM_PITCH = -0.06 // rad; puts the horizon at ~0.44 of the glass
 
-// `setEye()` translates the furniture by `eye - AUTHOR_EYE`, so the eye can
-// move independently of its authored position.
-const AUTHOR_EYE = new THREE.Vector3(0, 0.8, -0.232)
-
 interface CockpitMaterials {
   carbon: THREE.MeshStandardMaterial
-  rim: THREE.MeshStandardMaterial
-  suede: THREE.MeshStandardMaterial
-  glove: THREE.MeshStandardMaterial
-  suit: THREE.MeshStandardMaterial
-  cuff: THREE.MeshStandardMaterial
   mirror: THREE.MeshStandardMaterial
-  led: THREE.MeshStandardMaterial
-  screen: THREE.MeshStandardMaterial
   visor: THREE.MeshBasicMaterial
 }
 
 export class CockpitInterior {
   group: THREE.Group
-  seat: THREE.Group
   mats: CockpitMaterials
   mirrorTex: THREE.CanvasTexture
   /** Live switch for the mirror pass, used for A/B and low-spec fallback. */
@@ -84,11 +62,7 @@ export class CockpitInterior {
   screenTex: THREE.CanvasTexture
   visorTex: THREE.CanvasTexture
   visorLidTex: THREE.CanvasTexture
-  RX: number
-  RY: number
-  wheel: THREE.Group
-  arms: THREE.Group[]
-  grips: THREE.Vector3[]
+  private driver: FollowTarget['driver']
   mirrorGlass: THREE.Mesh
   visor: THREE.Mesh
   _ledLit: number
@@ -99,10 +73,6 @@ export class CockpitInterior {
     this.group = new THREE.Group()
     this.group.name = 'CockpitInterior'
     this.group.matrixAutoUpdate = false
-
-    this.seat = new THREE.Group()
-    this.seat.matrixAutoUpdate = false
-    this.group.add(this.seat)
 
     // --- materials ---
     // Weave tiles at 0.25 m while parts are 2–18 cm, so repeat stays just above
@@ -118,49 +88,6 @@ export class CockpitInterior {
     this.mats.carbon = new THREE.MeshStandardMaterial({
       ...wm,
       color: 0x8b8d93,
-    })
-    // The rim is leather/suede-wrapped in real life; only the yoke is bare.
-    this.mats.rim = new THREE.MeshStandardMaterial({
-      color: 0x2a2d35,
-      roughness: 0.72,
-      metalness: 0.06,
-    })
-    this.mats.suede = new THREE.MeshStandardMaterial({
-      color: 0x191b20,
-      roughness: 0.94,
-      metalness: 0.0,
-    })
-    // Gloves read at ~100 sRGB against the carbon tub's 39 (~2.5x), and soft
-    // goods need fabric normals and roughness rather than flat colours that
-    // shade like clay at cockpit range. The knit cell stays 2 mm via each
-    // part's UV span (45 cells per UV unit); roughness scalars are pre-divided
-    // by the fabric map's ~0.86 mean because roughness maps multiply.
-    const knitBase = fabric.create(surfaceOptions.cockpitKnit)
-    const knitFine = knitBase
-    const knitCoarse = setRepeat(cloneMaps(knitBase), 3.6, 4.2)
-    const soft = (maps: MaterialMaps, scale: number) => ({
-      normalMap: maps.normalMap,
-      normalScale: new THREE.Vector2(scale, scale),
-      roughnessMap: maps.ormMap,
-    })
-    this.mats.glove = new THREE.MeshStandardMaterial({
-      color: 0x272b34,
-      roughness: 0.98,
-      metalness: 0.0,
-      ...soft(knitFine, 0.55),
-    })
-    this.mats.suit = new THREE.MeshStandardMaterial({
-      color: 0x22262e,
-      roughness: 1.0,
-      metalness: 0.0,
-      ...soft(knitCoarse, 0.38),
-    })
-    // The lighter cuff value separates it from the sleeve.
-    this.mats.cuff = new THREE.MeshStandardMaterial({
-      color: 0x4b5361,
-      roughness: 0.77,
-      metalness: 0.0,
-      ...soft(knitCoarse, 0.42),
     })
     // Mirror glass is emissive, not albedo: pure metal reflecting
     // `scene.environment` returns the sky-only IBL's darkest band below the
@@ -183,30 +110,10 @@ export class CockpitInterior {
     this._mirrorTick = 0
     this._mirrorHide = null
 
-    // Keep dash emissives under the 1.25 linear bloom threshold so they glow
-    // without smearing.
     this.ledCanvas = _canvas(256, 16)
     this.ledTex = _canvasTexture(this.ledCanvas)
-    this.mats.led = new THREE.MeshStandardMaterial({
-      color: 0x05060a,
-      roughness: 0.35,
-      metalness: 0,
-      // LEDs deliberately break the bloom threshold: a 5 mm point source that
-      // does not glow reads as a sticker.
-      emissive: 0xffffff,
-      emissiveMap: this.ledTex,
-      emissiveIntensity: 2.1,
-    })
     this.screenCanvas = _canvas(336, 200)
     this.screenTex = _canvasTexture(this.screenCanvas)
-    this.mats.screen = new THREE.MeshStandardMaterial({
-      color: 0x04050a,
-      roughness: 0.26,
-      metalness: 0,
-      emissive: 0xffffff,
-      emissiveMap: this.screenTex,
-      emissiveIntensity: 1.05,
-    })
     // three reads `alphaMap` from the GREEN channel, so the mask is painted
     // into RGB and kept linear.
     this.visorTex = _canvasTexture(_visorCanvas(256))
@@ -223,75 +130,15 @@ export class CockpitInterior {
       side: THREE.FrontSide,
     })
 
-    // --- steering wheel ---
-    // The hub sits above the dash bulkhead (top y = 0.565) so the display is
-    // not occluded, 0.40 m from the eye where the rim subtends 38 deg of the
-    // 82 deg horizontal frame. Height is a narrow framing window: 25 mm of
-    // wheel is 0.06 of frame height at this range.
-    const HUB = new THREE.Vector3(0, 0.601, -0.628)
-    const TILT = 0.42 // rad; the top of the rim leans away
-    this.RX = 0.14
-    this.RY = 0.118
-    this.wheel = new THREE.Group()
-    this.wheel.position.copy(HUB)
-    this.wheel.rotation.x = TILT
-    this.seat.add(this.wheel)
-
-    this.wheel.add(new THREE.Mesh(this._rimGeometry(), this.mats.rim))
-    this.wheel.add(new THREE.Mesh(this._hubGeometry(), this.mats.carbon))
-    this.wheel.add(new THREE.Mesh(this._gripGeometry(), this.mats.suede))
-    this.wheel.add(new THREE.Mesh(this._gloveGeometry(), this.mats.glove))
-
-    // Both panels stand proud of the plate: coplanar depth-tested emissive
-    // planes flicker.
-    const led = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.162, 0.0135),
-      this.mats.led,
-    )
-    led.position.set(0, 0.0955, 0.0176)
-    this.wheel.add(led)
-
-    // Fill most of the boss face so the screen does not read as a dead black
-    // slab.
-    const screen = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.118, 0.07),
-      this.mats.screen,
-    )
-    screen.position.set(0, 0.018, 0.0215)
-    this.wheel.add(screen)
-
-    // Each arm is a fixed-length capsule AIMED at its grip every frame, so the
-    // hands stay on the rim through full lock.
-    this.arms = []
-    this.grips = []
-    for (const side of [-1, 1]) {
-      const g = new THREE.Group()
-      g.position.set(side * 0.196, 0.487, -0.262)
-      const len = 0.36
-      const cap = new THREE.CapsuleGeometry(0.049, len - 0.098, 4, 10)
-      cap.rotateX(-Math.PI / 2)
-      cap.translate(0, 0, -len * 0.5)
-      const m = new THREE.Mesh(cap, this.mats.suit)
-      g.add(m)
-      // A wrist cuff breaks up the otherwise continuous forearm-and-glove
-      // silhouette.
-      const cuff = new THREE.CylinderGeometry(0.052, 0.048, 0.028, 12, 1, true)
-      cuff.rotateX(Math.PI / 2)
-      cuff.translate(0, 0, -len + 0.048)
-      g.add(new THREE.Mesh(cuff, this.mats.cuff))
-      g.userData.len = len
-      this.seat.add(g)
-      this.arms.push(g)
-      this.grips.push(new THREE.Vector3(side * this.RX, -0.004, 0.02))
-    }
-
     // --- mirrors ---
-    this.seat.add(new THREE.Mesh(this._mirrorShellGeometry(), this.mats.carbon))
+    this.group.add(
+      new THREE.Mesh(this._mirrorShellGeometry(), this.mats.carbon),
+    )
     this.mirrorGlass = new THREE.Mesh(
       this._mirrorGlassGeometry(),
       this.mats.mirror,
     )
-    this.seat.add(this.mirrorGlass)
+    this.group.add(this.mirrorGlass)
 
     // --- visor / helmet aperture ---
     // Eye-fixed, not car-fixed: it must ride the head-lag spring and the shake
@@ -316,99 +163,6 @@ export class CockpitInterior {
     this._ledLit = -1
     this._screenKey = ''
     this._screenT = 0
-  }
-
-  /** Rim outline: a superellipse, so the wheel is an F1 butterfly, not a hoop. */
-  _rimPath(n = 40, inset = 0): THREE.Vector3[] {
-    return superellipse(n, this.RX - inset, this.RY - inset, 3.1)
-  }
-
-  _rimGeometry(): THREE.TubeGeometry {
-    const curve = new THREE.CatmullRomCurve3(
-      this._rimPath(36, 0.017),
-      true,
-      'catmullrom',
-      0.5,
-    )
-    return new THREE.TubeGeometry(curve, 72, 0.0165, 8, true)
-  }
-
-  _hubGeometry(): THREE.BufferGeometry {
-    const parts: THREE.BufferGeometry[] = []
-    // The boss is the display BEZEL: 5 mm of frame each side, 8 mm top/bottom.
-    const boss = new THREE.BoxGeometry(0.128, 0.104, 0.03)
-    boss.translate(0, 0.014, 0.001)
-    parts.push(boss)
-    const back = new THREE.CylinderGeometry(0.03, 0.038, 0.055, 12)
-    back.rotateX(Math.PI / 2)
-    back.translate(0, 0.004, -0.038)
-    parts.push(back)
-    for (const side of [-1, 1]) {
-      const spoke = new THREE.BoxGeometry(0.07, 0.04, 0.021)
-      spoke.translate(side * 0.086, -0.004, 0.0)
-      parts.push(spoke)
-      const pad = new THREE.BoxGeometry(0.014, 0.052, 0.01)
-      pad.rotateY(side * 0.28)
-      pad.translate(side * 0.104, -0.03, -0.03)
-      parts.push(pad)
-      for (let i = 0; i < 3; i++) {
-        const b = new THREE.CylinderGeometry(0.0085, 0.0085, 0.008, 8)
-        b.rotateX(Math.PI / 2)
-        b.translate(side * (0.074 + (i % 2) * 0.02), 0.038 - i * 0.03, 0.017)
-        parts.push(b)
-      }
-    }
-    // The LED bezel: wider and taller than the strip it carries, so the strip
-    // is let INTO it rather than laid on top.
-    const yoke = new THREE.BoxGeometry(0.182, 0.038, 0.026)
-    yoke.translate(0, 0.0955, 0.0035)
-    parts.push(yoke)
-    return mergeGeometries(parts)
-  }
-
-  _gripGeometry(): THREE.BufferGeometry {
-    const parts: THREE.BufferGeometry[] = []
-    for (const side of [-1, 1]) {
-      const g = new THREE.CapsuleGeometry(0.0215, 0.086, 4, 10)
-      g.rotateZ(0.16 * side)
-      g.translate(side * this.RX, -0.004, 0.012)
-      parts.push(g)
-    }
-    return mergeGeometries(parts)
-  }
-
-  // A hand reads from its gaps: the palm sits inside the finger span, with the
-  // fingers 6 mm proud and a knuckle ridge.
-  _gloveGeometry(): THREE.BufferGeometry {
-    const parts: THREE.BufferGeometry[] = []
-    for (const side of [-1, 1]) {
-      const palm = new THREE.SphereGeometry(0.0355, 12, 9)
-      palm.scale(1.05, 1.42, 0.92)
-      palm.translate(side * (this.RX + 0.007), -0.002, 0.019)
-      parts.push(palm)
-      const knuck = new THREE.CapsuleGeometry(0.0125, 0.052, 4, 8)
-      knuck.rotateX(Math.PI / 2)
-      knuck.rotateZ(0.1 * side)
-      knuck.translate(side * (this.RX + 0.006), 0.006, 0.034)
-      parts.push(knuck)
-      for (let i = 0; i < 4; i++) {
-        const len = 0.034 - Math.abs(i - 1.2) * 0.004
-        const f = new THREE.CapsuleGeometry(0.0098, len, 4, 8)
-        f.rotateZ(Math.PI / 2)
-        f.rotateY(-side * 0.18)
-        f.translate(side * (this.RX - 0.004), 0.028 - i * 0.0205, 0.0455)
-        parts.push(f)
-        const tip = new THREE.SphereGeometry(0.0092, 7, 6)
-        tip.translate(side * (this.RX - 0.022), 0.028 - i * 0.0205, 0.0425)
-        parts.push(tip)
-      }
-      const thumb = new THREE.CapsuleGeometry(0.0115, 0.032, 4, 8)
-      thumb.rotateX(Math.PI / 2 - 0.62)
-      thumb.rotateZ(-side * 0.2)
-      thumb.translate(side * (this.RX - 0.014), 0.041, 0.014)
-      parts.push(thumb)
-    }
-    return mergeGeometries(parts)
   }
 
   // Mirror stalks run under the glass, never across it: an arm to the housing
@@ -559,16 +313,12 @@ export class CockpitInterior {
     for (let i = 0; i < hidden.length; i++) hidden[i].visible = true
   }
 
-  setEye(eye: THREE.Vector3): void {
-    const p = this.seat.position
-    if (
-      p.x === eye.x - AUTHOR_EYE.x &&
-      p.y === eye.y - AUTHOR_EYE.y &&
-      p.z === eye.z - AUTHOR_EYE.z
-    )
-      return
-    p.set(eye.x - AUTHOR_EYE.x, eye.y - AUTHOR_EYE.y, eye.z - AUTHOR_EYE.z)
-    this.seat.updateMatrix()
+  bindDriver(driver?: FollowTarget['driver']): void {
+    if (this.driver === driver) return
+    this.driver?.setDisplayTextures()
+    this.driver = driver
+    driver?.setDisplayTextures(this.screenTex, this.ledTex)
+    this._screenT = 0.1
   }
 
   pose(position: THREE.Vector3, quaternion: THREE.Quaternion): void {
@@ -578,25 +328,7 @@ export class CockpitInterior {
     this.group.updateMatrixWorld(true)
   }
 
-  // 1.55 rad of wheel at full lock approximates an F1 rack.
-  update(
-    dt: number,
-    telemetry: CameraTelemetry | null | undefined,
-    steerNorm: number | undefined,
-  ): void {
-    this.wheel.rotation.z = -clamp(steerNorm ?? 0, -1, 1) * 1.55
-    this.wheel.updateMatrix()
-
-    for (let i = 0; i < 2; i++) {
-      const arm = this.arms[i]
-      _cv.copy(this.grips[i]).applyMatrix4(this.wheel.matrix).sub(arm.position)
-      const len = Math.max(0.18, _cv.length())
-      _cq.setFromUnitVectors(_cv2.set(0, 0, -1), _cv.divideScalar(len))
-      arm.quaternion.copy(_cq)
-      arm.scale.z = len / (arm.userData.len as number)
-      arm.updateMatrix()
-    }
-
+  update(dt: number, telemetry: CameraTelemetry | null | undefined): void {
     const rpm = clamp(telemetry?.rpmNorm ?? 0, 0, 1)
     const lit = Math.round(clamp((rpm - 0.52) / 0.44, 0, 1) * LED_COUNT)
     if (lit !== this._ledLit) {
@@ -645,6 +377,7 @@ export class CockpitInterior {
   }
 
   dispose(): void {
+    this.bindDriver()
     this.group.traverse((n) => {
       if (n instanceof THREE.Mesh) n.geometry.dispose()
     })

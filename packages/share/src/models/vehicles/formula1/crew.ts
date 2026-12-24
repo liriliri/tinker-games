@@ -3,7 +3,7 @@ import { createInstance, defineModel } from '../../defineModel'
 import models from './models'
 import { createRacer } from './share/driver'
 import { createSteering } from './share/steering/controller'
-import { steeringAngle } from './share/steering/geometry'
+import { STEERING_WHEEL_SCALE, steeringAngle } from './share/steering/geometry'
 import {
   DEFAULT_DETAIL,
   DETAIL_PARAMETERS,
@@ -66,6 +66,7 @@ export const steeringWheel = defineModel({
     const { root: wheel, setGear } = createSteering(
       options.detail ?? DEFAULT_DETAIL,
     )
+    wheel.scale.setScalar(STEERING_WHEEL_SCALE)
     const instance = preview(
       new Group().add(wheel),
       { steeringWheel: wheel },
