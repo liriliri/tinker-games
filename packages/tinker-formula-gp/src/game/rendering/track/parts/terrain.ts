@@ -47,6 +47,10 @@ import { laneLength, pitStart, pitSurfaceY } from './pitlane'
 
 const drivingSample = emptySample()
 
+/** The baked turf albedo carries 80% of the final colour, so this trim is
+ * what actually sets the grass brightness. */
+const TURF_ALBEDO_TRIM = 0xc2c2c2
+
 export interface TerrainGrid {
   mesh: THREE.Mesh
   x: number[]
@@ -574,6 +578,7 @@ export const terrainPart = {
       turfGrade.apply(
         new THREE.MeshStandardMaterial({
           ...turfMaps(),
+          color: TURF_ALBEDO_TRIM,
           vertexColors: true,
           roughness: 1,
           metalness: 0,
@@ -583,9 +588,9 @@ export const terrainPart = {
         {
           key: 'field',
           albedoRetention: 0.8,
-          shadow: 0x252c22,
-          mid: 0x414b3b,
-          dry: 0x6c6f58,
+          shadow: 0x1f251d,
+          mid: 0x374032,
+          dry: 0x5c5e4b,
           dirt: 0x655840,
           macroA: 0.0125,
           macroB: 0.0016,
@@ -859,6 +864,7 @@ varying float vEdge;`,
       turfGrade.apply(
         new THREE.MeshStandardMaterial({
           ...turfMaps(),
+          color: TURF_ALBEDO_TRIM,
           vertexColors: true,
           roughness: 1,
           metalness: 0,
@@ -871,9 +877,9 @@ varying float vEdge;`,
         {
           key: 'verge',
           albedoRetention: 0.8,
-          shadow: 0x232b22,
-          mid: 0x404b3b,
-          dry: 0x6a6e57,
+          shadow: 0x1e251d,
+          mid: 0x364032,
+          dry: 0x5a5e4a,
           dirt: 0x655840,
           // The mown stripes are the track a ride-on mower leaves behind.
           stripeMetres: 2.9,

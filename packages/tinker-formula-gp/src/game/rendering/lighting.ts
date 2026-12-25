@@ -152,6 +152,17 @@ const WORLD_UP = new THREE.Vector3(0, 1, 0)
 /** 4300 K metal-halide, the colour every night circuit is lit with. */
 const FLOODLIGHT_COLOUR = new THREE.Color(1.0, 0.93, 0.8)
 
+const NEUTRAL_KEY = new THREE.Color(1, 1, 1)
+
+/**
+ * How far the sunlit key moves from the atmosphere's amber toward neutral.
+ * The transmittance along the sun ray is a deep amber (1.00, 0.88, 0.72) even
+ * with the sun at 36 deg, so every sunlit surface - road, grass, bodywork -
+ * took the same yellow cast. A real sun that high is close to white, so the
+ * key is white balanced; the night floodlights keep their own warm colour.
+ */
+const KEY_WHITE_BALANCE = 0.45
+
 // Hemispherical IBL albedo: half tarmac (0.07), half grass/gravel (0.16), area-weighted mean ~0.11.
 const ENV_GROUND_ALBEDO = new THREE.Color(0.112, 0.116, 0.098)
 
@@ -452,7 +463,15 @@ export class Lighting {
     const night = s.uniforms.uNight.value
 
     s.sunColour(_colour)
-    if (night > 0.01) _colour.lerp(FLOODLIGHT_COLOUR, night)
+    if (night > 0.01) {
+      _colour.lerp(FLOODLIGHT_COLOUR, night)
+    } else {
+      // The balance tapers off towards the horizon, so a low sun keeps its
+      // sunrise and sunset colour while a high sun reads as neutral daylight.
+      const wb =
+        KEY_WHITE_BALANCE * THREE.MathUtils.clamp((s.elevation - 8) / 18, 0, 1)
+      _colour.lerp(NEUTRAL_KEY, wb)
+    }
 
     // `_skyBase` is the sky's own illuminance share; the night floodlight bank is added on top.
     this._skyBase = 0.35 + 3.6 * i

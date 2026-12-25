@@ -442,15 +442,7 @@ async function cards(id: string, mat: T.ShaderMaterial) {
     'aWin',
     new T.InstancedBufferAttribute(new Float32Array([0, 1]), 2),
   )
-  let map: T.Texture
-  if (atlas) {
-    map = atlas.crowd.create()
-  } else if (flag) {
-    map = white()
-  } else {
-    const { grassBlade } = await import('../textures/terrain/grassBlade')
-    map = grassBlade.create()
-  }
+  const map = atlas ? atlas.crowd.create() : white()
   const uTime = uniform(0)
   mat.uniforms = {
     uTime,
@@ -481,7 +473,7 @@ async function program(entry: Entry) {
     depthWrite: false,
     side: T.DoubleSide,
   })
-  if (['spectators', 'grass-tuft', 'waving-flag'].includes(entry.id))
+  if (['spectators', 'waving-flag'].includes(entry.id))
     return cards(entry.id, mat)
   if (entry.id === 'explosion') return explosion(mat)
   const uSunDir = uniform(new T.Vector3(-0.35, 0.65, 0.75).normalize())

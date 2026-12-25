@@ -374,14 +374,16 @@ export class PostFX {
       sharpen: 0.55,
       flare: 0.23,
       lutMix: 1.0,
-      saturation: 1.06,
+      saturation: 1.0,
       exposureTrim: 1.0,
       smaa: true,
-      // ASC CDL on scene-referred linear before the tone map: the negative offset anchors black, the only way to put the fog-lifted toe back on zero, while slopes near unity keep this a contrast move rather than a second exposure control.
+      // ASC CDL on scene-referred linear before the tone map: the negative
+      // offset pulls the fog-lifted toe back down without clipping to black,
+      // and slopes near unity keep this a contrast move, not a second exposure.
       cdl: {
-        slope: [1.02, 1.019, 1.02],
-        offset: [-0.0085, -0.0075, -0.0035],
-        power: [1.035, 1.02, 1.005],
+        slope: [1.0, 1.0, 1.0],
+        offset: [-0.0035, -0.003, -0.0018],
+        power: [1.01, 1.0, 1.0],
       },
       highlightRolloff: 0.35,
     }

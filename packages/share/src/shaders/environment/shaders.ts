@@ -1,12 +1,6 @@
 import type { ShaderInfo } from '../types'
 
 export default {
-  grassTuft: {
-    id: 'grass-tuft',
-    name: 'Grass Tuft',
-    category: 'environment',
-    type: 'shader',
-  },
   wavingFlag: {
     id: 'waving-flag',
     name: 'Waving Flag',

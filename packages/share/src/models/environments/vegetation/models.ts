@@ -12,5 +12,4 @@ export default {
   pineShrub: { ...vegetation, name: 'Pine Shrub', id: 'pine-shrub' },
   hedge: { ...vegetation, name: 'Hedge', id: 'hedge' },
   woodland: { ...vegetation, name: 'Woodland', id: 'woodland' },
-  grassClump: { ...vegetation, name: 'Grass Clump', id: 'grass-clump' },
 } satisfies Record<string, ModelInfo>

@@ -25,6 +25,13 @@ import { carbonTwill } from '../../../../../textures/materials/carbonTwill'
 import type { Team } from '../types'
 import * as THREE from 'three'
 
+/**
+ * Carbon fibre's real albedo is 0.02-0.04, so at racing distance the parts
+ * merge into one black silhouette; this lifts them into a dark grey that
+ * still reads as carbon.
+ */
+const CARBON_ALBEDO_LIFT = 2.2
+
 export function createCarMaterials(
   team: Team,
   liveryMap: THREE.Texture | null | undefined,
@@ -97,6 +104,12 @@ export function createCarMaterials(
     CARBON_ENV[1],
     CARBON_ENV[2],
   )
+  carbon.color.setRGB(
+    CARBON_ALBEDO_LIFT,
+    CARBON_ALBEDO_LIFT,
+    CARBON_ALBEDO_LIFT * 1.02,
+    THREE.LinearSRGBColorSpace,
+  )
   const carbonMatte = envResponse(
     makeCarbon(floorWeave, false),
     CARBON_MATTE_ENV[0],
@@ -105,9 +118,9 @@ export function createCarMaterials(
   )
   if (weave) {
     carbonMatte.color = new THREE.Color().setRGB(
-      0.365,
-      0.385,
-      0.425,
+      0.75,
+      0.79,
+      0.87,
       THREE.LinearSRGBColorSpace,
     )
   }
@@ -188,7 +201,7 @@ export function createCarMaterials(
   )
 
   const darkMetal = envResponse(metal.clone(), 1.0, 1.15)
-  darkMetal.color = new THREE.Color(0x3d4046)
+  darkMetal.color = new THREE.Color(0x565b64)
   darkMetal.roughness = 1.05
 
   const titanium = envResponse(
@@ -251,7 +264,7 @@ export function createCarMaterials(
 
   const cockpitTrim = envResponse(
     new THREE.MeshPhysicalMaterial({
-      color: 0x101116,
+      color: 0x262a33,
       roughness: 0.94,
       metalness: 0.0,
       sheen: 0.5,

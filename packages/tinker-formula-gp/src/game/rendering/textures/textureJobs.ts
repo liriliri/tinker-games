@@ -73,7 +73,7 @@ import {
   trackKerbs,
   surfaceOptions,
 } from './surfaceOptions'
-import { bladeTexture, vegetationOptions } from './vegetationOptions'
+import { vegetationOptions } from './vegetationOptions'
 import {
   packTexture,
   unpackTexture,
@@ -349,7 +349,6 @@ export const fixedTextureJobs: TextureJob[] = [
   texture('track/detail', asphaltDetail.create),
   texture('track/gridAtlas', gridBox.create),
   texture('env/facade', facade.create),
-  texture('env/blade', bladeTexture),
   ...Object.entries(vegetationOptions).map(([key, options]) =>
     texture(key, () => treeMass.create({ ...options, key })),
   ),

@@ -1,15 +1,10 @@
 import { surfaceOptions } from '../../textures/surfaceOptions'
-import {
-  bladeTexture,
-  vegetationOptions,
-} from '../../textures/vegetationOptions'
+import { vegetationOptions } from '../../textures/vegetationOptions'
 import { facade as facadeTexture } from 'tinker-share/textures/scenic/facade'
 import type { TreeMassOptions } from 'tinker-share/textures/terrain/treeMass'
-import { grassTuft } from 'tinker-share/shaders/environment/grassTuft'
 import { bushGeometry } from 'tinker-share/models/environments/vegetation/bush'
 import { hedgeGeometry } from 'tinker-share/models/environments/vegetation/hedge'
 import { woodlandGeometry } from 'tinker-share/models/environments/vegetation/woodland'
-import { grassClumpGeometry } from 'tinker-share/models/environments/vegetation/grassClump'
 import {
   parkedCarGeometry,
   coachGeometry,
@@ -46,121 +41,6 @@ import { sampleTerrainHeight, terrainCell, type TerrainGrid } from './terrain'
 const MAX_PLOT_EARTHWORK = 28 // metres, skip sites that would cut deeply into a hillside
 
 export const sceneryPart = {
-  _buildGrassTufts(this: Environment): THREE.Group {
-    const group = new THREE.Group()
-    group.name = 'GrassCards'
-    if (this.detail === 'low') return group
-    const c = this.circuit
-    const n = c.samples.length
-    const rng = this.rng
-    const tex = assets.texture('env/blade', bladeTexture)
-    const FADE = new THREE.Vector2(26, 52)
-
-    const card = grassClumpGeometry()
-
-    const TOTAL = this.detail === 'medium' ? 46000 : 132000
-    const CH = 40
-    const perChunk = Math.ceil(TOTAL / CH)
-    for (let ch = 0; ch < CH; ch++) {
-      const mats: THREE.Matrix4[] = [],
-        tints: number[] = [],
-        phases: number[] = [],
-        wins: number[] = []
-      for (let k = 0; k < perChunk; k++) {
-        const i = Math.floor(((ch + rng()) / CH) * n) % n
-        const sm = c.samples[i]
-        const side = rng() < 0.5 ? -1 : 1
-        const ix = this._ci(i, side)
-        if (this.corr.skip[ix]) continue
-        const inner = c.halfWidth + 1.15 + this.corr.runoff[ix]
-        const barrier = this.corr.barrier[ix]
-        const vergeOuter = barrier + this.corr.tail[ix]
-        if (vergeOuter - inner < 1.2) continue
-        const roll = rng()
-        const foot = roll < 0.14
-        const beyond = !foot && roll > 0.9
-        // Break the seam's silhouette with a band of short blades straddling the verge edge.
-        const seam = !foot && !beyond && roll > 0.72
-        let lat: number, tall: boolean
-        if (foot) {
-          lat = side * (barrier - 0.55 - rng() * 0.9)
-          tall = true
-        } else if (seam) {
-          lat = side * (inner + (rng() - 0.58) * 0.8)
-          tall = false
-        } else if (beyond) {
-          lat = side * (vergeOuter + Math.pow(rng(), 1.7) * 20)
-          tall = rng() < 0.35
-        } else {
-          const t = Math.pow(rng(), 0.7)
-          lat = side * lerp(inner + 0.3, vergeOuter - 0.4, t)
-          tall = false
-        }
-        _v.copy(sm.position).addScaledVector(sm.right, lat)
-        _v.addScaledVector(sm.tangent, (rng() - 0.5) * c.step * 2.4)
-        _v.y =
-          (beyond
-            ? this.terrainHeightAt(_v.x, _v.z)
-            : this._vergeY(i, side, lat)) - 0.045
-        _q.setFromAxisAngle(UP, rng() * Math.PI * 2)
-        const sc =
-          (tall ? 0.95 : seam ? 0.52 : 0.66) + rng() * (tall ? 0.75 : 0.78)
-        _m.compose(
-          _v,
-          _q,
-          _v2.set(sc, sc * (tall ? 1.3 : 0.82) * (0.78 + rng() * 0.5), sc),
-        )
-        mats.push(_m.clone())
-        // Window into the blade atlas: ~1/6 of it, mirrored half the time.
-        const u0 = rng() * (1 - 0.17)
-        const flip = rng() < 0.5
-        wins.push(flip ? u0 + 0.17 : u0, flip ? u0 : u0 + 0.17)
-        const v = 0.8 + rng() * 0.42
-        tints.push(v * (0.96 + rng() * 0.12), v, v * (0.9 + rng() * 0.14))
-        phases.push(rng())
-      }
-      if (!mats.length) continue
-      const g = card.clone()
-      g.setAttribute(
-        'aTint',
-        new THREE.InstancedBufferAttribute(new Float32Array(tints), 3),
-      )
-      g.setAttribute(
-        'aPhase',
-        new THREE.InstancedBufferAttribute(new Float32Array(phases), 1),
-      )
-      g.setAttribute(
-        'aWin',
-        new THREE.InstancedBufferAttribute(new Float32Array(wins), 2),
-      )
-      const uT = { value: 0 }
-      this.animated.push(uT)
-      const inst = new THREE.InstancedMesh(
-        g,
-        new THREE.ShaderMaterial({
-          uniforms: Object.assign({}, THREE.UniformsLib.fog, {
-            uMap: { value: tex },
-            uLight: { value: new THREE.Color(1.0, 1.0, 0.98) },
-            uTurf: { value: new THREE.Color(0x57634e) },
-            uTurfDry: { value: new THREE.Color(0x6f755c) },
-            uFade: { value: FADE },
-            uTime: uT,
-          }),
-          vertexShader: grassTuft.vertexShader,
-          fragmentShader: grassTuft.fragmentShader,
-          side: THREE.DoubleSide,
-          fog: true,
-        }),
-        mats.length,
-      )
-      mats.forEach((m, i) => inst.setMatrixAt(i, m))
-      inst.instanceMatrix.needsUpdate = true
-      inst.computeBoundingSphere()
-      inst.userData.fadeDepth = FADE.y
-      group.add(inst)
-    }
-    return group
-  },
   _buildTrees(this: Environment): THREE.Group {
     const group = new THREE.Group()
     group.name = 'Trees'

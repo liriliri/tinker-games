@@ -8,13 +8,6 @@ export default {
     type: 'sprite',
     ownership: 'owned',
   },
-  grassBlade: {
-    id: 'grass-blade',
-    name: 'Grass Blades',
-    category: 'terrain',
-    type: 'sprite',
-    ownership: 'owned',
-  },
   grass: {
     id: 'grass',
     name: 'Grass',
