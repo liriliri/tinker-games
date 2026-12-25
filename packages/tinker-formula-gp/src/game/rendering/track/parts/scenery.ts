@@ -34,7 +34,7 @@ import { addTrees } from '../environment/trees'
 import type { Environment } from '../environment'
 import { sampleTerrainHeight, terrainCell, type TerrainGrid } from './terrain'
 
-const MAX_PLOT_EARTHWORK = 8 // metres, skip sites that would cut deeply into a hillside
+const MAX_PLOT_EARTHWORK = 2.5 // metres, skip sites that would cut deeply into a hillside
 
 export const sceneryPart = {
   _buildTrees(this: Environment): THREE.Group {
@@ -479,7 +479,7 @@ export const sceneryPart = {
           if (
             reserved[index] ||
             Math.abs(positions.getY(index) - height) > MAX_PLOT_EARTHWORK ||
-            this._sampleField(x[i], z[j]).d < 150
+            this._sampleField(x[i], z[j]).d < 220
           )
             return
         }

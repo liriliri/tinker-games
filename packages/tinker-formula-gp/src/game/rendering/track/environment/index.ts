@@ -136,6 +136,8 @@ interface EnvironmentParts {
   _relief(x: number, z: number): number
   _analyticHeight(f: { y: number; d: number }, x: number, z: number): number
   terrainHeightAt(x: number, z: number): number
+  terrainSlopeAt(x: number, z: number, span?: number): number
+  isSiteClear(x: number, z: number, margin: number, maxSlope?: number): boolean
   sampleDrivingGround(
     s: number,
     lateral: number,

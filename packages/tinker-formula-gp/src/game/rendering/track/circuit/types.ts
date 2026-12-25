@@ -75,6 +75,7 @@ export interface TrackDefinition {
   id: string
   nameKey: string
   country?: string
+  street?: boolean
   startCorner: number
   startBefore: number
   vertices: readonly LayoutVertex[]

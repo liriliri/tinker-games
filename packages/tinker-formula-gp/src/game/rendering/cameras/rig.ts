@@ -392,6 +392,10 @@ export class CameraRig {
     } else {
       this._blend = 0
       this._blendRate = 1 / this.transitionTime
+      // Re-seed the destination solver so stale yaw/height velocity from a
+      // previous visit never spikes or snaps during the blend.
+      const nextState = this._states.get(next)
+      if (nextState) nextState.ready = false
     }
     return this
   }
@@ -438,6 +442,7 @@ export class CameraRig {
       this._pose.copy(B)
       this._pose.pos.lerp(A.pos, u)
       this._pose.look.lerp(A.look, u)
+      this._pose.up.lerp(A.up, u).normalize()
       this._pose.fov = lerp(B.fov, A.fov, u)
       this._pose.roll = lerp(B.roll, A.roll, u)
       this._pose.focus = lerp(B.focus, A.focus, u)

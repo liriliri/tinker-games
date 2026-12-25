@@ -339,7 +339,7 @@ export const pitlanePart = {
     const wallStart = new THREE.Vector3()
     const wallEnd = new THREE.Vector3()
     const wallChord = new THREE.Vector3()
-    const localX = new THREE.Vector3(1, 0, 0)
+    const localZ = new THREE.Vector3(0, 0, 1)
     const lat = -(hw + 1.6)
     wall.castShadow = wall.receiveShadow = true
     for (let i = 0; i < wallCount; i++) {
@@ -353,7 +353,7 @@ export const pitlanePart = {
       _q.setFromAxisAngle(UP, Math.atan2(-wallChord.z, wallChord.x))
       _q.multiply(
         _qb.setFromAxisAngle(
-          localX,
+          localZ,
           Math.atan2(wallChord.y, Math.hypot(wallChord.x, wallChord.z)),
         ),
       )

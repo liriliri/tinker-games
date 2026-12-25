@@ -140,6 +140,8 @@ export const standsPart = {
       for (let m = 0; m < spot.mods; m++) {
         const offset = (m - (spot.mods - 1) / 2) * GRANDSTAND_WIDTH
         const p = centre.clone().addScaledVector(sm.tangent, offset)
+        let modTop = -Infinity
+        let modBottom = Infinity
         let bottom = Infinity
         let blocked = false
         for (const dx of groundAcross) {
@@ -148,15 +150,15 @@ export const standsPart = {
               .copy(p)
               .addScaledVector(sm.tangent, dx)
               .addScaledVector(outward, dz)
-            // Check against the GLOBAL nearest track segment so no corner of the
-            // grandstand ever crosses inside ANY barrier (its own or a nearby section).
+            // Check against the GLOBAL nearest track segment and existing stands
+            // so no corner crosses inside ANY barrier.
             const globalNear = c.nearest(point)
             const globalSide = Math.sign(globalNear.lateral) || 1
             const globalBarrier = this._outerBarrierWidth(
               c.sampleIndex(globalNear.s),
               globalSide,
             )
-            if (Math.abs(globalNear.lateral) < globalBarrier + 2.5) {
+            if (Math.abs(globalNear.lateral) < globalBarrier + 4.0) {
               blocked = true
               break
             }
@@ -165,12 +167,20 @@ export const standsPart = {
             const meshHeight = this.terrain
               ? sampleTerrainHeight(this.terrain, point.x, point.z)
               : ground.height
-            base = Math.max(base, Math.max(meshHeight, ground.height) + 0.08)
-            bottom = Math.min(bottom, Math.min(meshHeight, ground.height) - 0.5)
+            const hMax = Math.max(meshHeight, ground.height)
+            const hMin = Math.min(meshHeight, ground.height)
+            modTop = Math.max(modTop, hMax)
+            modBottom = Math.min(modBottom, hMin)
+            bottom = Math.min(bottom, hMin - 0.5)
           }
           if (blocked) break
         }
-        if (!blocked) row.push({ p, sm, side, foundationDepth: bottom })
+        // Skip modules perched on steep slopes or embankments between track tiers.
+        if (!blocked && modTop - modBottom > 3.5) blocked = true
+        if (!blocked) {
+          base = Math.max(base, modTop + 0.08)
+          row.push({ p, sm, side, foundationDepth: bottom })
+        }
       }
       for (const stand of row) {
         stand.p.y = base
@@ -394,16 +404,7 @@ export const standsPart = {
           side * (this.corr.barrier[this._ci(i, side)] + 2.6 + rng() * 9)
         _v.copy(sm.position).addScaledVector(sm.right, lat)
         _v.addScaledVector(sm.tangent, (rng() - 0.5) * c.step)
-        const globalNear = c.nearest(_v)
-        const globalBarrier = this._outerBarrierWidth(
-          c.sampleIndex(globalNear.s),
-          Math.sign(globalNear.lateral) || 1,
-        )
-        if (
-          Math.abs(globalNear.lateral) < globalBarrier + 1.5 ||
-          this._inStructure(_v.x, _v.z, 0.8)
-        )
-          continue
+        if (!this.isSiteClear(_v.x, _v.z, 1.5, 0.25)) continue
         _v.y = this.terrainHeightAt(_v.x, _v.z) + 0.01
         const q = this._faceTrack(sm, side, new THREE.Quaternion())
         const pose =

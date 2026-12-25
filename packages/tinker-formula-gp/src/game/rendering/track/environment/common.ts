@@ -71,6 +71,7 @@ interface EnvironmentDrsZone {
 }
 
 export interface EnvironmentCircuit {
+  track?: { street?: boolean }
   samples: EnvironmentCircuitSample[]
   step: number
   length: number

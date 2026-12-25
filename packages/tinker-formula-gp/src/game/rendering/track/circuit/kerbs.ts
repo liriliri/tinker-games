@@ -408,8 +408,8 @@ export const circuitKerbsPart = {
         kerbRun(gB, this.wrapS(gB + 24), inside, kw, kh)
       } else {
         kerbRun(inA, inB, inside, kw, kh)
-        astroRun(this.wrapS(inA - 9), inA, inside, kw * 0.85, +1)
-        astroRun(inB, this.wrapS(inB + 9), inside, kw * 0.85, -1)
+        astroRun(this.wrapS(inA - 4.5), inA, inside, kw, +1)
+        astroRun(inB, this.wrapS(inB + 4.5), inside, kw, -1)
       }
 
       // Exit kerb on the outside, where the car is unloaded; fast corners get a
@@ -418,8 +418,9 @@ export const circuitKerbsPart = {
         const exitLen = fast ? 22 : clamp(corner.length * 0.22 + 14, 14, 42)
         const exA = this.wrapS(corner.sApex + 6)
         const exB = this.wrapS(corner.sApex + 6 + exitLen)
-        kerbRun(exA, exB, -inside, kw * 0.92, kh * 0.85)
-        astroRun(exB, this.wrapS(exB + 9), -inside, kw * 0.78, -1)
+        const exitKw = kw * 0.92
+        kerbRun(exA, exB, -inside, exitKw, kh * 0.85)
+        astroRun(exB, this.wrapS(exB + 4.5), -inside, exitKw, -1)
       }
 
       // Entry kerb on the outside of a chicane or hairpin (radius < 55 m), the

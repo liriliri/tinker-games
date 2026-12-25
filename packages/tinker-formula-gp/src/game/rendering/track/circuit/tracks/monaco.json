@@ -2,6 +2,7 @@
   "id": "monaco",
   "nameKey": "trackMonaco",
   "country": "Monaco",
+  "street": true,
   "startCorner": 0,
   "startBefore": 285,
   "vertices": [

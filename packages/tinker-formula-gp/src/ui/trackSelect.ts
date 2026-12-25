@@ -280,8 +280,8 @@ export class TrackSelect extends MenuPanel {
       alpha: true,
     })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-    this.camera.position.set(0, 2.0, 7.6)
-    this.camera.lookAt(0, 0.05, 0)
+    this.camera.position.set(0, 2.35, 8.8)
+    this.camera.lookAt(0, -0.35, 0)
 
     const key = new THREE.DirectionalLight(0xffffff, 2.1)
     key.position.set(4, 8, 5)
@@ -312,8 +312,8 @@ export class TrackSelect extends MenuPanel {
     const h = this.canvas.clientHeight || 340
     this.camera.aspect = w / h
     const dist = Math.max(1, 1.45 / Math.max(0.75, this.camera.aspect))
-    this.camera.position.set(0, 2.0 * dist, 7.6 * dist)
-    this.camera.lookAt(0, 0.05, 0)
+    this.camera.position.set(0, 2.35 * dist, 8.8 * dist)
+    this.camera.lookAt(0, -0.35, 0)
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(w, h, false)
     this.renderer.render(this.scene, this.camera)

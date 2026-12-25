@@ -426,7 +426,12 @@ export const tracksidePart = {
           rows,
           (row: TrackRibbonRow) => {
             const src = row.type === WALL ? wall : ARMCO_PROFILE
-            return src.map((p) => [p[0], p[1], 1.6, p[1] * 3.2])
+            return src.map((p, k) => [
+              p[0],
+              k === 0 ? -0.12 : p[1],
+              1.6,
+              p[1] * 3.2,
+            ])
           },
           true,
         )
@@ -749,7 +754,12 @@ export const tracksidePart = {
         )
         const i = c.sampleIndex(sj)
         const ix = this._ci(i, side)
-        if (this.corr.skip[ix] || this.corr.type[ix] === WALL) continue
+        if (
+          this.corr.skip[ix] ||
+          this.corr.type[ix] === WALL ||
+          this.corr.tail[ix] < 3.5
+        )
+          continue
         const sm = c.samples[i]
         const q = this._faceTrack(sm, side, new THREE.Quaternion())
         const cell = Math.floor(rng() * BELT.length)
@@ -762,6 +772,7 @@ export const tracksidePart = {
             _v.copy(sm.position)
               .addScaledVector(sm.right, lat)
               .addScaledVector(sm.tangent, along + r * 0.34)
+            if (!this.isSiteClear(_v.x, _v.z, 0.4, 0.3)) continue
             _v.y = this._vergeY(i, side, lat)
             _qb.copy(q).multiply(_q.setFromAxisAngle(UP, (rng() - 0.5) * 0.1))
             _m.compose(_v, _qb, _one)

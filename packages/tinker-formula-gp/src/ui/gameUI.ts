@@ -252,6 +252,7 @@ export class GameUI extends Component {
     if (this.engine && name !== 'results') {
       this.engine.frozen = true
       this.session.paused = true
+      this.engine.audio?.suspend?.()
     }
   }
 
@@ -486,6 +487,7 @@ export class GameUI extends Component {
       this.show('results')
       if (this.engine) {
         this.engine.frozen = true
+        this.engine.audio?.suspend?.()
       }
       this.engine?.hud?.setVisible?.(false)
     }, 2600)
