@@ -126,7 +126,7 @@ export const circuitKerbsPart = {
         const t = r / steps
         const d = spanM * t
         const sm = this.sampleAt(this.wrapS(sA + d), scratch)
-        const k = taperAt > 0 ? 1 - t : t
+        const k = taperAt > 0 ? t : 1 - t
         const wr = width * (k * k * (3 - 2 * k)) * 0.98 + 0.02
         for (const p of [
           { lat: -0.02, h: 0.006 },

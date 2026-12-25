@@ -2,6 +2,10 @@ import LocalStore from 'licia/LocalStore'
 import clamp from 'licia/clamp'
 import { DEFAULT_QUALITY, QUALITY } from '../game/rendering/quality'
 import {
+  DEFAULT_TRACK_ID,
+  TRACKS,
+} from '../game/rendering/track/circuit/tracks'
+import {
   DIFFICULTIES,
   LIVERY_LABELS,
   RACE_LAPS,
@@ -16,8 +20,13 @@ const store = new LocalStore('tinker-formula-gp')
 export function loadPrefs(defaultLaps: number): Prefs {
   const saved = store.get<Partial<Prefs> | undefined>('prefs') ?? {}
 
-  const { livery, difficulty, laps, gridSlot, hud, volume, quality } = saved
+  const { trackId, livery, difficulty, laps, gridSlot, hud, volume, quality } =
+    saved
   return {
+    trackId:
+      typeof trackId === 'string' && TRACKS.some((tr) => tr.id === trackId)
+        ? trackId
+        : DEFAULT_TRACK_ID,
     livery:
       typeof livery === 'number' && Object.hasOwn(LIVERY_LABELS, livery)
         ? livery
@@ -43,6 +52,7 @@ export function loadPrefs(defaultLaps: number): Prefs {
 }
 
 export function savePrefs({
+  trackId,
   livery,
   difficulty,
   laps,
@@ -52,6 +62,7 @@ export function savePrefs({
   quality,
 }: Prefs): void {
   store.set('prefs', {
+    trackId,
     livery,
     difficulty,
     laps,

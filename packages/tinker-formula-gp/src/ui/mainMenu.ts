@@ -35,7 +35,7 @@ export class MainMenu extends MenuPanel {
       </div>
       <div class="hint">${t('menuHint')}</div>
       <div class="brandbar">
-        <span class="dot"></span><b>${t('circuitName')}</b>
+        <span class="dot"></span><b>${t(c.nameKey)}</b>
         <span>${(c.length / 1000).toFixed(3)} KM</span>
         <span>${c.drsZones.length} ${t('drsZones')}</span>
         <span>${TEAMS.length * 2} ${t('cars')} · ${TEAMS.length} ${t('teams')}</span>

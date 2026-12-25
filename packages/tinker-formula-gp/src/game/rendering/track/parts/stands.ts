@@ -89,9 +89,29 @@ export const standsPart = {
     ]
     const groundDepth = [-STAND_FRONT, 0, STAND_BACK / 2, STAND_BACK]
     for (const spot of spots) {
-      const s0 = c.wrapS(spot.s !== undefined ? spot.s : spot.f * L)
+      let s0 = c.wrapS(spot.s !== undefined ? spot.s : spot.f * L)
+      if (spot.f !== undefined) {
+        // Nudge lap-fraction stands toward the straightest spot nearby so long
+        // rows don't sit tangentially across tight hairpins facing away from the road.
+        let bestS = s0
+        let bestK = Math.abs(c.sampleAt(s0).curvature)
+        const searchSpan = Math.min(220, L * 0.045)
+        for (let ds = -searchSpan; ds <= searchSpan; ds += 16) {
+          const cand = c.wrapS(s0 + ds)
+          const k = Math.abs(c.sampleAt(cand).curvature)
+          if (k < bestK) {
+            bestK = k
+            bestS = cand
+          }
+        }
+        s0 = bestS
+      }
       const sm0 = c.sampleAt(s0)
-      const sm = { ...sm0, tangent: sm0.tangent.clone().setY(0).normalize() }
+      if (spot.s !== undefined && spot.s > 0 && Math.abs(sm0.curvature) > 0.005)
+        continue
+      const flatTan = sm0.tangent.clone().setY(0).normalize()
+      const flatRight = new THREE.Vector3().crossVectors(flatTan, UP).normalize()
+      const sm = { ...sm0, tangent: flatTan, right: flatRight }
       const side =
         spot.side ??
         (Math.abs(sm0.curvature) > 0.001 ? -Math.sign(sm0.curvature) : 1)
@@ -121,12 +141,25 @@ export const standsPart = {
         const offset = (m - (spot.mods - 1) / 2) * GRANDSTAND_WIDTH
         const p = centre.clone().addScaledVector(sm.tangent, offset)
         let bottom = Infinity
+        let blocked = false
         for (const dx of groundAcross) {
           for (const dz of groundDepth) {
             point
               .copy(p)
               .addScaledVector(sm.tangent, dx)
               .addScaledVector(outward, dz)
+            // Check against the GLOBAL nearest track segment so no corner of the
+            // grandstand ever crosses inside ANY barrier (its own or a nearby section).
+            const globalNear = c.nearest(point)
+            const globalSide = Math.sign(globalNear.lateral) || 1
+            const globalBarrier = this._outerBarrierWidth(
+              c.sampleIndex(globalNear.s),
+              globalSide,
+            )
+            if (Math.abs(globalNear.lateral) < globalBarrier + 2.5) {
+              blocked = true
+              break
+            }
             const near = c.nearest(point, s0 + offset + dx)
             this.sampleDrivingGround(near.s, near.lateral, ground)
             const meshHeight = this.terrain
@@ -135,8 +168,9 @@ export const standsPart = {
             base = Math.max(base, Math.max(meshHeight, ground.height) + 0.08)
             bottom = Math.min(bottom, Math.min(meshHeight, ground.height) - 0.5)
           }
+          if (blocked) break
         }
-        row.push({ p, sm, side, foundationDepth: bottom })
+        if (!blocked) row.push({ p, sm, side, foundationDepth: bottom })
       }
       for (const stand of row) {
         stand.p.y = base
@@ -267,24 +301,20 @@ export const standsPart = {
     const screenSpots = [this._stands[11], this._stands[24]].filter(Boolean)
     const screenRadius = 7.5 // Covers the frame, panel and support legs in XZ.
     const c = this.circuit
-    const clearance = (c.halfWidth + screenRadius + 1 + c.step / 2) ** 2
     for (const st of screenSpots) {
       let placed = false
-      // Start in front of the stand, then move toward it until the whole
-      // screen clears the racing surface, including any nearby track section.
-      for (let setback = 26; setback >= 10; setback -= 2) {
-        _v.copy(st.p).addScaledVector(st.sm.right, -st.side * setback)
+      // Place the big screen across the track facing the grandstand so it
+      // never blocks the spectators' sightline from the seating bowl.
+      for (let dist = c.halfWidth + 22; dist <= c.halfWidth + 46; dist += 4) {
+        _v.copy(st.sm.position).addScaledVector(st.sm.right, -st.side * dist)
         if (this._inStructure(_v.x, _v.z, screenRadius)) continue
-        const overTrack = c.samples.some(
-          ({ position }) =>
-            (position.x - _v.x) ** 2 + (position.z - _v.z) ** 2 < clearance,
-        )
-        if (overTrack) continue
+        if (this._sampleField(_v.x, _v.z).d < c.halfWidth + screenRadius + 2)
+          continue
         placed = true
         break
       }
       if (!placed) continue
-      const q = this._faceTrack(st.sm, st.side, new THREE.Quaternion())
+      const q = this._faceTrack(st.sm, -st.side, new THREE.Quaternion())
       _v.y = this.terrainHeightAt(_v.x, _v.z) + 6.4
       const frame = new THREE.Mesh(screenGeo, screenMat)
       frame.position.copy(_v)
@@ -294,7 +324,7 @@ export const standsPart = {
       const panel = new THREE.Mesh(new THREE.PlaneGeometry(12.6, 7.6), panelMat)
       panel.position
         .copy(_v)
-        .addScaledVector(_v2.copy(st.sm.right).multiplyScalar(-st.side), 0.38)
+        .addScaledVector(_v2.copy(st.sm.right).multiplyScalar(st.side), 0.38)
         .addScaledVector(UP, 4.1)
       panel.quaternion.copy(q)
       group.add(frame, panel)
@@ -364,8 +394,17 @@ export const standsPart = {
           side * (this.corr.barrier[this._ci(i, side)] + 2.6 + rng() * 9)
         _v.copy(sm.position).addScaledVector(sm.right, lat)
         _v.addScaledVector(sm.tangent, (rng() - 0.5) * c.step)
-        if (this._inStructure(_v.x, _v.z, 0.8)) continue
-        _v.y = this._vergeY(i, side, lat) + 0.01
+        const globalNear = c.nearest(_v)
+        const globalBarrier = this._outerBarrierWidth(
+          c.sampleIndex(globalNear.s),
+          Math.sign(globalNear.lateral) || 1,
+        )
+        if (
+          Math.abs(globalNear.lateral) < globalBarrier + 1.5 ||
+          this._inStructure(_v.x, _v.z, 0.8)
+        )
+          continue
+        _v.y = this.terrainHeightAt(_v.x, _v.z) + 0.01
         const q = this._faceTrack(sm, side, new THREE.Quaternion())
         const pose =
           tracksidePoses[Math.floor(rng() * tracksidePoses.length)]

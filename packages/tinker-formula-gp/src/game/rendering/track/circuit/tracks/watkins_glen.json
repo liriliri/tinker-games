@@ -1,0 +1,176 @@
+{
+  "id": "watkins_glen",
+  "nameKey": "trackWatkinsGlen",
+  "country": "United States",
+  "startCorner": 0,
+  "startBefore": 497,
+  "vertices": [
+    {
+      "name": "T1",
+      "x": 455,
+      "z": 0,
+      "y": 26,
+      "r": 93,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T2",
+      "x": 506,
+      "z": 149,
+      "y": 25,
+      "r": 100,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T3",
+      "x": 254,
+      "z": 377,
+      "y": 22.3,
+      "r": 98,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T4",
+      "x": 243,
+      "z": 462,
+      "y": 18,
+      "r": 57,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T5",
+      "x": 308,
+      "z": 509,
+      "y": 12.8,
+      "r": 100,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T6",
+      "x": 672,
+      "z": 501,
+      "y": 7.2,
+      "r": 57,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T7",
+      "x": 714,
+      "z": 557,
+      "y": 2,
+      "r": 36,
+      "width": 12.8,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T8",
+      "x": 647,
+      "z": 634,
+      "y": -2.3,
+      "r": 103,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T9",
+      "x": 48,
+      "z": 673,
+      "y": -5,
+      "r": 41,
+      "width": 12.8,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T10",
+      "x": 26,
+      "z": 599,
+      "y": -6,
+      "r": 87,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T11",
+      "x": 128,
+      "z": 374,
+      "y": -5,
+      "r": 59,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T12",
+      "x": 63,
+      "z": 305,
+      "y": -2.3,
+      "r": 68,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T13",
+      "x": -277,
+      "z": 392,
+      "y": 2,
+      "r": 246,
+      "width": 14.8,
+      "kerb": "apex",
+      "bank": 3.2
+    },
+    {
+      "name": "T14",
+      "x": -365,
+      "z": 725,
+      "y": 7.2,
+      "r": 180,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T15",
+      "x": -758,
+      "z": 709,
+      "y": 12.8,
+      "r": 480,
+      "width": 14.8,
+      "kerb": "none"
+    },
+    {
+      "name": "T16",
+      "x": -1134,
+      "z": 661,
+      "y": 18,
+      "r": 128,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T17",
+      "x": -1080,
+      "z": 347,
+      "y": 22.3,
+      "r": 278,
+      "width": 14.8,
+      "kerb": "apex",
+      "bank": 3
+    },
+    {
+      "name": "T18",
+      "x": -448,
+      "z": 0,
+      "y": 25,
+      "r": 480,
+      "width": 14.8,
+      "kerb": "apex",
+      "bank": 2.3
+    }
+  ]
+}

@@ -137,6 +137,8 @@ export const sceneryPart = {
         const lat = side * (d0 + walk + (rng() - 0.5) * 2.5)
         _v.copy(sm.position).addScaledVector(sm.right, lat)
         _v.addScaledVector(sm.tangent, (rng() - 0.5) * c.step)
+        if (this._sampleField(_v.x, _v.z).d < 36 || this._inStructure(_v.x, _v.z, 8))
+          continue
         _v.y = this.terrainHeightAt(_v.x, _v.z) - 0.3
         this._alongTrack(sm, _q)
         const s = 0.8 + rng() * 0.5

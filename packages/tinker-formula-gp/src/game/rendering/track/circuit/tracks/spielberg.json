@@ -1,0 +1,157 @@
+{
+  "id": "spielberg",
+  "nameKey": "trackSpielberg",
+  "country": "Austria",
+  "startCorner": 0,
+  "startBefore": 335,
+  "vertices": [
+    {
+      "name": "T1",
+      "x": 200,
+      "z": 0,
+      "y": 19,
+      "r": 29,
+      "width": 12.8,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T2",
+      "x": 187,
+      "z": 80,
+      "y": 24.8,
+      "r": 95,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T3",
+      "x": 102,
+      "z": 155,
+      "y": 28.7,
+      "r": 140,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T4",
+      "x": -172,
+      "z": 174,
+      "y": 30,
+      "r": 99,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T5",
+      "x": -226,
+      "z": 212,
+      "y": 28.6,
+      "r": 55,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T6",
+      "x": -228,
+      "z": 297,
+      "y": 24.6,
+      "r": 86,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T7",
+      "x": -77,
+      "z": 456,
+      "y": 18.8,
+      "r": 106,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T8",
+      "x": 129,
+      "z": 308,
+      "y": 11.9,
+      "r": 422,
+      "width": 14.8,
+      "kerb": "apex",
+      "bank": 2.3
+    },
+    {
+      "name": "T9",
+      "x": 650,
+      "z": 241,
+      "y": 5,
+      "r": 123,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T10",
+      "x": 739,
+      "z": 439,
+      "y": -0.8,
+      "r": 95,
+      "width": 14.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T11",
+      "x": 335,
+      "z": 642,
+      "y": -4.7,
+      "r": 480,
+      "width": 14.8,
+      "kerb": "none"
+    },
+    {
+      "name": "T12",
+      "x": 11,
+      "z": 768,
+      "y": -6,
+      "r": 209,
+      "width": 14.8,
+      "kerb": "apex",
+      "bank": 3.5
+    },
+    {
+      "name": "T13",
+      "x": -219,
+      "z": 512,
+      "y": -4.6,
+      "r": 480,
+      "width": 14.8,
+      "kerb": "none"
+    },
+    {
+      "name": "T14",
+      "x": -393,
+      "z": 251,
+      "y": -0.6,
+      "r": 480,
+      "width": 14.8,
+      "kerb": "none"
+    },
+    {
+      "name": "T15",
+      "x": -629,
+      "z": 42,
+      "y": 5.2,
+      "r": 46,
+      "width": 12.8,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T16",
+      "x": -409,
+      "z": 0,
+      "y": 12.1,
+      "r": 480,
+      "width": 14.8,
+      "kerb": "none"
+    }
+  ]
+}

@@ -43,6 +43,11 @@ export const DIFFICULTIES: Record<string, DifficultyDef> = {
     ai: 1.0,
     fuel: 1.0,
   },
+  auto: {
+    labelKey: 'difficultyAuto',
+    ai: 0.96,
+    fuel: 1.0,
+  },
 }
 
 export const SESSION_DEFS: Record<SessionType, SessionDef> = {

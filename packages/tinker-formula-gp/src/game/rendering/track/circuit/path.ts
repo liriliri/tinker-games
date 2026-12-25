@@ -2,10 +2,7 @@
 import * as THREE from 'three'
 import { clamp, lerp } from 'tinker-share/lib/math'
 import {
-  LAYOUT,
   SAMPLE_STEP,
-  START_BEFORE,
-  START_CORNER,
   TRACK_WIDTH,
   UP,
   crossSlope,
@@ -16,7 +13,9 @@ import type { FilletCorner, Sample } from './types'
 import type { Circuit } from '.'
 export const circuitPathPart = {
   _buildPath(this: Circuit): void {
-    const { pts, owner, corners, cum, perimeter } = filletPolygon(LAYOUT)
+    const { pts, owner, corners, cum, perimeter } = filletPolygon(
+      this.track.vertices,
+    )
 
     // Centripetal spline rounds arc/straight junctions into transition spirals.
     const ctrl = pts.map((p) => new THREE.Vector3(p.x, 0, p.y))
@@ -114,10 +113,11 @@ export const circuitPathPart = {
 
   _buildElevation(this: Circuit, samples: Sample[]): void {
     const n = samples.length
+    const layout = this.track.vertices
     // Each corner key sits at the arc midpoint of the samples it owns.
-    const keyS: number[] = new Array<number>(LAYOUT.length).fill(0)
-    const keyY: number[] = new Array<number>(LAYOUT.length).fill(0)
-    for (let c = 0; c < LAYOUT.length; c++) {
+    const keyS: number[] = new Array<number>(layout.length).fill(0)
+    const keyY: number[] = new Array<number>(layout.length).fill(0)
+    for (let c = 0; c < layout.length; c++) {
       let first = -1,
         last = -1
       for (let i = 0; i < n; i++)
@@ -128,17 +128,17 @@ export const circuitPathPart = {
       // A corner too short to own a sample falls back to a proportional guess.
       keyS[c] =
         first < 0
-          ? (c / LAYOUT.length) * this.length
+          ? (c / layout.length) * this.length
           : ((first + last) / 2) * this.step
-      keyY[c] = LAYOUT[c].y
+      keyY[c] = layout[c].y
     }
 
     const raw = new Float32Array(n)
     for (let i = 0; i < n; i++) {
       const s = i * this.step
-      let a = LAYOUT.length - 1
-      for (let c = 0; c < LAYOUT.length; c++) if (keyS[c] <= s) a = c
-      const b = (a + 1) % LAYOUT.length
+      let a = layout.length - 1
+      for (let c = 0; c < layout.length; c++) if (keyS[c] <= s) a = c
+      const b = (a + 1) % layout.length
       let span = keyS[b] - keyS[a]
       if (span <= 0) span += this.length
       let d = s - keyS[a]
@@ -179,9 +179,10 @@ export const circuitPathPart = {
     const halfRaw = new Float32Array(n)
     const bankRaw = new Float32Array(n)
 
+    const layout = this.track.vertices
     for (let i = 0; i < n; i++) {
       const ci = samples[i].corner
-      const spec = ci >= 0 ? LAYOUT[ci] : null
+      const spec = ci >= 0 ? layout[ci] : null
       halfRaw[i] = (spec?.width ?? TRACK_WIDTH) / 2
 
       const k = samples[i].curvature
@@ -217,13 +218,13 @@ export const circuitPathPart = {
     const n = s.length
     let first = -1
     for (let i = 0; i < n; i++)
-      if (s[i].corner === START_CORNER) {
+      if (s[i].corner === this.track.startCorner) {
         first = i
         break
       }
     if (first < 0) return
     const offset =
-      (((first - Math.round(START_BEFORE / this.step)) % n) + n) % n
+      (((first - Math.round(this.track.startBefore / this.step)) % n) + n) % n
     if (offset === 0) return
     const rotated = s.slice(offset).concat(s.slice(0, offset))
     for (let i = 0; i < n; i++) rotated[i].s = i * this.step
@@ -234,8 +235,9 @@ export const circuitPathPart = {
   _buildCornerTable(this: Circuit, corners: FilletCorner[]): void {
     const s = this.samples
     const n = s.length
+    const layout = this.track.vertices
     this.corners = []
-    for (let c = 0; c < LAYOUT.length; c++) {
+    for (let c = 0; c < layout.length; c++) {
       let start = -1
       for (let i = 0; i < n; i++) {
         const prev = s[(i - 1 + n) % n].corner
@@ -253,7 +255,7 @@ export const circuitPathPart = {
         const k = Math.abs(s[(start + d) % n].curvature)
         if (k > peakK) peakK = k
       }
-      const spec = LAYOUT[c]
+      const spec = layout[c]
       const geom = corners[c]
       this.corners.push({
         index: this.corners.length,

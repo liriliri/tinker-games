@@ -1,0 +1,174 @@
+{
+  "id": "oschersleben",
+  "nameKey": "trackOschersleben",
+  "country": "Germany",
+  "startCorner": 0,
+  "startBefore": 323,
+  "vertices": [
+    {
+      "name": "T1",
+      "x": 193,
+      "z": 0,
+      "y": -1,
+      "r": 143,
+      "width": 13.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T2",
+      "x": 292,
+      "z": 97,
+      "y": 0.9,
+      "r": 140,
+      "width": 13.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T3",
+      "x": 557,
+      "z": 94,
+      "y": 3.3,
+      "r": 135,
+      "width": 13.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T4",
+      "x": 654,
+      "z": 239,
+      "y": 5.7,
+      "r": 58,
+      "width": 13.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T5",
+      "x": 630,
+      "z": 305,
+      "y": 7.9,
+      "r": 38,
+      "width": 12.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T6",
+      "x": 322,
+      "z": 278,
+      "y": 9.7,
+      "r": 420,
+      "width": 14.2,
+      "kerb": "none"
+    },
+    {
+      "name": "T7",
+      "x": -162,
+      "z": 231,
+      "y": 10.7,
+      "r": 86,
+      "width": 13.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T8",
+      "x": -229,
+      "z": 291,
+      "y": 11,
+      "r": 28,
+      "width": 12.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T9",
+      "x": -240,
+      "z": 185,
+      "y": 10.4,
+      "r": 44,
+      "width": 12.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T10",
+      "x": 73,
+      "z": 158,
+      "y": 9,
+      "r": 64,
+      "width": 13.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T11",
+      "x": 114,
+      "z": 105,
+      "y": 7.1,
+      "r": 29,
+      "width": 12.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T12",
+      "x": 60,
+      "z": 62,
+      "y": 4.7,
+      "r": 81,
+      "width": 13.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T13",
+      "x": -276,
+      "z": 66,
+      "y": 2.3,
+      "r": 157,
+      "width": 13.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T14",
+      "x": -375,
+      "z": 143,
+      "y": 0.1,
+      "r": 86,
+      "width": 13.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T15",
+      "x": -341,
+      "z": 323,
+      "y": -1.7,
+      "r": 49,
+      "width": 13.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T16",
+      "x": -399,
+      "z": 367,
+      "y": -2.7,
+      "r": 28,
+      "width": 12.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T17",
+      "x": -477,
+      "z": 167,
+      "y": -3,
+      "r": 177,
+      "width": 13.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T18",
+      "x": -394,
+      "z": 0,
+      "y": -2.4,
+      "r": 126,
+      "width": 13.6,
+      "kerb": "standard"
+    }
+  ]
+}

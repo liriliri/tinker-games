@@ -256,6 +256,94 @@ export const terrainPart = {
       for (const side of [-1, 1]) {
         const ix = this._ci(i, side)
         barrier[ix] = hw + 1.15 + runoff[ix] + margin[ix]
+      }
+    }
+
+    // Prevent barriers from folding across tight corner centres or invading
+    // neighbouring track legs on compact/hairpin circuits.
+    const cap = new Float32Array(n * 2)
+    const minBarrier = hw + 1.8
+    const maxCheck = 90
+    const cell = 45
+    const grid = new Map<string, number[]>()
+    for (let i = 0; i < n; i++) {
+      const p = c.samples[i].position
+      const key = `${Math.floor(p.x / cell)},${Math.floor(p.z / cell)}`
+      let bucket = grid.get(key)
+      if (!bucket) grid.set(key, (bucket = []))
+      bucket.push(i)
+    }
+    const skipArc = Math.ceil(45 / c.step)
+    const reach = Math.ceil(maxCheck / cell)
+    for (let i = 0; i < n; i++) {
+      const sm = c.samples[i]
+      const cx = Math.floor(sm.position.x / cell)
+      const cz = Math.floor(sm.position.z / cell)
+      const k = sm.curvature
+      for (const side of [-1, 1]) {
+        const ix = this._ci(i, side)
+        let limit = maxCheck
+        if (side * k > 0.001) {
+          limit = Math.min(limit, Math.max(minBarrier, (1 / Math.abs(k)) * 0.82))
+        }
+        const nx = sm.right.x * side
+        const nz = sm.right.z * side
+        for (let gx = cx - reach; gx <= cx + reach; gx++) {
+          for (let gz = cz - reach; gz <= cz + reach; gz++) {
+            const bucket = grid.get(`${gx},${gz}`)
+            if (!bucket) continue
+            for (let b = 0; b < bucket.length; b++) {
+              const j = bucket[b]
+              const dj = Math.abs(i - j)
+              if (Math.min(dj, n - dj) < skipArc) continue
+              const q = c.samples[j].position
+              const dx = q.x - sm.position.x
+              const dz = q.z - sm.position.z
+              const along = dx * nx + dz * nz
+              if (along <= 0) continue
+              const dist = Math.hypot(dx, dz)
+              if (dist >= maxCheck) continue
+              const tang = Math.abs(dx * sm.tangent.x + dz * sm.tangent.z)
+              if (tang < Math.max(18, along * 0.75)) {
+                limit = Math.min(limit, Math.max(minBarrier, dist * 0.5 - 1.5))
+              }
+            }
+          }
+        }
+        cap[ix] = limit
+      }
+    }
+    const capSmooth = new Float32Array(cap)
+    for (let p = 0; p < 12; p++) {
+      const tmp = new Float32Array(capSmooth.length)
+      for (let i = 0; i < n; i++) {
+        for (let s = 0; s < 2; s++) {
+          const ix = i * 2 + s
+          const a = capSmooth[((i - 1 + n) % n) * 2 + s]
+          const b = capSmooth[((i + 1) % n) * 2 + s]
+          tmp[ix] = Math.min(cap[ix], capSmooth[ix] * 0.5 + (a + b) * 0.25)
+        }
+      }
+      capSmooth.set(tmp)
+    }
+
+    for (let i = 0; i < n; i++) {
+      for (const side of [-1, 1]) {
+        const ix = this._ci(i, side)
+        const base = hw + 1.15
+        if (barrier[ix] > capSmooth[ix]) {
+          barrier[ix] = capSmooth[ix]
+          const avail = Math.max(0, barrier[ix] - base)
+          const oldExtra = runoff[ix] + margin[ix]
+          if (oldExtra > 0) {
+            const scale = avail / oldExtra
+            runoff[ix] *= scale
+            margin[ix] *= scale
+          } else {
+            runoff[ix] = 0
+            margin[ix] = 0
+          }
+        }
         tail[ix] = skip[ix] ? 0.5 : VERGE_TAIL
         carve[ix] = skip[ix] ? hw + 34 : barrier[ix] + tail[ix]
       }

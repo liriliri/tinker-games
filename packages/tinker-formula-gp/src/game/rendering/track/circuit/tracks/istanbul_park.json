@@ -1,0 +1,177 @@
+{
+  "id": "istanbul_park",
+  "nameKey": "trackIstanbulPark",
+  "country": "Turkey",
+  "startCorner": 0,
+  "startBefore": 437,
+  "vertices": [
+    {
+      "name": "T1",
+      "x": 1098,
+      "z": 0,
+      "y": 10,
+      "r": 28,
+      "width": 13.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T2",
+      "x": 1046,
+      "z": -97,
+      "y": 19,
+      "r": 86,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T3",
+      "x": 1101,
+      "z": -198,
+      "y": 23.8,
+      "r": 40,
+      "width": 13.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T4",
+      "x": 850,
+      "z": -282,
+      "y": 22.1,
+      "r": 420,
+      "width": 15.2,
+      "kerb": "none"
+    },
+    {
+      "name": "T5",
+      "x": 421,
+      "z": -423,
+      "y": 14.8,
+      "r": 163,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T6",
+      "x": 252,
+      "z": -221,
+      "y": 5.2,
+      "r": 170,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T7",
+      "x": -191,
+      "z": -349,
+      "y": -2.1,
+      "r": 130,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T8",
+      "x": -320,
+      "z": -217,
+      "y": -3.8,
+      "r": 92,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T9",
+      "x": -460,
+      "z": -282,
+      "y": 1,
+      "r": 42,
+      "width": 13.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T10",
+      "x": -494,
+      "z": -171,
+      "y": 10,
+      "r": 110,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T11",
+      "x": -239,
+      "z": 260,
+      "y": 19,
+      "r": 28,
+      "width": 13.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T12",
+      "x": -338,
+      "z": 271,
+      "y": 23.8,
+      "r": 118,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T13",
+      "x": -673,
+      "z": 56,
+      "y": 22.1,
+      "r": 73,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T14",
+      "x": -771,
+      "z": 137,
+      "y": 14.8,
+      "r": 98,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T15",
+      "x": -755,
+      "z": 273,
+      "y": 5.2,
+      "r": 127,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T16",
+      "x": -686,
+      "z": 346,
+      "y": -2.1,
+      "r": 138,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T17",
+      "x": -147,
+      "z": 466,
+      "y": -3.8,
+      "r": 414,
+      "width": 15.2,
+      "kerb": "apex",
+      "bank": 3.2
+    },
+    {
+      "name": "T18",
+      "x": 304,
+      "z": 0,
+      "y": 1,
+      "r": 480,
+      "width": 15.2,
+      "kerb": "apex",
+      "bank": 2.8
+    }
+  ]
+}

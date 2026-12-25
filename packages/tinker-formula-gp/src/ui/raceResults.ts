@@ -19,7 +19,7 @@ export class RaceResults extends MenuPanel {
       <div class="panel sheet" style="width:min(1020px,92vw)">
         <div class="rule"></div>
         <div class="head"><h2>${t(s.def.labelKey)} — ${t('classification')}</h2>
-          <div class="sub">${t('circuitName')}${race ? ` · ${s.totalLaps} ${t('laps')}` : ''}</div></div>
+          <div class="sub">${t(s.circuit.nameKey ?? 'circuitName')}${race ? ` · ${s.totalLaps} ${t('laps')}` : ''}</div></div>
         <div class="scroll" style="padding-top:16px">
           <table>
             <thead><tr><th></th><th class="r">${t('pos')}</th><th>${t('driver')}</th><th>${t('team')}</th>

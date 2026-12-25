@@ -562,6 +562,149 @@ canvas {
   box-shadow: 0 0 7px currentColor;
 }
 
+/* ── track selector carousel ──────────────────────────────────────────── */
+#formula-frontend .track-sheet {
+  width: min(980px, 92vw);
+}
+#formula-frontend .track-carousel-body {
+  padding: 12px 28px 14px;
+  gap: 10px;
+}
+#formula-frontend .track-carousel {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 8px;
+}
+#formula-frontend .track-nav {
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(233, 240, 248, 0.58);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition:
+    color 0.16s ease,
+    background 0.16s ease,
+    transform 0.16s ease;
+}
+#formula-frontend .track-nav svg {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#formula-frontend .track-nav:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+#formula-frontend .track-nav-prev:hover {
+  transform: translateX(-3px);
+}
+#formula-frontend .track-nav-next:hover {
+  transform: translateX(3px);
+}
+#formula-frontend .track-nav:active {
+  transform: scale(0.92);
+}
+#formula-frontend .track-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+}
+#formula-frontend .track-canvas-wrap {
+  position: relative;
+  width: 100%;
+  height: clamp(230px, 38vh, 330px);
+  background: radial-gradient(
+    ellipse 62% 58% at 50% 54%,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 65, 77, 0.035) 45%,
+    transparent 76%
+  );
+}
+#formula-frontend .track-3d-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#formula-frontend .track-overlay {
+  width: 100%;
+  padding: 2px 16px 6px;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7);
+}
+#formula-frontend .track-counter {
+  font-size: 13px;
+  letter-spacing: 3.5px;
+  color: var(--formula-brand);
+  margin-bottom: 2px;
+}
+#formula-frontend .track-title {
+  font-size: clamp(20px, 2.8vw, 28px);
+  font-weight: 700;
+  letter-spacing: 4px;
+  color: #fff;
+  text-transform: uppercase;
+}
+#formula-frontend .track-stats {
+  margin-top: 4px;
+  font-size: 10.5px;
+  letter-spacing: 2.4px;
+  color: rgba(223, 233, 243, 0.56);
+  font-variant-numeric: tabular-nums;
+}
+#formula-frontend .track-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+#formula-frontend .track-dot {
+  width: 18px;
+  height: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+#formula-frontend .track-dot:hover {
+  background: rgba(255, 255, 255, 0.45);
+}
+#formula-frontend .track-dot.on {
+  width: 34px;
+  background: var(--formula-brand);
+}
+@media (max-width: 640px) {
+  #formula-frontend .track-carousel {
+    grid-template-columns: 40px minmax(0, 1fr) 40px;
+    gap: 4px;
+  }
+  #formula-frontend .track-nav {
+    width: 40px;
+    height: 40px;
+  }
+  #formula-frontend .track-nav svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
 #formula-frontend .foot {
   display: flex;
   align-items: center;

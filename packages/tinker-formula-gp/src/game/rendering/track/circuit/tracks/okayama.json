@@ -1,0 +1,148 @@
+{
+  "id": "okayama",
+  "nameKey": "trackOkayama",
+  "country": "Japan",
+  "startCorner": 0,
+  "startBefore": 414,
+  "vertices": [
+    {
+      "name": "T1",
+      "x": 160,
+      "z": 0,
+      "y": 14.4,
+      "r": 28,
+      "width": 12.4,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T2",
+      "x": 164,
+      "z": 47,
+      "y": 15.9,
+      "r": 28,
+      "width": 12.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T3",
+      "x": 23,
+      "z": 82,
+      "y": 15.6,
+      "r": 55,
+      "width": 12.4,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T4",
+      "x": 78,
+      "z": 238,
+      "y": 13.7,
+      "r": 69,
+      "width": 12.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T5",
+      "x": 376,
+      "z": 132,
+      "y": 10.5,
+      "r": 45,
+      "width": 12.4,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T6",
+      "x": 268,
+      "z": 13,
+      "y": 6.5,
+      "r": 36,
+      "width": 12.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T7",
+      "x": 479,
+      "z": -19,
+      "y": 2.4,
+      "r": 115,
+      "width": 13.8,
+      "kerb": "standard"
+    },
+    {
+      "name": "T8",
+      "x": 568,
+      "z": 161,
+      "y": -1.1,
+      "r": 79,
+      "width": 12.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T9",
+      "x": 170,
+      "z": 324,
+      "y": -3.4,
+      "r": 480,
+      "width": 14.4,
+      "kerb": "none"
+    },
+    {
+      "name": "T10",
+      "x": -85,
+      "z": 400,
+      "y": -4,
+      "r": 69,
+      "width": 12.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T11",
+      "x": -64,
+      "z": 159,
+      "y": -2.9,
+      "r": 98,
+      "width": 13.8,
+      "kerb": "standard"
+    },
+    {
+      "name": "T12",
+      "x": -136,
+      "z": 83,
+      "y": -0.3,
+      "r": 88,
+      "width": 13.8,
+      "kerb": "standard"
+    },
+    {
+      "name": "T13",
+      "x": -687,
+      "z": 145,
+      "y": 3.5,
+      "r": 44,
+      "width": 13.8,
+      "kerb": "standard"
+    },
+    {
+      "name": "T14",
+      "x": -720,
+      "z": 81,
+      "y": 7.6,
+      "r": 33,
+      "width": 12.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T15",
+      "x": -593,
+      "z": 0,
+      "y": 11.5,
+      "r": 217,
+      "width": 14.4,
+      "kerb": "apex",
+      "bank": 2.4
+    }
+  ]
+}

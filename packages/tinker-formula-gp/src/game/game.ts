@@ -823,7 +823,7 @@ export class Engine {
     this.lifetime.signal.throwIfAborted()
 
     await this.ui.loadingStep('loadingLayout')
-    this.circuit = new Circuit()
+    this.circuit = new Circuit({ trackId: config?.trackId })
     this.circuit.prepareLayout()
     await this.ui.loadingStep('buildingCircuit')
     this.environment = new Environment(this.circuit, {
@@ -1052,7 +1052,7 @@ export class Engine {
 
     // The session owns the grid until lights out; keep polling input so held pedals work on release.
     const staged = this.session.staging
-    if (!staged) {
+    if (!staged && !this.player.ai) {
       const s = this.input.state
 
       player.setPlayerControls(
@@ -1381,7 +1381,7 @@ export class Engine {
     await new Promise((r) => setTimeout(r, 0))
   }
 
-  dispose(): void {
+  dispose(opts?: { keepUI?: boolean }): void {
     if (this.lifetime.signal.aborted) return
     this.pause()
     this.ready = false
@@ -1392,7 +1392,7 @@ export class Engine {
     window.removeEventListener('resize', this._onResize)
     this.input.dispose()
     this.hud.dispose()
-    this.ui.destroy()
+    if (!opts?.keepUI) this.ui.destroy()
     this.particles.dispose()
     this.audio.dispose()
     this.field.dispose()

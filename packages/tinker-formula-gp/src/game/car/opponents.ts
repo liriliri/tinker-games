@@ -1071,6 +1071,25 @@ export class OpponentField {
     return this.cars[this.playerIndex]
   }
 
+  setPlayerAutopilot(enabled: boolean): void {
+    const c = this.cars[this.playerIndex]
+    if (!c) return
+    if (enabled && !c.ai) {
+      c.ai = new AIDriver({
+        vehicle: c.vehicle,
+        circuit: this.circuit,
+        profile: this.profile,
+        line: this.line,
+        seed: c.entry.index,
+        name: c.entry.driver.code,
+        gridIndex: this.playerIndex,
+        fieldSize: this.cars.length,
+      })
+    } else if (!enabled && c.ai) {
+      c.ai = null
+    }
+  }
+
   update(dt: number): void {
     const cars = this.activeCars
 

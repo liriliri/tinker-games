@@ -45,6 +45,23 @@ import {
 } from '../environment/signTextures'
 import type { Environment } from '../environment'
 import { sampleTerrainHeight } from './terrain'
+
+const _barrierProbe = new THREE.Vector3()
+
+/** True only when (x, z) sits at least `margin` metres outside the barrier of its GLOBAL nearest track segment. */
+function isOutsideBarriers(
+  env: Environment,
+  x: number,
+  z: number,
+  margin: number,
+): boolean {
+  const c = env.circuit
+  const near = c.nearest(_barrierProbe.set(x, 0, z))
+  const side = Math.sign(near.lateral) || 1
+  const barrier = env._outerBarrierWidth(c.sampleIndex(near.s), side)
+  return Math.abs(near.lateral) >= barrier + margin
+}
+
 export const signagePart = {
   _buildSignage(this: Environment): THREE.Group {
     const c = this.circuit
@@ -73,7 +90,11 @@ export const signagePart = {
         side *
         Math.min(this.corr.barrier[this._ci(i, side)] - 1.2, c.halfWidth + 11)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
-      if (this._inStructure(_v.x, _v.z, 3)) return
+      if (
+        this._sampleField(_v.x, _v.z).d < c.halfWidth + 2.5 ||
+        this._inStructure(_v.x, _v.z, 3)
+      )
+        return
       _v.y = this._vergeY(i, side, lat)
       const q = this._faceTrack(sm, side, new THREE.Quaternion())
       let g = groups.get(key)
@@ -164,8 +185,12 @@ export const signagePart = {
       if (this.corr.skip[this._ci(idx, side)]) continue
       const lat = side * (this.corr.barrier[this._ci(idx, side)] + 3.4)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
-      if (this._inStructure(_v.x, _v.z, 3)) continue
-      _v.y = this._vergeY(idx, side, lat)
+      if (
+        !isOutsideBarriers(this, _v.x, _v.z, 2.0) ||
+        this._inStructure(_v.x, _v.z, 3)
+      )
+        continue
+      _v.y = this.terrainHeightAt(_v.x, _v.z)
       const q = this._faceTrack(sm, side, new THREE.Quaternion())
       _m.compose(_v, q, _one)
       mats.push(_m.clone())
@@ -178,6 +203,12 @@ export const signagePart = {
         )
           .applyQuaternion(q)
           .add(_v)
+        if (
+          !isOutsideBarriers(this, off.x, off.z, 0.8) ||
+          this._inStructure(off.x, off.z, 0.8)
+        )
+          continue
+        off.y = this.terrainHeightAt(off.x, off.z)
         this._person(
           off,
           q,
@@ -221,8 +252,12 @@ export const signagePart = {
       if (this.corr.skip[this._ci(idx, side)]) return
       const lat = side * (this.corr.barrier[this._ci(idx, side)] + 5.5)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
-      if (this._inStructure(_v.x, _v.z, 2.5)) return
-      _v.y = this._vergeY(idx, side, lat)
+      if (
+        !isOutsideBarriers(this, _v.x, _v.z, 2.5) ||
+        this._inStructure(_v.x, _v.z, 2.5)
+      )
+        return
+      _v.y = this.terrainHeightAt(_v.x, _v.z)
       _m.compose(_v, this._faceTrack(sm, side, _q), _one)
       tvM.push(_m.clone())
     })
@@ -246,7 +281,11 @@ export const signagePart = {
       const side = i % 3 === 0 ? -1 : 1
       const lat = side * (this.corr.barrier[this._ci(idx, side)] + 24)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
-      if (this._inStructure(_v.x, _v.z, 4.5)) return
+      if (
+        !isOutsideBarriers(this, _v.x, _v.z, 4.5) ||
+        this._inStructure(_v.x, _v.z, 4.5)
+      )
+        return
       _v.y = this.terrainHeightAt(_v.x, _v.z)
       _m.compose(_v, this._faceTrack(sm, side, _q), _one)
       pylons.setMatrixAt(pylonCount++, _m)
@@ -308,6 +347,7 @@ export const signagePart = {
             )
             .applyQuaternion(_q)
             .add(position)
+          if (!isOutsideBarriers(this, corner.x, corner.z, 1.5)) return false
           const near = c.nearest(corner, s)
           this.sampleDrivingGround(near.s, near.lateral, ground)
           const meshY = this.terrain
@@ -359,7 +399,10 @@ export const signagePart = {
           .copy(sm.position)
           .addScaledVector(sm.right, side * b)
           .add(local)
-        if (this._inStructure(position.x, position.z, margins[kind] * sc))
+        if (
+          !isOutsideBarriers(this, position.x, position.z, margins[kind] * sc) ||
+          this._inStructure(position.x, position.z, margins[kind] * sc)
+        )
           return
         _q.copy(q).multiply(_qb.setFromAxisAngle(UP, extraYaw))
         if (kind === 'stack') {

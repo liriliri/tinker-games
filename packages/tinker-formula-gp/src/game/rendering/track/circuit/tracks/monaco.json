@@ -1,0 +1,187 @@
+{
+  "id": "monaco",
+  "nameKey": "trackMonaco",
+  "country": "Monaco",
+  "startCorner": 0,
+  "startBefore": 285,
+  "vertices": [
+    {
+      "name": "T1",
+      "x": 153,
+      "z": 0,
+      "y": 4,
+      "r": 79,
+      "width": 12.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T2",
+      "x": 205,
+      "z": -42,
+      "y": 4,
+      "r": 45,
+      "width": 12.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T3",
+      "x": 178,
+      "z": -163,
+      "y": 5.3,
+      "r": 66,
+      "width": 12.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T4",
+      "x": 223,
+      "z": -221,
+      "y": 12.4,
+      "r": 245,
+      "width": 13.2,
+      "kerb": "none"
+    },
+    {
+      "name": "T5",
+      "x": 315,
+      "z": -335,
+      "y": 18.6,
+      "r": 34,
+      "width": 11.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T6",
+      "x": 395,
+      "z": -180,
+      "y": 23.1,
+      "r": 28,
+      "width": 11.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T7",
+      "x": 450,
+      "z": -308,
+      "y": 25.6,
+      "r": 30,
+      "width": 11.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T8",
+      "x": 520,
+      "z": -268,
+      "y": 25.8,
+      "r": 30,
+      "width": 11.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T9",
+      "x": 424,
+      "z": -105,
+      "y": 23.6,
+      "r": 315,
+      "width": 13.2,
+      "kerb": "apex",
+      "bank": 2.2
+    },
+    {
+      "name": "T10",
+      "x": 313,
+      "z": 14,
+      "y": 19.2,
+      "r": 201,
+      "width": 13.2,
+      "kerb": "apex",
+      "bank": 2.6
+    },
+    {
+      "name": "T11",
+      "x": -52,
+      "z": 75,
+      "y": 13.3,
+      "r": 480,
+      "width": 13.2,
+      "kerb": "none"
+    },
+    {
+      "name": "T12",
+      "x": -332,
+      "z": 46,
+      "y": 6.3,
+      "r": 83,
+      "width": 12.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T13",
+      "x": -391,
+      "z": 175,
+      "y": 4,
+      "r": 182,
+      "width": 13.2,
+      "kerb": "apex",
+      "bank": 2.5
+    },
+    {
+      "name": "T14",
+      "x": -370,
+      "z": 305,
+      "y": 4,
+      "r": 132,
+      "width": 12.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T15",
+      "x": -372,
+      "z": 388,
+      "y": 4,
+      "r": 96,
+      "width": 12.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T16",
+      "x": -318,
+      "z": 553,
+      "y": 4,
+      "r": 28,
+      "width": 11.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T17",
+      "x": -422,
+      "z": 538,
+      "y": 4,
+      "r": 43,
+      "width": 11.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T18",
+      "x": -444,
+      "z": 207,
+      "y": 4,
+      "r": 429,
+      "width": 13.2,
+      "kerb": "apex",
+      "bank": 2.2
+    },
+    {
+      "name": "T19",
+      "x": -366,
+      "z": 0,
+      "y": 4,
+      "r": 134,
+      "width": 12.6,
+      "kerb": "standard"
+    }
+  ]
+}

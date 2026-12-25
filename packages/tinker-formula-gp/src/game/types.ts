@@ -29,6 +29,8 @@ interface RaceCircuitSample {
 }
 
 export interface RaceCircuit {
+  id?: string
+  nameKey?: string
   length: number
   halfWidth: number
   step: number
@@ -146,6 +148,7 @@ export interface RaceCar {
 
 export interface OpponentField {
   setActive(indices: number[]): void
+  setPlayerAutopilot?(enabled: boolean): void
   cars: RaceCar[]
   profile?: ArrayLike<number> | null
   syncModels(): void
@@ -403,6 +406,7 @@ export interface RaceSnapshot {
 
 export interface FrontEndConfig {
   sessionType: SessionType
+  trackId: string
   driver: number
   livery: number
   difficulty: string

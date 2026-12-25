@@ -1,0 +1,175 @@
+{
+  "id": "road_america",
+  "nameKey": "trackRoadAmerica",
+  "country": "United States",
+  "startCorner": 0,
+  "startBefore": 483,
+  "vertices": [
+    {
+      "name": "T1",
+      "x": 536,
+      "z": 0,
+      "y": 24.7,
+      "r": 94,
+      "width": 14.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T2",
+      "x": 444,
+      "z": -292,
+      "y": 27.8,
+      "r": 112,
+      "width": 14.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T3",
+      "x": 203,
+      "z": -236,
+      "y": 27.8,
+      "r": 232,
+      "width": 15,
+      "kerb": "apex",
+      "bank": 2.9
+    },
+    {
+      "name": "T4",
+      "x": -139,
+      "z": -477,
+      "y": 25.5,
+      "r": 118,
+      "width": 14.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T5",
+      "x": -306,
+      "z": -320,
+      "y": 22.5,
+      "r": 122,
+      "width": 14.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T6",
+      "x": -459,
+      "z": -357,
+      "y": 19.8,
+      "r": 79,
+      "width": 14.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T7",
+      "x": -493,
+      "z": -454,
+      "y": 17.8,
+      "r": 104,
+      "width": 14.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T8",
+      "x": -454,
+      "z": -543,
+      "y": 16,
+      "r": 114,
+      "width": 14.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T9",
+      "x": -82,
+      "z": -733,
+      "y": 13.4,
+      "r": 394,
+      "width": 15,
+      "kerb": "apex",
+      "bank": 2.9
+    },
+    {
+      "name": "T10",
+      "x": 370,
+      "z": -560,
+      "y": 9.3,
+      "r": 480,
+      "width": 15,
+      "kerb": "none"
+    },
+    {
+      "name": "T11",
+      "x": 800,
+      "z": -478,
+      "y": 3.8,
+      "r": 126,
+      "width": 14.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T12",
+      "x": 728,
+      "z": -174,
+      "y": -2,
+      "r": 450,
+      "width": 15,
+      "kerb": "apex",
+      "bank": 2.4
+    },
+    {
+      "name": "T13",
+      "x": 839,
+      "z": 145,
+      "y": -6.5,
+      "r": 136,
+      "width": 14.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T14",
+      "x": 163,
+      "z": 346,
+      "y": -7.9,
+      "r": 420,
+      "width": 15,
+      "kerb": "none"
+    },
+    {
+      "name": "T15",
+      "x": -483,
+      "z": 516,
+      "y": -5.2,
+      "r": 229,
+      "width": 15,
+      "kerb": "apex",
+      "bank": 3.7
+    },
+    {
+      "name": "T16",
+      "x": -681,
+      "z": 118,
+      "y": 1.2,
+      "r": 72,
+      "width": 14.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T17",
+      "x": -643,
+      "z": 42,
+      "y": 9.7,
+      "r": 68,
+      "width": 14.4,
+      "kerb": "standard"
+    },
+    {
+      "name": "T18",
+      "x": -343,
+      "z": 0,
+      "y": 18.2,
+      "r": 480,
+      "width": 15,
+      "kerb": "none"
+    }
+  ]
+}

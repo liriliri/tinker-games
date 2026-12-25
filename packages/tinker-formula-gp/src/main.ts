@@ -35,6 +35,8 @@ async function init() {
   const raceCanvas = document.createElement('canvas')
   raceCanvas.id = 'stage'
   const createRace = async (config?: FrontEndConfig) => {
+    game?.dispose({ keepUI: true })
+    game = undefined
     const { Engine } = await import('./game/game')
     root.prepend(raceCanvas)
     const engine = new Engine(raceCanvas, ui, {

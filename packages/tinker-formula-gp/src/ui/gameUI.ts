@@ -1,4 +1,5 @@
-import type { Circuit } from '../game/rendering/track/circuit'
+import { Circuit } from '../game/rendering/track/circuit'
+import { TRACKS } from '../game/rendering/track/circuit/tracks'
 import Component from 'licia/Component'
 import { t } from 'tinker-share/lib/i18n'
 import { randomEntryIndex } from '../game/car/teams'
@@ -13,8 +14,9 @@ import { PauseMenu } from './pauseMenu'
 import { RaceResults } from './raceResults'
 import { RaceSetup } from './raceSetup'
 import { SettingsMenu } from './settingsMenu'
+import { TrackSelect } from './trackSelect'
 
-type Screen = 'title' | 'setup' | 'pause' | 'settings' | 'results'
+type Screen = 'title' | 'tracks' | 'setup' | 'pause' | 'settings' | 'results'
 
 export class GameUI extends Component {
   private session!: RaceSession
@@ -170,6 +172,11 @@ export class GameUI extends Component {
       driver: 0,
       ...loadPrefs(laps),
     }
+    if (this.config.trackId !== this.menuCircuit.id) {
+      const next = new Circuit({ trackId: this.config.trackId })
+      next.prepareLayout()
+      this.menuCircuit = next
+    }
 
     window.addEventListener('keydown', this.onKeyDown)
     this.show('title')
@@ -223,6 +230,7 @@ export class GameUI extends Component {
     const { session, config, menuActions } = this
     const createPanel = {
       title: () => new MainMenu(el, this.menuCircuit, config, menuActions),
+      tracks: () => new TrackSelect(el, config, menuActions),
       setup: () => {
         // No car picker: the player's seat is redrawn each time setup opens.
         config.driver = randomEntryIndex()
@@ -237,7 +245,7 @@ export class GameUI extends Component {
       el.classList.remove('off')
       requestAnimationFrame(() => el.classList.add('on'))
     })
-    if (name === 'title' || name === 'setup') {
+    if (name === 'title' || name === 'tracks' || name === 'setup') {
       this.engine?.hud?.setVisible?.(false)
       this.showPreview(true)
     }
@@ -272,6 +280,19 @@ export class GameUI extends Component {
   private _applyLive(group: string): void {
     const e = this.engine
     const c = this.config
+    if (group === 'trackId') {
+      const idx = Math.max(
+        0,
+        TRACKS.findIndex((tr) => tr.id === c.trackId),
+      )
+      const next = new Circuit({ track: TRACKS[idx] })
+      next.prepareLayout()
+      this.menuCircuit = next
+      if (this.activePanel instanceof TrackSelect) {
+        this.activePanel.showTrack(idx)
+      }
+      return
+    }
     if (!e) return
     switch (group) {
       case 'hud':
@@ -294,6 +315,18 @@ export class GameUI extends Component {
       case 'quick':
       case 'timeTrial':
         this.config.sessionType = action === 'quick' ? 'race' : 'timeTrial'
+        this.show('tracks')
+        break
+      case 'tracks':
+        this.show('tracks')
+        break
+      case 'prevTrack':
+        this._cycleTrack(-1)
+        break
+      case 'nextTrack':
+        this._cycleTrack(1)
+        break
+      case 'setupNext':
         this.show('setup')
         break
       case 'settings':
@@ -307,7 +340,7 @@ export class GameUI extends Component {
         this.show('title')
         break
       case 'setup':
-        this.show('setup')
+        this.show('tracks')
         break
       case 'resume':
         this.hide()
@@ -321,12 +354,24 @@ export class GameUI extends Component {
     }
   }
 
+  private _cycleTrack(delta: number): void {
+    const n = TRACKS.length
+    const cur = Math.max(
+      0,
+      TRACKS.findIndex((tr) => tr.id === this.config.trackId),
+    )
+    const idx = ((cur + delta) % n + n) % n
+    this.config.trackId = TRACKS[idx].id
+    savePrefs(this.config)
+    this._applyLive('trackId')
+  }
+
   private async _startSession(): Promise<void> {
     const c = this.config
     this.starting = true
     try {
       const engine = this.engine
-      if (!engine) {
+      if (!engine || engine.circuit.id !== c.trackId) {
         await this.showLoading('loadingRaceCode')
         await this.createRace(c)
         this.hideLoading()
@@ -351,7 +396,7 @@ export class GameUI extends Component {
     this.menuRoot.querySelector('.intro')?.remove()
     const el = document.createElement('div')
     el.className = 'intro'
-    el.innerHTML = `<div class="lab" style="letter-spacing:6px;margin-bottom:8px">${t('circuitName')}</div>
+    el.innerHTML = `<div class="lab" style="letter-spacing:6px;margin-bottom:8px">${t(this.menuCircuit.nameKey)}</div>
                     <div class="big">${t(text)}</div>`
     el.style.transition = 'opacity .5s ease'
     this.menuRoot.classList.remove('hidden')
@@ -381,13 +426,34 @@ export class GameUI extends Component {
       if (!this.visible && this.engine) this.show('pause')
       else if (this.screen === 'pause') this.hide()
       else if (this.screen === 'settings') this._act('back')
-      else if (this.screen === 'setup') this.show('title')
+      else if (this.screen === 'tracks') this.show('title')
+      else if (this.screen === 'setup') this.show('tracks')
       return
     }
     if (!this.visible) {
       if (!this.engine) return
       if (e.code === 'Space' && this.session.phase === 'formation')
         this.session.skipFormation()
+      return
+    }
+    if (this.screen === 'tracks') {
+      if (e.code === 'ArrowLeft') {
+        e.preventDefault()
+        this._cycleTrack(-1)
+        return
+      }
+      if (e.code === 'ArrowRight') {
+        e.preventDefault()
+        this._cycleTrack(1)
+        return
+      }
+    }
+    if (
+      (e.code === 'Enter' || e.code === 'NumpadEnter') &&
+      this.screen === 'tracks'
+    ) {
+      e.preventDefault()
+      this._act('setupNext')
       return
     }
     if (

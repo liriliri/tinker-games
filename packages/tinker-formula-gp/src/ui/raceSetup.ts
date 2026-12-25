@@ -40,8 +40,8 @@ export class RaceSetup extends MenuPanel {
 
           <div class="row"><div class="lab">${t('circuit')}</div>
             <div class="opts">
-              <div class="opt on" style="cursor:default">${t('circuitName')}</div>
-              <div class="opt" style="opacity:.35;cursor:default">${(circuit.length / 1000).toFixed(3)} KM · ${circuit.corners.length} ${t('corners')} · ${circuit.drsZones.length} DRS</div>
+              <div class="opt on" style="cursor:default">${t(circuit.nameKey)}</div>
+              <div class="opt circuit-stats" style="opacity:.45;cursor:default">${(circuit.length / 1000).toFixed(3)} KM · ${circuit.corners.length} ${t('corners')} · ${circuit.drsZones.length} DRS</div>
             </div></div>
 
           <div class="row"><div class="lab">${t('difficulty')}</div>
@@ -66,7 +66,7 @@ export class RaceSetup extends MenuPanel {
             </div></div>
         </div>
         <div class="foot">
-          <div class="btn" data-act="title">${t('back')}</div>
+          <div class="btn" data-act="tracks">${t('back')}</div>
           <div class="spacer"></div>
           <div class="lab start-hint">${t('enterToStart')}</div>
           <div class="btn go" data-act="start">${t('enterSession')}</div>

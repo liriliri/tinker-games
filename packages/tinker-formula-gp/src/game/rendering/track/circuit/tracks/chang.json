@@ -1,0 +1,157 @@
+{
+  "id": "chang",
+  "nameKey": "trackChang",
+  "country": "Thailand",
+  "startCorner": 0,
+  "startBefore": 563,
+  "vertices": [
+    {
+      "name": "T1",
+      "x": 656,
+      "z": 0,
+      "y": 2,
+      "r": 62,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T2",
+      "x": 697,
+      "z": 34,
+      "y": 3.1,
+      "r": 28,
+      "width": 13.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T3",
+      "x": 647,
+      "z": 94,
+      "y": 4.1,
+      "r": 77,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T4",
+      "x": -230,
+      "z": 152,
+      "y": 4.8,
+      "r": 238,
+      "width": 15.2,
+      "kerb": "apex",
+      "bank": 2.9
+    },
+    {
+      "name": "T5",
+      "x": -386,
+      "z": 369,
+      "y": 5,
+      "r": 52,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T6",
+      "x": -373,
+      "z": 424,
+      "y": 4.8,
+      "r": 30,
+      "width": 13.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T7",
+      "x": -238,
+      "z": 424,
+      "y": 4.1,
+      "r": 102,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T8",
+      "x": -119,
+      "z": 232,
+      "y": 3.1,
+      "r": 186,
+      "width": 15.2,
+      "kerb": "apex",
+      "bank": 3
+    },
+    {
+      "name": "T9",
+      "x": 190,
+      "z": 209,
+      "y": 2,
+      "r": 127,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T10",
+      "x": 284,
+      "z": 379,
+      "y": 0.9,
+      "r": 52,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T11",
+      "x": 251,
+      "z": 439,
+      "y": -0.1,
+      "r": 37,
+      "width": 13.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T12",
+      "x": 65,
+      "z": 393,
+      "y": -0.8,
+      "r": 154,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T13",
+      "x": -69,
+      "z": 481,
+      "y": -1,
+      "r": 398,
+      "width": 15.2,
+      "kerb": "apex"
+    },
+    {
+      "name": "T14",
+      "x": -508,
+      "z": 591,
+      "y": -0.8,
+      "r": 39,
+      "width": 13.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T15",
+      "x": -501,
+      "z": 466,
+      "y": -0.1,
+      "r": 472,
+      "width": 15.2,
+      "kerb": "none"
+    },
+    {
+      "name": "T16",
+      "x": -368,
+      "z": 0,
+      "y": 0.9,
+      "r": 270,
+      "width": 15.2,
+      "kerb": "apex",
+      "bank": 3.6
+    }
+  ]
+}

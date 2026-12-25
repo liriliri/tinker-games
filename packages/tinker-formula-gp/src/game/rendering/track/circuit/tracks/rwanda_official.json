@@ -1,0 +1,180 @@
+{
+  "id": "rwanda_official",
+  "nameKey": "trackRwanda",
+  "country": "Rwanda",
+  "startCorner": 0,
+  "startBefore": 653,
+  "vertices": [
+    {
+      "name": "T1",
+      "x": 733,
+      "z": 0,
+      "y": 12.8,
+      "r": 28,
+      "width": 13.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T2",
+      "x": 718,
+      "z": -56,
+      "y": 19.9,
+      "r": 45,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T3",
+      "x": 388,
+      "z": -161,
+      "y": 24.9,
+      "r": 210,
+      "width": 15.2,
+      "kerb": "apex",
+      "bank": 3.5
+    },
+    {
+      "name": "T4",
+      "x": 360,
+      "z": -721,
+      "y": 26.7,
+      "r": 232,
+      "width": 15.2,
+      "kerb": "apex",
+      "bank": 2.4
+    },
+    {
+      "name": "T5",
+      "x": 263,
+      "z": -854,
+      "y": 25.4,
+      "r": 30,
+      "width": 13.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T6",
+      "x": 208,
+      "z": -823,
+      "y": 21.7,
+      "r": 51,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T7",
+      "x": 181,
+      "z": -555,
+      "y": 17,
+      "r": 88,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T8",
+      "x": 109,
+      "z": -500,
+      "y": 12.7,
+      "r": 54,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T9",
+      "x": -72,
+      "z": -619,
+      "y": 9.5,
+      "r": 383,
+      "width": 15.2,
+      "kerb": "apex",
+      "bank": 2.3
+    },
+    {
+      "name": "T10",
+      "x": -312,
+      "z": -1035,
+      "y": 7.2,
+      "r": 466,
+      "width": 15.2,
+      "kerb": "apex",
+      "bank": 2.8
+    },
+    {
+      "name": "T11",
+      "x": -766,
+      "z": -1150,
+      "y": 5.3,
+      "r": 62,
+      "width": 13.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T12",
+      "x": -554,
+      "z": -830,
+      "y": 3,
+      "r": 420,
+      "width": 15.2,
+      "kerb": "none"
+    },
+    {
+      "name": "T13",
+      "x": -302,
+      "z": -464,
+      "y": 0.2,
+      "r": 480,
+      "width": 15.2,
+      "kerb": "apex",
+      "bank": 2.3
+    },
+    {
+      "name": "T14",
+      "x": 76,
+      "z": -259,
+      "y": -2.6,
+      "r": 34,
+      "width": 13.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T15",
+      "x": 46,
+      "z": -191,
+      "y": -4.4,
+      "r": 65,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T16",
+      "x": -251,
+      "z": -111,
+      "y": -4,
+      "r": 126,
+      "width": 14.6,
+      "kerb": "standard"
+    },
+    {
+      "name": "T17",
+      "x": -370,
+      "z": -294,
+      "y": -0.6,
+      "r": 42,
+      "width": 13.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T18",
+      "x": -455,
+      "z": 0,
+      "y": 5.3,
+      "r": 97,
+      "width": 14.6,
+      "kerb": "standard"
+    }
+  ]
+}

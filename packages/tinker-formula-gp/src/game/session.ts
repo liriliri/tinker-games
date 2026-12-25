@@ -523,6 +523,7 @@ export class RaceSession {
   setDifficulty(key: string): this {
     const d = DIFFICULTIES[key] ?? DIFFICULTIES.pro
     this.difficulty = DIFFICULTIES[key] ? key : 'pro'
+    this.field?.setPlayerAutopilot?.(this.difficulty === 'auto')
     for (const c of this.cars) {
       if (c.ai && c.ai.persona) {
         c.ai.persona._baseSkill = c.ai.persona._baseSkill ?? c.ai.persona.skill

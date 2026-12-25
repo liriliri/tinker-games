@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three'
 import { TRACK_WIDTH } from './layout'
+import { getTrackDefinition } from './tracks'
 import type {
   CircuitOptions,
   CornerInfo,
@@ -15,6 +16,7 @@ import type {
   GridSlot,
   NearestResult,
   Sample,
+  TrackDefinition,
 } from './types'
 import { circuitPathPart } from './path'
 import { circuitRacingPart } from './racing'
@@ -23,6 +25,9 @@ import { circuitKerbsPart } from './kerbs'
 import { circuitQueryPart } from './query'
 
 export class Circuit {
+  track: TrackDefinition
+  id: string
+  nameKey: string
   halfWidth: number
   group: THREE.Group
   samples: Sample[]
@@ -39,6 +44,9 @@ export class Circuit {
   _repaveB?: number
 
   constructor(opts: CircuitOptions = {}) {
+    this.track = opts.track ?? getTrackDefinition(opts.trackId)
+    this.id = this.track.id
+    this.nameKey = this.track.nameKey
     this.halfWidth = (opts.width ?? TRACK_WIDTH) / 2
     this.group = new THREE.Group()
     this.group.name = 'Circuit'

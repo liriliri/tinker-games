@@ -71,8 +71,19 @@ export interface GridSlot {
   tangent: THREE.Vector3
 }
 
+export interface TrackDefinition {
+  id: string
+  nameKey: string
+  country?: string
+  startCorner: number
+  startBefore: number
+  vertices: readonly LayoutVertex[]
+}
+
 export interface CircuitOptions {
   width?: number
+  track?: TrackDefinition
+  trackId?: string
 }
 
 export interface FilletCorner {
