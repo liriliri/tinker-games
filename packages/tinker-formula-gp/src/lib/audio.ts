@@ -408,6 +408,105 @@ function makeNoiseBuffer(
   return buf
 }
 
+const IDLE_REF_RPM = 4200
+
+/**
+ * Warm, seamless 1 s V6 idle loop centred at `IDLE_REF_RPM` (35 Hz 720-deg
+ * cycle, 210 Hz firing rate). Every harmonic and turbulence bin is an exact
+ * integer Hz so the loop boundary is phase-continuous at any sample rate.
+ */
+function makeIdleLoopBuffer(
+  ctx: BaseAudioContext,
+  seed = 'audio/idle',
+): AudioBuffer {
+  const rate = ctx.sampleRate
+  const len = Math.round(rate) // 1.0 s -> integer cycles for 35 Hz / 210 Hz
+  const raw = new Float64Array(len)
+  const rng = rngFor(seed)
+  const fCycle = IDLE_REF_RPM / 120 // 35 Hz
+  const fFire = fCycle * 6 // 210 Hz
+
+  // Warm low-mid formant envelope with steep rolloff above ~750 Hz to avoid harsh buzz.
+  const formants = [
+    { f0: 135, q: 1.9, amp: 1.55 },
+    { f0: 265, q: 2.2, amp: 1.5 },
+    { f0: 510, q: 2.1, amp: 0.65 },
+  ]
+  const formantGain = (f: number): number => {
+    let g = 0.05
+    for (const { f0, q, amp } of formants) {
+      const r = f / f0
+      g += amp / q / Math.max(0.14, Math.hypot(1 - r * r, r / q))
+    }
+    const lp = 1 / (1 + Math.pow(f / 750, 3.5))
+    const hp = (f / 30) ** 2 / (1 + (f / 30) ** 2)
+    return g * lp * hp
+  }
+
+  // 1. Multi-order phase-locked V6 harmonics.
+  const maxH = Math.floor(1600 / fCycle)
+  for (let k = 1; k <= maxH; k++) {
+    const f = k * fCycle
+    let w: number
+    if (k % 6 === 0) {
+      const idx = k / 6
+      w = (1.0 / Math.pow(idx, 1.05)) * (idx % 2 === 1 ? 1.12 : 0.9)
+    } else if (k % 3 === 0) {
+      w = 0.56 / Math.pow(k / 3, 0.95)
+    } else if (k % 2 === 0) {
+      w = 0.34 / Math.pow(k / 2, 1.05)
+    } else {
+      w = 0.16 / Math.pow(k, 0.9)
+    }
+    const amp = w * formantGain(f)
+    if (amp < 1e-4) continue
+    const omega = (2 * Math.PI * f) / rate
+    const ph = rng() * Math.PI * 2
+    for (let i = 0; i < len; i++) raw[i] += amp * Math.sin(omega * i + ph)
+  }
+
+  // 2. Soft periodic exhaust breath modulated by the firing pulse train.
+  const breath = new Float64Array(len)
+  for (let f = 120; f <= 1350; f += 19) {
+    const freq = f + Math.floor(rng() * 7)
+    const amp = formantGain(freq) * 0.045
+    const omega = (2 * Math.PI * freq) / rate
+    const ph = rng() * Math.PI * 2
+    for (let i = 0; i < len; i++) breath[i] += amp * Math.sin(omega * i + ph)
+  }
+  const fireOmega = (2 * Math.PI * fFire) / rate
+  for (let i = 0; i < len; i++) {
+    const gate = 0.62 + 0.38 * Math.sin(fireOmega * i)
+    raw[i] = Math.tanh((raw[i] + breath[i] * gate) * 1.15)
+  }
+
+  // Circularly align index 0 to the quietest zero-crossing.
+  let best = 0
+  let bestScore = Infinity
+  for (let i = 0; i < len; i++) {
+    const c = raw[i]
+    const p = raw[(i + len - 1) % len]
+    const n = raw[(i + 1) % len]
+    const score = Math.abs(c) + Math.abs(c - p) * 2 + Math.abs(n - c) * 2
+    if (score < bestScore) {
+      bestScore = score
+      best = i
+    }
+  }
+
+  let peak = 1e-6
+  for (let i = 0; i < len; i++) {
+    const a = Math.abs(raw[i])
+    if (a > peak) peak = a
+  }
+  const scale = 0.8 / peak
+
+  const buf = ctx.createBuffer(1, len, rate)
+  const out = buf.getChannelData(0)
+  for (let i = 0; i < len; i++) out[i] = raw[(i + best) % len] * scale
+  return buf
+}
+
 function makeImpulseResponse(
   ctx: BaseAudioContext,
   opts: ImpulseResponseOptions = {},
@@ -724,6 +823,12 @@ export class EngineAudio {
   declare clatterGain: GainNode
   declare intakeBP: BiquadFilterNode
   declare intakeGain: GainNode
+  declare idleSrc: AudioBufferSourceNode
+  declare idleLP: BiquadFilterNode
+  declare idleGain: GainNode
+  declare idleSub: OscillatorNode
+  declare idleSubLP: BiquadFilterNode
+  declare idleSubGain: GainNode
 
   declare turbo1: OscillatorNode
   declare turbo2: OscillatorNode
@@ -847,6 +952,13 @@ export class EngineAudio {
       this.enabled = false
       return false
     }
+  }
+
+  suspend(): void {
+    if (!this.ctx || this._offline) return
+    const ctx = this.ctx as AudioContext
+    if (ctx.state === 'running') void ctx.suspend()
+    this.ready = false
   }
 
   _build(): void {
@@ -1105,6 +1217,37 @@ export class EngineAudio {
     const intake = this._noiseBand(0.63, this.busIntake, 1600, 1.1)
     this.intakeBP = intake.filter
     this.intakeGain = intake.gain
+
+    // Warm, low-passed V6 idle bed that crossfades out as RPM or throttle rises.
+    this.idleSrc = ctx.createBufferSource()
+    this.idleSrc.buffer = makeIdleLoopBuffer(ctx)
+    this.idleSrc.loop = true
+    this.idleLP = ctx.createBiquadFilter()
+    this.idleLP.type = 'lowpass'
+    this.idleLP.frequency.value = 780
+    this.idleLP.Q.value = 0.65
+    this.idleGain = ctx.createGain()
+    this.idleGain.gain.value = 0
+    this.idleSrc
+      .connect(this.idleLP)
+      .connect(this.idleGain)
+      .connect(this.busEngine)
+    this.idleSrc.start()
+
+    this.idleSub = ctx.createOscillator()
+    this.idleSub.type = 'triangle'
+    this.idleSub.frequency.value = 105
+    this.idleSubLP = ctx.createBiquadFilter()
+    this.idleSubLP.type = 'lowpass'
+    this.idleSubLP.frequency.value = 210
+    this.idleSubLP.Q.value = 0.7
+    this.idleSubGain = ctx.createGain()
+    this.idleSubGain.gain.value = 0
+    this.idleSub
+      .connect(this.idleSubLP)
+      .connect(this.idleSubGain)
+      .connect(this.busEngine)
+    this.idleSub.start()
   }
 
   _buildTurbo(): void {
@@ -1565,7 +1708,43 @@ export class EngineAudio {
 
     set(this.drive.gain, 0.55 + load * 2.1 + rpmN * 1.15, 0.05)
 
-    const core = (0.085 + 0.48 * Math.pow(rpmN, 0.8)) * (0.34 + 0.66 * load)
+    // Blend smoothly between the warm idle bed and the full synth engine voice.
+    const idleRpmFade = 1 - smoothstep(0.28, 0.46, rpmN)
+    const idleLoadFade = 1 - smoothstep(0.05, 0.42, load)
+    const idleBlend = idleRpmFade * idleLoadFade
+
+    // Two-rate organic idle undulation (slow breathing + gentle combustion lope)
+    // so the parked idle feels alive rather than a static drone.
+    const breath =
+      0.6 * Math.sin(this._t * 0.85 * Math.PI * 2) +
+      0.4 * Math.sin(this._t * 1.37 * Math.PI * 2 + 1.1)
+    const lope = Math.sin(this._t * 4.1 * Math.PI * 2 + breath * 0.5)
+    const pitchDrift = 1 + idleBlend * (breath * 0.018 + lope * 0.008)
+    const ampDrift = 1 + idleBlend * (breath * 0.16 + lope * 0.08)
+    const lpDrift = idleBlend * (breath * 65 + lope * 30)
+
+    set(
+      this.idleSrc.playbackRate,
+      clamp((rpm / IDLE_REF_RPM) * pitchDrift, 0.5, 2.0),
+      0.03,
+    )
+    set(
+      this.idleLP.frequency,
+      Math.max(260, 480 + load * 420 + rpmN * 240 + lpDrift),
+      0.06,
+    )
+    set(
+      this.idleGain.gain,
+      idleBlend * 0.11 * (0.85 + 0.15 * load) * ampDrift,
+      0.06,
+    )
+    set(this.idleSub.frequency, cycle * 3 * pitchDrift, 0.03)
+    set(this.idleSubGain.gain, idleBlend * 0.045 * ampDrift, 0.06)
+
+    const core =
+      (0.085 + 0.48 * Math.pow(rpmN, 0.8)) *
+      (0.34 + 0.66 * load) *
+      (1 - idleBlend * 0.97)
     set(this.engineGain.gain, core, 0.035)
 
     set(this.resBody.frequency, 330 + rpmN * 300, 0.06)
@@ -1573,11 +1752,13 @@ export class EngineAudio {
     set(this.resAirbox.frequency, 1150 + rpmN * 1700, 0.05)
     this.resAirbox.Q.setTargetAtTime(1.3 + load * 1.9, t, 0.08)
     this.resAirbox.gain.setTargetAtTime(1.0 + load * 6.5, t, 0.06)
-    set(this.tone.frequency, (2200 + rpmN * 9500) * (0.42 + load * 0.58), 0.045)
+    const rawTone = (2200 + rpmN * 9500) * (0.42 + load * 0.58)
+    set(this.tone.frequency, lerp(rawTone, 1100, idleBlend * 0.6), 0.045)
 
     set(
       this.exhaustGain.gain,
-      (0.02 + rpmN * 0.045) * (0.45 + load * 0.55) + overrun * 0.055,
+      ((0.02 + rpmN * 0.045) * (0.45 + load * 0.55) + overrun * 0.055) *
+        (1 - idleBlend * 0.7),
       0.05,
     )
     set(
@@ -1587,7 +1768,9 @@ export class EngineAudio {
     )
     set(
       this.clatterGain.gain,
-      (0.006 + rpmN * 0.022) * (0.55 + load * 0.45),
+      (0.006 + rpmN * 0.022) *
+        (0.55 + load * 0.45) *
+        (1 - idleBlend * 0.95),
       0.06,
     )
     set(this.clatterBP.frequency, 3200 + rpmN * 2600, 0.08)

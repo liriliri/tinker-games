@@ -481,8 +481,10 @@ export const tracksidePart = {
           const sArc = row.i * c.step
           if (sArc % FENCE_POST_SPACING < c.step) {
             const postPos = row.p.clone()
-            // Concrete walls occupy 0..0.44 m outboard; shift fence posts behind the wall so they don't intersect.
-            if (row.type === WALL) postPos.addScaledVector(row.r, side * 0.5)
+            // Shift fence posts outboard behind concrete walls (0..0.44 m) and
+            // Armco barriers/posts (0.02..0.32 m, including gate posts and jitter)
+            // so the mast, base plate, and stay never intersect them.
+            postPos.addScaledVector(row.r, side * 0.5)
             posts.push({ p: postPos, sm: c.samples[row.i], side })
           }
           // Armco line posts on a 2 m pitch in one InstancedMesh; `gate` marks the

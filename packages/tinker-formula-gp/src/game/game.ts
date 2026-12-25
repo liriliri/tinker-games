@@ -1307,6 +1307,7 @@ export class Engine {
   start(): void {
     if (this.running || this.lifetime.signal.aborted) return
     this.running = true
+    if (this.audio.ctx) void this.audio.resume()
     this.lastTime = performance.now()
     const loop = (now: number): void => {
       if (!this.running) return
@@ -1346,6 +1347,7 @@ export class Engine {
     this.running = false
     if (this._raf) cancelAnimationFrame(this._raf)
     this._raf = null
+    this.audio.suspend()
   }
 
   get fps(): number {

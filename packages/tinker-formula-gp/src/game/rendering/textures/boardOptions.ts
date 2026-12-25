@@ -28,6 +28,7 @@ export const boardOptions = {
     aspect: (TRACK_WIDTH + 17) / 8 / 2.1,
     seed: 88,
     height: 176,
+    preserveArtwork: true,
   },
   [trackBoardKeys[0]]: { ...trackBoard, sponsor: 0 },
   [trackBoardKeys[1]]: { ...trackBoard, sponsor: 1 },
