@@ -60,12 +60,17 @@ const TYRE_ROW_SPACING = 0.74
 const _railNext = new THREE.Vector3()
 
 const TYRE_DETAIL_DISTANCE = 18
-const TYRE_LOD_CHUNK_LENGTH = 8
+const TYRE_LOD_CHUNK_LENGTH = 96
 
 function addTyreLod(
   parent: THREE.Group,
   stacks: readonly THREE.Matrix4[],
-  bands?: { matrices: readonly THREE.Matrix4[]; colours: readonly number[] },
+  name: string,
+  bands?: {
+    name: string
+    matrices: readonly THREE.Matrix4[]
+    colours: readonly number[]
+  },
 ) {
   const lod = new THREE.LOD()
   const bounds = new THREE.Box3()
@@ -82,7 +87,7 @@ function addTyreLod(
         .setPosition(position.setFromMatrixPosition(matrix).sub(lod.position)),
     )
   const localStacks = localize(stacks)
-  const shadow = { castShadow: true, receiveShadow: true }
+  const shadow = { name, castShadow: true, receiveShadow: true }
   const low = new THREE.Group()
   const high = new THREE.Group()
   const compact = tyreStackPart('compact')
@@ -96,7 +101,12 @@ function addTyreLod(
   if (bands) {
     const band = tyreStackPart('band')
     const paintedTyre = tyreStackPart('detailedPaintedTyre')
-    const options = { ...shadow, colours: bands.colours }
+    const options = {
+      name: bands.name,
+      castShadow: true,
+      receiveShadow: true,
+      colours: bands.colours,
+    }
     low.add(
       instancedMesh(
         band.geometry,
@@ -664,7 +674,7 @@ export const tracksidePart = {
       for (let i = 0; i < n; i++) {
         const nextChunk = Math.floor((i * c.step) / TYRE_LOD_CHUNK_LENGTH)
         if (nextChunk !== chunk) {
-          if (stacks.length) addTyreLod(group, stacks)
+          if (stacks.length) addTyreLod(group, stacks, 'TyreWalls')
           stacks = []
           chunk = nextChunk
         }
@@ -705,12 +715,13 @@ export const tracksidePart = {
           beltCols.push(_col.r, _col.g, _col.b)
         }
       }
-      if (stacks.length) addTyreLod(group, stacks)
+      if (stacks.length) addTyreLod(group, stacks, 'TyreWalls')
     }
 
     if (belts.length) {
       // `instanceColor`, not a custom attribute: the belt geometry's only vertex attribute is colour.
       const inst = instancedMesh(beltGeo, beltMat, belts, {
+        name: 'TyreWalls',
         castShadow: true,
         receiveShadow: true,
         colours: beltCols,
@@ -726,6 +737,9 @@ export const tracksidePart = {
     group.name = 'StagedTyres'
     const rng = makeRng(hashSeed('staged-tyres'))
 
+    const stacks: THREE.Matrix4[] = []
+    const belts: THREE.Matrix4[] = []
+    const cols: number[] = []
     const BELT = [0x2a568f, 0x9e3335, 0xb9bcb8, 0xb3872a]
     const PITCH = 88 // metres between clumps
     for (const side of [-1, 1]) {
@@ -739,9 +753,6 @@ export const tracksidePart = {
         const sm = c.samples[i]
         const q = this._faceTrack(sm, side, new THREE.Quaternion())
         const cell = Math.floor(rng() * BELT.length)
-        const stacks: THREE.Matrix4[] = []
-        const belts: THREE.Matrix4[] = []
-        const cols: number[] = []
         const rows = 2,
           per = 3 + Math.floor(rng() * 3)
         for (let r = 0; r < rows; r++) {
@@ -766,8 +777,28 @@ export const tracksidePart = {
             cols.push(_col.r, _col.g, _col.b)
           }
         }
-        addTyreLod(group, stacks, { matrices: belts, colours: cols })
       }
+    }
+    if (stacks.length) {
+      // Batch all spare tyre clumps so chunkWorld buckets them by sceneryLod's 240 m cell size
+      // instead of emitting one LOD group (4 draw calls) per clump.
+      const compact = tyreStackPart('compact')
+      group.add(
+        instancedMesh(compact.geometry, compact.material, stacks, {
+          name: 'StagedTyreStacks',
+          castShadow: true,
+          receiveShadow: true,
+        }),
+      )
+      const band = tyreStackPart('band')
+      group.add(
+        instancedMesh(band.geometry, band.material, belts, {
+          name: 'StagedTyreBands',
+          castShadow: true,
+          receiveShadow: true,
+          colours: cols,
+        }),
+      )
     }
     return group
   },

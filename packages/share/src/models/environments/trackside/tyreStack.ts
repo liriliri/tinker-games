@@ -23,36 +23,22 @@ function tyreStackGeometry(compact = false): THREE.BufferGeometry {
 function detailedTyreStackGeometry(
   style: 'plain' | 'painted' | 'unpainted-tyres' | 'painted-tyre',
 ): THREE.BufferGeometry {
-  // Trace the bottom sidewall, grooved tread, top sidewall and inner bead.
+  // Trace the bottom sidewall, shoulder, tread, top sidewall and inner bead.
   const profile = [
-    [0.222, -0.095],
-    [0.226, -0.116],
-    [0.251, -0.124],
-    [0.287, -0.122],
+    [0.224, -0.105],
+    [0.26, -0.123],
     [0.326, -0.11],
-    [0.353, -0.09],
-    [0.365, -0.058],
-    [0.366, -0.039],
-    [0.361, -0.035],
-    [0.361, -0.027],
-    [0.367, -0.023],
-    [0.367, 0.023],
-    [0.361, 0.027],
-    [0.361, 0.035],
-    [0.366, 0.039],
-    [0.365, 0.058],
-    [0.353, 0.09],
+    [0.356, -0.082],
+    [0.367, -0.032],
+    [0.367, 0.032],
+    [0.356, 0.082],
     [0.326, 0.11],
-    [0.287, 0.122],
-    [0.251, 0.124],
-    [0.226, 0.116],
-    [0.222, 0.095],
-    [0.236, 0.069],
+    [0.26, 0.123],
+    [0.224, 0.105],
     [0.24, 0],
-    [0.236, -0.069],
-    [0.222, -0.095],
+    [0.224, -0.105],
   ].map(([radius, height]) => new THREE.Vector2(radius, height))
-  const tyre = new THREE.LatheGeometry(profile, 48)
+  const tyre = new THREE.LatheGeometry(profile, 16)
   const kit = new Kit(1.2)
   for (let i = 0; i < 4; i++) {
     if (style === 'unpainted-tyres' && i === 2) continue

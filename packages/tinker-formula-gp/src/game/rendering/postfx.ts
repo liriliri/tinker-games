@@ -1008,28 +1008,42 @@ export class PostFX {
 
   // -- G-buffer ------------------------------------------------------------
 
-  /** Cached prepass material per mesh, since each carries its own previous world matrix. */
+  /** Cached prepass material: dynamic meshes carry their own previous world matrix; static meshes share materials by side/mask. */
   _gbMaterialFor(
     mesh: THREE.Mesh,
     source: THREE.Material,
   ): THREE.ShaderMaterial {
-    let m = this._gbMaterials.get(mesh.uuid)
-    if (m) return m
+    const isStatic = !mesh.matrixWorldAutoUpdate
     const maskable = source as AlphaMaskedMaterial
-    const masked = source.alphaTest > 0 && !!(maskable.alphaMap || maskable.map)
+    const maskTex = maskable.alphaMap || maskable.map
+    const masked = source.alphaTest > 0 && !!maskTex
+    const key = isStatic
+      ? `static:${source.side}:${masked ? `${maskTex!.uuid}:${source.alphaTest}` : 'solid'}`
+      : mesh.uuid
+    let m = this._gbMaterials.get(key)
+    if (m) return m
     m = new THREE.ShaderMaterial({
       uniforms: {
-        uPrevModelMatrix: { value: new THREE.Matrix4().copy(mesh.matrixWorld) },
+        ...(isStatic
+          ? {}
+          : {
+              uPrevModelMatrix: {
+                value: new THREE.Matrix4().copy(mesh.matrixWorld),
+              },
+            }),
         uCurrViewProj: this._sharedGB.uCurrViewProj,
         uPrevViewProj: this._sharedGB.uPrevViewProj,
         ...(masked
           ? {
-              tMask: { value: maskable.alphaMap || maskable.map },
+              tMask: { value: maskTex },
               uAlphaTest: { value: source.alphaTest },
             }
           : {}),
       },
-      defines: masked ? { USE_MASK: '' } : {},
+      defines: {
+        ...(isStatic ? { STATIC_WORLD: '' } : {}),
+        ...(masked ? { USE_MASK: '' } : {}),
+      },
       vertexShader: GBUFFER_VERT,
       fragmentShader: GBUFFER_FRAG,
       glslVersion: THREE.GLSL3,
@@ -1037,7 +1051,7 @@ export class PostFX {
       fog: false,
       lights: false,
     })
-    this._gbMaterials.set(mesh.uuid, m)
+    this._gbMaterials.set(key, m)
     return m
   }
 
@@ -1096,10 +1110,9 @@ export class PostFX {
     for (let i = 0; i < swapped.length; i += 2) {
       const mesh = swapped[i] as THREE.Mesh
       mesh.material = swapped[i + 1] as THREE.Material
-      // Stash this frame's world matrix for next frame's velocity.
-      this._gbMaterials
-        .get(mesh.uuid)!
-        .uniforms.uPrevModelMatrix.value.copy(mesh.matrixWorld)
+      // Stash this frame's world matrix for next frame's velocity (dynamic meshes only).
+      const gb = this._gbMaterials.get(mesh.uuid)
+      if (gb) gb.uniforms.uPrevModelMatrix.value.copy(mesh.matrixWorld)
     }
     for (const o of hidden) o.visible = true
     swapped.length = 0

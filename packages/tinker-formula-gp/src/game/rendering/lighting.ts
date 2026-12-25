@@ -279,6 +279,7 @@ export class Lighting {
   _shadowSideAge?: number
   _shadowSideSeen?: WeakSet<THREE.Material>
   _focusMissAge?: number
+  _cascadeFrame = 0
   ev100?: number
   keyAmbientRatio?: number
 
@@ -312,7 +313,8 @@ export class Lighting {
       l.shadow.normalBias = 0.02
       // Three 0.185 folds PCFSoft into PCF; `radius` is the kernel spread in texels, so values above ~1.6 blur contact into bruise.
       l.shadow.radius = [1.3, 1.2, 1.1, 1.0][i]
-      l.shadow.autoUpdate = true
+      // Near cascades update every frame; far cascades stagger in _fitCascades().
+      l.shadow.autoUpdate = i < 2
       l.target.position.set(0, 0, 0)
       scene.add(l, l.target)
       this.cascadeLights.push(l)
@@ -880,9 +882,17 @@ export class Lighting {
     )
 
     let bestFocusSlack = Infinity
+    const frame = this._cascadeFrame++
 
     for (let i = 0; i < CASCADES; i++) {
       const light = this.cascadeLights[i]
+      // Keep distant cascade frustums locked to their cached shadow map on skipped frames.
+      if (i >= 2) {
+        const stride = i === 2 ? 2 : 4
+        const phase = i === 2 ? 0 : 1
+        if (frame >= 4 && frame % stride !== phase) continue
+        light.shadow.needsUpdate = true
+      }
       let radius
       if (this._camera) {
         radius = this._sliceSphere(

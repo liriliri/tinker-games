@@ -14,7 +14,7 @@ import {
 import * as THREE from 'three'
 import type { DetailLevel } from '../types'
 
-const TYRE_SEGMENTS = { high: 72, medium: 40, low: 12 }
+const TYRE_SEGMENTS = { high: 48, medium: 28, low: 12 }
 
 // Keep the original rings at the bead, color band, and tread edge.
 const LOW_PROFILE_RINGS = [0, 3, 4, 5, 6, 10, 14, 18, 22, 23, 24, 25, 28]

@@ -1,4 +1,6 @@
+#ifndef STATIC_WORLD
 uniform mat4 uPrevModelMatrix;
+#endif
 uniform mat4 uCurrViewProj;
 uniform mat4 uPrevViewProj;
 varying vec3 vViewNormal;
@@ -14,7 +16,11 @@ void main() {
   objectNormal = mat3(instanceMatrix) * objectNormal;
   #endif
   vec4 world = modelMatrix * objectPos;
+  #ifdef STATIC_WORLD
+  vec4 prevWorld = world;
+  #else
   vec4 prevWorld = uPrevModelMatrix * objectPos;
+  #endif
 
   vViewNormal = normalize(normalMatrix * objectNormal);
   // Unjittered clip positions: the TAA jitter must not leak into velocity.

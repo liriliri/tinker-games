@@ -850,6 +850,15 @@ export class Engine {
         console.info('[formula] chunked: ' + r.log.join(' '))
     }
 
+    // Freeze static circuit and scenery transforms so Three.js skips recursive matrix updates every frame.
+    for (const root of [this.circuit.group, envGroup]) {
+      root.updateMatrixWorld(true)
+      root.traverse((node) => {
+        node.matrixAutoUpdate = false
+        node.matrixWorldAutoUpdate = false
+      })
+    }
+
     await this.ui.loadingStep('loadingGrid')
     this.entries = this.gridForDriver(config?.driver ?? 0)
     this.selectedLivery = config?.livery ?? 0
@@ -1015,6 +1024,7 @@ export class Engine {
       const size = sizes[i]
       light.shadow.mapSize.set(size, size)
       light.shadow.map?.setSize(size, size)
+      light.shadow.needsUpdate = true
     })
     this.postfx.setQuality(name)
     this.resize()
