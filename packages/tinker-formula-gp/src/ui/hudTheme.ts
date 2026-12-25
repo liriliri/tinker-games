@@ -53,7 +53,7 @@ export const LAYOUT = {
   timingW: 252,
   timingH: 160,
   gaugeSize: 224,
-  mini: 168,
+  mini: 224,
 }
 
 /** Frame-rate independent approach: fraction of the remaining distance per second. */

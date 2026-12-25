@@ -27,6 +27,12 @@ export default {
     name: 'Debris Fence Post',
     preview: barrierView,
   },
+  concreteWall: {
+    ...trackside,
+    id: 'concrete-wall',
+    name: 'Concrete Wall',
+    preview: barrierView,
+  },
   tecProBlock: {
     ...trackside,
     id: 'tecpro-block',

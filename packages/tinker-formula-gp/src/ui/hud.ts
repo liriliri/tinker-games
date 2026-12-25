@@ -1505,17 +1505,6 @@ export class HUD {
       })
     }
 
-    if (flag && flag !== 'green') {
-      const col = flag === 'yellow' || flag === 'double' ? C.yellow : C.amber
-      const g = c.createLinearGradient(0, 0, 0, this.uh)
-      g.addColorStop(0, hexA(col, 0.14))
-      g.addColorStop(0.35, hexA(col, 0.0))
-      g.addColorStop(0.65, hexA(col, 0.0))
-      g.addColorStop(1, hexA(col, 0.14))
-      c.fillStyle = g
-      c.fillRect(0, 0, this.uw, this.uh)
-    }
-
     for (const [id, el] of this._glassPool) {
       if (!this._glassUsed.has(id) && el.style.display !== 'none')
         el.style.display = 'none'

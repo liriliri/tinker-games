@@ -35,54 +35,131 @@ export function buildingGeometry(kind = 0) {
     }
     k.box(44, 6, 12, { y: 3, z: 10, colour: 0xa8aca8 })
   } else if (kind === 4) {
-    k.cyl(3.6, 78, 14, { y: 39, r2: 2.2 })
-    for (let i = 0; i < 3; i++)
-      k.cyl(2.55 + i * 0.28, 5.0, 14, { y: 66 - i * 18, colour: 0xb4623c })
+    // Build the tapered chimney as stacked non-overlapping frustum sections so the warning bands never z-fight.
+    const rAt = (y: number) => 3.6 + (2.2 - 3.6) * (y / 78)
+    const sections: Array<[number, number, number | undefined]> = [
+      [0, 27.5, undefined],
+      [27.5, 32.5, 0xb4623c],
+      [32.5, 45.5, undefined],
+      [45.5, 50.5, 0xb4623c],
+      [50.5, 63.5, undefined],
+      [63.5, 68.5, 0xb4623c],
+      [68.5, 78, undefined],
+    ]
+    for (const [y0, y1, colour] of sections) {
+      k.cyl(rAt(y1), y1 - y0, 14, {
+        y: (y0 + y1) / 2,
+        r2: rAt(y0),
+        colour,
+      })
+    }
     k.box(16, 9, 12, { y: 4.5, z: 9, colour: 0xa5a9a5 })
   } else if (kind === 6) {
-    for (let i = 0; i < 7; i++) {
-      const w = 8.5 + (i % 3) * 1.4
-      k.box(w, 7.2 + (i % 2) * 1.1, 10.5, {
-        x: (i - 3) * 9.6,
-        y: 3.6,
+    // Place rowhouses end-to-end using their actual widths and varied depths so adjacent walls/roofs never coplanarly z-fight.
+    const specs = Array.from({ length: 7 }, (_, i) => ({
+      w: 8.5 + (i % 3) * 1.4,
+      depth: 10.2 + (i % 2) * 0.8 + (i % 3 === 1 ? 0.35 : 0),
+      wallH: 7.2 + (i % 2) * 1.1,
+      roofH: 2.8 + (i % 2) * 0.4,
+      roofCol: i % 2 === 0 ? 0x7a6a5c : 0x8b7b6c,
+    }))
+    const gap = 0.08
+    const totalW =
+      specs.reduce((sum, s) => sum + s.w, 0) + gap * (specs.length - 1)
+    let cursorX = -totalW / 2
+    for (const s of specs) {
+      const cx = cursorX + s.w / 2
+      cursorX += s.w + gap
+      const halfD = s.depth / 2
+
+      // Main house body grounded cleanly at y = 0.
+      k.box(s.w, s.wallH, s.depth, {
+        x: cx,
+        y: s.wallH / 2,
         colour: 0xb8b2a6,
       })
-      k.box(w + 0.6, 0.35, 6.0, {
-        x: (i - 3) * 9.6,
-        y: 8.6,
-        z: -2.5,
-        rx: 0.52,
-        colour: 0x7a6a5c,
+
+      // Solid extruded gable roof prism with slight eave overhang and closed end walls.
+      const roofW = s.w + 0.04
+      const roofD = halfD + 0.55
+      const gable = new THREE.Shape()
+      gable.moveTo(-roofD, 0)
+      gable.lineTo(roofD, 0)
+      gable.lineTo(0, s.roofH)
+      gable.closePath()
+      const roofGeo = new THREE.ExtrudeGeometry(gable, {
+        depth: roofW,
+        bevelEnabled: false,
       })
-      k.box(w + 0.6, 0.35, 6.0, {
-        x: (i - 3) * 9.6,
-        y: 8.6,
-        z: 2.5,
-        rx: -0.52,
-        colour: 0x8b7b6c,
+      roofGeo.translate(0, 0, -roofW / 2)
+      roofGeo.rotateY(Math.PI / 2)
+      k.add(roofGeo, {
+        x: cx,
+        y: s.wallH,
+        colour: s.roofCol,
+        uv: [roofW / 8, s.roofH / 8],
+        dispose: true,
       })
-      k.box(0.9, 1.6, 0.9, {
-        x: (i - 3) * 9.6 + 2.6,
-        y: 10.6,
+
+      // Ridge cap beam cleanly crowning the peak.
+      k.box(roofW + 0.04, 0.22, 0.34, {
+        x: cx,
+        y: s.wallH + s.roofH,
+        colour: 0x5f5349,
+      })
+
+      // Chimney seated solidly into the roof slope.
+      k.box(0.95, 2.2, 0.95, {
+        x: cx + s.w * 0.26,
+        y: s.wallH + s.roofH * 0.65 + 0.6,
+        z: -1.4,
         colour: 0x9c8f80,
       })
     }
   } else if (kind === 7) {
-    k.box(74, 9.5, 40, { y: 4.75, colour: 0xb4b8b4 })
-    for (let i = 0; i < 6; i++) {
-      k.box(74, 0.4, 5.2, {
-        y: 10.9,
-        z: (i - 2.5) * 6.6 - 1.4,
-        rx: 0.62,
-        colour: 0xa2a8ac,
+    const hallW = 74
+    const wallH = 9.5
+    const bays = 6
+    const bayD = 6.6
+    const hallD = bays * bayD
+    const ridgeH = 3.2
+    k.box(hallW, wallH, hallD, { y: wallH / 2, colour: 0xb4b8b4 })
+
+    // Solid extruded sawtooth prism with closed gable ends and proud vertical skylight strips.
+    const tooth = new THREE.Shape()
+    tooth.moveTo(0, 0)
+    tooth.lineTo(bayD, 0)
+    tooth.lineTo(bayD, ridgeH)
+    tooth.closePath()
+    for (let i = 0; i < bays; i++) {
+      const z0 = -hallD / 2 + i * bayD
+      const roofGeo = new THREE.ExtrudeGeometry(tooth, {
+        depth: hallW,
+        bevelEnabled: false,
       })
-      k.box(74, 3.2, 0.3, {
-        y: 11.1,
-        z: (i - 2.5) * 6.6 + 1.6,
-        colour: 0x6f7c85,
+      roofGeo.translate(0, 0, -hallW / 2)
+      roofGeo.rotateY(-Math.PI / 2)
+      k.add(roofGeo, {
+        y: wallH,
+        z: z0,
+        colour: 0xa2a8ac,
+        uv: [hallW / 8, ridgeH / 8],
+        dispose: true,
+      })
+      // Vertical skylight glazing proud of the vertical tooth face (no z-fighting).
+      k.box(hallW - 1.2, ridgeH - 0.7, 0.16, {
+        y: wallH + ridgeH * 0.48,
+        z: z0 + bayD + 0.08,
+        colour: 0x5c6d78,
+      })
+      // Subtle top ridge coping trim.
+      k.box(hallW + 0.2, 0.18, 0.28, {
+        y: wallH + ridgeH,
+        z: z0 + bayD,
+        colour: 0x8b9296,
       })
     }
-    k.cyl(2.4, 30, 12, { x: -30, y: 15, z: 16, r2: 1.9, colour: 0xc0bcb2 })
+    k.cyl(1.9, 30, 12, { x: -30, y: 15, z: 16, r2: 2.4, colour: 0xc0bcb2 })
     k.box(16, 4.0, 9, { x: 30, y: 2.0, z: 24, colour: 0xaeb2ae })
   } else {
     k.box(23, 118, 23, { y: 59, colour: 0x9fb0bd })
@@ -94,6 +171,22 @@ export function buildingGeometry(kind = 0) {
   return k.build()
 }
 export const building = defineProp<{ kind?: number }>(models.building, {
+  parameters: {
+    kind: {
+      label: 'Building kind',
+      initial: 'Office Block',
+      choices: {
+        'Office Block': 0,
+        'Stepped Tower': 1,
+        Warehouse: 2,
+        Silos: 3,
+        Chimney: 4,
+        Skyscraper: 5,
+        Rowhouses: 6,
+        'Sawtooth Factory': 7,
+      },
+    },
+  },
   geometryKey: ({ kind = 0 }) => 'env/city-' + kind,
   materialKey: 'model/building',
   build: ({ kind }) => buildingGeometry(kind),

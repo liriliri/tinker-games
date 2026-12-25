@@ -544,6 +544,12 @@ export const terrainPart = {
 
         const wild = clamp((f.d - 90) / 340, 0, 1)
         const far = clamp((f.d - 750) / 2400, 0, 1)
+        // Estimate local terrain slope so steep hillsides expose earthy/rocky tint instead of flat turf green.
+        const hX = this._analyticHeight(this._sampleField(x + 12, z), x + 12, z)
+        const hZ = this._analyticHeight(this._sampleField(x, z + 12), x, z + 12)
+        const slope = clamp(Math.hypot(hX - y, hZ - y) / 12, 0, 1)
+        const rockMix = smoothstep(0.18, 0.56, slope) * wild
+        const highMix = clamp((y - 18) / 110, 0, 1) * wild
         const patch = seamlessFbm(
           (((x * 0.0042) % 1) + 1) % 1,
           (((z * 0.0042) % 1) + 1) % 1,
@@ -559,15 +565,23 @@ export const terrainPart = {
           (((z * 0.0135) % 1) + 1) % 1,
           { freq: 9, octaves: 2, seed: 77 },
         )
-        // Vertex colour carries value only; hue and saturation belong to the turf shader.
+        // Blend dry meadow patches, lush hollows, elevated scrub and exposed slopes into vertex colour.
         const shade =
-          (0.62 + patch * 0.48) * (0.8 + patch2 * 0.42) * (0.9 + patch3 * 0.18)
-        const v = shade * lerp(0.96, 1.12, wild)
-        const warm = lerp(1.0, 1.06, wild)
-        // The far field only loses contrast; the shader's aerial-perspective pass takes the rest.
-        col[ci++] = lerp(v * warm, v * 0.86 + 0.13, far)
-        col[ci++] = lerp(v, v * 0.86 + 0.13, far)
-        col[ci++] = lerp(v * 0.97, v * 0.86 + 0.14, far)
+          (0.58 + patch * 0.52) * (0.76 + patch2 * 0.46) * (0.88 + patch3 * 0.2)
+        const dryPatch = smoothstep(0.46, 0.8, patch2) * wild
+        const base = shade * lerp(0.95, 1.14, wild)
+        let cr = base * lerp(0.96, 1.12, dryPatch * 0.7 + highMix * 0.45)
+        let cg = base * lerp(1.02, 1.0, dryPatch * 0.5 + highMix * 0.35)
+        let cb = base * lerp(0.93, 0.8, dryPatch * 0.65 + highMix * 0.5)
+        // Steep faces shift toward warm grey-brown earth/rock.
+        const rockL = base * 1.02
+        cr = lerp(cr, rockL * 1.14, rockMix * 0.72)
+        cg = lerp(cg, rockL * 0.99, rockMix * 0.72)
+        cb = lerp(cb, rockL * 0.83, rockMix * 0.72)
+        // Soften contrast slightly in the far field; aerial perspective takes the rest.
+        col[ci++] = lerp(cr, cr * 0.84 + 0.14, far)
+        col[ci++] = lerp(cg, cg * 0.84 + 0.14, far)
+        col[ci++] = lerp(cb, cb * 0.84 + 0.15, far)
       }
     }
     appendGridIndices(idx, nz, nx, 0, true)

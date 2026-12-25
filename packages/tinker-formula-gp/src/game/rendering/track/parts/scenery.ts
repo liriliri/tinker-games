@@ -5,10 +5,6 @@ import type { TreeMassOptions } from 'tinker-share/textures/terrain/treeMass'
 import { bushGeometry } from 'tinker-share/models/environments/vegetation/bush'
 import { hedgeGeometry } from 'tinker-share/models/environments/vegetation/hedge'
 import { woodlandGeometry } from 'tinker-share/models/environments/vegetation/woodland'
-import {
-  parkedCarGeometry,
-  coachGeometry,
-} from 'tinker-share/models/vehicles/traffic'
 import { buildingGeometry } from 'tinker-share/models/environments/city'
 /** Vegetation, spectator estate, far landscape and distant buildings. */
 import * as THREE from 'three'
@@ -38,7 +34,7 @@ import { addTrees } from '../environment/trees'
 import type { Environment } from '../environment'
 import { sampleTerrainHeight, terrainCell, type TerrainGrid } from './terrain'
 
-const MAX_PLOT_EARTHWORK = 28 // metres, skip sites that would cut deeply into a hillside
+const MAX_PLOT_EARTHWORK = 8 // metres, skip sites that would cut deeply into a hillside
 
 export const sceneryPart = {
   _buildTrees(this: Environment): THREE.Group {
@@ -50,41 +46,52 @@ export const sceneryPart = {
     const low = this.detail === 'low'
     const trees: Parameters<typeof addTrees>[1] = []
     const treeRng = makeRng(hashSeed('trackside-groves'))
-    const groveCount = low ? 90 : 260
+    const groveCount = low ? 150 : 460
+    const slopeAt = (x: number, z: number, y: number): number => {
+      const hx = this.terrainHeightAt(x + 8, z)
+      const hz = this.terrainHeightAt(x, z + 8)
+      return Math.hypot(hx - y, hz - y) / 8
+    }
     for (let i = 0; i < groveCount; i++) {
       const si = Math.floor(((i + treeRng()) / groveCount) * c.samples.length)
       const sample = c.samples[si]
       const side = treeRng() < 0.5 ? -1 : 1
       const setback =
-        this.corr.barrier[this._ci(si, side)] + lerp(105, 340, treeRng() ** 1.6)
-      const centreX = sample.position.x + sample.right.x * side * setback
-      const centreZ = sample.position.z + sample.right.z * side * setback
-      const count = 3 + Math.floor(treeRng() * 4)
+        this.corr.barrier[this._ci(si, side)] + lerp(42, 300, treeRng() ** 1.55)
+      const centreX =
+        sample.position.x +
+        sample.right.x * side * setback +
+        sample.tangent.x * (treeRng() - 0.5) * 24
+      const centreZ =
+        sample.position.z +
+        sample.right.z * side * setback +
+        sample.tangent.z * (treeRng() - 0.5) * 24
+      const count = 5 + Math.floor(treeRng() * 6)
       for (let j = 0; j < count; j++) {
-        const angle = ((j + treeRng() * 0.65) / count) * Math.PI * 2
-        const radius = lerp(5, 21, treeRng())
+        const angle = treeRng() * Math.PI * 2
+        const radius = lerp(2.5, 22, Math.pow(treeRng(), 0.72))
         const x = centreX + Math.cos(angle) * radius
         const z = centreZ + Math.sin(angle) * radius
-        if (this._sampleField(x, z).d < 100 || this._inStructure(x, z, 12))
+        if (this._sampleField(x, z).d < 38 || this._inStructure(x, z, 11))
           continue
-        const species = treeRng() < 0.62 ? 'oak' : 'ash'
-        const height = lerp(0.78, 1.55, treeRng())
+        const y = this.terrainHeightAt(x, z)
+        // Skip overly steep cliff faces where upright trunks look unnaturally planted.
+        if (slopeAt(x, z, y) > 0.48) continue
+        const species = treeRng() < 0.6 ? 'oak' : 'ash'
+        const height = lerp(0.76, 1.58, treeRng())
         const width =
           height *
           (species === 'oak'
-            ? lerp(0.95, 1.35, treeRng())
-            : lerp(0.7, 1, treeRng()))
+            ? lerp(0.92, 1.32, treeRng())
+            : lerp(0.7, 1.02, treeRng()))
         _q.setFromAxisAngle(UP, treeRng() * Math.PI * 2)
-        _m.compose(
-          _v.set(x, this.terrainHeightAt(x, z) - 0.2, z),
-          _q,
-          _v2.set(width, height, width),
-        )
-        const light = lerp(0.85, 1.14, treeRng())
+        _m.compose(_v.set(x, y - 0.25, z), _q, _v2.set(width, height, width))
+        const light = lerp(0.8, 1.14, treeRng())
+        const warm = lerp(-0.08, 0.1, treeRng())
         const tint = new THREE.Color().setRGB(
-          light,
-          light,
-          light * lerp(0.84, 1.08, treeRng()),
+          light * (1 + warm),
+          light * (1 + warm * 0.25),
+          light * (1 - warm * 0.9) * lerp(0.82, 1.06, treeRng()),
         )
         trees.push({ species, matrix: _m.clone(), tint })
       }
@@ -146,103 +153,6 @@ export const sceneryPart = {
     }
     return group
   },
-  _buildSpectatorEstate(this: Environment): THREE.Group {
-    const group = new THREE.Group()
-    group.name = 'SpectatorEstate'
-    if (this.detail === 'low') return group
-    const c = this.circuit
-    const n = c.samples.length
-    const rng = makeRng(hashSeed('estate'))
-
-    const carGeo = assets.geometry('env/parkcar', parkedCarGeometry)
-    const coachGeo = assets.geometry('env/coach', coachGeometry)
-    const bodyMat = assets.material(
-      'env/parkBody',
-      () =>
-        new THREE.MeshStandardMaterial({
-          vertexColors: true,
-          color: 0xffffff,
-          roughness: 0.42,
-          metalness: 0.12,
-          envMapIntensity: 1.0,
-        }),
-    )
-    const PAINT = [
-      0xd8dade, 0xd8dade, 0xc2c6c9, 0xa8adb1, 0x8e9397, 0x5d6367, 0x2f3336,
-      0x24262a, 0x8f2f31, 0x2c4b76, 0x37503a, 0x7b6b4c, 0xb0562c, 0x3f3f52,
-    ]
-
-    const cars: THREE.Matrix4[] = [],
-      coaches: THREE.Matrix4[] = [],
-      tints: number[] = [],
-      ctints: number[] = []
-    const LOTS = 30
-    for (let l = 0; l < LOTS; l++) {
-      const i = Math.floor(((l + 0.35 + rng() * 0.3) / LOTS) * n) % n
-      const side = rng() < 0.5 ? -1 : 1
-      const ix = this._ci(i, side)
-      if (this.corr.skip[ix]) continue
-      const sm = c.samples[i]
-      const out = this.corr.barrier[ix] + 46 + rng() * 120
-      const yaw = rng() * Math.PI * 2
-      const ca = Math.cos(yaw),
-        sa = Math.sin(yaw)
-      const cx =
-        sm.position.x +
-        sm.right.x * side * out +
-        sm.tangent.x * (rng() - 0.5) * 90
-      const cz =
-        sm.position.z +
-        sm.right.z * side * out +
-        sm.tangent.z * (rng() - 0.5) * 90
-      const coach = l % 4 === 3
-      const rows = coach ? 2 : 3 + Math.floor(rng() * 3)
-      const per = coach
-        ? 5 + Math.floor(rng() * 4)
-        : 14 + Math.floor(rng() * 12)
-      const pitch = coach ? 4.4 : 2.62
-      const rowGap = coach ? 15.5 : 6.05
-      for (let r = 0; r < rows; r++) {
-        for (let k = 0; k < per; k++) {
-          const u = (k - (per - 1) / 2) * pitch + (rng() - 0.5) * 0.2
-          const vv = (r - (rows - 1) / 2) * rowGap + (rng() - 0.5) * 0.5
-          const x = cx + ca * u - sa * vv
-          const z = cz + sa * u + ca * vv
-          const f = this._sampleField(x, z)
-          if (f.d < 38 || this._inStructure(x, z, coach ? 8 : 3)) continue
-          _v.set(x, this.terrainHeightAt(x, z) - 0.05, z)
-          _q.setFromAxisAngle(
-            UP,
-            yaw + (r % 2 ? 0 : Math.PI) + (rng() - 0.5) * 0.06,
-          )
-          _m.compose(_v, _q, _one)
-          if (coach) {
-            coaches.push(_m.clone())
-            const g = 0.72 + rng() * 0.26
-            ctints.push(g, g * (0.98 + rng() * 0.04), g * (0.96 + rng() * 0.08))
-          } else {
-            cars.push(_m.clone())
-            _col.set(PAINT[Math.floor(rng() * PAINT.length)])
-            tints.push(_col.r, _col.g, _col.b)
-          }
-        }
-      }
-    }
-
-    for (const [geo, list, tint, name] of [
-      [carGeo, cars, tints, 'ParkedCars'],
-      [coachGeo, coaches, ctints, 'Coaches'],
-    ] as const) {
-      if (!list.length) continue
-      const inst = instancedMesh(geo, bodyMat, list, {
-        name,
-        castShadow: true,
-        colours: tint,
-      })
-      group.add(inst)
-    }
-    return group
-  },
   _buildFarLandscape(this: Environment): THREE.Group {
     const group = new THREE.Group()
     group.name = 'FarLandscape'
@@ -286,32 +196,37 @@ export const sceneryPart = {
           gap--
           continue
         }
-        if (rng() < 0.05) {
-          gap = 2 + Math.floor(rng() * 5)
+        if (rng() < 0.14) {
+          gap = 4 + Math.floor(rng() * 8)
           continue
         }
-        const x = lerp(ax, bx, t) + (rng() - 0.5) * 2.4
-        const z = lerp(az, bz, t) + (rng() - 0.5) * 2.4
+        const x = lerp(ax, bx, t) + (rng() - 0.5) * 4.5
+        const z = lerp(az, bz, t) + (rng() - 0.5) * 4.5
         const f = this._sampleField(x, z)
         if (f.d < 78) continue // keep clear of the circuit
         if (this._inStructure(x, z)) continue
         const dc = Math.hypot(x - this.centre.x, z - this.centre.z)
-        if (dc > this.radius + 1500) continue
-        _v.set(x, this.terrainHeightAt(x, z) - 0.35, z)
-        _q.setFromAxisAngle(UP, dir + (rng() - 0.5) * 0.1)
+        // Keep field hedgerows in the flatter valley near the circuit instead of marching across distant mountains.
+        if (dc > this.radius + 550) continue
+        const y = this.terrainHeightAt(x, z)
+        const hx = this.terrainHeightAt(x + 8, z)
+        const hz = this.terrainHeightAt(x, z + 8)
+        if (Math.hypot(hx - y, hz - y) / 8 > 0.16) continue
+        _v.set(x, y - 0.35, z)
+        _q.setFromAxisAngle(UP, dir + (rng() - 0.5) * 0.22)
         const s = 0.85 + rng() * 0.45
         _m.compose(_v, _q, _v2.set(s, s * (0.75 + rng() * 0.5), s))
         hedges.push(_m.clone())
       }
     }
     for (let gx = x0; gx <= x1; gx++) {
-      const jx = gx * P + (rng() - 0.5) * 14
-      if (rng() < 0.14) continue
+      const jx = gx * P + (rng() - 0.5) * 24
+      if (rng() < 0.5) continue
       layHedge(jx, z0 * P, jx, z1 * P)
     }
     for (let gz = z0; gz <= z1; gz++) {
-      const jz = gz * P + (rng() - 0.5) * 14
-      if (rng() < 0.14) continue
+      const jz = gz * P + (rng() - 0.5) * 24
+      if (rng() < 0.5) continue
       layHedge(x0 * P, jz, x1 * P, jz)
     }
     if (hedges.length) {
@@ -349,29 +264,29 @@ export const sceneryPart = {
         ),
       )
 
-    // The EZ-Tree groves fill the foreground; cards only fill the distant horizon.
+    // The EZ-Tree groves fill the foreground; cards fill the mid-slope and distant horizon in fuller clusters.
     const bands: MassBand[] = [
       {
         mode: 'track',
-        r0: 380,
+        r0: 240,
         r1: 1250,
-        n: 300,
-        w: 78,
-        h: 21,
+        n: 460,
+        w: 84,
+        h: 24,
         key: 'mid',
         tex: vegetationOptions['env/massTex-mid'],
-        tone: [0.62, 0.86],
+        tone: [0.58, 0.88],
       },
       {
         mode: 'ring',
-        r0: 900,
-        r1: 3400,
-        n: 240,
-        w: 132,
-        h: 38,
+        r0: 850,
+        r1: 3000,
+        n: 340,
+        w: 140,
+        h: 28,
         key: 'far',
         tex: vegetationOptions['env/massTex-far'],
-        tone: [0.68, 0.92],
+        tone: [0.64, 0.92],
       },
     ]
     const c = this.circuit
@@ -418,7 +333,19 @@ export const sceneryPart = {
         }
         if (this._sampleField(x, z).d < 400) continue
         if (this._inStructure(x, z)) continue
-        _v.set(x, this.terrainHeightAt(x, z) - bd.h * 0.06, z)
+        const y = this.terrainHeightAt(x, z)
+        const probe = Math.max(16, bd.w * 0.25)
+        const slope =
+          Math.hypot(
+            this.terrainHeightAt(x + probe, z) -
+              this.terrainHeightAt(x - probe, z),
+            this.terrainHeightAt(x, z + probe) -
+              this.terrainHeightAt(x, z - probe),
+          ) /
+          (probe * 2)
+        // Skip steep distant mountainsides so cards don't look like vertical billboards marching uphill.
+        if (slope > (bd.mode === 'ring' ? 0.22 : 0.34)) continue
+        _v.set(x, y - bd.h * (0.1 + slope * 0.5), z)
         _q.setFromAxisAngle(
           UP,
           Math.atan2(this.centre.x - x, this.centre.z - z) +

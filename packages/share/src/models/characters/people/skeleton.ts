@@ -62,6 +62,38 @@ const poses: Record<string, Stance> = {
     feet: [0.105, -0.23],
     arm: [14, 49, 14, -11],
   },
+  'Cheer high': {
+    ...standing,
+    feet: [0.06, -0.04],
+    lean: -4,
+    arm: [165, 192, 38, -6],
+  },
+  'One arm up': {
+    ...standing,
+    feet: [0.08, -0.03],
+    arm: [158, 186, 28, -5],
+    other: [8, 22, 16, -8],
+  },
+  Clap: {
+    ...standing,
+    feet: [0.04, 0.01],
+    lean: 6,
+    arm: [32, 92, 8, -14],
+  },
+  Relaxed: {
+    ...standing,
+    feet: [0.09, -0.06],
+    lean: -2,
+    arm: [4, 14, 12, -4],
+    other: [-6, 18, 16, -8],
+  },
+  'Hands on hips': {
+    ...standing,
+    feet: [0.06, -0.04],
+    lean: -2,
+    arm: [-10, 56, 26, -18],
+    other: [-8, 52, 24, -16],
+  },
 }
 export const poseChoices = Object.fromEntries(
   Object.keys(poses).map((name, index) => [name, index]),

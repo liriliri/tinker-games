@@ -2,6 +2,7 @@ import { assets } from 'tinker-share/lib/models/assets'
 import { swirlNormal } from 'tinker-share/textures/masks/swirlNormal'
 import { debris } from 'tinker-share/textures/sprites/debris'
 import { smokePuff } from 'tinker-share/textures/sprites/smokePuff'
+import { SmokeRibbon } from './smokeRibbon'
 /** Particle emission: smoke, dust, sparks and marbles. */
 import * as THREE from 'three'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
@@ -248,6 +249,7 @@ const SURFACE_CHIP: Record<VehicleSurface, readonly number[]> = {
 }
 
 interface CarState {
+  id: number
   pos: THREE.Vector3
   kerb: number
   skid: Float32Array
@@ -282,6 +284,7 @@ export class Particles {
   _textures: THREE.DataTexture[]
 
   _glow: SparkGlow
+  _ribbon: SmokeRibbon
   _carState: Map<ParticleCar, CarState>
   _teleport: boolean
   _speed01: number
@@ -317,23 +320,25 @@ export class Particles {
     const N = THREE.NormalBlending
 
     this.smoke = new Pool(scene, {
-      count: o.maxSmoke ?? 2400,
+      count: o.maxSmoke ?? 900,
       map: puff,
       atlas: 2,
       blending: N,
       opacity: 1.0,
-      fadeIn: 0.07,
-      fadeOut: 0.28,
-      spin: 1.0,
+      fadeIn: 0.08,
+      fadeOut: 0.24,
+      spin: 0.9,
       soft: 1.2,
-      sorted: true,
+      sorted: false,
+      maxPx: 240,
       turbulence: 1.7,
       turbScale: 0.3,
       wind: 1,
       growDecay: 1.15,
-      defines: ['LIT', 'SOFT'],
+      defines: ['LIT', 'SOFT', 'ERODE'],
       renderOrder: 20,
     })
+    this._ribbon = new SmokeRibbon(scene, puff)
 
     this.dust = new Pool(scene, {
       count: o.maxDust ?? 1400,
@@ -551,11 +556,10 @@ export class Particles {
       this.smoke.spawn(_sp, _sv, {
         size: (0.15 + this.rng() * 0.16) * scale,
         grow: (1.5 + this.rng() * 1.2) * scale,
-        lifetime: (1.3 + this.rng() * 1.5) * (0.6 + density * 0.7),
+        lifetime: (1.2 + this.rng() * 1.3) * (0.6 + density * 0.65),
         colour: col,
-        // The puff atlas's soft knee tops out at ~0.83 rather than 1, so alphas
-        // here are scaled by ~1.2 to hold the same optical depth.
-        alpha: (0.18 + this.rng() * 0.16) * density,
+        // The puff atlas's soft knee tops out below 1, so keep per-puff alpha low for smooth layering.
+        alpha: (0.17 + this.rng() * 0.14) * density,
         seed: this.rng(),
         drag: 1.35,
         gravity: 0.3,
@@ -579,11 +583,11 @@ export class Particles {
       )
       _sv.set(this._j(0, 1.1), 0.3 + this.rng() * 0.55, this._j(0, 1.1))
       this.smoke.spawn(_sp, _sv, {
-        size: 0.45 + this.rng() * 0.55,
-        grow: 1.3 + this.rng() * 1.0,
-        lifetime: 4.5 + this.rng() * 4.0,
+        size: 0.42 + this.rng() * 0.48,
+        grow: 1.1 + this.rng() * 0.85,
+        lifetime: 2.6 + this.rng() * 2.2,
         colour: o.colour ?? [0.66, 0.72, 0.88],
-        alpha: 0.066 + this.rng() * 0.06,
+        alpha: 0.05 + this.rng() * 0.045,
         seed: this.rng(),
         drag: 0.55,
         gravity: 0.16,
@@ -804,6 +808,7 @@ export class Particles {
     let st = this._carState.get(car)
     if (!st) {
       st = {
+        id: this._carState.size,
         pos: new THREE.Vector3().copy(v.position),
         kerb: 0,
 
@@ -875,14 +880,23 @@ export class Particles {
 
       if (surface === 'track' || surface === 'kerb') {
         if (heat > 0.02) {
-          const amt = heat * 34 * speedFade * lod * dt * 60
+          this._ribbon.emit(
+            `${st.id}-r${i}`,
+            _p.x,
+            _p.y + 0.04,
+            _p.z,
+            0.38 + clamp(heat, 0, 1) * 0.32,
+            clamp(heat * 1.35 * speedFade, 0, 1),
+            1.3 + clamp(heat, 0, 1) * 0.65,
+          )
+          const amt = heat * 26 * speedFade * lod * dt * 60
           this.emitSmoke(_p, _v, amt, {
-            density: clamp(0.28 + heat * 1.5, 0, 1.35),
+            density: clamp(0.32 + heat * 1.35, 0, 1.3),
             scale: 1 + clamp(heat, 0, 1) * 0.5,
             rise: 0.85,
           })
           if (heat > 0.45)
-            this.emitLockupHaze(_p, heat * 1.4 * lod * dt * 60 * 0.1)
+            this.emitLockupHaze(_p, heat * 1.2 * lod * dt * 60 * 0.1)
           if (heat > 0.25 && this.rng() < heat * 5 * dt) {
             this.emitMarbles(_p, _v, 1 + this.rng() * 2, { floor: groundY })
           }
@@ -965,15 +979,24 @@ export class Particles {
         speed > 10 &&
         (surface === 'track' || surface === 'kerb')
       ) {
-        const amt = lock * 60 * speedFade * lod * dt * 60
+        this._ribbon.emit(
+          `${st.id}-f${i}`,
+          _p.x,
+          _p.y + 0.04,
+          _p.z,
+          0.4 + clamp(lock, 0, 1) * 0.34,
+          clamp(lock * 1.45 * speedFade, 0, 1),
+          1.45 + clamp(lock, 0, 1) * 0.7,
+        )
+        const amt = lock * 40 * speedFade * lod * dt * 60
         this.emitSmoke(_p, _v, amt, {
           colour: [0.84, 0.855, 0.9],
-          density: clamp(0.35 + lock * 1.6, 0, 1.5),
-          scale: 1.15,
+          density: clamp(0.34 + lock * 1.4, 0, 1.35),
+          scale: 1.1,
           rise: 0.7,
         })
 
-        this.emitLockupHaze(_p, lock * 5.0 * lod * dt * 60 * 0.12)
+        this.emitLockupHaze(_p, lock * 4.0 * lod * dt * 60 * 0.12)
         if (this.rng() < lock * 3 * dt)
           this.emitMarbles(_p, _v, 1 + this.rng() * 2, { floor: groundY })
       }
@@ -1011,10 +1034,15 @@ export class Particles {
     if (kerbRamp > st.kerb) st.kerb = Math.min(kerbRamp, st.kerb + dt * 7)
     else st.kerb = Math.max(kerbRamp, st.kerb - dt * 9)
     // Signed lateral: +ve is the driver's right and car-local +X is right, so a
-    // skid's offset is `trackLateral + S.x`.
+    // skid's offset is `trackLateral + S.x`. Only treat the narrow kerb band as
+    // raised; past it (grass/gravel) there is no kerb lip.
     const carLat = v.trackLateral ?? 0
-    const skidOverKerb = (sx: number): number =>
-      clamp((Math.abs(carLat + sx) - (hw - 0.1)) / 0.3, 0, 1)
+    const skidOverKerb = (sx: number): number => {
+      const a = Math.abs(carLat + sx)
+      return clamp((a - (hw - 0.1)) / 0.3, 0, 1) * (a < hw + 1.6 ? 1 : 0)
+    }
+    const isHardSurface = (surf: VehicleSurface): boolean =>
+      surf === 'track' || surf === 'kerb' || surf === 'runoff'
     const skidSpeed = clamp((speed - 14) / 26, 0, 1)
     // Sample the road where the plank rides, once per car per frame; skid rows
     // are 2.5 m apart and share the bump.
@@ -1033,12 +1061,15 @@ export class Particles {
       // Collapse rate in m/s; the first frame after a (re)stage has no history.
       const closing = st.skidReady ? (travel - prev) / Math.max(dt, 1e-4) : 0
 
-      const onKerb = skidOverKerb(S.x)
+      // Titanium skid blocks only spark on hard surfaces (tarmac/kerb/paved runoff), never grass or gravel.
+      const wheelIdx = (k < 2 ? 0 : 2) + (k % 2)
+      const hard = isHardSurface(v.wheelSurface[wheelIdx])
+      const onKerb = hard ? skidOverKerb(S.x) : 0
       const intrusion = travel - S.bite + onKerb * KERB_PROUD + bump
       // Depth sets shower width; closing speed adds the impact flash, so a
       // strike bursts and a drag trickles.
       let strike = st.strike[k] * Math.exp(-dt * SKID_DECAY)
-      if (intrusion > 0) {
+      if (hard && intrusion > 0) {
         const depth = clamp(intrusion / SKID_SATURATE, 0, 1)
         strike = Math.min(
           SKID_MAX,
@@ -1046,7 +1077,7 @@ export class Particles {
         )
       }
       st.strike[k] = strike
-      if (strike < 0.08 || skidSpeed <= 0) continue
+      if (!hard || strike < 0.08 || skidSpeed <= 0) continue
 
       // Attach on the road under the skid itself, not the body origin.
       _p.copy(v.position).addScaledVector(_fwd, -S.z).addScaledVector(_rgt, S.x)
@@ -1240,6 +1271,15 @@ export class Particles {
     this._glow.commit(fogDensityOf(this.scene.fog))
 
     const cam = this.camera ? this.camera.position : _cam.set(0, 0, 0)
+    const fog = this.scene.fog
+    this._ribbon.update(
+      dt,
+      cam,
+      fog ? fog.color : null,
+      fogDensityOf(fog),
+      this.windX,
+      this.windZ,
+    )
     for (const p of this.pools) {
       p.step(dt, this.time, this.windX, this.windZ)
       p.reindex(cam)
@@ -1319,6 +1359,7 @@ export class Particles {
 
   dispose(): void {
     for (const p of this.pools) p.dispose()
+    this._ribbon.dispose()
     this._glow.dispose()
     for (const t of this._textures) t.dispose()
     this._sceneCopy?.dispose()

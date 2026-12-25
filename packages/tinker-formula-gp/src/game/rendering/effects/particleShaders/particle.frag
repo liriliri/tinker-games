@@ -100,6 +100,18 @@ void main() {
   #endif
   #endif
 
+  #ifdef ERODE
+  // Erode smoke edges late in life using the FBM noise packed in G/B, keeping young puffs full.
+  float erosion = mix(tex.g, tex.b, 0.45);
+  float late = smoothstep(0.35, 1.0, vLife);
+  float erodeMask = smoothstep(
+    late * 0.68,
+    late * 0.68 + 0.34,
+    erosion * 0.9 + alpha * 0.4
+  );
+  alpha *= mix(1.0, erodeMask, late);
+  #endif
+
   if (alpha <= 0.0) discard;
 
   float fade =

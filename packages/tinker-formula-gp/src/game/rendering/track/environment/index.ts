@@ -96,7 +96,6 @@ export class Environment {
     await step('loadingScenery')
     await loadBroadleafTextures('oak', 'ash')
     this.group.add(this._buildDistantBuildings(terrain))
-    this.group.add(this._buildSpectatorEstate())
     this.group.add(this._buildTrees())
     this.group.add(this._buildFarLandscape())
     this.group.add(this._buildPeople())
@@ -186,7 +185,6 @@ interface EnvironmentParts {
   _buildTowers(): THREE.Group
   _buildTracksideFurniture(): THREE.Group
   _buildTrees(): THREE.Group
-  _buildSpectatorEstate(): THREE.Group
   _buildFarLandscape(): THREE.Group
   _buildDistantBuildings(terrain: TerrainGrid): THREE.Group
 }

@@ -8,6 +8,7 @@ import {
   type Ctx2D,
 } from '../../lib/textures/canvas'
 import { clamp, lerp } from '../../lib/math'
+
 export interface TreeMassOptions {
   key?: string
   size?: number
@@ -21,159 +22,299 @@ export interface TreeMassOptions {
   hue?: number
   crown?: number
 }
+
+function rgb(r: number, g: number, b: number, a = 1): string {
+  const rr = clamp(Math.round(r), 0, 255)
+  const gg = clamp(Math.round(g), 0, 255)
+  const bb = clamp(Math.round(b), 0, 255)
+  return a >= 1 ? `rgb(${rr},${gg},${bb})` : `rgba(${rr},${gg},${bb},${a})`
+}
+
+/** Paint a single pointed/lanceolate leaf blade at `(x, y)` with rotation `ang`. */
+function drawLeaf(
+  ctx: Ctx2D,
+  x: number,
+  y: number,
+  len: number,
+  wid: number,
+  ang: number,
+): void {
+  const ca = Math.cos(ang)
+  const sa = Math.sin(ang)
+  const tx = x + ca * len
+  const ty = y + sa * len
+  const mx = x + ca * len * 0.45
+  const my = y + sa * len * 0.45
+  const nx = -sa * wid
+  const ny = ca * wid
+  ctx.beginPath()
+  ctx.moveTo(x, y)
+  ctx.quadraticCurveTo(mx + nx, my + ny, tx, ty)
+  ctx.quadraticCurveTo(mx - nx, my - ny, x, y)
+  ctx.fill()
+}
+
+/** Paint a radiating tuft of pointed leaves around `(cx, cy)` to replace smooth bubble gradients. */
+function drawLeafTuft(
+  ctx: Ctx2D,
+  rng: () => number,
+  cx: number,
+  cy: number,
+  radius: number,
+  count: number,
+  baseR: number,
+  baseG: number,
+  baseB: number,
+  spread: number,
+): void {
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.75
+    const dist = Math.pow(rng(), 0.72) * radius * 0.62
+    const lx = cx + Math.cos(a) * dist
+    const ly = cy + Math.sin(a) * dist * 0.85
+    const len = radius * (0.48 + rng() * 0.52)
+    const wid = len * (0.28 + rng() * 0.16)
+    const shade = 1 + (rng() - 0.5) * spread
+    // Upper leaves catch slightly more light than lower leaves in the same tuft.
+    const lift = clamp(0.5 - Math.sin(a) * 0.5, 0, 1) * 0.16
+    const k = shade + lift - 0.06
+    ctx.fillStyle = rgb(baseR * k, baseG * k, baseB * (k * 0.98))
+    drawLeaf(ctx, lx, ly, len, wid, a + (rng() - 0.5) * 0.5)
+  }
+}
+
 /**
- * A treeline — one card of *woodland mass*, not a tree. At 400 m a copse has no
- * branches and no trunks, just a lumpy dark silhouette with a lit crown.
+ * Procedural treeline / shrub / hedgerow foliage card built from overlapping
+ * pointed-leaf tufts, subtle interior twigs, and a grounded base AO rather
+ * than smooth radial-gradient ellipses on a solid rectangle.
  */
 function create(o: TreeMassOptions = {}): THREE.CanvasTexture<Canvas2D> {
   const key = o.key ?? 'woodland'
   const dark = o.dark ?? [26, 34, 20]
   const litC = o.lit ?? [92, 104, 58]
-  const solid = o.solid ?? 0.42
-  const chew = o.chew ?? 190
+  const solid = o.solid ?? 0.52
+  const chew = o.chew ?? 160
   const blobs = o.blobs ?? 900
-  const relief = o.relief ?? 1.0
+  const relief = o.relief ?? 0.9
   const form = o.form ?? 1.0
-  const hue = o.hue ?? 0.0
-  const gHot = 1 + 0.22 * form,
-    gRim = 1 - 0.38 * form
-  /**
-   * `crown` scales the blob radius (the count falls as its square, so coverage is
-   * unchanged). Crowns are ELLIPSES at a random aspect and tilt — a field of
-   * identical circles reads as tiling.
-   */
+  const hue = o.hue ?? 0.12
   const crown = o.crown ?? 1.0
+
   return paintCanvasTexture(
     512,
     256,
     (ctx: Ctx2D, w: number, h: number) => {
       ctx.clearRect(0, 0, w, h)
-      const r = makeRng(hashSeed(key, 23))
-      const COLS = 96
+      const r = makeRng(hashSeed(key, 29))
+
+      // Overlapping rounded crown domes form an organic skyline profile.
+      const COLS = 128
       const prof = new Float32Array(COLS + 1)
+      const domeCount = Math.max(4, Math.round(7 / Math.max(0.75, crown * 0.72)))
+      const domes: Array<{ c: number; hw: number; peak: number }> = []
+      for (let d = 0; d < domeCount; d++) {
+        const c = (d + 0.25 + r() * 0.5) / domeCount
+        const hw = (0.1 + r() * 0.12) * Math.min(1.4, crown * 0.88 + 0.2)
+        const peak = 1 - relief * (0.08 + r() * 0.36)
+        domes.push({ c, hw, peak })
+      }
       for (let i = 0; i <= COLS; i++) {
         const u = i / COLS
-        prof[i] =
-          1.0 -
-          relief *
-            (0.5 -
-              0.26 * Math.sin(u * 6.283 * 1.7 + 1.1) -
-              0.16 * Math.sin(u * 6.283 * 4.3 + 2.7) -
-              0.1 * Math.sin(u * 6.283 * 9.1 + 0.4))
-      }
-      const at = (x: number): number => {
-        const f = (x / w) * COLS
-        const i = Math.min(COLS - 1, Math.floor(f))
-        return lerp(prof[i], prof[i + 1], f - i)
-      }
-      for (let x = 0; x < w; x++) {
-        const top = h * (1 - at(x) * solid)
-        ctx.fillStyle = `rgb(${(dark[0] * 0.72) | 0},${(dark[1] * 0.72) | 0},${(dark[2] * 0.72) | 0})`
-        ctx.fillRect(x, top, 1, h - top)
-      }
-      const nBlobs = Math.max(24, Math.round(blobs / (crown * crown)))
-      const tiers: [number, number, number, number][] = [
-        [5, 0.26, 0.44, 0.86],
-        [11, 0.09, 0.19, 1.02],
-      ]
-      for (let i = 0; i < nBlobs; i++) {
-        const cx = r() * w
-        const ceil = h * (1 - at(cx))
-        const cy = ceil + Math.pow(r(), 0.7) * (h - ceil) * 1.05
-        const rad = (5 + r() * 15) * crown
-        const ecc = 0.62 + r() * 0.72
-        const tilt = (r() - 0.5) * 0.9
-        const t = clamp(1 - (cy - ceil) / Math.max(1, h - ceil), 0, 1)
-        const j = 1 + (0.78 + r() * 0.44 - 1) * (0.45 + 0.55 * form)
-        const hj = (r() - 0.5) * 2 * hue
-        const cr = lerp(dark[0], litC[0], t * t) * j * (1 + hj * 0.55)
-        const cg = lerp(dark[1], litC[1], t * t) * j * (1 - hj * 0.06)
-        const cb = lerp(dark[2], litC[2], t * t) * j * (1 - hj * 0.62)
-        const blob = (
-          bx: number,
-          by: number,
-          br: number,
-          be: number,
-          bt: number,
-          v: number,
-        ): void => {
-          const g = ctx.createRadialGradient(
-            bx - br * 0.3,
-            by - br * 0.34,
-            br * 0.08,
-            bx,
-            by,
-            br,
-          )
-          g.addColorStop(
-            0,
-            `rgb(${(cr * gHot * v) | 0},${(cg * gHot * v) | 0},${(cb * (1 + 0.18 * form) * v) | 0})`,
-          )
-          g.addColorStop(
-            0.62,
-            `rgb(${(cr * v) | 0},${(cg * v) | 0},${(cb * v) | 0})`,
-          )
-          g.addColorStop(
-            1,
-            `rgb(${(cr * gRim * v) | 0},${(cg * gRim * v) | 0},${(cb * (1 - 0.34 * form) * v) | 0})`,
-          )
-          ctx.fillStyle = g
-          ctx.beginPath()
-          ctx.ellipse(bx, by, br, br * be, bt, 0, Math.PI * 2)
-          ctx.fill()
-        }
-        blob(cx, cy, rad, ecc, tilt, 1)
-        for (const [count, sMin, sMax, reach] of tiers) {
-          const n2 = count + Math.floor(r() * count * 0.7)
-          for (let k = 0; k < n2; k++) {
-            const a = r() * Math.PI * 2
-            const rr = Math.pow(r(), 0.5) * reach
-            const bx = cx + Math.cos(a) * rad * rr
-            const by = cy + Math.sin(a) * rad * ecc * rr
-            const up = clamp(
-              1 - (by - (cy - rad * ecc)) / (2 * rad * ecc),
-              0,
-              1,
-            )
-            const v = (0.74 + 0.46 * up * up) * (0.88 + r() * 0.26)
-            blob(
-              bx,
-              by,
-              rad * lerp(sMin, sMax, r()),
-              0.6 + r() * 0.7,
-              r() * 3.14,
-              1 + (v - 1) * (0.35 + 0.65 * form),
-            )
+        let best = 0.22
+        for (const dm of domes) {
+          const t = Math.abs(u - dm.c) / dm.hw
+          if (t < 1) {
+            const bell = Math.sqrt(Math.max(0, 1 - t * t))
+            best = Math.max(best, dm.peak * (0.35 + 0.65 * bell))
           }
         }
+        const ripple =
+          0.06 * Math.sin(u * Math.PI * 2 * 5.3 + 0.9) +
+          0.04 * Math.sin(u * Math.PI * 2 * 11.7 + 2.2)
+        prof[i] = clamp(best + ripple * relief, 0.14, 0.96)
       }
-      // with the crown, or a 60 px crown swallows a 6 px bite.
-      ctx.globalCompositeOperation = 'destination-out'
-      for (let i = 0; i < chew; i++) {
-        const cx = r() * w
-        const cs = 0.55 + 0.45 * crown
-        const cy = h * (1 - at(cx)) - 2 + (r() - 0.5) * 14 * cs
+      const at = (x: number): number => {
+        const f = clamp((x / w) * COLS, 0, COLS - 0.001)
+        const i = Math.floor(f)
+        return lerp(prof[i], prof[i + 1], f - i)
+      }
+
+      // 1. Dark irregular interior core strictly inside the lower crown silhouette.
+      const coreScale = clamp(solid * 0.78, 0.28, 0.76)
+      ctx.fillStyle = rgb(dark[0] * 0.62, dark[1] * 0.65, dark[2] * 0.62)
+      ctx.beginPath()
+      ctx.moveTo(0, h)
+      for (let x = 0; x <= w; x += 2) {
+        const top = h * (1 - at(x) * coreScale)
+        const jitter = (Math.sin(x * 0.21) + Math.cos(x * 0.47)) * 2.5
+        ctx.lineTo(x, top + jitter)
+      }
+      ctx.lineTo(w, h)
+      ctx.closePath()
+      ctx.fill()
+
+      // 2. Subtle dark woody branch/twig hints in the lower 35% of the mass.
+      const twigCount = Math.round(28 + (1 - coreScale) * 24)
+      ctx.lineCap = 'round'
+      for (let i = 0; i < twigCount; i++) {
+        const bx = w * (0.06 + r() * 0.88)
+        const by = h - r() * h * 0.1
+        const len = h * (0.14 + r() * 0.22) * at(bx)
+        const ang = -Math.PI / 2 + (r() - 0.5) * 0.55
+        const mx = bx + Math.cos(ang) * len * 0.55
+        const my = by + Math.sin(ang) * len * 0.55
+        const tx = bx + Math.cos(ang + (r() - 0.5) * 0.35) * len
+        const ty = by + Math.sin(ang + (r() - 0.5) * 0.35) * len
+        ctx.strokeStyle = rgb(
+          dark[0] * 0.82 + 12,
+          dark[1] * 0.74 + 8,
+          dark[2] * 0.62 + 5,
+        )
+        ctx.lineWidth = 1.6 + r() * 2.0
         ctx.beginPath()
-        ctx.ellipse(
+        ctx.moveTo(bx, by)
+        ctx.quadraticCurveTo(mx, my, tx, ty)
+        ctx.stroke()
+      }
+
+      // 3. Hierarchical leaf tufts: shadow base -> mid body -> sunlit crown -> highlight flecks.
+      const densityScale = clamp(blobs / 900, 0.55, 1.8)
+      const invCrown = 1 / Math.max(0.75, crown * 0.82)
+      const layers: Array<{
+        count: number
+        yMin: number
+        yMax: number
+        rMin: number
+        rMax: number
+        leaves: number
+        litBias: number
+        spread: number
+        valMul: number
+      }> = [
+        // Deep interior shadow tufts
+        {
+          count: Math.round(145 * densityScale * invCrown),
+          yMin: 0.18,
+          yMax: 1.02,
+          rMin: 11,
+          rMax: 22,
+          leaves: 9,
+          litBias: 0.08,
+          spread: 0.26,
+          valMul: 0.78,
+        },
+        // Mid-tone body & protruding silhouette tufts
+        {
+          count: Math.round(210 * densityScale * invCrown),
+          yMin: 0.0,
+          yMax: 0.96,
+          rMin: 8,
+          rMax: 17,
+          leaves: 10,
+          litBias: 0.44,
+          spread: 0.34,
+          valMul: 0.96,
+        },
+        // Sun-lit upper crown clusters
+        {
+          count: Math.round(145 * densityScale * invCrown),
+          yMin: -0.02,
+          yMax: 0.62,
+          rMin: 6,
+          rMax: 13,
+          leaves: 9,
+          litBias: 0.82,
+          spread: 0.32,
+          valMul: 1.08,
+        },
+        // Crisp small top highlight sprigs
+        {
+          count: Math.round(80 * densityScale * invCrown),
+          yMin: -0.03,
+          yMax: 0.34,
+          rMin: 4,
+          rMax: 9,
+          leaves: 6,
+          litBias: 0.96,
+          spread: 0.24,
+          valMul: 1.18,
+        },
+      ]
+
+      for (const layer of layers) {
+        for (let i = 0; i < layer.count; i++) {
+          const cx = w * (0.04 + r() * 0.92)
+          const ceil = h * (1 - at(cx))
+          const span = Math.max(12, h - ceil)
+          const ry = lerp(layer.yMin, layer.yMax, Math.pow(r(), 0.82))
+          const cy = clamp(ceil + ry * span, 6, h + 4)
+          const heightLit = clamp(1 - (cy - ceil) / span, 0, 1)
+          const t = clamp(
+            lerp(heightLit * heightLit, layer.litBias, 0.55) +
+              (r() - 0.5) * 0.22 * form,
+            0,
+            1,
+          )
+          const hj = (r() - 0.5) * 2 * hue
+          const cr =
+            lerp(dark[0], litC[0], t) * layer.valMul * (1 + hj * 0.42)
+          const cg =
+            lerp(dark[1], litC[1], t) * layer.valMul * (1 - hj * 0.04)
+          const cb =
+            lerp(dark[2], litC[2], t) * layer.valMul * (1 - hj * 0.5)
+          const rad = lerp(layer.rMin, layer.rMax, r()) * (0.72 + crown * 0.32)
+          drawLeafTuft(
+            ctx,
+            r,
+            cx,
+            cy,
+            rad,
+            layer.leaves,
+            cr,
+            cg,
+            cb,
+            layer.spread,
+          )
+        }
+      }
+
+      // 4. Carve subtle sky pinholes between upper crown tufts (never big sponge bites).
+      ctx.globalCompositeOperation = 'destination-out'
+      const pinholes = Math.round(chew * 0.55)
+      for (let i = 0; i < pinholes; i++) {
+        const cx = r() * w
+        const ceil = h * (1 - at(cx))
+        const cy = ceil + r() * Math.min(h * 0.34, (h - ceil) * 0.48)
+        drawLeaf(
+          ctx,
           cx,
           cy,
-          (3 + r() * 11) * cs,
-          (3 + r() * 11) * cs * 0.8,
-          r() * 3.14,
-          0,
-          Math.PI * 2,
+          3 + r() * 6,
+          1.4 + r() * 2.8,
+          r() * Math.PI * 2,
         )
-        ctx.fill()
       }
+
+      // Feathered leafy side taper so cards never show hard vertical edges.
       for (let x = 0; x < w; x++) {
-        const e = Math.min(x, w - 1 - x) / (w * 0.16)
+        const e = Math.min(x, w - 1 - x) / (w * 0.14)
         if (e >= 1) continue
         const ragged =
-          e * (0.8 + 0.34 * Math.sin(x * 0.37 + 1.7) * Math.sin(x * 0.11))
-        ctx.globalAlpha = clamp(1.0 - ragged, 0, 1)
-        ctx.fillRect(x, 0, 1, h)
-        ctx.globalAlpha = 1
+          e * (0.78 + 0.36 * Math.sin(x * 0.33 + 1.4) * Math.sin(x * 0.13))
+        if (ragged < 0.48) {
+          ctx.globalAlpha = clamp((0.48 - ragged) / 0.48, 0, 1)
+          ctx.fillRect(x, 0, 1, h)
+        }
       }
+      ctx.globalAlpha = 1
+
+      // 5. Grounding AO at the base so foliage seats cleanly into turf.
+      ctx.globalCompositeOperation = 'source-atop'
+      const ao = ctx.createLinearGradient(0, h * 0.62, 0, h)
+      ao.addColorStop(0, 'rgba(0,0,0,0)')
+      ao.addColorStop(1, 'rgba(10,14,8,0.42)')
+      ctx.fillStyle = ao
+      ctx.fillRect(0, h * 0.62, w, h * 0.38)
       ctx.globalCompositeOperation = 'source-over'
     },
     { wrapS: THREE.ClampToEdgeWrapping },

@@ -52,11 +52,13 @@ function smokePuffAtlas(cell = 256): THREE.DataTexture {
           const n3 = n3At(x / cell + 0.62, y / cell + 0.44)
           let a =
             d * (0.35 + 1.05 * n1) * (0.6 + 0.75 * n2) * (0.78 + 0.42 * n3)
-          const edge = Math.max(Math.abs(u), Math.abs(v)) * 2
-          a *= Math.max(0, 1 - Math.pow(edge, 4))
+          // Circular radial falloff so overlapping puffs never reveal square corners.
+          const edge = Math.hypot(u, v) * 2
+          const rim = Math.max(0, 1 - edge)
+          a *= rim * rim * (3 - 2 * rim)
           // SOFT KNEE, NOT A CLAMP: `min(1, a * 1.5)` saturated everything but the rim
           // and the sprite read as a flat-topped disc. An exponential knee never reaches 1.
-          a = 1 - Math.exp(-a * 1.75)
+          a = 1 - Math.exp(-a * 1.9)
           const thick = Math.min(
             1,
             Math.pow(d, 0.75) * (0.55 + 0.75 * n1) * 1.25,

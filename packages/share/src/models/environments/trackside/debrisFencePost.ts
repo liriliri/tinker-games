@@ -8,7 +8,6 @@ const HEAD = { height: 1.42, depth: 0.065, y: 5.28, z: -0.3, rx: -0.46 }
 export const DEBRIS_FENCE_POST_HEIGHT =
   HEAD.y +
   (HEAD.height * Math.cos(HEAD.rx) - HEAD.depth * Math.sin(HEAD.rx)) / 2
-export const DEBRIS_FENCE_CLEATS = { heights: [2.6, 4.1], z: 0.14, depth: 0.3 }
 
 export function debrisFencePostGeometry(compact = false): THREE.BufferGeometry {
   const mast = new Kit(0.6)
@@ -32,8 +31,6 @@ export function debrisFencePostGeometry(compact = false): THREE.BufferGeometry {
       z: stayFootZ,
       colour: 0x9a9d9f,
     })
-  const { heights, z, depth } = DEBRIS_FENCE_CLEATS
-  for (const y of heights) mast.box(0.045, 0.045, depth, { y, z })
   return mast.build()
 }
 

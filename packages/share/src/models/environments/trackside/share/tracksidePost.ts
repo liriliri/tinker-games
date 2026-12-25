@@ -1,7 +1,10 @@
-import { assets } from '../../../lib/models/assets'
-import { armcoGateSpec } from './armcoGate'
-import { armcoPostSpec } from './armcoPost'
-import { debrisFencePostGeometry, debrisFencePostSpec } from './debrisFencePost'
+import { assets } from '../../../../lib/models/assets'
+import { armcoGateSpec } from '../armcoGate'
+import { armcoPostSpec } from '../armcoPost'
+import {
+  debrisFencePostGeometry,
+  debrisFencePostSpec,
+} from '../debrisFencePost'
 
 const variants = {
   armco: { spec: armcoPostSpec },

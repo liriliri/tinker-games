@@ -3,8 +3,11 @@ import { boardOptions, trackBoardKeys } from '../../textures/boardOptions'
 /** Barriers, hoardings, catch fence and tyre walls along the run-off edge. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
-import { ARMCO_PROFILE } from 'tinker-share/models/environments/trackside/armcoProfile'
-import { tracksidePostParts } from 'tinker-share/models/environments/trackside/tracksidePost'
+import {
+  ARMCO_PROFILE,
+  CONCRETE_WALL_PROFILE,
+} from 'tinker-share/models/environments/trackside/share/barrierProfiles'
+import { tracksidePostParts } from 'tinker-share/models/environments/trackside/share/tracksidePost'
 import {
   TECPRO_BLOCK_PITCH,
   tecProBlockGeometry,
@@ -174,21 +177,15 @@ export const tracksidePart = {
     const group = new THREE.Group()
     group.name = 'Trackside'
 
-    const wallSrc = [
-      [0.3, 0.0],
-      [0.26, 0.16],
-      [0.18, 0.22],
-      [0.11, 0.3],
-      [0.03, 0.74],
-      [0.0, 1.04],
-      [0.0, 1.14],
-      [0.22, 1.16],
-    ]
     const wall: number[][] = []
     for (let k = 0; k < ARMCO_PROFILE.length; k++) {
-      const f = (k / (ARMCO_PROFILE.length - 1)) * (wallSrc.length - 1)
-      const a = wallSrc[Math.floor(f)],
-        b = wallSrc[Math.min(wallSrc.length - 1, Math.ceil(f))]
+      const f =
+        (k / (ARMCO_PROFILE.length - 1)) * (CONCRETE_WALL_PROFILE.length - 1)
+      const a = CONCRETE_WALL_PROFILE[Math.floor(f)],
+        b =
+          CONCRETE_WALL_PROFILE[
+            Math.min(CONCRETE_WALL_PROFILE.length - 1, Math.ceil(f))
+          ]
       const t = f - Math.floor(f)
       wall.push([lerp(a[0], b[0], t), lerp(a[1], b[1], t)])
     }
@@ -436,15 +433,18 @@ export const tracksidePart = {
           ) {
             end++
           }
-          emit(
-            ads[section % ads.length],
-            rows.slice(start, end + 1),
-            () => [
-              [boardOffset, boardBottom, uAd, 0, true],
-              [boardOffset, boardBottom + HOARD_H, uAd, 1, true],
-            ],
-            false,
-          )
+          // Leave roughly half the barrier runs as bare Armco/wall instead of wall-to-wall hoardings.
+          if (hashSeed(`hoarding-${side}-${section}`) % 100 < 45) {
+            emit(
+              ads[section % ads.length],
+              rows.slice(start, end + 1),
+              () => [
+                [boardOffset, boardBottom, uAd, 0, true],
+                [boardOffset, boardBottom + HOARD_H, uAd, 1, true],
+              ],
+              false,
+            )
+          }
           start = end
         }
         const uF = 1 / FENCE_TILE
@@ -479,8 +479,12 @@ export const tracksidePart = {
 
         for (const row of rows) {
           const sArc = row.i * c.step
-          if (sArc % FENCE_POST_SPACING < c.step)
-            posts.push({ p: row.p, sm: c.samples[row.i], side })
+          if (sArc % FENCE_POST_SPACING < c.step) {
+            const postPos = row.p.clone()
+            // Concrete walls occupy 0..0.44 m outboard; shift fence posts behind the wall so they don't intersect.
+            if (row.type === WALL) postPos.addScaledVector(row.r, side * 0.5)
+            posts.push({ p: postPos, sm: c.samples[row.i], side })
+          }
           // Armco line posts on a 2 m pitch in one InstancedMesh; `gate` marks the
           // marshal opening every ~34 m, since a real run is broken by gates.
           if (row.type !== WALL && sArc % 2.0 < c.step) {

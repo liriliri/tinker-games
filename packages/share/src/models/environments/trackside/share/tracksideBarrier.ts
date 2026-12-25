@@ -11,20 +11,17 @@ import {
   Vector2,
   type Material,
 } from 'three'
-import { assets } from '../../../lib/models/assets'
-import { chainLink } from '../../../textures/materials/chainLink'
+import { assets } from '../../../../lib/models/assets'
+import { chainLink } from '../../../../textures/materials/chainLink'
 import {
   createInstance,
   defineModel,
   type ModelDefinition,
-} from '../../defineModel'
-import { ARMCO_PROFILE } from './armcoProfile'
-import { ARMCO_POST_HEIGHT } from './armcoPost'
-import { ARMCO_GATE_HEIGHT } from './armcoGate'
-import {
-  DEBRIS_FENCE_CLEATS,
-  DEBRIS_FENCE_POST_HEIGHT,
-} from './debrisFencePost'
+} from '../../../defineModel'
+import { ARMCO_PROFILE } from './barrierProfiles'
+import { ARMCO_POST_HEIGHT } from '../armcoPost'
+import { ARMCO_GATE_HEIGHT } from '../armcoGate'
+import { DEBRIS_FENCE_POST_HEIGHT } from '../debrisFencePost'
 import { tracksidePostParts, type TracksidePostOptions } from './tracksidePost'
 
 interface TracksideBarrierOptions extends TracksidePostOptions {
@@ -129,14 +126,7 @@ function createTracksideBarrier(options: TracksideBarrierOptions) {
     })
     resources.add(railGeometry)
     resources.add(railMaterial)
-    const cleats = DEBRIS_FENCE_CLEATS
-    const cleatRailZ = cleats.z + (cleats.depth - railDepth) / 2
-    const cleatRails = cleats.heights.map((y) => [
-      (y * height) / DEBRIS_FENCE_POST_HEIGHT,
-      cleatRailZ,
-    ])
     for (const [y, z] of [
-      ...cleatRails,
       [bottom, 0.07],
       [upright, 0.07],
       [upright + rise - railThickness / 2, 0.04 - bend],

@@ -344,27 +344,34 @@ export const standsPart = {
       }
     }
 
+    const tracksidePoses = [0, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13]
+    const tracksideKits = [
+      0xd93829, 0x2c5aa0, 0x2f7d4a, 0xe8b923, 0x6b4c9a, 0xd8dade, 0x4b5563,
+      0xc2652a, 0x3b6e8c, 0x8f3a4a,
+    ]
+    const perZone = this.detail === 'low' ? 10 : 20
+    const vergeFlags: FlagPlacement[] = []
     for (const f of [0.09, 0.19, 0.24, 0.35, 0.44, 0.52, 0.6, 0.7, 0.78, 0.9]) {
       const s0 = f * c.length
-      for (let k = 0; k < 700; k++) {
-        const s = c.wrapS(s0 + (rng() - 0.5) * 200)
+      for (let k = 0; k < perZone; k++) {
+        const s = c.wrapS(s0 + (rng() - 0.5) * 160)
         const i = c.sampleIndex(s)
         const sm = c.samples[i]
         const side =
           Math.abs(sm.curvature) > 0.001 ? -Math.sign(sm.curvature) : 1
         if (this.corr.skip[this._ci(i, side)]) continue
         const lat =
-          side * (this.corr.barrier[this._ci(i, side)] + 2.5 + rng() * 12)
+          side * (this.corr.barrier[this._ci(i, side)] + 2.6 + rng() * 9)
         _v.copy(sm.position).addScaledVector(sm.right, lat)
         _v.addScaledVector(sm.tangent, (rng() - 0.5) * c.step)
-        if (this._inStructure(_v.x, _v.z, 0.5)) continue
-        _v.y = this._vergeY(i, side, lat) + 0.02
-        seats.push({
-          p: _v.clone(),
-          q: this._faceTrack(sm, side, new THREE.Quaternion()),
-          flag: rng() < 0.05,
-          scale: 1.55,
-        })
+        if (this._inStructure(_v.x, _v.z, 0.8)) continue
+        _v.y = this._vergeY(i, side, lat) + 0.01
+        const q = this._faceTrack(sm, side, new THREE.Quaternion())
+        const pose =
+          tracksidePoses[Math.floor(rng() * tracksidePoses.length)]
+        const kit = tracksideKits[Math.floor(rng() * tracksideKits.length)]
+        this._person(_v, q, kit, pose, (rng() - 0.5) * 0.65, 1.0, 0)
+        if (rng() < 0.08) vergeFlags.push({ p: _v.clone(), q, cell: k % 4 })
       }
     }
 
@@ -420,7 +427,7 @@ export const standsPart = {
       group.add(inst)
     }
 
-    const flagged = seats.filter((s) => s.flag)
+    const flagged = [...seats.filter((s) => s.flag), ...vergeFlags]
     if (flagged.length)
       group.add(this._flagField(flagged, 0.62, 0.4, 0.31, 1.52, 4))
     return group

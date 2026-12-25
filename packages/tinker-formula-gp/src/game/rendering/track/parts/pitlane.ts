@@ -280,7 +280,7 @@ export const pitlanePart = {
           fill,
         )
       }
-      const BAG = [1, 1, 5, 5, 0, 4, 6, 7, 8, 3]
+      const BAG = [0, 4, 6, 7, 8, 3]
       const pick = () => BAG[Math.floor(rngG() * BAG.length)]
       for (let j = 0; j < 3; j++) {
         place(

@@ -290,7 +290,7 @@ export const signagePart = {
       kind: keyof typeof footprints,
       sc: number,
       s: number,
-    ) => {
+    ): boolean => {
       const box = footprints[kind]
       const minX = box.min.x * sc - 0.12
       const maxX = box.max.x * sc + 0.12
@@ -318,6 +318,9 @@ export const signagePart = {
           bottom = Math.min(bottom, surface)
         }
       }
+      // Skip sloped sites rather than embedding cabins or marquees into a hillside.
+      const span = Math.max(maxX - minX, maxZ - minZ)
+      if (top - bottom > Math.max(0.5, span * 0.12)) return false
       // The building stands on a horizontal plinth whose sides extend into the slope.
       top += 0.04
       bottom -= 0.3
@@ -329,6 +332,7 @@ export const signagePart = {
       _m.compose(corner, _q, _v2.set(maxX - minX, top - bottom, maxZ - minZ))
       foundations.push(_m.clone())
       position.y = top - box.min.y * sc
+      return true
     }
     const margins = { cabin: 4.5, marquee: 7, stack: 1.5 }
     for (let k = 0; k < SITES; k++) {
@@ -360,8 +364,8 @@ export const signagePart = {
         _q.copy(q).multiply(_qb.setFromAxisAngle(UP, extraYaw))
         if (kind === 'stack') {
           position.y = this._vergeY(i, side, side * (b + out)) + 0.02
-        } else {
-          foundation(kind, sc, s)
+        } else if (!foundation(kind, sc, s)) {
+          return
         }
         _m.compose(position, _q, _v2.set(sc, sc, sc))
         sets[kind].push(_m.clone())
