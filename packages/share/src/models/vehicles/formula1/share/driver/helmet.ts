@@ -7,11 +7,12 @@ import type { CarEntry, DetailLevel } from '../types'
 import { surface, type Profile } from './profile'
 
 const shell: Profile = [
-  [-0.139, 0.105, 0.134, -0.031],
-  [-0.134, 0.115, 0.145, -0.029],
-  [-0.124, 0.12, 0.15, -0.026],
-  [-0.09, 0.129, 0.153, -0.019],
-  [-0.06, 0.136, 0.154, -0.009],
+  [-0.139, 0.095, 0.118, -0.05],
+  [-0.134, 0.106, 0.13, -0.048],
+  [-0.124, 0.117, 0.141, -0.041],
+  [-0.104, 0.124, 0.152, -0.031],
+  [-0.082, 0.133, 0.159, -0.019],
+  [-0.06, 0.136, 0.159, -0.01],
   [-0.041, 0.14, 0.154, -0.004],
   [0, 0.143, 0.154, 0],
   [0.046, 0.142, 0.151, 0.002],
@@ -55,6 +56,44 @@ export function paintHelmet(entry: CarEntry, high: boolean) {
       x.fillStyle = color
       x.fill()
     }
+    // Crown bands cross the UV seam at the centre of the rear shell.
+    for (const edge of [0, 1024]) {
+      for (const [width, colour] of [
+        [203, team.primary],
+        [174, team.accent],
+        [156, '#141927'],
+        [124, team.primary],
+      ] as const) {
+        x.fillStyle = colour
+        x.beginPath()
+        x.moveTo(edge - width, 0)
+        x.lineTo(edge + width, 0)
+        x.lineTo(edge + width * 0.36, 226)
+        x.lineTo(edge, 268)
+        x.lineTo(edge - width * 0.36, 226)
+        x.fill()
+      }
+    }
+    // Swept temples leave a pearl gap between the crown and the side bands.
+    for (const side of [-1, 1]) {
+      x.save()
+      x.translate(512, 0)
+      x.scale(side, 1)
+      for (const [inset, colour] of [
+        [0, team.primary],
+        [13, team.accent],
+        [19, '#171c28'],
+      ] as const) {
+        x.fillStyle = colour
+        x.beginPath()
+        x.moveTo(105 + inset, 0)
+        x.lineTo(286 - inset * 2, 0)
+        x.quadraticCurveTo(300 - inset, 82, 405 - inset * 3, 154 - inset)
+        x.quadraticCurveTo(199, 122 - inset, 105 + inset, 0)
+        x.fill()
+      }
+      x.restore()
+    }
     x.fillStyle = '#101421'
     x.fillRect(0, 485, 1024, 27)
     for (const [w, color] of [
@@ -65,35 +104,127 @@ export function paintHelmet(entry: CarEntry, high: boolean) {
       x.fillStyle = color
       x.fillRect(512 - w / 2, 0, w, 192)
     }
+    // Close the polar seam with a painted crown and contrasting pinline.
+    x.fillStyle = team.accent
+    x.fillRect(0, 0, 1024, 19)
+    x.fillStyle = '#141927'
+    x.fillRect(0, 0, 1024, 15)
     x.font = 'italic 900 76px sans-serif'
     x.textAlign = 'center'
     x.fillStyle = 'white'
     x.strokeStyle = '#111829'
     x.lineWidth = 7
-    for (const u of [147, 877, 512]) {
-      const y = u === 512 ? 157 : 337
-      x.strokeText(String(driver.number), u, y)
-      x.fillText(String(driver.number), u, y)
+    for (const u of [0, 190, 834, 512, 1024]) {
+      const y = u === 512 ? 157 : u % 1024 === 0 ? 180 : 310
+      x.save()
+      x.translate(u, y)
+      x.scale(u === 190 || u === 834 ? 0.72 : 1, 1)
+      x.strokeText(String(driver.number), 0, 0)
+      x.fillText(String(driver.number), 0, 0)
+      x.restore()
     }
     return canvasTexture(c)
   })
 }
-function shield(detail: DetailLevel, border: number) {
-  const n = detail === 'high' ? 48 : detail === 'medium' ? 30 : 8
-  const rows = detail === 'low' ? 4 : 9
-  return loft(
-    Array.from({ length: rows }, (_, i) =>
-      Array.from({ length: n + 1 }, (_, j) => {
-        const v = (i * 2) / (rows - 1) - 1,
-          u = 1 - (j * 2) / n
-        const a = u * (1.54 - 0.14 * v ** 4 + border * 4)
-        const y = 0.005 + 0.006 * u * u + v * (0.044 - 0.019 * u ** 4 + border)
-        const r = 0.149 + border * 0.5 - 0.004 * v * v
-        return new T.Vector3(r * Math.sin(a), y, -(r + 0.018) * Math.cos(a))
-      }),
-    ),
+// The same elliptical sections locate the trim and the painted shell.
+function onShell(y: number, angle: number, lift = 0) {
+  let i = 1
+  while (shell[i][0] < y) i++
+  const a = shell[i - 1],
+    b = shell[i]
+  const t = (y - a[0]) / (b[0] - a[0])
+  const at = (k: number) => T.MathUtils.lerp(a[k], b[k], t)
+  return new T.Vector3(
+    (at(1) + lift) * Math.sin(angle),
+    y,
+    at(3) - (at(2) + lift) * Math.cos(angle),
   )
 }
+
+// Use a smooth compound curve for the reflective surface. Following the
+// shell's linear sections directly puts visible kinks in the horizon.
+function lensPoint(u: number, v: number, border = 0, offset = 0) {
+  const temple = u * u
+  const a = u * (1.68 - 0.12 * v ** 4 + border * 5)
+  const y =
+    0.008 + 0.006 * temple + v * (0.036 - 0.016 * temple * temple + border)
+  const crown = 0.007 * v * v + 0.002 * v
+  return new T.Vector3(
+    (0.156 - crown + offset) * Math.sin(a),
+    y,
+    -(0.178 - crown - 0.005 * v + offset) * Math.cos(a),
+  )
+}
+
+function shield(detail: DetailLevel, seal: boolean) {
+  const n = detail === 'high' ? 64 : detail === 'medium' ? 32 : 12
+  const rows = detail === 'low' ? 6 : 16
+  if (!seal) {
+    return loft(
+      Array.from({ length: rows + 1 }, (_, i) =>
+        Array.from({ length: n + 1 }, (_, j) =>
+          lensPoint(1 - (2 * j) / n, (2 * i) / rows - 1),
+        ),
+      ),
+    )
+  }
+  // Walk the lens boundary once, using exactly the same edge samples.
+  const edge: [number, number][] = []
+  for (const side of [1, -1]) {
+    for (let j = 0; j < n; j++) edge.push([side * (1 - (2 * j) / n), -side])
+    for (let i = 0; i < rows; i++)
+      edge.push([-side, side * ((2 * i) / rows - 1)])
+  }
+  const seat = edge.map(([u, v]) => {
+    const p = lensPoint(u, v, 0.006)
+    return onShell(
+      p.y,
+      u * (1.71 - 0.12 * v ** 4),
+      detail === 'low' ? -0.011 : -0.003,
+    )
+  })
+  return loft(
+    [
+      seat,
+      edge.map(([u, v]) => lensPoint(u, v, 0.004, -0.003)),
+      edge.map(([u, v]) => lensPoint(u, v, 0.002, -0.0005)),
+      edge.map(([u, v]) => lensPoint(u, v)),
+    ],
+    { closed: true },
+  )
+}
+
+function browBand(entry: CarEntry) {
+  const { primary, accent, short } = entry.team
+  const map = assets.texture(
+    'helmet/brow/' + [short, primary, accent].join('/'),
+    () => {
+      const { c, x } = canvas2d(1024, 48)
+      x.fillStyle = '#10131b'
+      x.fillRect(0, 0, 1024, 48)
+      x.fillStyle = primary
+      x.fillRect(0, 0, 1024, 6)
+      x.fillStyle = accent
+      x.fillRect(0, 44, 1024, 4)
+      x.font = 'italic 900 32px sans-serif'
+      x.textAlign = 'center'
+      x.fillStyle = '#f1f3f6'
+      x.fillText(short.split('').join('  '), 512, 36, 310)
+      return canvasTexture(c)
+    },
+  )
+  const g = assets.geometry('helmet/brow', () =>
+    loft(
+      [0.63, 0.81, 1].map((v) =>
+        Array.from({ length: 65 }, (_, i) =>
+          lensPoint(1 - i / 32, v, 0, 0.0009),
+        ),
+      ),
+    ),
+  )
+  return new T.Mesh(g, new T.MeshStandardMaterial({ map, roughness: 0.53 }))
+}
+
 function hardware() {
   const parts = new PaintedParts()
   for (const s of [-1, 1]) {
@@ -110,86 +241,147 @@ function hardware() {
         color,
       )
     }
-    for (let k = 0; k < 3; k++) {
-      const x = 0.013 + k * 0.013
-      parts.add(
-        new T.CapsuleGeometry(0.004, 0.018, 3, 8)
-          .rotateZ(-s * 0.28)
-          .translate(x * s, -0.097, -0.173 + 4.5 * x * x),
-        0x121721,
+    // The brow scoops taper back into the crown.
+    for (const angle of [0.48, 0.59, 0.7]) {
+      const path = [0.059, 0.067, 0.079, 0.084].map((y, i) =>
+        onShell(y, s * angle, [-0.003, 0.001, 0, -0.004][i]).toArray(),
       )
+      parts.add(tube(path, 0.004, 8, 8), 0x101521)
     }
-    for (let i = 0; i < 3; i++) {
-      const a = 0.48 + i * 0.12
-      parts.add(
-        tube(
-          [0.06, 0.073, 0.083].map((y, k) => [
-            s * Math.sin(a) * (0.141 - 0.004 * k),
-            y,
-            -Math.cos(a) * (0.144 - 0.005 * k),
-          ]),
-          0.004,
-          6,
+    // Tear-off posts have a dark grommet and a small exposed screw head.
+    for (const u of [0.49, 0.71]) {
+      const pin = lensPoint(s * u, -0.1)
+      for (const [radius, depth, color] of [
+        [0.005, 0.003, 0x111721],
+        [0.0029, 0.005, 0x89929c],
+        [0.0013, 0.0055, 0x242932],
+      ]) {
+        parts.add(
+          new T.CylinderGeometry(radius, radius, depth, 12)
+            .translate(0, depth / 2 - 0.001, 0)
+            .rotateX(-Math.PI / 2)
+            .rotateY(-s * u * 1.68)
+            .translate(pin.x, pin.y, pin.z),
+          color,
+        )
+      }
+    }
+  }
+  const latch = lensPoint(-0.19, -1)
+  parts.add(
+    new T.BoxGeometry(0.021, 0.011, 0.007)
+      .rotateY(0.32)
+      .translate(latch.x, latch.y - 0.002, latch.z),
+    0x161c25,
+  )
+  parts.add(
+    new T.BoxGeometry(0.014, 0.002, 0.004)
+      .rotateY(0.32)
+      .translate(latch.x - 0.001, latch.y, latch.z - 0.004),
+    0x69747e,
+  )
+  // The chin grille flares into the cheek panels. Each row follows the
+  // underlying shell so the bevel meets the paint along the full arc.
+  const arc = (y: number, width: number, lift: number) =>
+    Array.from({ length: 17 }, (_, i) => onShell(y, (1 - i / 8) * width, lift))
+  parts.add(
+    loft([
+      arc(-0.12, 0.28, -0.002),
+      arc(-0.115, 0.3, 0.004),
+      arc(-0.08, 0.4, 0.005),
+      arc(-0.073, 0.38, -0.002),
+    ]),
+    0x111520,
+  )
+  for (const y of [-0.106, -0.096, -0.086]) {
+    const width = 0.25 + (y + 0.106) * 3
+    parts.add(
+      loft([
+        arc(y - 0.002, width, 0.005),
+        arc(y, width, 0.008),
+        arc(y + 0.002, width, 0.004),
+      ]),
+      0x505866,
+    )
+  }
+  // Carbon extraction lip over the rear vents, tapered into both temples.
+  const rows = Array.from({ length: 33 }, (_, i) => {
+    const u = i / 16 - 1,
+      a = Math.PI - u * 1.18
+    const y = 0.087 - 0.029 * u * u,
+      depth = 1 - u * u
+    return [
+      onShell(y, a, -0.003),
+      onShell(y - 0.008, a, 0.018 * depth),
+      onShell(y - 0.014, a, 0.017 * depth),
+      onShell(y - 0.021, a, -0.004),
+    ]
+  })
+  parts.add(loft(rows, { closed: true, caps: true }), 0x212734)
+  for (const angle of [-0.55, -0.32, 0.32, 0.55]) {
+    parts.add(
+      tube(
+        [-0.082, 0, 0.082].map((d) =>
+          onShell(0.057, Math.PI + angle + d, 0.001).toArray(),
         ),
-        0x101521,
-      )
-    }
+        0.004,
+        6,
+      ),
+      0x080c14,
+    )
   }
   return parts.finish()
 }
 export function createHelmet(entry: CarEntry, detail: DetailLevel) {
   const high = detail === 'high'
-  const profile = detail === 'low' ? shell.filter((_, i) => i % 2 === 0) : shell
+  const profile =
+    detail === 'low'
+      ? shell.filter((_, i) => i % 2 === 0 || i === shell.length - 1)
+      : shell
   const root = new T.Group()
   root.name = 'helmet'
-  root.position.set(0, 0.666, -0.159)
-  root.scale.setScalar(0.76)
-  const glass = assets.texture('helmet/glass', () => {
-    const { c, x } = canvas2d(64, 256)
-    const grad = x.createLinearGradient(0, 0, 0, 256)
-    for (const [p, color] of [
-      [0, '#060816'],
-      [0.18, '#193a58'],
-      [0.34, '#64bdd9'],
-      [0.38, '#245278'],
-      [0.62, '#11182e'],
-      [1, '#362341'],
-    ] as const)
-      grad.addColorStop(p, color)
-    x.fillStyle = grad
-    x.fillRect(0, 0, 64, 256)
-    return canvasTexture(c)
-  })
+  root.position.set(0, 0.677, -0.175)
+  root.scale.setScalar(0.82)
   root.add(
     new T.Mesh(
       assets.geometry('shell/' + detail, () =>
         surface(profile, high ? 64 : detail === 'medium' ? 40 : 10),
       ),
-      new T.MeshStandardMaterial({
+      new T.MeshPhysicalMaterial({
         map: paintHelmet(entry, high),
-        roughness: 0.26,
+        roughness: 0.36,
+        clearcoat: high ? 0.68 : 0,
+        clearcoatRoughness: 0.18,
       }),
     ),
     new T.Mesh(
-      assets.geometry('shield/' + detail, () => shield(detail, 0.004)),
+      assets.geometry('shield/' + detail, () => shield(detail, true)),
       new T.MeshStandardMaterial({ color: 0x090b10 }),
     ),
     new T.Mesh(
-      assets.geometry('glass/' + detail, () =>
-        shield(detail, 0).scale(1.027, 1, 1.027),
-      ),
-      new T.MeshStandardMaterial({
-        map: glass,
-        roughness: 0.14,
-        metalness: 0.25,
+      assets.geometry('glass/' + detail, () => shield(detail, false)),
+      new T.MeshPhysicalMaterial({
+        color: 0x14223b,
+        roughness: high ? 0.075 : 0.15,
+        metalness: 0.82,
+        clearcoat: high ? 0.58 : 0,
+        clearcoatRoughness: 0.085,
+        iridescence: high ? 0.21 : 0,
+        iridescenceIOR: 1.36,
+        iridescenceThicknessRange: [180, 340],
       }),
     ),
   )
   if (high)
     root.add(
+      browBand(entry),
       new T.Mesh(
         assets.geometry('helmet/trim', hardware),
-        new T.MeshStandardMaterial({ vertexColors: true }),
+        new T.MeshStandardMaterial({
+          vertexColors: true,
+          metalness: 0.38,
+          roughness: 0.43,
+        }),
       ),
     )
   return root

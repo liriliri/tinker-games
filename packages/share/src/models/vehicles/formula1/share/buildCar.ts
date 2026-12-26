@@ -56,6 +56,7 @@ const EXHAUST_Y = 0.458
 type ChassisBucketName =
   | 'paint'
   | 'paintSecondary'
+  | 'accent'
   | 'carbon'
   | 'carbonMatte'
   | 'cockpitTrim'
@@ -84,7 +85,7 @@ function buildChassisGeometry(
     }
 
     add('paint', buildNose(D))
-    add('paint', buildNoseChamfer(D))
+    if (!D.low) add('paint', buildNoseChamfer(D))
     const cockpit = buildCockpit(D)
     add('paint', cockpit.shell)
     add('paint', buildEngineCover(D))
@@ -104,24 +105,36 @@ function buildChassisGeometry(
     add('carbon', mirrors.supports)
 
     add('carbonMatte', buildFloor(D))
-    add('carbonMatte', buildUnderbodyCloseout(D))
-    add('carbonMatte', buildDiffuser(D))
+    if (!D.low) {
+      add('carbonMatte', buildUnderbodyCloseout(D))
+      add('carbonMatte', buildDiffuser(D))
+    }
     add('carbonMatte', buildRearEnd(D))
-    add('carbonMatte', buildFloorFences(D))
-    add('carbonMatte', buildBargeboards(D))
+    if (!D.low) {
+      add('carbonMatte', buildFloorFences(D))
+      add('carbonMatte', buildBargeboards(D))
+    }
     const halo = buildHalo(D)
     add('paint', halo.paint)
     add('cockpitTrim', halo.trim)
-    const susp = buildSuspensionFairings(D)
-    add('carbonMatte', susp.carbon)
-
-    add('darkMetal', susp.metal)
+    if (!D.low) {
+      const susp = buildSuspensionFairings(D)
+      add('carbonMatte', susp.carbon)
+      add('darkMetal', susp.metal)
+    }
     for (const side of [-1, 1]) {
       add('carbonMatte', buildSidepodInlet(side, D))
     }
     const scoop = buildScoop(kit, D.ring)
     add('paint', scoop.shell)
     add('carbonMatte', scoop.trim)
+    if (cockpit.fittings) {
+      const fittings = cockpit.fittings
+      add('carbonMatte', fittings.panels)
+      add('darkMetal', fittings.metal)
+      add('accent', fittings.caps)
+      add('cockpitTrim', fittings.trim)
+    }
     if (D.extras) {
       add('carbonMatte', buildLouvres(D))
       add('carbonMatte', buildShutlines(D))
@@ -129,7 +142,7 @@ function buildChassisGeometry(
 
     add('cockpitTrim', cockpit.trim)
     add('carbonMatte', cockpit.carbon)
-    add('glass', buildMirrorGlass())
+    if (!D.low) add('glass', buildMirrorGlass())
 
     // Keep the three rain lights in one draw call. At distance each
     // array becomes a solid lens so individual LEDs don't shimmer.
@@ -258,7 +271,7 @@ function mountChassis(
   const { buckets, drsFlap } = buildChassisGeometry(detail, kit)
   const bodyMeshes = []
   for (const [name, geometry] of buckets) {
-    const mesh = new THREE.Mesh(geometry, materials[name] ?? materials.carbon)
+    const mesh = new THREE.Mesh(geometry, materials[name])
     mesh.castShadow = mesh.receiveShadow =
       name !== 'glass' && name !== 'rainLight'
     mesh.name = `body:${name}`
@@ -320,6 +333,7 @@ interface CarModelOptions {
   liveryTexture?: THREE.Texture | null
   chassis: FormulaKit
   distant?: boolean
+  deferDriver?: boolean
   detail?: string
 }
 
@@ -336,7 +350,18 @@ export class CarModel {
   drsClosedAngle: number
   drsOpenAngle: number
   drsOpen: number = 0
-  readonly driver: ReturnType<typeof createDriver>
+  private driverInstance?: ReturnType<typeof createDriver>
+
+  // A race LOD normally never needs its own driver. Keep explicit access available.
+  get driver() {
+    if (!this.driverInstance) {
+      this.driverInstance = createDriver(this.entry, 'low')
+      this.driverInstance.root.visible = false
+      this.near.add(this.driverInstance.root)
+    }
+    return this.driverInstance
+  }
+
   wheels: WheelSet
   anchors: CarAnchors
 
@@ -366,11 +391,13 @@ export class CarModel {
     this.drsOpenAngle = -0.04
     this.setDRS(0)
 
-    const driverDetail = this.detail === 'high' ? 'medium' : 'low'
-    const controlsDetail =
-      this.detail === 'high' && !opts.distant ? 'high' : driverDetail
-    this.driver = createDriver(entry, driverDetail, controlsDetail)
-    this.group.add(this.driver.root)
+    if (!opts.deferDriver) {
+      const driverDetail = this.detail === 'high' ? 'medium' : 'low'
+      const controlsDetail =
+        this.detail === 'high' && !opts.distant ? 'high' : driverDetail
+      this.driverInstance = createDriver(entry, driverDetail, controlsDetail)
+      this.group.add(this.driverInstance.root)
+    }
     this.wheels = mountWheels(this.group, this.materials, this.detail)
 
     this.near = this.group
@@ -382,10 +409,10 @@ export class CarModel {
         chassis: this.chassis,
         liveryTexture: liveryTex,
         detail: 'low',
+        deferDriver: true,
       })
       this.far.group.name = 'lowCar'
       this.far.group.visible = false
-      this.far.driver.root.visible = false
       this.group.add(this.near, this.far.group)
     }
 
@@ -410,7 +437,7 @@ export class CarModel {
   }
 
   setSteer(rad: number, input = rad / 0.32): void {
-    this.driver.steer(input)
+    this.driverInstance?.steer(input)
     this.wheels.setSteer(rad)
   }
 
@@ -436,7 +463,7 @@ export class CarModel {
     this.far?.dispose()
     this.materials.dispose()
     this.wheels.dispose()
-    this.driver.dispose()
+    this.driverInstance?.dispose()
   }
 }
 

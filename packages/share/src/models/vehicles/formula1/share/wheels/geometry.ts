@@ -17,7 +17,7 @@ import type { DetailLevel } from '../types'
 const TYRE_SEGMENTS = { high: 48, medium: 28, low: 12 }
 
 // Keep the original rings at the bead, color band, and tread edge.
-const LOW_PROFILE_RINGS = [0, 3, 4, 5, 6, 10, 14, 18, 22, 23, 24, 25, 28]
+const LOW_PROFILE_RINGS = [0, 3, 6, 10, 18, 22, 25, 28]
 
 export function buildTyreGeometry(
   halfWidth: number,
@@ -57,7 +57,9 @@ export function buildBandGeometry(
   const end = V_BAND_B + 0.004
   const samples = high
     ? Array.from({ length: 7 }, (_, i) => lerp(start, end, i / 6))
-    : [start, 23 / (PROFILE.length - 1), end]
+    : detail === 'low'
+      ? [start, end]
+      : [start, 23 / (PROFILE.length - 1), end]
   for (const v of samples) {
     const [r, aF] = profileAtV(v)
     const [r1, aF1] = profileAtV(Math.min(1, v + 0.01))
@@ -234,17 +236,13 @@ export function buildRimBarrelGeometry(
 
 export function buildLowRimGeometry(halfWidth: number): THREE.BufferGeometry {
   const bead = -halfWidth * HALF_PROFILE[0][1]
-  const lip = coverPlaneX(halfWidth) + coverDish(COVER_OUTER) + 0.01
-  const profile = [
-    [0, -bead],
-    [RIM_RADIUS, -bead],
-    [RIM_RADIUS, bead],
-    [COVER_OUTER, lip],
-    [0.055, coverPlaneX(halfWidth) + coverDish(0.055) + 0.01],
-    [0, coverPlaneX(halfWidth) + coverDish(0) + 0.02],
-  ].map(([radius, offset]) => new THREE.Vector2(radius, offset))
-  return new THREE.LatheGeometry(profile, TYRE_SEGMENTS.low).rotateZ(
-    -Math.PI / 2,
+  // The tyre hides the barrel. Close both beads with flat covers.
+  return mergeGeometries(
+    [-1, 1].map((side) =>
+      new THREE.CircleGeometry(RIM_RADIUS, TYRE_SEGMENTS.low)
+        .rotateY((side * Math.PI) / 2)
+        .translate(side * bead, 0, 0),
+    ),
   )
 }
 

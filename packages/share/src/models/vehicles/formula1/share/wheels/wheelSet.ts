@@ -33,6 +33,7 @@ import {
   TYRE_HALF_WIDTH_REAR,
   TYRE_RADIUS,
   TYRE_SQUASH_STATIC,
+  tyreBulge,
   V_TREAD_IN,
   V_TREAD_OUT,
   bandColour,
@@ -192,18 +193,19 @@ export class WheelSet {
         spinGroup.add(rim)
       }
 
-      const discMat = this.factory.disc()
-      this.discMaterials.push(discMat)
-      const disc = new THREE.Mesh(
-        assets.geometry(geoKey(`disc/${detail}`), () =>
-          buildBrakeDiscGeometry(detail),
-        ),
-        discMat,
-      )
-      disc.scale.x = c.side
-      spinGroup.add(disc)
-
+      let discMat = null
       if (detail !== 'low') {
+        discMat = this.factory.disc()
+        this.discMaterials.push(discMat)
+        const disc = new THREE.Mesh(
+          assets.geometry(geoKey(`disc/${detail}`), () =>
+            buildBrakeDiscGeometry(detail),
+          ),
+          discMat,
+        )
+        disc.scale.x = c.side
+        spinGroup.add(disc)
+
         const upright = new THREE.Mesh(
           assets.geometry(geoKey(`upright/${c.front}`), () =>
             buildUprightGeometry(c.front),
@@ -273,7 +275,7 @@ export class WheelSet {
         steerPivot.add(blurPlane)
       }
 
-      const links = this._cornerLinks(c, hubX)
+      const links = high ? this._cornerLinks(c) : []
       let linkMeshes: THREE.Mesh[] | null = null
       if (high) {
         const linkGeo = (chord: number, thick: number): THREE.BufferGeometry =>
@@ -283,7 +285,7 @@ export class WheelSet {
         linkMeshes = links.map((l) => {
           const m = new THREE.Mesh(
             linkGeo(l.chord, l.thick),
-            l.bare ? materials.titanium : this.factory.link(),
+            this.factory.link(),
           )
           m.castShadow = true
           this.group.add(m)
@@ -316,12 +318,13 @@ export class WheelSet {
       })
     }
 
-    if (!high) this._buildStaticLinkage()
+    if (!high) this._buildStaticLinkage(detail === 'low')
 
-    this.setRubberPickup(this.pickup)
+    if (high) this.setRubberPickup(this.pickup)
     this.setTyreTemp([85, 85, 85, 85])
+    if (detail === 'low') return
     this.setBrakeGlow(0)
-    this._updateLinks()
+    if (high) for (const w of this.wheels) this._updateLinks(w)
 
     // Route the shared brake hook to the per-wheel materials until disposal.
     const sharedSetBrakeHeat = materials.setBrakeHeat.bind(materials)
@@ -334,10 +337,10 @@ export class WheelSet {
     }
   }
 
-  _cornerLinks(c: CornerSpec, hubX: number): WheelLink[] {
+  _cornerLinks(c: Pick<CornerSpec, 'front' | 'side' | 'z'>): WheelLink[] {
     const zi = c.z
     const inX = c.side * (c.front ? 0.215 : 0.245)
-    const outX = c.side * (c.track / 2 - 0.075) - hubX
+    const outX = -c.side * 0.075
     const fore = c.front ? -1 : 1
     return [
       {
@@ -377,56 +380,60 @@ export class WheelSet {
             b: new THREE.Vector3(outX - c.side * 0.01, -0.128, 0.005),
             chord: 0.052,
             thick: 0.017,
-            dark: true,
           }
         : {
             a: new THREE.Vector3(inX * 0.62, 0.13, zi - 0.29),
             b: new THREE.Vector3(outX - c.side * 0.01, 0.12, 0.005),
             chord: 0.052,
             thick: 0.017,
-            dark: true,
           },
     ]
   }
 
-  _buildStaticLinkage(): void {
-    const geo = assets.geometry('wheels/linkage/static', () => {
-      const parts = []
-      const scratch = new THREE.Mesh(new THREE.BufferGeometry())
-      for (const w of this.wheels) {
-        for (const l of w.links) {
-          const g = buildAeroLinkGeometry(l.chord, l.thick)
-          _a.copy(l.a)
-          _b.copy(l.b).add(w.travelPivot.position)
-          orientLink(scratch, _a, _b)
-          scratch.updateMatrix()
-          g.applyMatrix4(scratch.matrix)
-          parts.push(g)
+  _buildStaticLinkage(low: boolean): void {
+    const { frontZ, rearZ, frontTrack, rearTrack } = this.opts
+    const geo = assets.geometry(
+      `wheels/linkage/${low ? 'low' : 'medium'}/${frontZ}/${rearZ}/${frontTrack}/${rearTrack}`,
+      () => {
+        const parts = []
+        const scratch = new THREE.Object3D()
+        for (const w of this.wheels) {
+          for (const l of this._cornerLinks(w)) {
+            const g = low
+              ? new THREE.BoxGeometry(l.thick, 1, l.chord).translate(0, 0.5, 0)
+              : buildAeroLinkGeometry(l.chord, l.thick)
+            _a.copy(l.a)
+            _b.copy(l.b).add(w.travelPivot.position)
+            orientLink(scratch, _a, _b)
+            scratch.updateMatrix()
+            g.applyMatrix4(scratch.matrix)
+            parts.push(g)
+          }
         }
-      }
-      return mergeGeometries(parts)
-    })
+        return mergeGeometries(parts)
+      },
+    )
     const m = new THREE.Mesh(geo, this.factory.link())
     m.castShadow = true
     this.group.add(m)
   }
 
-  _updateLinks(): void {
-    for (const w of this.wheels) {
-      if (!w.linkMeshes) continue
-      const hub = w.travelPivot.position
-      for (let i = 0; i < w.links.length; i++) {
-        const l = w.links[i]
-        _a.copy(l.a)
-        _b.copy(l.b)
-        if (l.steers) _b.applyAxisAngle(_up, w.steerPivot.rotation.y)
-        _b.add(hub)
-        orientLink(w.linkMeshes[i], _a, _b)
-      }
+  private _updateLinks(w: Wheel, steerOnly = false): void {
+    if (!w.linkMeshes) return
+    const hub = w.travelPivot.position
+    for (let i = 0; i < w.links.length; i++) {
+      const l = w.links[i]
+      if (steerOnly && !l.steers) continue
+      _a.copy(l.a)
+      _b.copy(l.b)
+      if (l.steers) _b.applyAxisAngle(_up, w.steerPivot.rotation.y)
+      _b.add(hub)
+      orientLink(w.linkMeshes[i], _a, _b)
     }
   }
 
   setSteer(rad: number): void {
+    if (this.steerAngle === rad) return
     this.steerAngle = rad
     for (const w of this.wheels) {
       if (!w.front) continue
@@ -435,8 +442,8 @@ export class WheelSet {
         (w.side === Math.sign(rad) ? 0.14 : -0.1) *
           Math.min(1, Math.abs(rad) * 4)
       w.steerPivot.rotation.y = -rad * ack
+      if (this.high) this._updateLinks(w, true)
     }
-    this._updateLinks()
   }
 
   setSpin(angles: number[]): void {
@@ -459,13 +466,14 @@ export class WheelSet {
   setSuspension(travel: number[]): void {
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i]
+      if (w.travel === travel[i]) continue
       w.travel = travel[i]
       w.squash = clamp(TYRE_SQUASH_STATIC + travel[i] * 0.22, 0.0025, 0.02)
       w.travelPivot.position.y = TYRE_RADIUS - w.squash + travel[i]
       w.deformation.uSquash.value = w.squash
-      w.deformation.uBulge.value = 0.03 + (w.squash / 0.02) * 0.055
+      w.deformation.uBulge.value = tyreBulge(w.squash)
+      if (this.high) this._updateLinks(w)
     }
-    this._updateLinks()
   }
 
   setCompound(compound: string): void {
@@ -486,7 +494,7 @@ export class WheelSet {
   }
 
   setBrakeGlow(vals: number | number[]): void {
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < this.discMaterials.length; i++) {
       const t =
         Math.max(
           clamp(typeof vals === 'number' ? vals : vals[i], 0, 1),
@@ -511,19 +519,16 @@ export class WheelSet {
 
   setRubberPickup(t: number): void {
     this.pickup = clamp(t, 0, 1)
+    if (!this.high) return
     const m = new THREE.Matrix4()
-    const q = new THREE.Quaternion()
-    const p = new THREE.Vector3()
-    const s = new THREE.Vector3()
     for (const w of this.wheels) {
       if (!w.marbles) continue
       const slots = w.marbles.userData.slots
       for (let i = 0; i < slots.length; i++) {
         const sl = slots[i]
         const k = clamp(this.pickup * 1.4 - (i / slots.length) * 0.5, 0, 1)
-        p.set(sl.x, sl.y, sl.z)
-        s.setScalar(sl.s * k)
-        m.compose(p, q, s)
+        const size = sl.s * k
+        m.makeScale(size, size, size).setPosition(sl.x, sl.y, sl.z)
         w.marbles.setMatrixAt(i, m)
       }
       w.marbles.instanceMatrix.needsUpdate = true
@@ -550,6 +555,7 @@ export class WheelSet {
 
   dispose(): void {
     this._restoreBrakeHeat?.()
+    for (const w of this.wheels) w.marbles?.dispose()
     for (const m of this.tyreMaterials) m.dispose()
     for (const m of this.discMaterials) m.dispose()
     for (const m of this.ductMaterials) m.dispose()
@@ -562,6 +568,6 @@ export function buildWheelSet(
   opts: WheelOptions,
 ): WheelSet {
   const set = new WheelSet(materials, opts)
-  ;(opts.chassis ?? new THREE.Group()).add(set.group)
+  opts.chassis?.add(set.group)
   return set
 }

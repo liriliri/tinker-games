@@ -9,18 +9,13 @@ export const DISC_RADIUS = 0.164
 export const DISC_BAND_IN = 0.615
 
 export function buildBrakeDiscGeometry(
-  detail: DetailLevel,
+  detail: Exclude<DetailLevel, 'low'>,
 ): THREE.BufferGeometry {
   const rOuter = DISC_RADIUS,
     rInner = 0.098,
     thick = 0.032
-  const parts = []
-
-  const low = detail === 'low'
-  const shape = new THREE.Shape(circlePoly(rOuter, low ? 12 : 84))
-  shape.holes.push(
-    new THREE.Path(circlePoly(rInner, low ? 12 : 40, 0, 0, true)),
-  )
+  const shape = new THREE.Shape(circlePoly(rOuter, 84))
+  shape.holes.push(new THREE.Path(circlePoly(rInner, 40, 0, 0, true)))
 
   if (detail === 'high') {
     for (const [radius, count, phase] of [
@@ -50,9 +45,7 @@ export function buildBrakeDiscGeometry(
   })
   disc.translate(0, 0, -thick / 2)
   disc.rotateY(Math.PI / 2)
-  parts.push(disc)
-
-  return mergeGeometries(parts)
+  return disc
 }
 
 export function buildCaliperGeometry(side: number): THREE.BufferGeometry {

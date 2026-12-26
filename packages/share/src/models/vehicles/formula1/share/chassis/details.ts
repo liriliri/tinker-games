@@ -28,6 +28,27 @@ export function buildMirrors(D: BodySpec) {
   const shells: THREE.BufferGeometry[] = []
   const supports: THREE.BufferGeometry[] = []
   for (const side of [-1, 1]) {
+    if (D.low) {
+      shells.push(
+        mountMirror(
+          new THREE.BoxGeometry(0.206, 0.068, 0.059).translate(0, 0, -0.0295),
+          side,
+        ),
+      )
+      supports.push(
+        new THREE.BoxGeometry(0.28, 0.024, 0.054).translate(
+          side * 0.39,
+          ARM_Y,
+          -0.89,
+        ),
+        new THREE.BoxGeometry(0.03, 0.17, 0.05).translate(
+          side * 0.27,
+          0.6,
+          -0.89,
+        ),
+      )
+      continue
+    }
     const shell = new RoundedBoxGeometry(
       0.206,
       0.068,

@@ -3,8 +3,8 @@ import { canvas2d, canvasTexture } from '../../../../../lib/textures/canvas'
 import { assets } from '../assets'
 import { mergeGeometries } from '../../../../../lib/models/geometry'
 import { steeringGeometry, switches } from './geometry'
-import { carbonFibre } from '../../../../../textures/materials/carbonFibre'
-import { controlFabricSurface, controlWeaveOptions } from './surfaces'
+import { carbonTwill } from '../../../../../textures/materials/carbonTwill'
+import { rubber } from '../../../../../textures/materials/rubber'
 import type { DetailLevel } from '../types'
 
 export function steeringDisplay(gear: number) {
@@ -47,7 +47,7 @@ export function steeringDisplay(gear: number) {
 
 function controlMarkings(): T.Mesh {
   const map = assets.texture('controls/markings', () => {
-    const { c, x } = canvas2d(640, 192)
+    const { c, x } = canvas2d(640, 320)
     x.textAlign = 'center'
     x.textBaseline = 'middle'
     x.fillStyle = '#d8dadd'
@@ -60,6 +60,13 @@ function controlMarkings(): T.Mesh {
         x.fillText(label, i * 128 + 64, 96 + row * 64)
       }
     }
+    // A soft contact shadow anchors the raised controls to the laminate.
+    const shadow = x.createRadialGradient(64, 256, 0, 64, 256, 63)
+    shadow.addColorStop(0, 'rgba(0,0,0,0.85)')
+    shadow.addColorStop(0.7, 'rgba(0,0,0,0.64)')
+    shadow.addColorStop(1, 'rgba(0,0,0,0)')
+    x.fillStyle = shadow
+    x.fillRect(0, 192, 128, 128)
     return canvasTexture(c)
   })
   const geometry = assets.geometry('controls/markings', () => {
@@ -75,14 +82,31 @@ function controlMarkings(): T.Mesh {
           uv.setXY(
             k,
             (i + uv.getX(k)) / 5,
-            (uv.getY(k) + (side < 0 ? 1 : 0)) / 3,
+            (uv.getY(k) + (side < 0 ? 3 : 2)) / 5,
           )
         }
         parts.push(cap)
       }
     }
     const uv = legend.attributes.uv
-    for (let k = 0; k < uv.count; k++) uv.setY(k, (2 + uv.getY(k)) / 3)
+    for (let k = 0; k < uv.count; k++) uv.setY(k, (4 + uv.getY(k)) / 5)
+    function contact(x: number, y: number, size: number) {
+      const patch = new T.PlaneGeometry(size, size).translate(
+        x,
+        y - 0.001,
+        0.0152,
+      )
+      const uv = patch.attributes.uv
+      for (let k = 0; k < uv.count; k++)
+        uv.setXY(k, uv.getX(k) / 5, (uv.getY(k) * 2) / 5)
+      parts.push(patch)
+    }
+    for (const x of [-0.044, 0, 0.044]) contact(x, -0.044, 0.044)
+    for (const [x, y, z] of switches) {
+      if (z > 0.015) continue
+      contact(x, y, 0.021)
+      contact(-x, y, 0.021)
+    }
     return mergeGeometries(parts)
   })
   return new T.Mesh(
@@ -92,15 +116,25 @@ function controlMarkings(): T.Mesh {
 }
 
 export function createSteering(detail: DetailLevel) {
-  const material = new T.MeshStandardMaterial({
-    vertexColors: true,
-    metalness: 0.18,
-    roughness: 0.47,
-  })
+  const material =
+    detail === 'high'
+      ? new T.MeshPhysicalMaterial({
+          vertexColors: true,
+          metalness: 0.03,
+          roughness: 0.52,
+          specularIntensity: 0.24,
+          envMapIntensity: 0.22,
+        })
+      : new T.MeshStandardMaterial({
+          vertexColors: true,
+          metalness: 0.18,
+          roughness: 0.47,
+        })
   const geometry = assets.get(
     'controls/body/' + detail,
     () => steeringGeometry(detail),
-    ({ body, face, grips }) => {
+    ({ body, face, grips, hardware }) => {
+      hardware?.dispose()
       body.dispose()
       face?.dispose()
       grips?.dispose()
@@ -108,31 +142,71 @@ export function createSteering(detail: DetailLevel) {
   )
   const root = new T.Mesh(geometry.body, material)
   root.name = 'steeringWheel'
-  if (geometry.face && geometry.grips) {
-    const weave = carbonFibre.create(controlWeaveOptions)
-    const face = new T.MeshStandardMaterial({
+  if (geometry.face && geometry.grips && geometry.hardware) {
+    const weave = assets.get(
+      'mat:carbonWeave',
+      () => carbonTwill.create(),
+      carbonTwill.dispose,
+    )
+    const grain = rubber.create({ scuff: 0.35 })
+    const hardware = new T.MeshPhysicalMaterial({
       vertexColors: true,
-      normalMap: weave.normalMap,
-      normalScale: new T.Vector2(0.23, 0.23),
-      roughnessMap: weave.ormMap,
-      roughness: 0.95,
-      metalness: 0.03,
+      color: 0x727983,
+      metalness: 0.46,
+      specularIntensity: 0.3,
+      roughness: 0.57,
+      envMapIntensity: 0.13,
     })
-    const grips = new T.MeshStandardMaterial({
+    const face = new T.MeshPhysicalMaterial({
+      map: weave.map,
+      color: 0x686e76,
       vertexColors: true,
-      roughness: 1,
-      ...controlFabricSurface(0.16),
+      envMapIntensity: 0.22,
+      specularIntensity: 0.23,
+      clearcoat: 0.06,
+      clearcoatRoughness: 0.52,
+      normalMap: weave.normalMap,
+      normalScale: new T.Vector2(0.055, 0.055),
+      anisotropyMap: weave.anisotropyMap,
+      anisotropy: 0.42,
+      roughness: 0.56,
+      metalness: 0.08,
+    })
+    const grips = new T.MeshPhysicalMaterial({
+      vertexColors: true,
+      envMapIntensity: 0.32,
+      specularIntensity: 0.38,
+      roughness: 0.96,
+      roughnessMap: grain.ormMap,
+      normalMap: grain.normalMap,
+      normalScale: new T.Vector2(0.42, 0.42),
+      sheen: 0.18,
+      sheenColor: 0x39383a,
+      sheenRoughness: 0.9,
     })
     root.add(
+      new T.Mesh(geometry.hardware, hardware),
       new T.Mesh(geometry.face, face),
       new T.Mesh(geometry.grips, grips),
       controlMarkings(),
     )
   }
-  const panel = new T.MeshBasicMaterial({
-    map: steeringDisplay(1),
-    toneMapped: false,
-  })
+  const panel =
+    detail === 'high'
+      ? new T.MeshPhysicalMaterial({
+          color: 0x040609,
+          emissive: 0xffffff,
+          emissiveMap: steeringDisplay(1),
+          roughness: 0.38,
+          specularIntensity: 0.05,
+          envMapIntensity: 0.14,
+          toneMapped: false,
+        })
+      : new T.MeshBasicMaterial({ map: steeringDisplay(1), toneMapped: false })
+  function display(texture: T.Texture) {
+    if (panel instanceof T.MeshStandardMaterial) panel.emissiveMap = texture
+    else panel.map = texture
+  }
   const screen = new T.Mesh(
     assets.geometry('controls/lcd', () => new T.PlaneGeometry(0.116, 0.065)),
     panel,
@@ -175,11 +249,11 @@ export function createSteering(detail: DetailLevel) {
     setGear(value: number) {
       if (value === gear) return
       gear = value
-      if (!live) panel.map = steeringDisplay(value)
+      if (!live) display(steeringDisplay(value))
     },
     setDisplayTextures(screenMap?: T.Texture, ledMap?: T.Texture) {
       live = screenMap !== undefined
-      panel.map = screenMap ?? steeringDisplay(gear)
+      display(screenMap ?? steeringDisplay(gear))
       leds.map = ledMap ?? null
       leds.vertexColors = ledMap === undefined
       leds.needsUpdate = true

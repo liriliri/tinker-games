@@ -223,7 +223,7 @@ export function bodyLoft(
   return g
 }
 
-const TOW_TILE = 0.115
+export const TOW_TILE = 0.115
 
 // Match the texture repeats in createMaterials to keep a consistent weave scale.
 export const WEAVE: Record<'carbon' | 'carbonMatte', [number, number]> = {

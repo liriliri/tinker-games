@@ -15,11 +15,11 @@ export const RW_MAIN_Y = 0.812
 export const RW_CHORD = 0.368
 
 export interface DetailSpec {
+  low?: boolean
   ring: number
   wingN: number
   wingSteps: number
   arc: number
-  radial: number
   extras: boolean
   fences: number
   strakes: number
@@ -31,27 +31,25 @@ export const DETAIL: Record<DetailLevel, DetailSpec> = {
     wingN: 13,
     wingSteps: 23,
     arc: 88,
-    radial: 12,
     extras: true,
     fences: 4,
-    strakes: 3,
+    strakes: 2,
   },
   medium: {
     ring: 32,
     wingN: 8,
     wingSteps: 15,
     arc: 52,
-    radial: 8,
     extras: false,
     fences: 2,
     strakes: 0,
   },
   low: {
+    low: true,
     ring: 8,
     wingN: 2,
-    wingSteps: 4,
+    wingSteps: 2,
     arc: 12,
-    radial: 4,
     extras: false,
     fences: 1,
     strakes: 0,

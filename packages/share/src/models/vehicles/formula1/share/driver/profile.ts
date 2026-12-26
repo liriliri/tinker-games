@@ -25,3 +25,16 @@ export function surface(rows: Profile, segments: number) {
     )
   return g
 }
+
+// Cut each corner of the section path while preserving the two ends.
+export function soften<Row extends number[]>(rows: Row[]) {
+  const smooth: Row[] = [rows[0]]
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1],
+      b = rows[i]
+    for (const t of [0.25, 0.75])
+      smooth.push(a.map((v, j) => T.MathUtils.lerp(v, b[j], t)) as Row)
+  }
+  smooth.push(rows[rows.length - 1])
+  return smooth
+}

@@ -47,7 +47,7 @@ const FLOOR_ROWS = [
 ]
 
 export function buildFloor(D: DetailSpec): THREE.BufferGeometry {
-  const cols = D.extras ? 14 : 8
+  const cols = D.low ? 2 : D.extras ? 14 : 8
   const sections = FLOOR_ROWS.map((r) => {
     const pts: THREE.Vector3[] = []
     for (let i = 0; i < cols; i++) {
@@ -92,7 +92,7 @@ export function buildUnderbodyCloseout(D: DetailSpec): THREE.BufferGeometry {
 
 export function buildDiffuser(D: DetailSpec): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = []
-  const strakes = D.strakes ? 2 : 0
+  const { strakes } = D
   for (const side of [-1, 1]) {
     const wall = plateGeometry(
       [
@@ -347,13 +347,15 @@ export function buildFrontWing(
   const tip = station(elements[0], hs)
   const leadingEdge = tip.zLE
   for (const side of [-1, 1]) {
-    const plate = plateGeometry(wing.endplate, 0.014, { bevel: 0.15 })
+    const plate = plateGeometry(wing.endplate, 0.014, {
+      bevel: D.low ? 0 : 0.15,
+    })
     plate.translate(side * hs, 0, leadingEdge)
     parts.push(matteUV(plate))
 
     // A low outboard wing runs from the partition to the foot of the tip fence.
     const outer: WingStation[] = []
-    const steps = D.extras ? 8 : 4
+    const steps = D.low ? 1 : D.extras ? 8 : 4
     for (let i = 0; i <= steps; i++) {
       const t = i / steps
       outer.push({
@@ -384,7 +386,7 @@ export function buildFrontWing(
         [0.064, 0.076],
       ],
       0.012,
-      { bevel: 0.15 },
+      { bevel: D.low ? 0 : 0.15 },
     )
     fence.translate(side * FW_HALF_SPAN, 0, leadingEdge)
     parts.push(matteUV(fence))
@@ -393,7 +395,7 @@ export function buildFrontWing(
   for (const x of wing.pylons) {
     const base = station(elements[0], x)
     const rows: VerticalRow[] = []
-    const steps = D.extras ? 5 : 2
+    const steps = D.low ? 1 : D.extras ? 5 : 2
     for (let k = 0; k <= steps; k++) {
       const t = k / steps
       rows.push({
@@ -445,42 +447,63 @@ export function buildRearWing(
     }),
   )
 
-  matte.push(
-    bodyLoft(
-      [
-        { z: 2.166, hw: 0.024, yBot: 0.812, yTop: 0.848, nTop: 2.8, nBot: 2.8 },
-        { z: 2.256, hw: 0.05, yBot: 0.832, yTop: 0.902, nTop: 3.6, nBot: 3.4 },
-        { z: 2.36, hw: 0.048, yBot: 0.86, yTop: 0.926, nTop: 3.6, nBot: 3.4 },
-        { z: 2.442, hw: 0.022, yBot: 0.89, yTop: 0.93, nTop: 2.8, nBot: 2.8 },
-      ],
-      D.extras ? 14 : 8,
-      { tile: WEAVE.carbonMatte },
-    ),
-  )
+  if (D.low) {
+    parts.push(
+      new THREE.BoxGeometry(2 * hs, 0.024, 0.19)
+        .rotateX(-0.3)
+        .translate(0, 0.39, 2.38),
+    )
+  } else {
+    matte.push(
+      bodyLoft(
+        [
+          {
+            z: 2.166,
+            hw: 0.024,
+            yBot: 0.812,
+            yTop: 0.848,
+            nTop: 2.8,
+            nBot: 2.8,
+          },
+          {
+            z: 2.256,
+            hw: 0.05,
+            yBot: 0.832,
+            yTop: 0.902,
+            nTop: 3.6,
+            nBot: 3.4,
+          },
+          { z: 2.36, hw: 0.048, yBot: 0.86, yTop: 0.926, nTop: 3.6, nBot: 3.4 },
+          { z: 2.442, hw: 0.022, yBot: 0.89, yTop: 0.93, nTop: 2.8, nBot: 2.8 },
+        ],
+        D.extras ? 14 : 8,
+        { tile: WEAVE.carbonMatte },
+      ),
+    )
 
-  for (const [y, chord, aoa] of [
-    [0.352, 0.188, 0.34],
-    [0.44, 0.15, 0.26],
-  ]) {
-    const n = Math.max(4, D.wingSteps - 6)
-    for (const side of [-1, 1]) {
-      const beam: WingStation[] = []
-      for (let i = 0; i <= n; i++) {
-        const t = i / n
-        const x = side * (0.104 + t * 0.404)
-        beam.push({ x, zLE: 2.29, y: y + Math.pow(t, 3) * 0.014, chord, aoa })
+    for (const [y, chord, aoa] of [
+      [0.352, 0.188, 0.34],
+      [0.44, 0.15, 0.26],
+    ]) {
+      const n = Math.max(4, D.wingSteps - 6)
+      for (const side of [-1, 1]) {
+        const beam: WingStation[] = []
+        for (let i = 0; i <= n; i++) {
+          const t = i / n
+          const x = side * (0.104 + t * 0.404)
+          beam.push({ x, zLE: 2.29, y: y + Math.pow(t, 3) * 0.014, chord, aoa })
+        }
+        if (side < 0) beam.reverse()
+        parts.push(
+          buildWingGeometry(beam, {
+            profileN: Math.max(4, D.wingN - 2),
+            thickness: 0.08,
+            camber: 0.1,
+          }),
+        )
       }
-      if (side < 0) beam.reverse()
-      parts.push(
-        buildWingGeometry(beam, {
-          profileN: Math.max(4, D.wingN - 2),
-          thickness: 0.08,
-          camber: 0.1,
-        }),
-      )
     }
   }
-
   const outline: [number, number][] = [
     [2.01, 0.3],
     [2.33, 0.318],
@@ -496,6 +519,7 @@ export function buildRearWing(
   ]
   for (const side of [-1, 1]) {
     const g = plateGeometry(outline, 0.014, {
+      bevel: D.low ? 0 : 0.4,
       curveSegments: D.extras ? 4 : 2,
       curl: (y, z) =>
         side *
@@ -505,6 +529,7 @@ export function buildRearWing(
     g.translate(side * hs, 0, 0)
     matte.push(matteUV(g))
 
+    if (D.low) continue
     const rib = plateGeometry(
       [
         [2.014, 0.498],
@@ -550,7 +575,7 @@ export function buildRearWing(
         [2.19, 0.712],
       ],
       0.026,
-      { curveSegments: 2 },
+      { curveSegments: 2, bevel: D.low ? 0 : 0.4 },
     )
     p.translate(side * 0.098, 0, 0)
     matte.push(matteUV(p))
@@ -560,6 +585,8 @@ export function buildRearWing(
 
 export function buildDrsFlap(D: DetailSpec): THREE.BufferGeometry {
   const hs = 0.448
+  if (D.low)
+    return new THREE.BoxGeometry(2 * hs, 0.02, 0.2).translate(0, 0, 0.1)
   const stations: WingStation[] = []
   for (let i = 0; i <= Math.max(6, D.wingSteps - 2); i++) {
     const n = Math.max(6, D.wingSteps - 2)

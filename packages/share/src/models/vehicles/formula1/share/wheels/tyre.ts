@@ -21,6 +21,11 @@ export const TYRE_HALF_WIDTH_FRONT = 0.1525
 export const TYRE_HALF_WIDTH_REAR = 0.2025
 export const RIM_RADIUS = 0.2286
 export const TYRE_SQUASH_STATIC = 0.0065
+
+export function tyreBulge(squash: number) {
+  return 0.03 + (squash / 0.02) * 0.055
+}
+
 export const COMPOUNDS = ['soft', 'medium', 'hard'] as const
 
 export type TyreCompound = (typeof COMPOUNDS)[number]

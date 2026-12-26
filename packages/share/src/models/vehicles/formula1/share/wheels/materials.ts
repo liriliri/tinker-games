@@ -10,6 +10,7 @@ import { LINK_TEXTURE_KEYS, type TyreMaps, type WheelMaterials } from './types'
 import {
   TYRE_RADIUS,
   TYRE_SQUASH_STATIC,
+  tyreBulge,
   bandColour,
   liveryBaseColour,
 } from './tyre'
@@ -25,6 +26,7 @@ export class WheelMaterialFactory {
   private _nutMat?: THREE.MeshPhysicalMaterial
   private _bandMat?: THREE.MeshPhysicalMaterial
   private _coverMat?: THREE.MeshPhysicalMaterial
+  private linkTextures: THREE.Texture[] = []
   private _linkMat?: THREE.MeshPhysicalMaterial
   private _marbleMat?: THREE.MeshStandardMaterial
   blurMaterial?: THREE.MeshBasicMaterial
@@ -46,7 +48,7 @@ export class WheelMaterialFactory {
       radius: TYRE_RADIUS,
       halfWidth,
       squash: TYRE_SQUASH_STATIC,
-      bulge: 0.055,
+      bulge: tyreBulge(TYRE_SQUASH_STATIC),
     })
     return { tyreMat: m, deformation }
   }
@@ -145,6 +147,7 @@ export class WheelMaterialFactory {
           c.repeat.set(0.55, 1.85)
           c.needsUpdate = true
           seen.set(t, c)
+          this.linkTextures.push(c)
         }
         m[k] = c
       }
@@ -281,10 +284,8 @@ export class WheelMaterialFactory {
     this._coverMat?.dispose()
     this._flangeMat?.dispose()
     this._nutMat?.dispose()
-    for (const k of LINK_TEXTURE_KEYS) {
-      const t = this._linkMat?.[k]
-      if (t && t !== this.materials.carbonMatte[k]) t.dispose()
-    }
+    for (const texture of this.linkTextures) texture.dispose()
+    this.linkTextures.length = 0
     this._linkMat?.dispose()
     this._marbleMat?.dispose()
     this.blurMaterial?.dispose()

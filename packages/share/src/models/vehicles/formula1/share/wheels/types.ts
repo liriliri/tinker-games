@@ -38,8 +38,6 @@ export interface WheelLink {
   chord: number
   thick: number
   steers?: boolean
-  bare?: boolean
-  dark?: boolean
 }
 
 export interface Wheel {
@@ -57,7 +55,7 @@ export interface Wheel {
   tyre: THREE.Mesh
   deformation: ReturnType<typeof tyreDeformation.apply>
   tyreMat: THREE.MeshPhysicalMaterial
-  discMat: THREE.MeshPhysicalMaterial
+  discMat: THREE.MeshPhysicalMaterial | null
   marbles: THREE.InstancedMesh | null
   blurPlane: THREE.Mesh | null
   spin: number

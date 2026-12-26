@@ -43,6 +43,7 @@ function sweepHalo(
   curve: THREE.Curve<THREE.Vector3>,
   profile: readonly THREE.Vector2[],
   segments: number,
+  low = false,
 ) {
   const up = new THREE.Vector3(0, 1, 0)
   const T = new THREE.Vector3(),
@@ -53,7 +54,9 @@ function sweepHalo(
     Array.from({ length: segments + 1 }, (_, i) => i / segments),
   )
   // Keep the narrow nose mount resolved even on the lower detail meshes.
-  for (let i = -14; i <= 14; i++) samples.add((400 + i) / 800)
+  const range = low ? 1 : 14
+  for (let i = -range; i <= range; i++)
+    samples.add((400 + i * (low ? 4 : 1)) / 800)
   for (const t of [...samples].sort((a, b) => a - b)) {
     const p = curve.getPointAt(t)
     curve.getTangentAt(t, T)
@@ -108,35 +111,37 @@ function haloCurve(): THREE.CatmullRomCurve3 {
 export function buildHalo(D: DetailSpec) {
   const { trim, paint } = sweepHalo(
     haloCurve(),
-    haloProfile(D.extras ? 20 : 12),
+    haloProfile(D.low ? 4 : D.extras ? 20 : 12),
     D.arc,
+    D.low,
   )
   const parts = [paint]
 
-  for (const side of [-1, 1]) {
-    const m = plateGeometry(
-      [
-        [0.132, 0.452],
-        [0.284, 0.47],
-        [0.286, 0.56],
-        [0.18, 0.556],
-        [0.126, 0.52],
-      ],
-      0.052,
-      { curveSegments: 2 },
-    )
-    m.translate(side * 0.348, 0, 0)
-    parts.push(m)
-    const boss = new THREE.CylinderGeometry(
-      0.026,
-      0.03,
-      0.052,
-      D.extras ? 12 : 6,
-    )
-    boss.rotateZ(Math.PI / 2)
-    boss.translate(side * 0.348, 0.512, 0.216)
-    parts.push(boss)
-  }
+  if (!D.low)
+    for (const side of [-1, 1]) {
+      const m = plateGeometry(
+        [
+          [0.132, 0.452],
+          [0.284, 0.47],
+          [0.286, 0.56],
+          [0.18, 0.556],
+          [0.126, 0.52],
+        ],
+        0.052,
+        { curveSegments: 2 },
+      )
+      m.translate(side * 0.348, 0, 0)
+      parts.push(m)
+      const boss = new THREE.CylinderGeometry(
+        0.026,
+        0.03,
+        0.052,
+        D.extras ? 12 : 6,
+      )
+      boss.rotateZ(Math.PI / 2)
+      boss.translate(side * 0.348, 0.512, 0.216)
+      parts.push(boss)
+    }
   const geometry = mergeGeometries(parts)
   const position = geometry.getAttribute('position')
   const uv = geometry.getAttribute('uv')
