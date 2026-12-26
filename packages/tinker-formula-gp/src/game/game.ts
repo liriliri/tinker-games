@@ -739,6 +739,10 @@ export class Engine {
   /** Previous frame's camera position — the motion-blur / TAA cut detector. */
   _prevCamPos: THREE.Vector3
   _camCut: boolean
+  /** Auto-director view: randomly hops between the other camera modes. */
+  _autoCam = false
+  _autoCamTimer = 0
+  _prevDifficulty = ''
 
   _worldChunks: WorldChunk[]
   /** Latched by the first manual shift. */
@@ -1047,7 +1051,20 @@ export class Engine {
 
     this.input.on('camera', () => {
       if (this.frozen) return
-      this.rig.cycleMode()
+      if (this.session.difficulty === 'auto') {
+        // Spectator cycle: auto-director -> each fixed view -> auto-director.
+        if (this._autoCam) {
+          this._autoCam = false
+          this.rig.setMode('highChase')
+        } else if (this.rig.mode === 'bumper') {
+          this._autoCam = true
+          this._autoCamTimer = 0
+        } else {
+          this.rig.cycleMode()
+        }
+      } else {
+        this.rig.cycleMode()
+      }
       this._camCut = true
     })
     this.input.on('reset', () => {
@@ -1189,6 +1206,30 @@ export class Engine {
       player.speed,
       alpha,
     )
+    const diff = this.session.difficulty
+    if (diff !== this._prevDifficulty) {
+      // Entering auto watch defaults to the auto-director view.
+      this._autoCam = diff === 'auto'
+      this._autoCamTimer = 0
+      this._prevDifficulty = diff
+    }
+    if (this._autoCam && !this.frozen) {
+      this._autoCamTimer -= dt
+      if (this._autoCamTimer <= 0) {
+        this._autoCamTimer = 4 + Math.random() * 5
+        const modes = [
+          'highChase',
+          'chase',
+          'cockpit',
+          'bumper',
+          'side',
+          'front',
+          'trackside',
+        ].filter((m) => m !== this.rig.mode)
+        this.rig.setMode(modes[Math.floor(Math.random() * modes.length)], true)
+        this._camCut = true
+      }
+    }
     this.rig.update(dt)
 
     // Track the rig's live focus distance or a rig-driven DOF subject drifts out of focus; `postfx.render` re-derives CoC every frame.

@@ -7,6 +7,8 @@ export interface CameraCircuit {
   group?: THREE.Object3D
   wrapS(s: number): number
   curvatureAt(s: number): number
+  pointAt?(s: number, lateral?: number, lift?: number): THREE.Vector3
+  sampleAt?(s: number): { width: number; curvature: number }
   surfaceHeightAt?(x: number, z: number): number
 }
 

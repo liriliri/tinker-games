@@ -609,7 +609,13 @@ export class AIDriver {
       -1,
       1,
     )
-    this._steer = lerp(this._steer, raw, 1 - Math.exp(-dt * 16))
+    // Ease the steering response in after launch so the handover is smooth.
+    const steerRate = lerp(
+      4,
+      16,
+      THREE.MathUtils.smoothstep(this.raceTime, 0, 2.5),
+    )
+    this._steer = lerp(this._steer, raw, 1 - Math.exp(-dt * steerRate))
 
     // --- longitudinal control ---
     const { throttle, brake } = this._pedals(dt, s, speed, ctx)
@@ -935,7 +941,13 @@ export class AIDriver {
     this.lateralBias = lerp(this.lateralBias, target, 1 - Math.exp(-dt * 4))
     this.circuit.pointAt(s + 16, this.lateralBias, 0, _v)
     const delta = pursuitAngle(veh, _v, 6)
-    const steer = clamp(delta / veh.cfg.maxSteerAngle, -1, 1)
+    // Low-pass the launch steering so grid corrections never twitch the wheel.
+    this._steer = lerp(
+      this._steer,
+      clamp(delta / veh.cfg.maxSteerAngle, -1, 1) * 0.6,
+      1 - Math.exp(-dt * 3),
+    )
+    const steer = this._steer
 
     if (veh.speed >= ctx.aheadSpeedLimit) {
       veh.setControls({ steer, throttle: 0, brake: 0.85 })

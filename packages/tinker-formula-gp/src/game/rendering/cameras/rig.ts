@@ -27,9 +27,16 @@ const _basis = new THREE.Vector3()
 
 const CAMERA_MODES = ['highChase', 'chase', 'cockpit', 'bumper'] as const
 
-type CameraMode = (typeof CAMERA_MODES)[number]
+/** Director-only shots: never part of the manual camera cycle. */
+export const DIRECTOR_MODES = ['side', 'front', 'trackside'] as const
 
-const CAMERA_MODE_LOOKUP: readonly string[] = CAMERA_MODES
+type CameraMode =
+  (typeof CAMERA_MODES)[number] | (typeof DIRECTOR_MODES)[number]
+
+const CAMERA_MODE_LOOKUP: readonly string[] = [
+  ...CAMERA_MODES,
+  ...DIRECTOR_MODES,
+]
 const COCKPIT_NEAR = 0.055
 
 /** Car-local mount points. Ground plane under the CoG is the origin, -Z fwd. */
@@ -401,7 +408,7 @@ export class CameraRig {
   }
 
   cycleMode(): this {
-    const i = CAMERA_MODE_LOOKUP.indexOf(this.mode)
+    const i = (CAMERA_MODES as readonly string[]).indexOf(this.mode)
     return this.setMode(CAMERA_MODES[(i + 1) % CAMERA_MODES.length])
   }
 
@@ -573,6 +580,11 @@ export class CameraRig {
       case 'bumper':
         this._solveOnboard(st, t, dt, first, out, 'bumper')
         break
+      case 'side':
+      case 'front':
+      case 'trackside':
+        this._solveDirector(st, t, first, out, mode)
+        break
       default:
         this._solveChase(
           st,
@@ -586,6 +598,92 @@ export class CameraRig {
     }
     st.ready = true
     return out
+  }
+
+  /** Low, close director shots: car-relative side/nose-on tracking and a fixed trackside tripod. */
+  _solveDirector(
+    st: SolverState,
+    t: FollowTarget,
+    first: boolean,
+    out: Pose,
+    mode: 'side' | 'front' | 'trackside',
+  ): void {
+    const speed = t.speed ?? 0
+    const focus = this.mounts.chaseFocus
+    _tmp2.copy(focus).applyQuaternion(t.quaternion).add(t.position)
+    if (first) {
+      st.prevYaw = Math.random() < 0.5 ? -1 : 1 // which side
+      if (mode === 'trackside') {
+        // Tripod just outside the next corner's apex, then left alone.
+        const c = this.circuit
+        const s0 = t.telemetry?.trackS
+        if (c?.pointAt && c.sampleAt && s0 != null) {
+          let bestS = c.wrapS(s0 + 35 + speed * 0.5)
+          let bestK = 0
+          for (let d = 40; d <= 280; d += 15) {
+            const s = c.wrapS(s0 + d)
+            const k = Math.abs(c.curvatureAt(s))
+            if (k > bestK * 1.05) {
+              bestK = k
+              bestS = s
+            }
+          }
+          const outside = c.curvatureAt(bestS) > 0 ? -1 : 1
+          const off = (c.sampleAt(bestS).width + 3.2) * outside
+          _tmp.copy(c.pointAt(bestS, off, 0.7))
+        } else {
+          _tmp
+            .copy(t.position)
+            .addScaledVector(_fwd, 35 + speed * 0.5)
+            .addScaledVector(_right, st.prevYaw * 6)
+          _tmp.y = t.position.y + 0.7
+        }
+        st.body.set(_tmp)
+      }
+    }
+    const side = st.prevYaw
+    if (mode === 'side') {
+      // Mounted on the car's flank, looking down the road like an onboard.
+      _pos
+        .copy(t.position)
+        .addScaledVector(_right, side * 1.15)
+        .addScaledVector(_fwd, -0.4)
+      _pos.y = t.position.y + 0.45
+      out.pos.copy(_pos)
+      out.look
+        .copy(_pos)
+        .addScaledVector(_fwd, 30)
+        .addScaledVector(_right, side * -1.5)
+      out.up.set(0, 1, 0)
+      out.fov = 62
+      out.roll = 0
+      out.focus = 30
+      out.shakeScale = 1
+      return
+    } else if (mode === 'front') {
+      _pos
+        .copy(t.position)
+        .addScaledVector(_fwd, 8.5)
+        .addScaledVector(_right, side * 1.4)
+      // Follow the road height ahead so a rising slope never swallows the lens.
+      let rise = 0
+      const c = this.circuit
+      const s0 = t.telemetry?.trackS
+      if (c?.pointAt && s0 != null) {
+        rise = c.pointAt(c.wrapS(s0 + 8.5), 0).y - c.pointAt(s0, 0).y
+      }
+      _pos.y = t.position.y + rise + 0.55
+      out.fov = 40
+    } else {
+      _pos.copy(st.body.x)
+      out.fov = 24
+    }
+    out.pos.copy(_pos)
+    out.look.copy(_tmp2)
+    out.up.set(0, 1, 0)
+    out.roll = 0
+    out.focus = out.pos.distanceTo(_tmp2)
+    out.shakeScale = 0.3
   }
 
   /** Curvature `d` metres down the road, +ve = the track turns right. */
@@ -716,6 +814,8 @@ export class CameraRig {
         this._frameAngle(t, out.pos, _dirB, C.floorZ, null),
     )
     down = clamp(down, -C.maxPitch, C.maxPitch)
+    // Tilt the view with the road: nose up on climbs, down on descents.
+    down = clamp(down + this._carPitch * 0.55, -C.maxPitch, C.maxPitch)
     if (first) st.pitch.set(down)
     else st.pitch.step(down, 90, dt, 0, 1)
     down = st.pitch.x
@@ -729,7 +829,8 @@ export class CameraRig {
     out.look.copy(st.lookS.x)
 
     out.roll =
-      -clamp(t.telemetry?.gLat ?? 0, -5, 5) * C.rollPerG - this._carRoll * 0.25
+      -clamp(t.telemetry?.gLat ?? 0, -5, 5) * C.rollPerG * 2 -
+      this._carRoll * 0.45
     out.focus = carDist
     out.up.set(0, 1, 0)
     out.shakeScale = 0.85
@@ -810,7 +911,7 @@ export class CameraRig {
       pitchOff = K.pitch
       // Drivers keep their eyes level: counter-roll most of the chassis roll,
       // then add a little lateral-g head tilt.
-      roll = -this._carRoll * 0.4 - gLat * 0.0085
+      roll = -this._carRoll * 0.15 - gLat * 0.0135
       fov = K.fov + speedN * K.fovSpeed
       out.shakeScale = 1.35
     } else {
@@ -818,7 +919,7 @@ export class CameraRig {
       // A low nose camera wants level-to-slightly-down; tipped up, two-thirds
       // of the frame is sky.
       pitchOff = -0.055
-      roll = 0
+      roll = -gLat * 0.01
       fov = 58 + speedN * 8
       out.shakeScale = 1.6
     }

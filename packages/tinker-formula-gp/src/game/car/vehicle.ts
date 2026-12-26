@@ -844,9 +844,41 @@ export class Vehicle {
     this._trackHeading = this.yaw
     this._curvature = sm.curvature
     this.sampleGround()
+    this._settleSuspension()
     this._syncPose(sm)
     this._updateTelemetry()
     return this
+  }
+
+  /** Spawn the sprung mass at rest equilibrium so a fresh car never bounces on its springs. */
+  _settleSuspension(): void {
+    const cfg = this.cfg
+    const h = 1 / 240
+    const dyaw = this._wrapAngle(this.yaw - (this._trackHeading ?? this.yaw))
+    const cy = Math.cos(dyaw),
+      sy = Math.sin(dyaw)
+    for (let k = 0; k < 480; k++) {
+      for (let i = 0; i < 4; i++) {
+        const bx = this.cornerX[i],
+          bz = this.cornerZ[i] - cfg.cgBehind
+        const ground =
+          this.groundHeight === undefined ? undefined : this.groundWheels[i]
+        this._surfaceAt(
+          (this.trackS ?? 0) + bz * cy + bx * sy,
+          (this.trackLateral ?? 0) + bx * cy - bz * sy,
+          _wheelSurf[i],
+          ground,
+        )
+      }
+      this._aero(h)
+      this._vertical(h)
+    }
+    for (let i = 0; i < 4; i++)
+      this.suspension[i] = clamp(this.suspension[i], -cfg.droopLimit, 0.06)
+    this.heaveVel = 0
+    this.pitchVel = 0
+    this.rollVel = 0
+    for (let i = 0; i < 4; i++) this.wheelZVel[i] = 0
   }
 
   setControls(c: Partial<VehicleControls>): void {
@@ -1944,7 +1976,7 @@ export class Vehicle {
         const slope = sm.tangent.y / Math.hypot(sm.tangent.x, sm.tangent.z)
         const camber =
           sm.banking * 0.5 -
-          (Math.sign(this.trackLateral) * 0.1) / circuit.halfWidth
+          (clamp(this.trackLateral / 3, -1, 1) * 0.1) / circuit.halfWidth
         const heading = Math.atan2(-sm.tangent.x, -sm.tangent.z)
         const angle = this.yaw - heading
         const cos = Math.cos(angle)
