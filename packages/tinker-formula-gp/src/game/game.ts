@@ -293,7 +293,7 @@ const CHUNK_MAX = 14
 const CHUNK_PAD = 6
 
 // Preserve gameplay objects, animated flags and invisible audio proxies.
-const CHUNK_PROTECT = /MarshalPosts|StartLight|Flag/i
+const CHUNK_PROTECT = /StartLight|Flag/i
 
 const _bsA = new THREE.Sphere()
 const _boxA = new THREE.Box3()

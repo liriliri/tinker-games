@@ -142,6 +142,21 @@ export class Kit {
     return this
   }
 
+  /** Project the axis-aligned boxes added so far at a uniform scale on all faces. */
+  projectBoxUVs(tileSize: number): this {
+    for (let i = 0, j = 0; i < this.pos.length; i += 3, j += 2) {
+      const x = this.pos[i]
+      const y = this.pos[i + 1]
+      const z = this.pos[i + 2]
+      const nx = this.nrm[i]
+      const ny = this.nrm[i + 1]
+      const nz = this.nrm[i + 2]
+      this.uv[j] = (nx ? -nx * z : nz ? nz * x : x) / tileSize
+      this.uv[j + 1] = (ny ? -ny * z : y) / tileSize
+    }
+    return this
+  }
+
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3))

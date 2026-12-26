@@ -182,6 +182,7 @@ interface EnvironmentParts {
     yaw?: number,
     scale?: number,
     fill?: number,
+    style?: number,
   ): void
   _buildPeople(): THREE.Group
   _buildPitLane(): THREE.Group

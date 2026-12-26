@@ -283,6 +283,16 @@ function resize() {
 const thumbnailCamera = camera.clone()
 const pending = new Set<Loaded>()
 function render(entry: Loaded, view: T.PerspectiveCamera) {
+  // Preserve depth precision on distant models without clipping close inspections.
+  const clearance = view.position.length() - entry.instance.size.length() / 2
+  const near =
+    entry.catalog === 'Models'
+      ? T.MathUtils.clamp(clearance * 0.01, 0.01, 1)
+      : 0.01
+  if (view.near !== near) {
+    view.near = near
+    view.updateProjectionMatrix()
+  }
   entry.instance.prepare?.(renderer)
   const paint = () =>
     view === thumbnailCamera

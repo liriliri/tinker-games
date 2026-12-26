@@ -1,5 +1,5 @@
-import { figureSkeleton, poseChoices } from './skeleton'
-import { spectatorUpperBody } from './spectator'
+import { figureSkeleton, poseChoices, type BodyType } from './skeleton'
+import { figureStyles, spectatorUpperBody } from './spectator'
 import {
   DEFAULT_DETAIL,
   DETAIL_PARAMETERS,
@@ -12,11 +12,44 @@ import { defineProp } from '../../defineModel'
 // The default spectator waves. Other indices retain the track crew poses.
 export const SKIN_TONES = [0xc59a74, 0x9a6a45, 0xe0b491, 0x74492c, 0xb07f55]
 export const FIGURE_POSES = Object.keys(poseChoices).length
+const maleStyles = ['Cap & jacket', 'Short hair & tee'] as const
+const femaleStyles = [
+  'Pink track jacket',
+  'Denim & pleats',
+  'Long hair & jeans',
+  'Long hair & skirt',
+  'Ponytail & jacket',
+] as const
+export const FIGURE_STYLES = [
+  ...maleStyles.map((label) => ({
+    ...figureStyles[label],
+    label,
+    body: 'male' as const,
+  })),
+  ...femaleStyles.map((label) => ({
+    ...figureStyles[label],
+    label,
+    body: 'female' as const,
+  })),
+]
+export const CREW_STYLES = FIGURE_STYLES.flatMap((style, i) =>
+  style.outfit === 'jacket' ? [i] : [],
+)
 export function figureGeometry(
   pose: number,
   compact = false,
   detail: DetailLevel = 'low',
+  styleIndex = 0,
 ): THREE.BufferGeometry {
+  const style = FIGURE_STYLES[styleIndex]
+  const { body } = style
+  const female = body === 'female'
+  const pleats = style.outfit === 'denim'
+  const track = style.outfit === 'track'
+  const open = track || pleats
+  const skirt = style.outfit === 'skirt'
+  const trouser = open ? 0x242e38 : 0x30435b
+  const pants = style.outfit === 'tee' ? 0x998464 : trouser
   const high = detail === 'high'
   const refined = detail !== 'low'
   const density = high ? 3 : refined ? 2 : 1
@@ -47,22 +80,138 @@ export function figureGeometry(
       mask,
     })
   }
-  const rig = figureSkeleton(pose)
+  function build() {
+    const geometry = k.build()
+    if (female) geometry.scale(0.815, 0.88, 0.84)
+    return geometry
+  }
+  const rig = figureSkeleton(pose, body)
   const V = THREE.Vector3
   const position = (bone: THREE.Bone) =>
     new V().setFromMatrixPosition(bone.matrixWorld)
   const hip = position(rig.pelvis),
     neck = position(rig.neck)
+  // Follow both thighs so the hem moves with a stride or bent knees.
+  if (skirt || pleats) {
+    const knees = rig.legs.map((leg) => position(leg.knee))
+    // Drape the hem over each knee separately. The rear panel stays under
+    // the hips when crouching instead of following the kneecaps forward.
+    const count = compact ? 8 : pleats ? (high ? 60 : 36) : 12 * density
+    const waist: THREE.Vector3[] = []
+    const fold: THREE.Vector3[] = []
+    const hem: THREE.Vector3[] = []
+    for (let i = 0; i < count; i++) {
+      const angle = (i * Math.PI * 2) / count
+      const x = Math.sin(angle)
+      const z = Math.cos(angle)
+      const knee = knees[0]
+        .clone()
+        .lerp(knees[1], THREE.MathUtils.smoothstep(x, -0.22, 0.22))
+      if (pleats) {
+        const inset = !compact && i % 3 === 1 ? 0.032 : 0
+        const thigh = knee.clone().sub(hip)
+        waist.push(new V(x * 0.178, hip.y + 0.019, hip.z + z * 0.126))
+        fold.push(
+          new V(
+            x * (0.202 - inset * 0.18),
+            hip.y + thigh.y * 0.14,
+            hip.z + thigh.z * 0.14 + z * 0.14,
+          ),
+        )
+        hem.push(
+          new V(
+            x * (0.267 - inset),
+            hip.y + thigh.y * 0.54 + z * thigh.z * 0.28,
+            hip.z + thigh.z * 0.54 + z * (0.179 - inset),
+          ),
+        )
+        continue
+      }
+      const forward = Math.max(0, knee.z - hip.z)
+      const lift = Math.max(0, knee.y - hip.y + 0.4)
+      waist.push(new V(0.178 * x, hip.y + 0.024, hip.z + 0.129 * z))
+      const bend = THREE.MathUtils.smoothstep(lift, 0.04, 0.29)
+      const front = Math.max(0, z) * bend
+      fold.push(
+        new V(
+          0.234 * x,
+          (hip.y + knee.y) * 0.5 + 0.052 + 0.076 * front,
+          (hip.z + knee.z) * 0.5 + 0.155 * z + 0.13 * front,
+        ),
+      )
+      hem.push(
+        new V(
+          0.267 * x,
+          Math.max(
+            0.045,
+            knee.y + 0.035 + 0.122 * front + Math.min(0, z) * lift * 0.5,
+          ),
+          knee.z +
+            z * (0.168 + Math.max(0, -z) * forward * 0.65) -
+            0.138 * front,
+        ),
+      )
+    }
+    const cloth: THREE.Vector3[] = []
+    for (let i = 0; i < count; i++) {
+      const j = (i + 1) % count
+      cloth.push(hem[i], hem[j], fold[i], fold[i], hem[j], fold[j])
+      cloth.push(fold[i], fold[j], waist[i], waist[i], fold[j], waist[j])
+    }
+    k.triangles(cloth, pleats ? 0x373940 : 0x21314d)
+    if (!compact) k.triangles(cloth.reverse(), 0x141f31)
+    if (!compact && !pleats) {
+      k.loft(
+        [
+          [hip.y, hip.z, 0.194, 0.14],
+          [hip.y + 0.038, hip.z, 0.192, 0.139],
+        ],
+        0x151e30,
+      )
+    }
+  }
   if (compact) {
     for (const leg of rig.legs) {
       const ankle = position(leg.ankle),
         knee = position(leg.knee)
-      limb(ankle.x, ankle, knee, 0.05, 0.063, 0x30435b, 0)
-      limb(knee.x, knee, hip, 0.066, 0.086, 0x30435b, 0)
+      limb(
+        ankle.x,
+        ankle,
+        knee,
+        0.05,
+        0.063,
+        skirt ? 0xffffff : pants,
+        skirt ? MSKIN : 0,
+      )
+      if (!skirt) limb(knee.x, knee, hip, 0.066, 0.086, pants, 0)
     }
-    limb(0, hip, neck, 0.18, 0.22, 0xffffff, MKIT)
+    limb(
+      0,
+      hip,
+      neck,
+      female ? 0.168 : 0.18,
+      female ? 0.165 : 0.22,
+      0xffffff,
+      MKIT,
+    )
     k.box(0.18, 0.26, 0.21, { y: neck.y + 0.17, z: neck.z, mask: MSKIN })
-    return k.build()
+    k.box(0.2, 0.09, 0.23, {
+      y: neck.y + 0.27,
+      z: neck.z,
+      colour: style.hair === 'cap' ? 0x14233b : style.colour,
+    })
+    if (style.hair === 'long' || style.hair === 'ponytail')
+      k.box(
+        style.hair === 'long' ? 0.29 : 0.09,
+        style.hair === 'long' ? 0.42 : 0.33,
+        0.12,
+        {
+          y: neck.y + (style.hair === 'long' ? 0 : 0.07),
+          z: neck.z - (style.hair === 'long' ? 0.136 : 0.11),
+          colour: style.colour,
+        },
+      )
+    return build()
   }
   // Rigid attachments use the bone transform for positions and its rotation for normals.
   function attach(
@@ -79,7 +228,6 @@ export function figureGeometry(
     }
   }
   const navy = 0x182943,
-    denim = 0x30435b,
     red = 0xe51b34,
     white = 0xf6f5f3
   const h = hip.y,
@@ -107,7 +255,13 @@ export function figureGeometry(
     const quad = (t: number, w: number, d: number) =>
       section(knee.clone().addScaledVector(thigh, t), upper, w, d)
     k.loft([calf(0, 0.034, 0.036), calf(0.2, 0.037, 0.041)], white, MSKIN, 3)
-    k.loft([calf(0.17, 0.047, 0.049), calf(0.27, 0.051, 0.055)], 0x21344d, 0, 3)
+    if (!skirt)
+      k.loft(
+        [calf(0.17, 0.047, 0.049), calf(0.27, 0.051, 0.055)],
+        0x21344d,
+        0,
+        3,
+      )
     // Chamfer the kneecap on deep bends to avoid a pointed outer corner.
     const bend = lower - upper
     const cap: Section[] =
@@ -129,16 +283,17 @@ export function figureGeometry(
         : [section(knee, (lower + upper) / 2, 0.061, 0.068)]
     k.loft(
       [
-        calf(0.26, 0.047, 0.051),
+        calf(skirt ? 0.18 : 0.26, 0.047, 0.051),
         calf(0.65, 0.064, 0.068),
         calf(0.8, 0.061, 0.06),
         ...cap,
         quad(0.2, 0.069, 0.075),
-        quad(0.72, 0.084, 0.092),
-        quad(1, 0.087, 0.099),
+        ...(skirt
+          ? [quad(0.32, 0.067, 0.073)]
+          : [quad(0.72, female ? 0.092 : 0.084, 0.092), quad(1, 0.087, 0.099)]),
       ],
-      denim,
-      0,
+      skirt ? white : pants,
+      skirt ? MSKIN : 0,
       3,
     )
     const shoeStart = k.pos.length
@@ -162,7 +317,7 @@ export function figureGeometry(
         [0.075, z + 0.032, 0.055, 0.11, foot(0.032)],
         [0.112, z, 0.047, 0.06, x],
       ],
-      navy,
+      pleats ? 0xebeef4 : open ? 0x17202a : navy,
       0,
       5,
     )
@@ -177,15 +332,39 @@ export function figureGeometry(
         })
     attach(shoeStart, leg.ankle, new V(x, 0.075, z))
   }
-  k.loft(
-    [
-      [h - 0.083, p, 0.154, 0.093],
-      [h + 0.06, p, 0.18, 0.12],
-    ],
-    denim,
-  )
+  if (pleats) {
+    k.loft(
+      [
+        [h - 0.118, p, 0.061, 0.043, -0.226],
+        [h - 0.103, p, 0.077, 0.049, -0.226],
+        [h + 0.02, p, 0.071, 0.044, -0.222],
+      ],
+      0x172430,
+      0,
+      4,
+    )
+    k.box(0.134, 0.045, 0.015, {
+      x: -0.225,
+      y: h - 0.016,
+      z: p + 0.046,
+      colour: 0x344659,
+    })
+  }
+  if (!skirt)
+    k.loft(
+      [
+        [h - 0.083, p, female ? 0.192 : 0.154, female ? 0.108 : 0.093],
+        [
+          h + (open ? 0.009 : 0.06),
+          p,
+          female ? 0.165 : 0.18,
+          open ? 0.11 : 0.12,
+        ],
+      ],
+      pants,
+    )
   const bodyStart = k.pos.length
-  const headStart = spectatorUpperBody(k, detail)
+  const headStart = spectatorUpperBody(k, detail, style, female)
   attach(bodyStart, rig.spine, new V(), headStart)
   attach(headStart, rig.head, rig.neck.position.clone().add(rig.head.position))
   function finger(
@@ -230,6 +409,7 @@ export function figureGeometry(
       radius: number,
       fold = 0,
     ) {
+      if (female) radius *= 0.73
       radial.applyQuaternion(
         new THREE.Quaternion().setFromUnitVectors(axis, normal),
       )
@@ -245,7 +425,9 @@ export function figureGeometry(
       })
     }
     let prev = ring(
-      new V(side * 0.125, -0.065, 0).applyMatrix4(rig.neck.matrixWorld),
+      new V(side * (female ? 0.1 : 0.125), -0.065, 0).applyMatrix4(
+        rig.neck.matrixWorld,
+      ),
       axis,
       0.079,
     )
@@ -265,11 +447,24 @@ export function figureGeometry(
       prev = next
     }
     const cap = axis.clone().add(upper).normalize()
-    band(ring(shoulder, cap, 0.089), red)
+    const casual = style.outfit !== 'jacket' && !open
+    const shoulderColour = open ? white : red
+    const shoulderMask = pleats ? MKIT : 0
+    band(
+      ring(shoulder, cap, 0.089),
+      casual ? white : shoulderColour,
+      casual ? MKIT : shoulderMask,
+    )
     band(
       ring(shoulder.clone().addScaledVector(upper, 0.081), upper, 0.079, 0.022),
-      red,
+      casual ? white : shoulderColour,
+      casual ? MKIT : shoulderMask,
     )
+    if (casual) {
+      const cuff = shoulder.clone().addScaledVector(upper, 0.16)
+      band(ring(cuff, upper, 0.075), white, MKIT)
+      band(ring(cuff, upper, 0.059), white, MKIT)
+    }
     // Round the outside of the elbow without pinching the inside of the fold.
     const angle = upper.angleTo(lower)
     const pivot = new V().crossVectors(upper, lower).normalize()
@@ -288,9 +483,13 @@ export function figureGeometry(
       const top = t <= 0.5
       band(
         ring(center, tangent, 0.065 - 0.004 * t),
-        top ? red : 0xf5f5ff,
-        top ? 0 : MKIT,
+        casual ? white : top && !open ? red : 0xf5f5ff,
+        casual ? MSKIN : top && !open ? 0 : MKIT,
       )
+    }
+    if (casual) {
+      band(ring(wrist, lower, 0.035), white, MSKIN, true)
+      return
     }
     if (high && wrist.distanceTo(elbow) > 0.19) {
       band(
@@ -439,7 +638,7 @@ export function figureGeometry(
       attach(handStart, arm.wrist, new V())
     }
   }
-  return k.build()
+  return build()
 }
 export function figureMaterial() {
   const m = new THREE.MeshStandardMaterial({
@@ -480,21 +679,36 @@ export function figureMaterial() {
   return m
 }
 
-export const figure = defineProp<{ pose?: number; detail?: DetailLevel }>(
-  models.figure,
-  {
+function defineFigure(body: BodyType) {
+  const info = body === 'male' ? models.figure : models.femaleFigure
+  const choices = Object.fromEntries(
+    FIGURE_STYLES.flatMap((style, i) =>
+      style.body === body ? [[style.label, i]] : [],
+    ),
+  )
+  const initial = Object.keys(choices)[0]
+  const resolveStyle = (i?: number) =>
+    i !== undefined && FIGURE_STYLES[i]?.body === body ? i : choices[initial]
+  return defineProp<{
+    pose?: number
+    detail?: DetailLevel
+    style?: number
+  }>(info, {
     parameters: {
       ...DETAIL_PARAMETERS,
+      style: { label: 'Style', initial, choices },
       pose: { label: 'Pose', initial: 'Wave', choices: poseChoices },
     },
-    geometryKey: ({ pose = 0, detail = DEFAULT_DETAIL }) =>
-      `model/figure-${pose}/${detail}`,
+    geometryKey: ({ pose = 0, detail = DEFAULT_DETAIL, style }) =>
+      `model/figure-${pose}-${resolveStyle(style)}/${detail}`,
     materialKey: 'model/figure',
-    build: ({ pose = 0, detail = DEFAULT_DETAIL }) => {
-      const geo = figureGeometry(pose, false, detail)
+    build: ({ pose = 0, detail = DEFAULT_DETAIL, style }) => {
+      const index = resolveStyle(style)
+      const look = FIGURE_STYLES[index]
+      const geo = figureGeometry(pose, false, detail, index)
       const count = geo.attributes.position.count
       for (const [name, color] of [
-        ['aKit', 0x2065bd],
+        ['aKit', 'tint' in look ? look.tint : 0x2065bd],
         ['aSkin', 0xffa675],
       ] as const) {
         const c = new THREE.Color(color)
@@ -509,5 +723,7 @@ export const figure = defineProp<{ pose?: number; detail?: DetailLevel }>(
       return geo
     },
     surface: figureMaterial,
-  },
-)
+  })
+}
+export const figure = defineFigure('male')
+export const femaleFigure = defineFigure('female')

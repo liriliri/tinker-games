@@ -2,6 +2,10 @@ import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { grandstandModuleGeometry } from 'tinker-share/models/environments/trackside/grandstandModule'
 import { debrisFencePostGeometry } from 'tinker-share/models/environments/trackside/debrisFencePost'
+import { marqueeGeometry } from 'tinker-share/models/environments/signage/marquee'
+import { marshalCabinGeometry } from 'tinker-share/models/environments/signage/marshalCabin'
+import { marshalPostGeometry } from 'tinker-share/models/environments/signage/marshalPost'
+import { recoveryCraneGeometry } from 'tinker-share/models/environments/trackside/recoveryCrane'
 import { treeLevels } from './environment/trees'
 import { figureGeometry } from 'tinker-share/models/characters/people'
 
@@ -15,6 +19,12 @@ interface SceneryRule {
 }
 
 const rules: Record<string, SceneryRule> = {
+  MarshalBooths: {
+    cell: 96,
+    shadow: 140,
+    detail: 90,
+    compact: () => marshalPostGeometry('low'),
+  },
   StandModules: {
     cell: 120,
     shadow: 320,
@@ -27,7 +37,10 @@ const rules: Record<string, SceneryRule> = {
     shadow: 75,
     range: 350,
     detail: 90,
-    compact: (name) => figureGeometry(Number(name.split('-')[1]), true),
+    compact: (name) => {
+      const [, pose, style] = name.split('-')
+      return figureGeometry(Number(pose), true, 'low', Number(style))
+    },
   },
   FencePosts: {
     cell: 260,
@@ -43,8 +56,28 @@ const rules: Record<string, SceneryRule> = {
   Understory: { cell: 120, shadow: 75, range: 285 },
   Woodland: { cell: 480, shadow: 0, range: 1550 },
   Bushes: { cell: 320, shadow: 110, range: 560 },
+  'Towers-recoveryCrane': {
+    cell: 120,
+    shadow: 230,
+    detail: 150,
+    compact: () => recoveryCraneGeometry({ detail: 'low' }),
+  },
   Towers: { cell: 420, shadow: 230 },
   Hedgerows: { cell: 500, shadow: 0, range: 780 },
+  'Furniture-marquee': {
+    cell: 96,
+    shadow: 140,
+    range: 650,
+    detail: 90,
+    compact: () => marqueeGeometry({ detail: 'low' }),
+  },
+  'Furniture-cabin': {
+    cell: 96,
+    shadow: 140,
+    range: 650,
+    detail: 90,
+    compact: () => marshalCabinGeometry({ detail: 'low' }),
+  },
   Furniture: { cell: 300, shadow: 140, range: 650 },
   ParkedCars: { cell: 250, shadow: 120, range: 600 },
   Coaches: { cell: 300, shadow: 140, range: 700 },
@@ -59,7 +92,7 @@ export function sceneryRule(mesh: THREE.Mesh): SceneryRule | undefined {
   const [part, kind] = name.split('-')
   if ((part === 'Canopy' || part === 'TreeTrunks') && kind === 'shrub')
     return rules.Understory
-  return rules[part]
+  return rules[name] ?? rules[part]
 }
 
 // Share vertex buffers across cells, but keep colours and lighting in instance order.
@@ -97,10 +130,10 @@ export function sceneryLevels(mesh: THREE.Mesh, rule?: SceneryRule) {
   const low = mesh.geometry
   if (rule !== rules.People)
     return { distances: [rule.detail], geometries: [low, far], level: 0 }
-  const pose = Number(mesh.name.split('-')[1])
+  const [, pose, style] = mesh.name.split('-')
   function detailed(detail: 'high' | 'medium') {
-    const base = assets.geometry(`env/figure-${pose}/${detail}`, () =>
-      figureGeometry(pose, false, detail),
+    const base = assets.geometry(`env/figure-${pose}-${style}/${detail}`, () =>
+      figureGeometry(Number(pose), false, detail, Number(style)),
     )
     return figureCell(base, low)
   }

@@ -24,6 +24,13 @@ function garageShellGeometry(): THREE.BufferGeometry {
   // Leave a narrow joint between neighbouring garage shells.
   const width = GARAGE.width - 0.08
   const pw = (width - GARAGE.openingWidth) / 2
+  // A continuous underside hides the overlapping wall and floor caps at y = 0.
+  const apron = 0.36
+  k.box(width, 0.12, GARAGE.depth + apron, {
+    y: -0.06,
+    z: (apron - GARAGE.depth) / 2,
+    colour: 0x8f959b,
+  })
   for (const sx of [-1, 1]) {
     k.box(pw, GARAGE.eaves, 0.55, {
       x: sx * (GARAGE.openingWidth / 2 + pw / 2),
@@ -78,8 +85,8 @@ function garageShellGeometry(): THREE.BufferGeometry {
       colour: 0xd2d7dc,
     })
     const x = sx * (GARAGE.openingWidth / 2 + pw / 2)
-    k.box(pw - 0.04, 0.62, 0.74, { x, y: 0.31, z: -0.18, colour: 0x8f959b })
-    k.box(pw - 0.04, 0.1, 0.76, { x, y: 0.67, z: -0.18, colour: 0x767c82 })
+    k.box(pw - 0.04, 0.62, 0.7, { x, y: 0.31, z: -0.16, colour: 0x8f959b })
+    k.box(pw - 0.04, 0.1, 0.7, { x, y: 0.67, z: -0.15, colour: 0x767c82 })
   }
   k.box(width - 0.04, 0.16, 0.62, {
     y: GARAGE.eaves - 0.1,
@@ -91,16 +98,11 @@ function garageShellGeometry(): THREE.BufferGeometry {
     z: -GARAGE.depth + 0.175,
     colour: 0xd6dae0,
   })
+  // Drop the shutter housing below both the lintel and the bay ceiling.
   k.box(GARAGE.openingWidth - 0.04, 0.6, 0.55, {
-    y: GARAGE.openingHeight + 0.3,
+    y: GARAGE.openingHeight + 0.3 - 0.04,
     z: -0.34,
     colour: 0x2b3036,
-  })
-  k.cyl(0.27, GARAGE.openingWidth - 0.3, 8, {
-    y: GARAGE.openingHeight + 0.34,
-    z: -0.72,
-    rz: Math.PI / 2,
-    colour: 0x5a6067,
   })
   k.box(width, 0.34, GARAGE.depth + 0.55, {
     y: GARAGE.eaves + 0.17,
@@ -112,8 +114,8 @@ function garageShellGeometry(): THREE.BufferGeometry {
     z: 0.3,
     colour: 0x969ca2,
   })
-  k.box(width - 0.06, 1.58, 0.26, {
-    y: GARAGE.eaves + 0.79,
+  k.box(width - 0.06, 1.54, 0.26, {
+    y: GARAGE.eaves + 0.81,
     z: 0.13,
     colour: 0xc4cad0,
   })
@@ -124,7 +126,9 @@ function garageShellGeometry(): THREE.BufferGeometry {
     z: uz,
     colour: 0xdadfe4,
   })
-  k.box(width - 1.0, 1.55, 0.22, {
+  // End the glazing inside the outer mullions, clear of the head and sill ends.
+  const glazingWidth = width - 1.2
+  k.box(glazingWidth, 1.55, 0.22, {
     y: GARAGE.eaves + 2.05,
     z: uz + ud / 2 + 0.1,
     colour: 0x39444d,
@@ -146,7 +150,7 @@ function garageShellGeometry(): THREE.BufferGeometry {
     colour: 0xd0d5da,
   }) // cill
   for (let i = 0; i < 12; i++) {
-    const x = -(width - 1.2) / 2 + i * ((width - 1.2) / 11)
+    const x = -glazingWidth / 2 + i * (glazingWidth / 11)
     k.box(0.13, 1.38, 0.3, {
       x,
       y: GARAGE.eaves + 2.05,
@@ -154,12 +158,12 @@ function garageShellGeometry(): THREE.BufferGeometry {
       colour: 0xdbe0e5,
     })
   }
-  k.box(width - 1.2, 0.09, 0.27, {
+  k.box(glazingWidth, 0.09, 0.27, {
     y: GARAGE.eaves + 2.52,
     z: gz,
     colour: 0xb9c1c8,
   })
-  k.box(width - 1.2, 0.34, 0.26, {
+  k.box(glazingWidth, 0.34, 0.26, {
     y: GARAGE.eaves + 2.66,
     z: gz - 0.02,
     colour: 0x6d7d8c,
@@ -177,6 +181,15 @@ function garageShellGeometry(): THREE.BufferGeometry {
       colour: 0xb0b7bd,
     })
   }
+  k.projectBoxUVs(12)
+
+  // Add the roller after projection to preserve its cylindrical mapping.
+  k.cyl(0.27, GARAGE.openingWidth - 0.3, 8, {
+    y: GARAGE.openingHeight + 0.34,
+    z: -0.72,
+    rz: Math.PI / 2,
+    colour: 0x5a6067,
+  })
   return k.build()
 }
 

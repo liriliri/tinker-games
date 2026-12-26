@@ -100,8 +100,6 @@ export const poseChoices = Object.fromEntries(
 )
 const stances = Object.values(poses)
 const rad = Math.PI / 180
-const shin = 0.416,
-  thigh = 0.431
 const axis = new Vector3(1, 0, 0)
 function joint(parent: Bone, offset: Vector3) {
   const bone = new Bone()
@@ -111,15 +109,24 @@ function joint(parent: Bone, offset: Vector3) {
 }
 
 // Detail levels share a fixed pose. Mesh builders only read the joint transforms.
-const rigs: ReturnType<typeof buildSkeleton>[] = []
-export function figureSkeleton(index: number) {
-  return (rigs[index] ??= buildSkeleton(index))
+export type BodyType = 'male' | 'female'
+const rigs: Record<BodyType, ReturnType<typeof buildSkeleton>[]> = {
+  male: [],
+  female: [],
+}
+export function figureSkeleton(index: number, body: BodyType) {
+  return (rigs[body][index] ??= buildSkeleton(index, body === 'female'))
 }
 
-function buildSkeleton(index: number) {
+function buildSkeleton(index: number, female: boolean) {
   const stance = stances[index]
+  // Lengthen both links before solving the knees, keeping the feet planted.
+  const shin = female ? 0.497 : 0.416
+  const thigh = female ? 0.515 : 0.431
+  const lift =
+    (shin + thigh - (0.416 + 0.431)) * (stance.height / standing.height)
   const pelvis = new Bone()
-  pelvis.position.set(0, stance.height, stance.depth)
+  pelvis.position.set(0, stance.height + lift, stance.depth)
   const spine = joint(pelvis, new Vector3())
   spine.rotation.x = stance.lean * rad
   const neck = joint(spine, new Vector3(0, 0.58, -0.02))
@@ -128,9 +135,9 @@ function buildSkeleton(index: number) {
   head.rotation.x = -spine.rotation.x * 0.76
   function leg(side: number) {
     const heel = side > 0 ? (stance.heel ?? 0) * rad : 0
-    const hip = joint(pelvis, new Vector3(side * 0.09, 0, 0))
+    const hip = joint(pelvis, new Vector3(side * (female ? 0.103 : 0.09), 0, 0))
     const target = new Vector3(
-      side * 0.103,
+      side * (female ? 0.093 : 0.103),
       0.075 * Math.cos(heel) + 0.202 * Math.sin(heel),
       stance.feet[side > 0 ? 1 : 0],
     )
@@ -157,7 +164,7 @@ function buildSkeleton(index: number) {
     const shoulder = joint(
       neck,
       new Vector3(
-        side * 0.181,
+        side * (female ? 0.149 : 0.181),
         index === poseChoices['Arms raised'] ? -0.049 : -0.093,
         0,
       ),
@@ -171,8 +178,8 @@ function buildSkeleton(index: number) {
       offset.applyAxisAngle(axis, -(angle + stance.lean) * rad)
       return joint(parent, offset.multiplyScalar(length))
     }
-    const elbow = link(shoulder, a, out, 0.245)
-    const wrist = link(elbow, b, inward, 0.254)
+    const elbow = link(shoulder, a, out, female ? 0.259 : 0.245)
+    const wrist = link(elbow, b, inward, female ? 0.266 : 0.254)
     if (index !== poseChoices.Wave) {
       wrist.quaternion.setFromUnitVectors(
         new Vector3(0, -1, 0),

@@ -26,6 +26,7 @@ import {
 
 import {
   type CrowdSeat,
+  type PersonPlacement,
   type FlagPlacement,
   type StandPlacement,
   STAND_BACK,
@@ -41,7 +42,8 @@ import {
 import { UP } from '../circuit/layout'
 
 import {
-  FIGURE_POSES,
+  CREW_STYLES,
+  FIGURE_STYLES,
   SKIN_TONES,
   figureGeometry,
   figureMaterial,
@@ -378,6 +380,7 @@ export const standsPart = {
       }
     }
 
+    const looks = makeRng(hashSeed('trackside-looks'))
     const tracksidePoses = [0, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13]
     const tracksideKits = [
       0xd93829, 0x2c5aa0, 0x2f7d4a, 0xe8b923, 0x6b4c9a, 0xd8dade, 0x4b5563,
@@ -403,7 +406,8 @@ export const standsPart = {
         const q = this._faceTrack(sm, side, new THREE.Quaternion())
         const pose = tracksidePoses[Math.floor(rng() * tracksidePoses.length)]
         const kit = tracksideKits[Math.floor(rng() * tracksideKits.length)]
-        this._person(_v, q, kit, pose, (rng() - 0.5) * 0.65, 1.0, 0)
+        const style = Math.floor(looks() * FIGURE_STYLES.length)
+        this._person(_v, q, kit, pose, (rng() - 0.5) * 0.65, 1, 0, style)
         if (rng() < 0.08) vergeFlags.push({ p: _v.clone(), q, cell: k % 4 })
       }
     }
@@ -515,8 +519,10 @@ export const standsPart = {
     yaw = 0,
     scale = 1,
     fill = 0,
+    style = CREW_STYLES[this._people.length % CREW_STYLES.length],
   ): void {
     this._people.push({
+      style,
       p: p.clone(),
       q,
       kit,
@@ -531,16 +537,22 @@ export const standsPart = {
     group.name = 'People'
     const mat = assets.material('env/figureMat', figureMaterial)
     const rng = makeRng(hashSeed('people'))
-    for (let pose = 0; pose < FIGURE_POSES; pose++) {
-      const list = this._people.filter((f) => f.pose === pose)
-      if (!list.length) continue
-      const geo = assets.geometry(`env/figure-${pose}`, () =>
-        figureGeometry(pose),
+    const groups = new Map<string, PersonPlacement[]>()
+    for (const person of this._people) {
+      const key = `${person.pose}-${person.style}`
+      const list = groups.get(key)
+      if (list) list.push(person)
+      else groups.set(key, [person])
+    }
+    for (const [key, list] of groups) {
+      const { pose, style } = list[0]
+      const geo = assets.geometry(`env/figure-${key}`, () =>
+        figureGeometry(pose, false, 'low', style),
       )
       const inst = new THREE.InstancedMesh(geo, mat, list.length)
       inst.castShadow = true
       inst.receiveShadow = true
-      inst.name = `People-${pose}`
+      inst.name = `People-${key}`
       const kit = new Float32Array(list.length * 3)
       const skin = new Float32Array(list.length * 3)
       const fill = new Float32Array(list.length)
@@ -551,7 +563,8 @@ export const standsPart = {
         _qb.copy(f.q).multiply(_q.setFromAxisAngle(UP, f.yaw))
         _m.compose(f.p, _qb, _v.set(sc, sc, sc))
         inst.setMatrixAt(i, _m)
-        _col.setHex(f.kit, THREE.SRGBColorSpace)
+        const look = FIGURE_STYLES[style]
+        _col.setHex('tint' in look ? look.tint : f.kit, THREE.SRGBColorSpace)
         kit[i * 3] = _col.r
         kit[i * 3 + 1] = _col.g
         kit[i * 3 + 2] = _col.b

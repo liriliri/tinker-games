@@ -7,9 +7,16 @@ import { defineProp } from '../../defineModel'
 import { concreteMaps } from '../../../lib/models/surfaces'
 
 export function pitWallGeometry(): THREE.BufferGeometry {
-  return new Kit(0.5)
-    .box(6.1, 1.06, 0.44, { y: 0.53, colour: 0xe4e7ea })
-    .box(6.1, 0.13, 0.54, { y: 1.11, colour: 0xbfc4c9 })
+  const width = 6.1
+  const bodyHeight = 1.045
+  const capHeight = 0.13
+  return new Kit()
+    .box(width, bodyHeight, 0.44, { y: bodyHeight / 2, colour: 0xe4e7ea })
+    .box(width, capHeight, 0.54, {
+      y: bodyHeight + capHeight / 2,
+      colour: 0xbfc4c9,
+    })
+    .projectBoxUVs(width)
     .build()
 }
 

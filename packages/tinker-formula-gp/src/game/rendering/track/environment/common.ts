@@ -210,6 +210,7 @@ export interface CrowdSeat extends FlagPlacement {
 }
 
 export interface PersonPlacement {
+  style: number
   p: THREE.Vector3
   q: THREE.Quaternion
   kit: number

@@ -125,21 +125,32 @@ function create(options: CrowdOptions = {}): THREE.CanvasTexture<Canvas2D> {
         x.arc(rhX, rhY, cell * 0.055, 0, Math.PI * 2)
         x.fill()
 
-        // Head, face tint, and optional baseball cap brim.
+        // Head and optional baseball cap brim.
         x.fillStyle = skin
         x.beginPath()
         x.arc(headX, headY, cell * 0.145, 0, Math.PI * 2)
         x.fill()
-        x.fillStyle = 'rgba(20,24,30,0.38)'
-        x.fillRect(headX - cell * 0.09, headY - cell * 0.04, cell * 0.18, cell * 0.032)
 
         const hasCap = rng() < 0.45
-        x.fillStyle = hasCap ? accent : rng() < 0.5 ? shirt : '#2a2f38'
+        const hair = rng.pick(['#251c1a', '#53362d', '#935834', '#c59a64'])
+        x.fillStyle = hasCap ? accent : hair
         x.beginPath()
         x.arc(headX, oy + cell * 0.28, cell * 0.15, Math.PI, Math.PI * 2)
         x.fill()
         if (hasCap) {
           x.fillRect(headX - cell * 0.15, oy + cell * 0.24, cell * 0.33, cell * 0.045)
+        }
+
+        if (!hasCap && rng() < 0.5) {
+          x.strokeStyle = hair
+          x.lineWidth = cell * 0.063
+          for (const side of [-1, 1]) {
+            x.beginPath()
+            x.moveTo(headX + side * cell * 0.113, headY - cell * 0.06)
+            x.lineTo(headX + side * cell * 0.14, headY + cell * 0.09)
+            x.lineTo(headX + side * cell * 0.16, headY + cell * 0.22)
+            x.stroke()
+          }
         }
 
         // Translucent rain poncho (~16%), directly inspired by f1-rain-race.

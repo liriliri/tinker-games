@@ -700,17 +700,37 @@ async function program(entry: Entry) {
     /}\s*$/,
     '\n#include <colorspace_fragment>\n}',
   )
-  const sea = entry.id === 'sea'
-  const seaMaps = sea
-    ? (await import('../shaders/water/sea')).createSeaMaps(
-        import('../textures/masks/seaDetail').then(({ seaDetail }) =>
-          seaDetail.create(),
-        ),
-      )
-    : undefined
-  const size = sea ? 20 : 5
   uSunDir.value.set(-0.48, 0.86, -0.25).normalize()
   const uTime = uniform(0)
+  if (entry.id === 'sea') {
+    const { createSeaMaps } = await import('../shaders/water/sea')
+    const seaMaps = createSeaMaps(
+      import('../textures/masks/seaDetail').then(({ seaDetail }) =>
+        seaDetail.create(),
+      ),
+    )
+    const size = 28
+    // Keep the entire sample offshore, including the centre of the plane.
+    mat.uniforms = {
+      ...seaMaps.uniforms,
+      uTime,
+      uSunDir,
+      uQuayHalf: uniform(0),
+      uCornerR: uniform(0),
+      uShore: uniform(-size),
+      uSeaSize: uniform(size),
+      uBeachSnow: uniform(0),
+      uSandMap: uniform(null),
+      uSandRepeat: uniform(new T.Vector2()),
+    }
+    return sample(
+      new T.Mesh(horizontal(size, 144), mat),
+      () => seaMaps.dispose(),
+      (t) => (uTime.value = t),
+    )
+  }
+
+  const size = 5
   const uEye = uniform(new T.Vector3())
   const water = new T.Mesh(horizontal(size, 144), mat)
   water.onBeforeRender = (_renderer, _scene, camera) =>
@@ -722,28 +742,15 @@ async function program(entry: Entry) {
     uTime,
     uSunDir,
     uEye,
-    ...(sea
-      ? {
-          ...seaMaps?.uniforms,
-          uQuayHalf: uniform(2),
-          uCornerR: uniform(1),
-          uShore: uniform(0.2),
-          uSeaSize: uniform(size),
-          uBeachSnow: uniform(0),
-          uSandMap: uniform(maps.map),
-          uSandRepeat: uniform(new T.Vector2(4, 4)),
-        }
-      : {
-          uRiverCut: uniform(1),
-          uRiverMask: uniform(mask),
-          uMaskScale: uniform(1 / size),
-        }),
+    uRiverCut: uniform(1),
+    uRiverMask: uniform(mask),
+    uMaskScale: uniform(1 / size),
   }
   const bed = new T.Mesh(
     horizontal(size),
     new T.MeshBasicMaterial({
       map: maps.map,
-      color: sea ? 0xffdaa0 : 0x185679,
+      color: 0x185679,
     }),
   )
   bed.position.y = -0.04
@@ -751,7 +758,6 @@ async function program(entry: Entry) {
     new T.Group().add(bed, water),
     () => {
       mask.dispose()
-      seaMaps?.dispose()
       rock.dispose(maps)
     },
     (t) => (uTime.value = t),

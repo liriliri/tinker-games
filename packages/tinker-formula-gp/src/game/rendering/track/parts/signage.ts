@@ -175,7 +175,7 @@ export const signagePart = {
     group.name = 'MarshalPosts'
     const foundations = new Foundations()
 
-    const postGeo = assets.geometry('env/marshal', marshalPostGeometry)
+    const postGeo = assets.geometry('env/marshal/high', marshalPostGeometry)
     const mat = assets.material('env/marshalMat', marshalPostMaterial)
 
     const count = Math.max(14, Math.floor(c.length / 165))
@@ -221,9 +221,14 @@ export const signagePart = {
       castShadow: true,
       receiveShadow: true,
     })
+    inst.name = 'MarshalBooths'
     group.add(inst)
-    if (flags.length)
-      group.add(this._flagField(flags, 1.15, 0.75, 1.88, 3.47, 2, 0.3))
+    if (flags.length) {
+      // Preserve instance order for the sector flag updates in RaceSession.
+      const field = this._flagField(flags, 1.15, 0.75, 1.88, 3.47, 2, 0.3)
+      field.name = 'MarshalFlags'
+      group.add(field)
+    }
     foundations.attach(group)
     return group
   },
@@ -353,7 +358,10 @@ export const signagePart = {
     }
 
     // Trackside recovery cranes stationed outside high-speed zones (inspired by f1-rain-race).
-    const craneGeo = assets.geometry('env/recoveryCrane', recoveryCraneGeometry)
+    const craneGeo = assets.geometry(
+      'env/recoveryCrane/high',
+      recoveryCraneGeometry,
+    )
     const craneMat = assets.material(
       'env/recoveryCraneMat',
       recoveryCraneMaterial,
@@ -390,9 +398,9 @@ export const signagePart = {
     if (this.circuit.track?.street) return group
     const rng = makeRng(hashSeed('furniture'))
 
-    const cabin = assets.geometry('env/cabin', marshalCabinGeometry)
+    const cabin = assets.geometry('env/cabin/high', marshalCabinGeometry)
 
-    const marquee = assets.geometry('env/marquee', marqueeGeometry)
+    const marquee = assets.geometry('env/marquee/high', marqueeGeometry)
 
     const stack = assets.geometry('env/sparetyres', spareTyresGeometry)
 
