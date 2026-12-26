@@ -520,6 +520,36 @@ async function program(entry: Entry) {
           .normalize(),
     )
   }
+  if (entry.id === 'mountain-ring') {
+    mat.side = T.DoubleSide
+    mat.transparent = true
+    mat.vertexShader = `
+      varying vec3 vDir;
+      void main() {
+        vec2 uv = position.xy / vec2(3.4, 1.2) + 0.5;
+        float az = (uv.x - 0.5) * 1.9;
+        float y = mix(-0.02, 0.25, uv.y);
+        float r = sqrt(max(0.0, 1.0 - y * y));
+        vDir = vec3(sin(az) * r, y, -cos(az) * r);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `
+    mat.uniforms = {
+      uSunDir,
+      uHorizonColor: uniform(new T.Color(0x6e849e)),
+      uHazeAmount: uniform(0.78),
+      uSeed: uniform(7.0),
+      uElevationScale: uniform(1.0),
+    }
+    return sample(
+      new T.Mesh(new T.PlaneGeometry(3.4, 1.2), mat),
+      undefined,
+      (t) =>
+        uSunDir.value
+          .set(Math.sin(t * 0.25 - 0.55), 0.34, Math.cos(t * 0.25 - 0.55))
+          .normalize(),
+    )
+  }
   if (entry.category !== 'water')
     throw new Error('Missing preview for ' + entry.id)
   // Both water programs output linear color for the game's postprocessing pass.

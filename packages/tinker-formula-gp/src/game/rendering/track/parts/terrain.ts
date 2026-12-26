@@ -554,21 +554,17 @@ export const terrainPart = {
     return { y, d: d + Math.hypot(ex, ez) }
   },
   _relief(this: Environment, x: number, z: number): number {
-    const far = clamp(
-      (Math.hypot(x - this.centre.x, z - this.centre.z) - this.radius * 0.85) /
-        950,
-      0,
-      1,
-    )
+    const dist = Math.hypot(x - this.centre.x, z - this.centre.z)
     const u1 = (((x * 0.00055 + 8) % 1) + 1) % 1,
       v1 = (((z * 0.00055 + 3) % 1) + 1) % 1
     const u2 = (((x * 0.0019 + 2) % 1) + 1) % 1,
       v2 = (((z * 0.0019 + 5) % 1) + 1) % 1
     const broad = seamlessFbm(u1, v1, { freq: 4, octaves: 4, seed: 555 }) - 0.5
     const ridge = ridged(u2, v2, { freq: 5, octaves: 4, seed: 217 })
-    return (
-      broad * (24 + 240 * far * far) + ridge * (7 + 60 * far * far) - far * 5
-    )
+    // Gentle enclosing valley bowl: rises modestly above the circuit to seat
+    // mid-ring trees and buildings without blocking the distant mountain skyline.
+    const bowl = smoothstep(this.radius * 0.78, this.radius * 1.55, dist)
+    return broad * (8 + 8 * bowl) + ridge * (2 + 3 * bowl) + bowl * 12
   },
   terrainHeightAt(this: Environment, x: number, z: number): number {
     if (this.terrain) return sampleTerrainHeight(this.terrain, x, z)

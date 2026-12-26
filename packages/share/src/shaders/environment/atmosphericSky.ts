@@ -77,6 +77,7 @@ interface SkyUniforms {
   uCirrusOpacity: Uniform<number>
   uCirrusGain: Uniform<number>
   uDitherFrame: Uniform<number>
+  uDisableDither: Uniform<number>
   uNight: Uniform<number>
   uMoonDir: Uniform<THREE.Vector3>
   uMoonIntensity: Uniform<number>
@@ -187,6 +188,7 @@ export class Sky {
       uCirrusGain: { value: opts.cirrusGain ?? 0.2 },
 
       uDitherFrame: { value: 0 },
+      uDisableDither: { value: 0 },
 
       uNight: { value: 0 },
       uMoonDir: { value: new THREE.Vector3(-0.4, 0.6, 0.7).normalize() },

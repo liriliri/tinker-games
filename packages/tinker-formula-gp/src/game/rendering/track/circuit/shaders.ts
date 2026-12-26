@@ -19,11 +19,17 @@ uniform float uDetailScale;
 uniform vec3 uTint;
 uniform vec3 uMeanAlbedo;
 uniform vec2 uRepave;
+uniform float uWetness;
+uniform float uRainTime;
+uniform float uReflStrength;
+uniform mat4 uReflMatrix;
+uniform sampler2D uReflection;
 varying vec4 vWear;
 varying vec3 vWorld;
 vec3 apexNrmTexel = vec3( 0.5, 0.5, 1.0 );
 float apexRough = 1.0;
 float apexAO = 1.0;
+float apexPuddle = 0.0;
 
 float apexHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 vec2 apexHash2( vec2 p ) {
@@ -40,6 +46,27 @@ float apexNoise( vec2 p ) {
 float apexFbm( vec2 p ) {
   return apexNoise( p ) * 0.55 + apexNoise( p * 2.17 + 4.7 ) * 0.28
        + apexNoise( p * 4.73 + 11.3 ) * 0.17;
+}
+
+vec2 apexRainRipples( vec2 p, float t ) {
+  vec2 cell = floor( p );
+  vec2 local = fract( p );
+  vec2 grad = vec2( 0.0 );
+  for ( int y = -1; y <= 1; y ++ ) {
+    for ( int x = -1; x <= 1; x ++ ) {
+      vec2 nb = cell + vec2( float( x ), float( y ) );
+      vec2 h = apexHash2( nb );
+      float phase = fract( t * ( 0.9 + 0.65 * h.x ) + h.y * 7.3 );
+      vec2 center = vec2( float( x ), float( y ) ) + 0.2 + 0.6 * apexHash2( nb + 19.7 );
+      vec2 d = local - center;
+      float r = length( d );
+      float ring = phase * 0.42;
+      float w = ( r - ring ) * 40.0;
+      float env = exp( -w * w ) * ( 1.0 - phase ) * smoothstep( 0.0, 0.05, phase );
+      grad += ( d / max( r, 0.001 ) ) * ( -w * env );
+    }
+  }
+  return grad;
 }
 
 // Hex stochastic tiling: three triangular-lattice taps of one tile, each
@@ -325,6 +352,34 @@ apexNrmTexel.xy = mix( apexNrmTexel.xy, vec2( 0.5 ), skid * 0.5 );
 vec2 apexFoot = fwidth( vWorld.xz );
 apexRough = clamp( apexRough + clamp( length( apexFoot ) * 1.6, 0.0, 0.32 ), 0.0, 1.0 );
 
+// Wet asphalt & subtle drainage film (anisotropic along track direction, no polka-dot blobs).
+if ( uWetness > 0.001 ) {
+  // Real F1 tarmac pools along longitudinal ruts and outer edges, not circular blobs.
+  float edgeDrain = smoothstep( 1.8, 6.2, abs( latM ) );
+  float streak = apexFbm( vec2( latM * 0.52, sM * 0.028 ) ) * 0.65
+               + apexNoise( vec2( latM * 1.15, sM * 0.095 ) + 13.7 ) * 0.35;
+  float film = clamp( streak * 0.72 + edgeDrain * 0.38 + ( det.b - 0.5 ) * 0.16 - lCore * 0.24, 0.0, 1.0 );
+  apexPuddle = smoothstep( 0.56, 0.84, film ) * uWetness;
+
+  // Rich dark soaked asphalt; keep aggregate grain readable through the thin water film.
+  sampledDiffuseColor.rgb *= mix( 1.0, 0.68, uWetness );
+  sampledDiffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.94, 0.97, 1.02 ), uWetness );
+  float dampRough = clamp( 0.28 + ( apexRough - 0.35 ) * 0.45, 0.28, 0.56 );
+  float wetRough = mix( dampRough, 0.17, apexPuddle );
+  apexRough = mix( apexRough, wetRough, uWetness );
+  apexNrmTexel.xy = mix( apexNrmTexel.xy, vec2( 0.5 ), uWetness * 0.14 + apexPuddle * 0.42 );
+
+  float camDist = length( vWorld - cameraPosition );
+  float detailFade = 1.0 - smoothstep( 14.0, 46.0, camDist );
+  float rippleAmt = detailFade * apexPuddle;
+  if ( rippleAmt > 0.01 ) {
+    vec2 rip = apexRainRipples( vWorld.xz * 3.1, uRainTime ) * 0.026 * rippleAmt;
+    apexNrmTexel.xy = clamp( apexNrmTexel.xy + rip, 0.0, 1.0 );
+  }
+  // Distant unresolved rain dimples gently broaden the specular lobe.
+  apexRough = clamp( apexRough + ( 1.0 - detailFade ) * 0.07 * uWetness, 0.11, 0.78 );
+}
+
 sampledDiffuseColor.rgb *= uTint;
 diffuseColor *= sampledDiffuseColor;
 `
@@ -337,10 +392,62 @@ mapN.xy *= normalScale;
 normal = normalize( tbn * mapN );
 `
 export const ASPHALT_FRAG_AO = `
-float ambientOcclusion = ( apexAO - 1.0 ) * aoMapIntensity + 1.0;
+float ambientOcclusion = mix( ( apexAO - 1.0 ) * aoMapIntensity + 1.0, 1.0, apexPuddle * 0.35 );
 reflectedLight.indirectDiffuse *= ambientOcclusion;
 #if defined( USE_ENVMAP ) && defined( STANDARD )
   float dotNV = saturate( dot( geometryNormal, geometryViewDir ) );
   reflectedLight.indirectSpecular *= computeSpecularOcclusion( dotNV, ambientOcclusion, material.roughness );
 #endif
+`
+
+// Planar reflection of cars, barriers, grandstands and sky smeared vertically
+// along the wet asphalt (inspired by f1-rain-race asphalt.js).
+export const ASPHALT_FRAG_REFLECTION = `
+if ( uWetness > 0.001 && uReflStrength > 0.001 ) {
+  vec4 reflClip = uReflMatrix * vec4( vWorld, 1.0 );
+  if ( reflClip.w > 0.05 ) {
+    vec2 reflUV = reflClip.xy / reflClip.w * 0.5 + 0.5;
+    vec2 nrmSlope = ( apexNrmTexel.xy - 0.5 );
+    float distToCam = length( vWorld - cameraPosition );
+    float wetCalm = clamp( 1.0 - apexPuddle * 0.55, 0.25, 1.0 );
+    reflUV += nrmSlope * vec2( 0.022, 0.052 ) * wetCalm;
+
+    float border = min( min( reflUV.x, 1.0 - reflUV.x ), min( reflUV.y, 1.0 - reflUV.y ) );
+    float edgeMask = smoothstep( 0.0, 0.045, border );
+    float distFade = 1.0 - smoothstep( 90.0, 240.0, distToCam );
+    if ( edgeMask > 0.002 && distFade > 0.002 ) {
+      float blur = mix( 1.05, 0.32, apexPuddle );
+      float baseMip = mix( 2.2, 0.45, apexPuddle );
+      vec3 reflCol = vec3( 0.0 );
+      float wSum = 0.0;
+      for ( int i = -4; i <= 4; i ++ ) {
+        float fi = float( i );
+        float w = 5.0 - abs( fi );
+        // Anisotropic vertical smear along the tarmac toward the camera.
+        vec2 off = vec2( 0.0012 * fi, 0.011 * fi ) * blur;
+        vec2 sampleUV = clamp( reflUV + off, vec2( 0.002 ), vec2( 0.998 ) );
+        reflCol += textureLod( uReflection, sampleUV, baseMip + abs( fi ) * 0.32 * blur ).rgb * w;
+        wSum += w;
+      }
+      reflCol /= wSum;
+      // Guard against NaN/Inf from the HalfFloat mip chain (which bloom expands into black blotches).
+      if ( !( reflCol.r >= 0.0 && reflCol.g >= 0.0 && reflCol.b >= 0.0 ) ) {
+        reflCol = vec3( 0.0 );
+      }
+      reflCol = clamp( reflCol, vec3( 0.0 ), vec3( 12.0 ) );
+      // Soft-roll HDR spikes so bright sky breaks or painted lines don't blow out on wet tarmac.
+      reflCol = reflCol / ( vec3( 1.0 ) + reflCol * 0.85 ) * 0.78;
+
+      vec3 viewDir = normalize( cameraPosition - vWorld );
+      float ndv = clamp( viewDir.y, 0.0, 1.0 );
+      float skim = clamp( 1.0 - ndv + nrmSlope.y * 0.14, 0.0, 1.0 );
+      float skim2 = skim * skim;
+      float fresnel = 0.0204 + 0.9796 * skim2 * skim2 * skim;
+      float filmCoat = mix( 0.38, 0.88, apexPuddle ) * uWetness;
+      float reflMask = clamp( fresnel * filmCoat * edgeMask * distFade * uReflStrength, 0.0, 0.56 );
+      outgoingLight = mix( outgoingLight, reflCol, reflMask );
+    }
+  }
+}
+#include <opaque_fragment>
 `

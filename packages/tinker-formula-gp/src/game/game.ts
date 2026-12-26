@@ -20,6 +20,13 @@ import { Input } from '../lib/input'
 import { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
 import { installAerialPerspective } from 'tinker-share/shaders/environment/aerialFog'
 import { Lighting } from './rendering/lighting'
+import { SkyPanorama } from './rendering/skyPanorama'
+import { MountainPanorama } from './rendering/mountainPanorama'
+import {
+  DEFAULT_WEATHER_ID,
+  WeatherController,
+  type WeatherId,
+} from './rendering/weather'
 import { PostFX } from './rendering/postfx'
 import { Circuit } from './rendering/track/circuit'
 import {
@@ -84,6 +91,19 @@ const BODY_SHADOW_LOD: Record<string, number> = {
 
 /** Metres past which nothing needs to cast. Must clear the CSM's last cascade box (~424 m reach plus headroom); the ladder is anchored to the CAMERA. */
 const SHADOW_CAST_RANGE = 620
+
+/** Front/side-first CubeCamera update order for time-sliced local car reflections. */
+const CAR_CUBE_FACE_ORDER = [4, 0, 5, 1, 2, 3] as const
+const CAR_CUBE_KEYS = [
+  'paint',
+  'paintSecondary',
+  'accent',
+  'carbon',
+  'metal',
+  'darkMetal',
+  'titanium',
+  'decal',
+] as const
 
 interface LODEntry {
   obj: THREE.Object3D
@@ -676,7 +696,10 @@ export class Engine {
   fog: THREE.FogExp2 | null
 
   sky!: Sky
+  skyPanorama!: SkyPanorama
+  mountainPanorama!: MountainPanorama
   lighting!: Lighting
+  weather!: WeatherController
   postfx!: PostFX
 
   circuit!: Circuit
@@ -703,6 +726,13 @@ export class Engine {
   private selectedLivery = 0
   private mirrorTarget?: THREE.WebGLRenderTarget
   private readonly mirrorCamera = new THREE.PerspectiveCamera(18, 6, 0.4, 1500)
+  private carCubeRT?: THREE.WebGLCubeRenderTarget
+  private carCubeCam?: THREE.CubeCamera
+  private carCubeFace = 0
+  private carCubeSettled = 0
+  private carCubeLastS = -999
+  private carCubeWeather = ''
+  private carCubeModel?: CarModel
   private readonly hudRows: SessionRaceSnapshot['standings'] = []
   private readonly hudDots: CarDot[] = []
   readonly lifetime = new AbortController()
@@ -793,9 +823,11 @@ export class Engine {
     this.camera.position.set(0, 3, 10)
 
     await this.ui.loadingStep('loadingLighting')
+    const defaultTimeOfDay = this.opts.timeOfDay ?? 15.2
     this.sky = new Sky({
-      timeOfDay: this.opts.timeOfDay ?? 15.2,
+      timeOfDay: defaultTimeOfDay,
       northOffset: 118,
+      cloudSeed: Math.floor(Math.random() * 1_000_000),
       cloudCoverage: 0.4,
       cloudThickness: 2350,
       cloudDensity: 0.8,
@@ -804,13 +836,45 @@ export class Engine {
       cirrusAmount: 0.24,
       cirrusOpacity: 0.26,
     })
+    // Offset cloud drift so every race gets a fresh sky layout.
+    this.sky.time = Math.random() * 18000
+    this.sky.update(0)
     this.sky.mesh.userData.excludeFromGBuffer = true
+    const useLiveSky =
+      new URLSearchParams(location.search).get('livesky') === '1'
+    this.sky.mesh.visible = useLiveSky
     this.scene.add(this.sky.mesh)
+    this.skyPanorama = new SkyPanorama(this.sky)
+    this.skyPanorama.mesh.visible = !useLiveSky
+    this.scene.add(this.skyPanorama.mesh)
+    this.mountainPanorama = new MountainPanorama(
+      this.sky,
+      this.renderer.capabilities.maxTextureSize,
+    )
+    this.scene.add(this.mountainPanorama.mesh)
     this.lighting = new Lighting(this.renderer, this.scene, this.sky, {
       mapSizes: QUALITY[this.quality].shadows,
     })
     this.lighting.setCamera(this.camera) // cascaded shadows are fitted to the view frustum
-    this.lighting.refreshEnvironment()
+    this.weather = new WeatherController(
+      this.scene,
+      this.camera,
+      this.sky,
+      this.lighting,
+      defaultTimeOfDay,
+      {
+        getCars: () => this.field?.activeCars ?? [],
+        getCircuit: () => this.circuit,
+      },
+    )
+    this.weather.apply(config?.weather ?? DEFAULT_WEATHER_ID, true)
+    if (!useLiveSky) this.skyPanorama.bake(this.renderer)
+    this.mountainPanorama.bake(
+      this.renderer,
+      this.weather.id,
+      this.lighting.aerialBrightness,
+      Math.random() * 100,
+    )
 
     this.fog = new THREE.FogExp2(0x9fb6cf, 0.00085)
     this.scene.fog = this.fog
@@ -891,6 +955,7 @@ export class Engine {
     this.hud.resize(width, height, Math.min(window.devicePixelRatio || 1, 2))
 
     this.particles = new Particles(this.scene)
+    this.particles.wet = this.weather.isWet
     this.particles.setViewport(height, this.camera.fov)
     this.audio = new EngineAudio()
     this.audio.attachPlayer(this.player.vehicle)
@@ -993,7 +1058,9 @@ export class Engine {
       this.particles.reset()
       // A reset hands the gearbox back to the auto box so the driver is never left holding a manually selected gear.
     })
-    const kick = () => this.audio.resume()
+    const kick = () => {
+      if (!this.frozen) void this.audio.resume()
+    }
     window.addEventListener('pointerdown', kick, {
       once: true,
       signal: this.lifetime.signal,
@@ -1014,6 +1081,20 @@ export class Engine {
       ratio,
       Math.sqrt(pixels / (width * height)),
     )
+  }
+
+  setWeather(weather: WeatherId): void {
+    this.weather.apply(weather, true)
+    this.sky.time = Math.random() * 18000
+    this.sky.update(0)
+    if (this.skyPanorama?.mesh.visible) this.skyPanorama.bake(this.renderer)
+    this.mountainPanorama?.bake(
+      this.renderer,
+      this.weather.id,
+      this.lighting.aerialBrightness,
+    )
+    if (this.particles) this.particles.wet = this.weather.isWet
+    this.postfx?.resetHistory()
   }
 
   setQuality(name: QualityTier): void {
@@ -1090,8 +1171,10 @@ export class Engine {
     const player = this.player.vehicle
 
     this.field.syncModelTransforms(alpha)
-    this.sky.update(dt)
-    this.environment.update(dt)
+    if (!this.frozen) {
+      this.sky.update(dt)
+      this.environment.update(dt)
+    }
 
     // ORDER IS LOAD BEARING: `lighting.update()` fits shadow cascades to the camera frustum, so it must run after `rig.update()` moves the camera. Otherwise cascades fit last frame's view — ~1.5 m behind the car at racing pace.
     const rear = !this.frozen && this.input.state.lookBack
@@ -1129,6 +1212,7 @@ export class Engine {
     this._updateWorldLod()
 
     this.lighting.update(dt, player.position)
+    if (!this.frozen) this.weather.update(dt)
 
     // A hard cut (restage or rig.snap) teleports the camera while TAA history and motion blur still describe the old view; detect it from camera displacement.
     const camMove = _camVel
@@ -1147,8 +1231,8 @@ export class Engine {
     // Aerial perspective is an extinction coefficient: `sky.js` replaces three's fog with a single-scattering integral, haze = 1 - exp(-d * density * aerialStrength), i.e. Koschmieder visibility 3.912 / (density * strength). Shipping density 0.00072 gives 6.0 km visibility; the old 0.00044 gave 11 km and inverted the depth order.
     const sunUp = clamp(this.sky.sunDirection.y, 0, 1)
     if (this.fog) {
-      this.fog.color.copy(this.sky.skyColour()).multiplyScalar(1.15)
-      this.fog.density = (0.00038 + (1 - sunUp) * 0.00029) * (this._fogK ?? 1)
+      this.weather.fogColor(this.sky.skyColour(), this.fog.color)
+      this.fog.density = this.weather.fogDensity(sunUp, this._fogK ?? 1)
     }
     if (this._fogH) this.lighting.aerialHeightScale = this._fogH
 
@@ -1164,7 +1248,9 @@ export class Engine {
       ndc.x * 0.5 + 0.5,
       ndc.y * 0.5 + 0.5,
       inFront && facing > 0.1
-        ? clamp(facing, 0, 1) * clamp(sunUp * 3, 0, 1)
+        ? clamp(facing, 0, 1) *
+            clamp(sunUp * 3, 0, 1) *
+            this.weather.sunGlareScale
         : 0,
     )
 
@@ -1201,7 +1287,7 @@ export class Engine {
       })
     }
 
-    this.audio.update(dt)
+    if (!this.frozen) this.audio.update(dt)
   }
 
   /** Use the nearest edge of each static cell to keep close objects detailed. */
@@ -1298,10 +1384,88 @@ export class Engine {
     }
   }
 
+  private updateCarEnvProbe(): void {
+    const model = this.player?.model
+    if (!model) return
+
+    if (!this.carCubeRT || !this.carCubeCam) {
+      this.carCubeRT = new THREE.WebGLCubeRenderTarget(192, {
+        type: THREE.HalfFloatType,
+        generateMipmaps: true,
+        minFilter: THREE.LinearMipmapLinearFilter,
+        magFilter: THREE.LinearFilter,
+      })
+      this.carCubeCam = new THREE.CubeCamera(0.46, 700, this.carCubeRT)
+    }
+
+    if (this.carCubeModel !== model) {
+      this.carCubeModel = model
+      const tex = this.carCubeRT.texture
+      for (const key of CAR_CUBE_KEYS) {
+        const mat = model.materials[key]
+        if (mat instanceof THREE.MeshStandardMaterial) {
+          mat.envMap = tex
+          mat.needsUpdate = true
+        }
+      }
+      this.carCubeSettled = 0
+    }
+
+    const s = this.player.vehicle.trackS
+    const weatherId = this.weather.id
+    const teleported =
+      !this.carCubeSettled || Math.abs(s - this.carCubeLastS) > 90
+    const weatherChanged = this.carCubeWeather !== weatherId
+    const still =
+      !teleported &&
+      !weatherChanged &&
+      Math.abs(s - this.carCubeLastS) < 0.05 &&
+      this.carCubeSettled >= 6
+    if (still) return
+
+    const cubeCam = this.carCubeCam
+    const carGroup = model.group
+    cubeCam.position.copy(carGroup.position)
+    cubeCam.position.y += 1.04
+
+    const renderer = this.renderer
+    const prevTarget = renderer.getRenderTarget()
+    const prevShadows = renderer.shadowMap.autoUpdate
+    const prevCarVis = carGroup.visible
+    try {
+      carGroup.visible = false
+      renderer.shadowMap.autoUpdate = false
+      if (teleported) {
+        cubeCam.update(renderer, this.scene)
+        this.carCubeFace = 0
+        this.carCubeSettled = 6
+      } else {
+        cubeCam.updateMatrixWorld(true)
+        const face = CAR_CUBE_FACE_ORDER[this.carCubeFace]
+        this.carCubeFace = (this.carCubeFace + 1) % 6
+        renderer.setRenderTarget(this.carCubeRT, face)
+        renderer.render(
+          this.scene,
+          cubeCam.children[face] as THREE.PerspectiveCamera,
+        )
+        this.carCubeSettled = Math.min(6, this.carCubeSettled + 1)
+      }
+    } finally {
+      renderer.setRenderTarget(prevTarget)
+      renderer.shadowMap.autoUpdate = prevShadows
+      carGroup.visible = prevCarVis
+    }
+    if (weatherChanged) this.carCubeSettled = 1
+    this.carCubeLastS = s
+    this.carCubeWeather = weatherId
+  }
+
   render(dt: number): void {
     const t0 = performance.now()
     this.renderer.info.reset()
     this.updateMirrors()
+    this.updateCarEnvProbe()
+    this.weather.beforeRender(this.renderer, dt)
     this.postfx.render(dt)
     this.stats.drawCalls = this.renderer.info.render.calls
     this.stats.triangles = this.renderer.info.render.triangles
@@ -1388,6 +1552,7 @@ export class Engine {
     this.lifetime.abort()
     if (window.FORMULA_ENGINE === this) delete window.FORMULA_ENGINE
     this.mirrorTarget?.dispose()
+    this.carCubeRT?.dispose()
     this.rig.dispose()
     window.removeEventListener('resize', this._onResize)
     this.input.dispose()
@@ -1398,7 +1563,10 @@ export class Engine {
     this.field.dispose()
     this.environment?.dispose()
     this.postfx.dispose()
+    this.weather.dispose()
     this.lighting.dispose()
+    this.mountainPanorama.dispose()
+    this.skyPanorama.dispose()
     this.sky.dispose()
     this.renderer.domElement.remove()
     assets.dispose()

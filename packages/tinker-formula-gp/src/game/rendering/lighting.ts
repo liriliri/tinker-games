@@ -205,7 +205,11 @@ interface LightingOptions {
   adaptation?: number
   referenceEV?: number
   sunBoost?: number
+  shadowIntensity?: number
+  fillBoost?: number
+  exposureScale?: number
   aerialStrength?: number
+  aerialBrightness?: number
   aerialHeightScale?: number
   aerialSunGlow?: number
 }
@@ -265,7 +269,11 @@ export class Lighting {
   exposureRange: [number, number]
   exposureOverride: number | null
   sunBoost: number
+  shadowIntensity: number
+  fillBoost: number
+  exposureScale: number
   aerialStrength: number
+  aerialBrightness: number
   aerialHeightScale: number
   aerialSunGlow: number
   keyDirection: THREE.Vector3
@@ -376,10 +384,14 @@ export class Lighting {
     // -- SUN / SKY RATIO ----------------------------------------------------
     // Raises only the key so shadows read; the IBL already carries the sky's share in `_skyBase`, and this ratio is tuned as a pair with `environmentIntensity`.
     this.sunBoost = opts.sunBoost ?? 5.1
+    this.shadowIntensity = opts.shadowIntensity ?? 1.0
+    this.fillBoost = opts.fillBoost ?? 1.0
+    this.exposureScale = opts.exposureScale ?? 1.0
 
     // -- aerial perspective -------------------------------------------------
     // 0.90 approximates the 30-40% haze of a real photograph at 2 km without erasing the sky's colour.
     this.aerialStrength = opts.aerialStrength ?? 0.9
+    this.aerialBrightness = opts.aerialBrightness ?? 1.0
     this.aerialHeightScale = opts.aerialHeightScale ?? 850
     this.aerialSunGlow = opts.aerialSunGlow ?? 0.13
 
@@ -489,7 +501,10 @@ export class Lighting {
       this.keyDirection.copy(s.sunDirection)
     }
 
-    for (const l of this.cascadeLights) l.color.copy(_colour)
+    for (const l of this.cascadeLights) {
+      l.color.copy(_colour)
+      l.shadow.intensity = this.shadowIntensity
+    }
     this._applyKeyIntensity()
 
     this.fill.color.copy(s.skyColour()).lerp(FLOODLIGHT_COLOUR, night * 0.8)
@@ -500,7 +515,8 @@ export class Lighting {
       THREE.LinearSRGBColorSpace,
     )
     // The IBL carries the sky, so by day the unoccludable hemisphere fill is only a halved bounce trim; at night it stands in for stadium spill.
-    this.fill.intensity = 0.055 + 0.05 * i + night * 0.55
+    this.fill.intensity =
+      (0.055 + 0.05 * i) * this.fillBoost + night * 0.55
 
     for (const l of this.floodlights) l.intensity = night * 1.35
     for (const l of this.floodlights) l.color.copy(FLOODLIGHT_COLOUR)
@@ -695,7 +711,7 @@ export class Lighting {
       this.referenceEV + (ev100 - this.referenceEV) * this.adaptation
     this.ev100 = target
 
-    const e = this.exposureBias / (1.2 * Math.pow(2, target))
+    const e = (this.exposureBias * this.exposureScale) / (1.2 * Math.pow(2, target))
     this.renderer.toneMappingExposure = THREE.MathUtils.clamp(
       e,
       this.exposureRange[0],
@@ -811,10 +827,16 @@ export class Lighting {
   refreshEnvironment(): THREE.Texture {
     const prev = this.envRT
     this._updateEnvGround()
-    this.envRT = this.pmrem.fromScene(this.envScene, 0.0, 0.5, 2000)
-    this.scene.environment = this.envRT.texture
-    this.scene.environmentIntensity = this.environmentIntensity
-    this.scene.background = null // the sky mesh draws the background
+    const prevDither = this.sky.uniforms.uDisableDither.value
+    this.sky.uniforms.uDisableDither.value = 1
+    try {
+      this.envRT = this.pmrem.fromScene(this.envScene, 0.0, 0.5, 2000)
+      this.scene.environment = this.envRT.texture
+      this.scene.environmentIntensity = this.environmentIntensity
+      this.scene.background = null
+    } finally {
+      this.sky.uniforms.uDisableDither.value = prevDither
+    }
     if (prev) prev.dispose()
     this._envDirty = false
     this._envAge = 0
@@ -834,8 +856,7 @@ export class Lighting {
     this._fitCascades()
     this._updateAerial()
 
-    if (this._envDirty || this._envAge > this.envRefreshInterval)
-      this.refreshEnvironment()
+    if (this._envDirty) this.refreshEnvironment()
   }
 
   /** `WebGLShadowMap` draws FrontSide casters with BackSide, culling single-sided aero and writing a tyre's bottom on the ground, so contact shadows vanish. `DoubleSide` writes the nearest surface along the light ray; the normal offset above handles the acne that re-exposes. */
@@ -972,7 +993,7 @@ export class Lighting {
 
   _updateAerial(): void {
     const s = this.sky
-    const k = s.uniforms.uIntensity.value
+    const k = s.uniforms.uIntensity.value * this.aerialBrightness
     const d = s.sunDirection
     aerialUniforms.sunDir[0] = d.x
     aerialUniforms.sunDir[1] = d.y
@@ -996,6 +1017,12 @@ export class Lighting {
     aerialUniforms.params[2] = this.aerialSunGlow * Math.max(0, d.y + 0.12)
     // Read-back for the harness: proves the shared uniform array this file writes is the one the materials sample.
     this.aerialApplied = aerialUniforms.params[0]
+  }
+
+  /** Force all shadow cascades to re-render cleanly (e.g. after a weather switch). */
+  invalidateShadows(): void {
+    this._cascadeFrame = 0
+    for (const l of this.cascadeLights) l.shadow.needsUpdate = true
   }
 
   setEnvironmentIntensity(v: number): void {

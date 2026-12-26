@@ -93,7 +93,7 @@ function worley(size: number, rng: Rng) {
 }
 
 function cloudNoise(seed: number): THREE.Data3DTexture {
-  const size = 48
+  const size = 64
   const data = new Uint8Array(size ** 3 * 2)
   const rng = makeRng(seed)
   const base = perlin(4, rng)

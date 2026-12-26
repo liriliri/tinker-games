@@ -14,6 +14,13 @@ export default {
     type: 'shader',
   },
   sky: { id: 'sky', name: 'Sky', category: 'environment', type: 'shader' },
+  mountainRing: {
+    id: 'mountain-ring',
+    name: 'Mountain Ring',
+    category: 'environment',
+    type: 'shader',
+    tags: ['mountain', 'ridge', 'horizon', 'ring'],
+  },
   volumetricClouds: {
     id: 'volumetric-clouds',
     name: 'Volumetric Clouds',

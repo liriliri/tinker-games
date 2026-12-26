@@ -18,10 +18,20 @@ import {
   ASPHALT_FRAG_MAIN,
   ASPHALT_FRAG_MAP,
   ASPHALT_FRAG_NORMAL,
+  ASPHALT_FRAG_REFLECTION,
   ASPHALT_FRAG_ROUGH,
   ASPHALT_VERT_BEGIN,
   ASPHALT_VERT_HEAD,
 } from './shaders'
+
+let _dummyReflection: THREE.DataTexture | null = null
+function dummyReflectionTexture(): THREE.DataTexture {
+  if (_dummyReflection) return _dummyReflection
+  const tex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
+  tex.needsUpdate = true
+  _dummyReflection = tex
+  return tex
+}
 import {
   DETAIL_WORLD_SIZE,
   asphaltDetail,
@@ -56,9 +66,23 @@ export const circuitSurfacePart = {
       })
       mat.normalScale.set(0.9, 0.9)
 
+      const rainUniforms = {
+        uWetness: { value: 0 },
+        uRainTime: { value: 0 },
+        uReflStrength: { value: 0 },
+        uReflMatrix: { value: new THREE.Matrix4() },
+        uReflection: { value: dummyReflectionTexture() as THREE.Texture },
+      }
+      mat.userData.rainUniforms = rainUniforms
+
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uDetail = { value: detail }
         shader.uniforms.uDetailScale = { value: 1 / DETAIL_WORLD_SIZE }
+        shader.uniforms.uWetness = rainUniforms.uWetness
+        shader.uniforms.uRainTime = rainUniforms.uRainTime
+        shader.uniforms.uReflStrength = rainUniforms.uReflStrength
+        shader.uniforms.uReflMatrix = rainUniforms.uReflMatrix
+        shader.uniforms.uReflection = rainUniforms.uReflection
         // Hue drift lives in the macro `age` block, so keep this tint a nudge or it fights it.
         shader.uniforms.uTint = { value: new THREE.Color(0.965, 1.0, 1.045) }
         // Tile-average albedo in linear space: the centre the hex-tiling blend restores variance around.
@@ -88,6 +112,7 @@ export const circuitSurfacePart = {
           // 0.66-contrast voids at the 13 mm chip pitch beat into a diamond
           // lattice; route it through the same hex-tiled, LOD-biased tap.
           .replace('#include <aomap_fragment>', ASPHALT_FRAG_AO)
+          .replace('#include <opaque_fragment>', ASPHALT_FRAG_REFLECTION)
       }
       mat.customProgramCacheKey = () => 'apex-track-asphalt'
       return mat

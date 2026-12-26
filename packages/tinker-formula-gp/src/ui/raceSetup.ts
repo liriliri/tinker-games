@@ -6,6 +6,7 @@ import {
   RACE_LAPS,
   STARTING_GRID_OPTIONS,
 } from '../game/rules'
+import { getWeatherDef } from '../game/rendering/weather'
 import type { Circuit } from '../game/rendering/track/circuit'
 import type { FrontEndConfig } from '../game/types'
 import { MenuPanel, renderOption, type MenuActions } from './menuPanel'
@@ -41,7 +42,7 @@ export class RaceSetup extends MenuPanel {
           <div class="row"><div class="lab">${t('circuit')}</div>
             <div class="opts">
               <div class="opt on" style="cursor:default">${t(circuit.nameKey)}</div>
-              <div class="opt circuit-stats" style="opacity:.45;cursor:default">${(circuit.length / 1000).toFixed(3)} KM · ${circuit.corners.length} ${t('corners')} · ${circuit.drsZones.length} DRS</div>
+              <div class="opt circuit-stats" style="opacity:.45;cursor:default">${t(getWeatherDef(c.weather).labelKey)} · ${(circuit.length / 1000).toFixed(3)} KM · ${circuit.corners.length} ${t('corners')} · ${circuit.drsZones.length} DRS</div>
             </div></div>
 
           <div class="row"><div class="lab">${t('difficulty')}</div>

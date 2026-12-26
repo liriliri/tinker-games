@@ -618,7 +618,7 @@ canvas {
 #formula-frontend .track-stage {
   position: relative;
   width: 100%;
-  height: clamp(320px, 48vh, 430px);
+  height: clamp(290px, 44vh, 400px);
   border: 0;
 }
 #formula-frontend .track-canvas-wrap {
@@ -691,6 +691,19 @@ canvas {
 #formula-frontend .track-dot.on {
   width: 34px;
   background: var(--formula-brand);
+}
+#formula-frontend .track-weather {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+#formula-frontend .track-weather .opts {
+  justify-content: center;
 }
 @media (max-width: 640px) {
   #formula-frontend .track-carousel {

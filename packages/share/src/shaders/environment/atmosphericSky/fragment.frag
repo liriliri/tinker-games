@@ -36,6 +36,7 @@ uniform float uCirrusOpacity;
 uniform float uCirrusGain;
 
 uniform float uDitherFrame;
+uniform float uDisableDither;
 
 uniform float uNight;
 uniform vec3 uMoonDir;
@@ -346,7 +347,7 @@ void main() {
     sky += night * uNight * viewTransmittance;
   }
 
-  float dither = ign(gl_FragCoord.xy, uDitherFrame);
+  float dither = mix(ign(gl_FragCoord.xy, uDitherFrame), 0.5, uDisableDither);
 
   float ceilL = max(luma(uSkyHorizon), luma(uSkyZenith)) * uCloudContrast;
 

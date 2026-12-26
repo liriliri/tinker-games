@@ -4,6 +4,10 @@ import Component from 'licia/Component'
 import { t } from 'tinker-share/lib/i18n'
 import { randomEntryIndex } from '../game/car/teams'
 import { loadPrefs, savePrefs } from '../lib/storage'
+import {
+  DEFAULT_WEATHER_ID,
+  isWeatherId,
+} from '../game/rendering/weather'
 import type { RaceSession } from '../game/session'
 import type { FrontEndConfig } from '../game/types'
 import { HUD } from './hud'
@@ -302,6 +306,9 @@ export class GameUI extends Component {
       case 'quality':
         e.setQuality(c.quality)
         break
+      case 'weather':
+        e.setWeather(isWeatherId(c.weather) ? c.weather : DEFAULT_WEATHER_ID)
+        break
       case 'laps':
         this.session.totalLaps = c.laps
         break
@@ -379,6 +386,7 @@ export class GameUI extends Component {
       } else {
         await this.showLoading('loadingGrid')
         await engine.configureGrid(c.driver, c.livery)
+        engine.setWeather(isWeatherId(c.weather) ? c.weather : DEFAULT_WEATHER_ID)
         await this.loadingStep('loadingSession')
         this.session.beginConfiguredSession(c)
         this.hideLoading()

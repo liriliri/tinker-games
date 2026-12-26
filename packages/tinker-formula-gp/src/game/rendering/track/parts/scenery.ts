@@ -266,33 +266,25 @@ export const sceneryPart = {
         ),
       )
 
-    // The EZ-Tree groves fill the foreground; cards fill the mid-slope and distant horizon in fuller clusters.
+    // Dense enclosing woodland wall hugging the slopes right behind the foreground groves.
     const bands: MassBand[] = [
       {
         mode: 'track',
-        r0: 240,
-        r1: 1250,
-        n: 460,
-        w: 84,
-        h: 24,
+        r0: 110,
+        r1: 480,
+        n: 420,
+        w: 72,
+        h: 26,
         key: 'mid',
         tex: vegetationOptions['env/massTex-mid'],
         tone: [0.58, 0.88],
       },
-      {
-        mode: 'ring',
-        r0: 850,
-        r1: 3000,
-        n: 340,
-        w: 140,
-        h: 28,
-        key: 'far',
-        tex: vegetationOptions['env/massTex-far'],
-        tone: [0.64, 0.92],
-      },
     ]
     const c = this.circuit
     const n = c.samples.length
+    let valleyYSum = 0
+    for (let i = 0; i < n; i++) valleyYSum += c.samples[i].position.y
+    const valleyY = n > 0 ? valleyYSum / n : 0
     for (const bd of bands) {
       const mat = massMat(bd.key, bd.tex)
       const mats: THREE.Matrix4[] = [],
@@ -333,9 +325,14 @@ export const sceneryPart = {
           az = z
           left = 1 + Math.floor(rng() * 3)
         }
-        if (this._sampleField(x, z).d < 400) continue
+        if (this._sampleField(x, z).d < 160) continue
         if (this._inStructure(x, z)) continue
         const y = this.terrainHeightAt(x, z)
+        // Keep woodland cards on the valley floor and foothills so bare peaks
+        // never sprout isolated flat billboards on flat summits (where slope ~ 0).
+        const maxElev = bd.mode === 'ring' ? 46 : 68
+        const elev = y - valleyY
+        if (elev > maxElev) continue
         const probe = Math.max(16, bd.w * 0.25)
         const slope =
           Math.hypot(
@@ -345,16 +342,19 @@ export const sceneryPart = {
               this.terrainHeightAt(x, z - probe),
           ) /
           (probe * 2)
-        // Skip steep distant mountainsides so cards don't look like vertical billboards marching uphill.
-        if (slope > (bd.mode === 'ring' ? 0.22 : 0.34)) continue
-        _v.set(x, y - bd.h * (0.1 + slope * 0.5), z)
+        // Skip steep mountainsides so cards connect cleanly along the foothills.
+        if (slope > (bd.mode === 'ring' ? 0.2 : 0.34)) continue
+        // Taper card height gently as the treeline climbs up the foothills.
+        const elevT = Math.max(0, Math.min(1, elev / maxElev))
+        const taper = 1 - elevT * elevT * 0.38
+        _v.set(x, y - bd.h * (0.18 + slope * 0.5), z)
         _q.setFromAxisAngle(
           UP,
           Math.atan2(this.centre.x - x, this.centre.z - z) +
             (rng() - 0.5) * 0.7,
         )
         const s = 0.72 + rng() * 0.66
-        _m.compose(_v, _q, _v2.set(s, s * (0.7 + rng() * 0.55), s))
+        _m.compose(_v, _q, _v2.set(s, s * (0.7 + rng() * 0.55) * taper, s))
         mats.push(_m.clone())
         const g = lerp(bd.tone[0], bd.tone[1], Math.pow(rng(), 0.8))
         const hj = (rng() - 0.5) * 2
@@ -421,41 +421,21 @@ export const sceneryPart = {
         mode: 'track',
         kinds: [2, 7, 3, 6, 2, 6, 4],
         n: 130,
-        r0: 260,
-        r1: 1050,
-        s0: 0.72,
-        s1: 1.2,
+        r0: 140,
+        r1: 520,
+        s0: 0.85,
+        s1: 1.45,
         tone: [0.16, 0.34],
       },
       {
         mode: 'ring',
         kinds: [2, 2, 3, 4, 6, 7],
-        n: 120,
-        r0: 320,
-        r1: 900,
-        s0: 0.75,
-        s1: 1.3,
-        tone: [0.2, 0.36],
-      },
-      {
-        mode: 'ring',
-        kinds: [0, 1, 2, 0, 5, 3, 6],
-        n: 170,
-        r0: 800,
-        r1: 1900,
-        s0: 0.8,
-        s1: 1.55,
-        tone: [0.28, 0.4],
-      },
-      {
-        mode: 'ring',
-        kinds: [5, 1, 0, 5, 1],
-        n: 110,
-        r0: 1700,
-        r1: 3600,
-        s0: 1.35,
-        s1: 2.6,
-        tone: [0.4, 0.4],
+        n: 140,
+        r0: 260,
+        r1: 720,
+        s0: 0.9,
+        s1: 1.65,
+        tone: [0.22, 0.38],
       },
     ]
     const c = this.circuit

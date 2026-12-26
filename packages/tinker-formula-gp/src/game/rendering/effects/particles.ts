@@ -284,6 +284,7 @@ export class Particles {
   _textures: THREE.DataTexture[]
 
   _glow: SparkGlow
+  wet = false
   _ribbon: SmokeRibbon
   _carState: Map<ParticleCar, CarState>
   _teleport: boolean
@@ -879,7 +880,7 @@ export class Particles {
       const heat = spin * 1.5 + slide * 2.2
 
       if (surface === 'track' || surface === 'kerb') {
-        if (heat > 0.02) {
+        if (!this.wet && heat > 0.02) {
           this._ribbon.emit(
             `${st.id}-r${i}`,
             _p.x,
@@ -906,7 +907,7 @@ export class Particles {
         // every car every frame, so keep grow 0.34, lifetime 0.55 and size 0.08
         // (puffs ~1.1 m across) to protect the FX budget floor instead of
         // tuning rate.
-        if (speed > 30 && lod > 0.4) {
+        if (!this.wet && speed > 30 && lod > 0.4) {
           const scrub =
             clamp((Math.abs(v.slipAngle[i]) - 0.045) * 6.5, 0, 1) +
             clamp(v.slipRatio[i] - 0.1, 0, 0.4)
@@ -975,6 +976,7 @@ export class Particles {
       _v.copy(_fwd).multiplyScalar(-speed * 0.16)
 
       if (
+        !this.wet &&
         lock > 0.06 &&
         speed > 10 &&
         (surface === 'track' || surface === 'kerb')

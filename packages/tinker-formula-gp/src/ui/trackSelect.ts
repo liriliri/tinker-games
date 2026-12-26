@@ -3,8 +3,9 @@ import { t } from 'tinker-share/lib/i18n'
 import { Circuit } from '../game/rendering/track/circuit'
 import { TRACKS } from '../game/rendering/track/circuit/tracks'
 import type { TrackDefinition } from '../game/rendering/track/circuit/types'
+import { WEATHER_LIST } from '../game/rendering/weather'
 import type { FrontEndConfig } from '../game/types'
-import { MenuPanel, type MenuActions } from './menuPanel'
+import { MenuPanel, renderOption, type MenuActions } from './menuPanel'
 
 const _circuitCache = new Map<string, Circuit>()
 
@@ -261,6 +262,12 @@ export class TrackSelect extends MenuPanel {
             </button>
           </div>
           <div class="track-dots" data-group="trackId">${dots}</div>
+          <div class="track-weather">
+            <div class="lab">${t('weather')}</div>
+            <div class="opts" data-group="weather">
+              ${WEATHER_LIST.map((w) => renderOption(w.id, t(w.labelKey), w.id === config.weather)).join('')}
+            </div>
+          </div>
         </div>
         <div class="foot">
           <div class="btn" data-act="title">${t('back')}</div>

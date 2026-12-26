@@ -1,4 +1,5 @@
 import type { QualityTier } from './rendering/quality'
+import type { WeatherId } from './rendering/weather'
 /** Race session data types: cars, timing and control state. */
 import * as THREE from 'three'
 import type { TrackOffset, VehicleResetOptions } from './car/vehicle'
@@ -176,6 +177,7 @@ interface HudLike {
 interface AudioLike {
   setMasterVolume?(volume: number): void
   resume?(): unknown
+  suspend?(): unknown
 }
 
 interface RigLike {
@@ -195,6 +197,7 @@ export interface InstancedMarshalMesh extends THREE.Object3D {
 export interface RaceEngine {
   configureGrid(driver: number, livery: number): Promise<void>
   setQuality(name: QualityTier): void
+  setWeather(weather: WeatherId): void
   input: { reset(): void }
   field: OpponentField
   environment: RaceEnvironment | null
@@ -407,6 +410,7 @@ export interface RaceSnapshot {
 export interface FrontEndConfig {
   sessionType: SessionType
   trackId: string
+  weather: WeatherId
   driver: number
   livery: number
   difficulty: string
