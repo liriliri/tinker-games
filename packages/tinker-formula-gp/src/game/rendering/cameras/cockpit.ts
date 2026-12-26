@@ -4,6 +4,7 @@ import { clamp } from 'tinker-share/lib/math'
 import type { CameraTelemetry, FollowTarget } from './types'
 
 const LED_COUNT = 15
+const DASH_RPM_SEGMENTS = 24
 
 export class CockpitInterior {
   ledCanvas: HTMLCanvasElement
@@ -35,6 +36,7 @@ export class CockpitInterior {
       map: this.visorLidTex,
       transparent: true,
       alphaMap: this.visorTex,
+      depthTest: false,
       depthWrite: false,
       side: THREE.FrontSide,
     })
@@ -78,7 +80,8 @@ export class CockpitInterior {
       this._screenT = 0
       const kph = Math.round(telemetry?.speedKph ?? 0)
       const tt = Math.round(_avgTyreTemp(telemetry?.tyreTemp))
-      const key = `${telemetry?.gear ?? 0}|${kph}|${lit}|${telemetry?.drs ? 1 : 0}|${Math.round((telemetry?.ers ?? 0) * 20)}|${tt}`
+      const rpmSegments = Math.floor(rpm * DASH_RPM_SEGMENTS)
+      const key = `${rpmSegments}|${telemetry?.gear ?? 0}|${kph}|${lit}|${telemetry?.drs ? 1 : 0}|${Math.round(clamp(telemetry?.ers ?? 0, 0, 1) * 100)}|${tt}`
       if (key !== this._screenKey) {
         this._screenKey = key
         _paintDash(this.screenCanvas, telemetry, rpm)
@@ -175,91 +178,95 @@ function _paintDash(
   rpm: number,
 ): void {
   const g = canvas.getContext('2d')!
-  const W = canvas.width,
-    H = canvas.height
-  g.fillStyle = '#04060b'
-  g.fillRect(0, 0, W, H)
+  const width = canvas.width
+  const height = canvas.height
+  const background = g.createLinearGradient(0, 0, 0, height)
+  background.addColorStop(0, '#111c29')
+  background.addColorStop(1, '#05090f')
+  g.fillStyle = background
+  g.fillRect(0, 0, width, height)
+  g.strokeStyle = '#314252'
+  g.strokeRect(2.5, 2.5, width - 5, height - 5)
   g.textBaseline = 'middle'
 
-  // --- rpm bar ---
-  const bx = 8,
-    bw = W - 16,
-    by = 7,
-    bh = 26
-  g.fillStyle = '#0d131c'
-  g.fillRect(bx, by, bw, bh)
-  const seg = 24
-  for (let i = 0; i < seg; i++) {
-    const f = (i + 1) / seg
-    if (f > rpm) break
-    g.fillStyle = f < 0.62 ? '#37e08a' : f < 0.86 ? '#ffcf3a' : '#ff3a2a'
-    g.fillRect(
-      bx + 2 + (i * (bw - 4)) / seg,
-      by + 2,
-      (bw - 4) / seg - 2,
-      bh - 4,
-    )
+  const font = 'ui-monospace, Menlo, monospace'
+  g.textAlign = 'left'
+  g.font = `700 14px ${font}`
+  g.fillStyle = '#a7b8cb'
+  g.fillText('RPM', 12, 20)
+  const segmentWidth = 11
+  for (let i = 0; i < DASH_RPM_SEGMENTS; i++) {
+    const fraction = (i + 1) / DASH_RPM_SEGMENTS
+    g.fillStyle =
+      fraction > rpm
+        ? '#243242'
+        : fraction < 0.62
+          ? '#48e39b'
+          : fraction < 0.86
+            ? '#ffd065'
+            : '#ff5360'
+    g.fillRect(52 + i * segmentWidth, 12, segmentWidth - 2, 16)
   }
 
-  // --- gear ---
-  const gear = tm?.gear ?? 0
-  g.fillStyle = '#f2f5fb'
+  g.fillStyle = '#2c3b4a'
+  g.fillRect(12, 38, width - 24, 1)
+  g.fillRect(116, 49, 1, 81)
+  g.fillRect(12, 141, width - 24, 1)
+
   g.textAlign = 'center'
-  g.font = '700 96px ui-monospace, Menlo, monospace'
-  g.fillText(gear <= 0 ? 'N' : String(gear), 58, 96)
+  g.font = `700 14px ${font}`
+  g.fillStyle = '#a7b8cb'
+  g.fillText('GEAR', 62, 53)
+  const gear = tm?.gear ?? 0
+  g.font = `800 82px ${font}`
+  g.fillStyle = '#f4f8ff'
+  g.fillText(gear <= 0 ? 'N' : String(gear), 62, 103)
 
-  // Hairline separates the two instruments.
-  g.fillStyle = '#1b2532'
-  g.fillRect(112, 48, 2, 96)
-
-  // --- speed ---
   g.textAlign = 'right'
-  g.font = '700 62px ui-monospace, Menlo, monospace'
-  g.fillStyle = '#dfe6f2'
-  g.fillText(String(Math.round(tm?.speedKph ?? 0)), W - 12, 88)
-  g.font = '600 17px ui-monospace, Menlo, monospace'
-  g.fillStyle = '#7c8798'
-  g.fillText('KM/H', W - 12, 124)
+  g.font = `700 14px ${font}`
+  g.fillStyle = '#a7b8cb'
+  g.fillText('KM/H', 320, 53)
+  g.font = `700 68px ${font}`
+  g.fillStyle = '#e4f0ff'
+  g.fillText(String(Math.round(tm?.speedKph ?? 0)), 320, 103)
 
-  // --- status strip ---
-  // DRS pill sits between ERS and tyre temperature so the middle never reads
-  // empty.
   const ers = clamp(tm?.ers ?? 0, 0, 1)
+  g.font = `700 15px ${font}`
   g.textAlign = 'left'
-  g.font = '600 15px ui-monospace, Menlo, monospace'
-  g.fillStyle = '#7c8798'
-  g.fillText('ERS', 10, 168)
-  g.fillStyle = '#0d131c'
-  g.fillRect(44, 158, 100, 19)
-  g.fillStyle = '#3ad2ff'
-  g.fillRect(46, 160, 96 * ers, 15)
+  g.fillStyle = '#a7b8cb'
+  g.fillText('ERS', 12, 157)
+  g.textAlign = 'right'
+  g.fillStyle = '#6fddff'
+  g.fillText(`${Math.round(ers * 100)}%`, 120, 157)
+  for (let i = 0; i < 10; i++) {
+    const x = 12 + i * 11
+    g.fillStyle = '#253544'
+    g.fillRect(x, 172, 9, 11)
+    g.fillStyle = '#55d9ff'
+    g.fillRect(x, 172, 9 * clamp(ers * 10 - i, 0, 1), 11)
+  }
+
+  g.fillStyle = tm?.drs ? '#4ce5a0' : '#182532'
+  g.fillRect(137, 153, 62, 33)
+  g.strokeStyle = tm?.drs ? '#91ffcf' : '#36495b'
+  g.strokeRect(137.5, 153.5, 61, 32)
+  g.textAlign = 'center'
+  g.font = `800 17px ${font}`
+  g.fillStyle = tm?.drs ? '#061710' : '#a7b8cb'
+  g.fillText('DRS', 168, 170)
 
   const temps = tm?.tyreTemp
-  if (temps && temps.length) {
-    const t = _avgTyreTemp(temps)
+  if (temps?.length) {
+    const temperature = _avgTyreTemp(temps)
     g.textAlign = 'right'
-    g.font = '600 15px ui-monospace, Menlo, monospace'
-    g.fillStyle = '#7c8798'
-    g.fillText('TYRE', W - 62, 168)
-    g.font = '700 22px ui-monospace, Menlo, monospace'
-    // Cold blue, working white, overheating amber; 90-110 C is a slick's
-    // operating window.
-    g.fillStyle = t < 88 ? '#6fa8ff' : t > 112 ? '#ffb03a' : '#e8eef8'
-    g.fillText(`${Math.round(t)}°`, W - 12, 167)
+    g.font = `700 14px ${font}`
+    g.fillStyle = '#a7b8cb'
+    g.fillText('TYRE', 320, 155)
+    g.font = `700 24px ${font}`
+    g.fillStyle =
+      temperature < 88 ? '#79bcff' : temperature > 112 ? '#ffb35c' : '#edf5ff'
+    g.fillText(`${Math.round(temperature)}°`, 320, 178)
   }
-
-  g.textAlign = 'center'
-  g.font = '700 17px ui-monospace, Menlo, monospace'
-  if (tm?.drs) {
-    g.fillStyle = '#12e07a'
-    g.fillRect(158, 154, 56, 26)
-    g.fillStyle = '#04060b'
-  } else {
-    g.fillStyle = '#121821'
-    g.fillRect(158, 154, 56, 26)
-    g.fillStyle = '#3a4453'
-  }
-  g.fillText('DRS', 186, 168)
 }
 
 /** Paint a square RGBA buffer; `up` runs crown→lip and `lat` 0→1 centre→edge. */
@@ -303,20 +310,12 @@ function _visorLidCanvas(size: number): HTMLCanvasElement {
 
 /**
  * Helmet aperture mask: alpha 1 = opaque helmet, 0 = the driver's view. Only
- * the top edge and upper corners are cut, since a full aperture letterboxes
- * the shot.
+ * the top edge is shaded.
  */
 function _visorCanvas(size: number): HTMLCanvasElement {
-  return _paintPixels(size, (d, o, up, lat) => {
+  return _paintPixels(size, (d, o, up) => {
     // v = 0 is the TOP of the plane in UV space, so build against `up` = 1.
-    // Brow line is shallow and drops toward the temples; a hard corner wedge
-    // reads as a windscreen header rail, not a helmet.
-    const brow = 0.918 - lat * lat * 0.075
-    let a = clamp((up - brow) / 0.072, 0, 1)
-    // Round the upper corners so the aperture reads as an opening, not a bar.
-    const corner =
-      clamp((up - 0.74) / 0.24, 0, 1) * clamp((lat - 0.8) / 0.2, 0, 1)
-    a = Math.max(a, corner * corner * 0.9)
+    const a = clamp((up - 0.918) / 0.072, 0, 1)
     const v = Math.round(clamp(a, 0, 1) * 255)
     d[o] = d[o + 1] = d[o + 2] = v
     d[o + 3] = 255

@@ -352,6 +352,7 @@ export function createCarMaterials(
     tyre,
     glass,
     cockpitTrim,
+    cockpitWell: new THREE.MeshBasicMaterial({ vertexColors: true }),
     brakeDisc,
     brakeDuct,
     caliper,

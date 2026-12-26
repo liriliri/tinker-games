@@ -270,6 +270,7 @@ export class PostFX {
   dirt!: THREE.DataTexture
   compositeMat!: THREE.ShaderMaterial
   finishMat!: THREE.ShaderMaterial
+  rainGrade = false
   _enabled!: Record<PostFXEnableKey, boolean>
   _aoSamples?: number
   _aoRadius?: number
@@ -689,6 +690,7 @@ export class PostFX {
       uLutSize: { value: 32 },
       uLutMix: { value: 1 },
       uSaturation: { value: 1 },
+      uRainGrade: { value: false },
       uSlope: { value: new THREE.Vector3(1, 1, 1) },
       uOffset: { value: new THREE.Vector3(0, 0, 0) },
       uPower: { value: new THREE.Vector3(1, 1, 1) },
@@ -704,6 +706,9 @@ export class PostFX {
       uGrainScale: { value: 1 },
       uTime: { value: 0 },
       uAspect: { value: w / h },
+      uLensRain: { value: 0 },
+      uWetVisor: { value: false },
+      uLensAirflow: { value: 0 },
     })
 
     // Gate for `enable()` and engine debug flags: both this toggle and the matching `settings.*.enabled` must be on.
@@ -854,7 +859,6 @@ export class PostFX {
     c.uDistortion.value = this._enabled.preGrade ? s.distortion : 0
     c.uFlare.value = this._enabled.look ? s.flare : 0
     c.uLutMix.value = this._enabled.look ? s.lutMix : 0
-    c.uSaturation.value = s.saturation
     c.uHighlightRolloff.value = s.highlightRolloff
     c.uSlope.value.fromArray(s.cdl.slope)
     c.uOffset.value.fromArray(s.cdl.offset)
@@ -1121,6 +1125,20 @@ export class PostFX {
 
   // -- frame ---------------------------------------------------------------
 
+  setLensRain(cockpit: boolean, speed: number): void {
+    this.finishMat.uniforms.uWetVisor.value = this.rainGrade && cockpit
+    this.finishMat.uniforms.uLensRain.value = this.rainGrade
+      ? cockpit
+        ? 1
+        : 0.68
+      : 0
+    this.finishMat.uniforms.uLensAirflow.value = THREE.MathUtils.clamp(
+      speed / 75,
+      0,
+      1,
+    )
+  }
+
   render(dt: number): void {
     this.time += dt
     this.frameIndex++
@@ -1289,6 +1307,8 @@ export class PostFX {
     // --- 8. composite -------------------------------------------------------
     this.compositeMat.uniforms.tDiffuse.value = src.texture
     this.compositeMat.uniforms.uExposure.value = exposure
+    this.compositeMat.uniforms.uSaturation.value = s.saturation
+    this.compositeMat.uniforms.uRainGrade.value = this.rainGrade
     this.compositeMat.uniforms.uBloom.value =
       s.bloom.enabled && this._enabled.bloom ? this._bloomGain() : 0
     this._blit(this.compositeMat, this.ldrA)

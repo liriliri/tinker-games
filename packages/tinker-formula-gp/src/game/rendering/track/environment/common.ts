@@ -201,6 +201,7 @@ export interface FlagPlacement {
   p: THREE.Vector3
   q: THREE.Quaternion
   cell?: number
+  dryOnly?: boolean
 }
 
 export interface CrowdSeat extends FlagPlacement {
@@ -218,6 +219,7 @@ export interface PersonPlacement {
   yaw: number
   scale: number
   fill: number
+  dryOnly: boolean
 }
 
 export interface PaintBucket {

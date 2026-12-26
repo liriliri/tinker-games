@@ -346,6 +346,7 @@ export const standsPart = {
       RISE = 0.48,
       TREAD = 0.92
     const perRow = this.detail === 'low' ? 24 : 38
+    const attendance = makeRng(hashSeed('rain-attendance'))
     const seats: CrowdSeat[] = []
 
     for (const st of this._stands!) {
@@ -373,6 +374,7 @@ export const standsPart = {
             p: local,
             q,
             flag: rng() < 0.03,
+            dryOnly: attendance() < 0.6,
             scale: standing ? 1.24 + rng() * 0.12 : 0.94 + rng() * 0.1,
             lit: 1.14 - 0.48 * Math.pow(rowT, 0.72),
           })
@@ -407,18 +409,33 @@ export const standsPart = {
         const pose = tracksidePoses[Math.floor(rng() * tracksidePoses.length)]
         const kit = tracksideKits[Math.floor(rng() * tracksideKits.length)]
         const style = Math.floor(looks() * FIGURE_STYLES.length)
-        this._person(_v, q, kit, pose, (rng() - 0.5) * 0.65, 1, 0, style)
-        if (rng() < 0.08) vergeFlags.push({ p: _v.clone(), q, cell: k % 4 })
+        const dryOnly = attendance() < 0.6
+        this._person(
+          _v,
+          q,
+          kit,
+          pose,
+          (rng() - 0.5) * 0.65,
+          1,
+          0,
+          style,
+          dryOnly,
+        )
+        if (rng() < 0.08)
+          vergeFlags.push({ p: _v.clone(), q, cell: k % 4, dryOnly })
       }
     }
 
-    if (seats.length) {
+    for (const dryOnly of [false, true]) {
+      const parent = dryOnly ? this.dryWeatherSpectators : group
+      const batch = seats.filter((seat) => seat.dryOnly === dryOnly)
+      if (!batch.length) continue
       // adult with a raised head is ~1.30 m of visible card.
       const geo = new THREE.PlaneGeometry(0.8, 1.3)
       geo.translate(0, 0.6, 0)
-      const cells = new Float32Array(seats.length * 2)
-      const tints = new Float32Array(seats.length * 3)
-      const phase = new Float32Array(seats.length)
+      const cells = new Float32Array(batch.length * 2)
+      const tints = new Float32Array(batch.length * 3)
+      const phase = new Float32Array(batch.length)
       const uTime = { value: 0 }
       this.animated.push(uTime)
       const inst = new THREE.InstancedMesh(
@@ -428,10 +445,10 @@ export const standsPart = {
           uTime,
           0.72,
         ),
-        seats.length,
+        batch.length,
       )
-      for (let i = 0; i < seats.length; i++) {
-        const s = seats[i]
+      for (let i = 0; i < batch.length; i++) {
+        const s = batch[i]
         const sc = s.scale ?? 1
         _m.compose(s.p, s.q, _v.set(sc, sc, sc))
         inst.setMatrixAt(i, _m)
@@ -461,12 +478,16 @@ export const standsPart = {
       inst.instanceMatrix.needsUpdate = true
       inst.frustumCulled = false
       inst.name = 'Spectators'
-      group.add(inst)
+      parent.add(inst)
     }
 
     const flagged = [...seats.filter((s) => s.flag), ...vergeFlags]
-    if (flagged.length)
-      group.add(this._flagField(flagged, 0.62, 0.4, 0.31, 1.52, 4))
+    for (const dryOnly of [false, true]) {
+      const parent = dryOnly ? this.dryWeatherSpectators : group
+      const batch = flagged.filter((flag) => flag.dryOnly === dryOnly)
+      if (batch.length)
+        parent.add(this._flagField(batch, 0.62, 0.4, 0.31, 1.52, 4))
+    }
     return group
   },
   _flagField(
@@ -520,6 +541,7 @@ export const standsPart = {
     scale = 1,
     fill = 0,
     style = CREW_STYLES[this._people.length % CREW_STYLES.length],
+    dryOnly = false,
   ): void {
     this._people.push({
       style,
@@ -530,6 +552,7 @@ export const standsPart = {
       yaw,
       scale,
       fill,
+      dryOnly,
     })
   },
   _buildPeople(this: Environment): THREE.Group {
@@ -539,20 +562,22 @@ export const standsPart = {
     const rng = makeRng(hashSeed('people'))
     const groups = new Map<string, PersonPlacement[]>()
     for (const person of this._people) {
-      const key = `${person.pose}-${person.style}`
+      const key = `${person.pose}-${person.style}-${person.dryOnly}`
       const list = groups.get(key)
       if (list) list.push(person)
       else groups.set(key, [person])
     }
-    for (const [key, list] of groups) {
-      const { pose, style } = list[0]
-      const geo = assets.geometry(`env/figure-${key}`, () =>
-        figureGeometry(pose, false, 'low', style),
-      )
+    for (const list of groups.values()) {
+      const { pose, style, dryOnly } = list[0]
+      const geo = assets
+        .geometry(`env/figure-${pose}-${style}`, () =>
+          figureGeometry(pose, false, 'low', style),
+        )
+        .clone()
       const inst = new THREE.InstancedMesh(geo, mat, list.length)
       inst.castShadow = true
       inst.receiveShadow = true
-      inst.name = `People-${key}`
+      inst.name = `People-${pose}-${style}`
       const kit = new Float32Array(list.length * 3)
       const skin = new Float32Array(list.length * 3)
       const fill = new Float32Array(list.length)
@@ -580,7 +605,8 @@ export const standsPart = {
       geo.setAttribute('aSkin', new THREE.InstancedBufferAttribute(skin, 3))
       geo.setAttribute('aFill', new THREE.InstancedBufferAttribute(fill, 1))
       inst.instanceMatrix.needsUpdate = true
-      group.add(inst)
+      const parent = dryOnly ? this.dryWeatherSpectators : group
+      parent.add(inst)
     }
     return group
   },

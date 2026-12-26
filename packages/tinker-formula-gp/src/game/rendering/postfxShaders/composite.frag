@@ -14,6 +14,7 @@ uniform float uAspect;
 uniform float uLutSize;
 uniform float uLutMix;
 uniform float uSaturation;
+uniform bool uRainGrade;
 uniform vec3 uSlope;
 uniform vec3 uOffset;
 uniform vec3 uPower;
@@ -78,6 +79,7 @@ void main() {
   // exposed space and must not be multiplied again.
   vec3 col = sampleScene(vUv) * uExposure;
 
+  float redEmission = smoothstep(0.55, 1.95, col.r - 5.0 * max(col.g, col.b));
   vec3 bloom = texture(tBloom, warp(vUv, uDistortion)).rgb;
   vec3 dirt = texture(tDirt, vUv).rgb;
   col += bloom * uBloom * (1.0 + dirt * uDirt * 6.0);
@@ -127,6 +129,27 @@ void main() {
 
   float gLum = luma(srgb);
   srgb = mix(vec3(gLum), srgb, uSaturation);
+
+  if (uRainGrade) {
+    float metres = linearDepth(warp(vUv, uDistortion));
+    float outside = smoothstep(0.8, 3.5, metres);
+    float mist = 1.0 - exp(-0.016 * max(metres - 1.0, 0.0));
+    mist = mix(mist, 1.0, 0.24 * outside);
+    float lamp = smoothstep(0.83, 1.0, gLum);
+    float horizon = smoothstep(0.49, 0.98, vUv.y);
+    vec3 haze = mix(vec3(0.22, 0.265, 0.35), vec3(0.11, 0.15, 0.21), horizon);
+    // The sky dome leaves depth at the far plane. Reveal the cloud shading
+    // above the horizon while keeping distant scenery in the rain.
+    float sky = smoothstep(0.85 * uFar, uFar, metres);
+    float cloudDetail = sky * smoothstep(0.59, 0.9, vUv.y);
+    // Keep luminous instruments and floodlights legible through the spray.
+    vec3 wet = mix(vec3(gLum), srgb, mix(0.66, 0.38, outside));
+    wet *= mix(vec3(0.86, 0.89, 0.94), vec3(0.42, 0.48, 0.58), outside);
+    wet += vec3(0.017, 0.024, 0.036) * (1.0 - gLum);
+    wet = mix(wet, haze, mist * (0.87 - 0.18 * cloudDetail));
+    wet += vec3(0.22, 0.24, 0.27) * cloudDetail * sqrt(max(gLum, 0.0));
+    srgb = mix(wet, srgb, max(lamp, redEmission));
+  }
 
   gl_FragColor = vec4(max(srgb, vec3(0.0)), 1.0);
 }

@@ -54,9 +54,9 @@ function sweepHalo(
     Array.from({ length: segments + 1 }, (_, i) => i / segments),
   )
   // Keep the narrow nose mount resolved even on the lower detail meshes.
-  const range = low ? 1 : 14
+  const range = low ? 1 : 28
   for (let i = -range; i <= range; i++)
-    samples.add((400 + i * (low ? 4 : 1)) / 800)
+    samples.add(0.5 + i / (low ? 200 : 1600))
   for (const t of [...samples].sort((a, b) => a - b)) {
     const p = curve.getPointAt(t)
     curve.getTangentAt(t, T)
@@ -70,11 +70,10 @@ function sweepHalo(
     T.setY(slope * T.z).normalize()
     N.crossVectors(up, T).normalize()
     B.crossVectors(T, N).normalize()
-    // Keep the fairing shallow across the hoop and taper into a narrow stay.
+    // A single rounded profile blends the stay into the hoop. A flat
+    // shoulder followed by a separate fillet creates a kink in silhouette.
     const x = Math.abs(p.x)
-    const stay = 1 - THREE.MathUtils.smoothstep(x, 0.0055, 0.0145)
-    // Blend the steep sides of the stay into the shallow underside of the hoop.
-    const fillet = 0.038 * Math.exp(-Math.max(0, x - 0.013) / 0.014)
+    const stay = 0.256 / (1 + (x / 0.013) ** 4)
     const crown = Math.max(0, 1 - Math.hypot(x, 0.008) / 0.23) ** 2
     sections.push(
       profile.map((q) => {
@@ -83,8 +82,7 @@ function sweepHalo(
         // Sweep the front edge down toward the stay, keeping the inner
         // edge of the cockpit opening clear.
         const fairing = 0.165 * crown * front * (1 - 0.5 * underside ** 2)
-        const drop =
-          (0.065 * crown + 0.256 * stay + fillet * (1 - stay)) * underside ** 2
+        const drop = (0.065 * crown + stay) * underside ** 2
         return new THREE.Vector3(
           p.x + N.x * q.x + B.x * q.y,
           p.y + B.y * q.y - drop - fairing * (0.24 + 0.28 * front),
@@ -101,7 +99,29 @@ function sweepHalo(
   const outer = sections.map((row) =>
     row.slice(bottom).concat(row.slice(0, top + 1)),
   )
-  return { trim: loft(inner), paint: loft(outer) }
+  const trim = loft(inner)
+  const paint = loft(outer)
+  if (!low) {
+    const trimNormals = trim.attributes.normal
+    const paintNormals = paint.attributes.normal
+    const rowWidth = bottom - top + 1
+    const normal = new THREE.Vector3()
+    const other = new THREE.Vector3()
+    // Match the normals where the painted outer shell meets the inner trim.
+    for (let row = 0; row < sections.length; row++) {
+      const first = row * rowWidth
+      const last = first + rowWidth - 1
+      for (const trimIndex of [first, last]) {
+        const paintIndex = first + last - trimIndex
+        normal.fromBufferAttribute(trimNormals, trimIndex)
+        other.fromBufferAttribute(paintNormals, paintIndex)
+        normal.add(other).normalize()
+        trimNormals.setXYZ(trimIndex, normal.x, normal.y, normal.z)
+        paintNormals.setXYZ(paintIndex, normal.x, normal.y, normal.z)
+      }
+    }
+  }
+  return { trim, paint }
 }
 
 function haloCurve(): THREE.CatmullRomCurve3 {
@@ -111,7 +131,7 @@ function haloCurve(): THREE.CatmullRomCurve3 {
 export function buildHalo(D: DetailSpec) {
   const { trim, paint } = sweepHalo(
     haloCurve(),
-    haloProfile(D.low ? 4 : D.extras ? 20 : 12),
+    haloProfile(D.low ? 4 : D.extras ? 32 : 16),
     D.arc,
     D.low,
   )

@@ -60,6 +60,7 @@ type ChassisBucketName =
   | 'carbon'
   | 'carbonMatte'
   | 'cockpitTrim'
+  | 'cockpitWell'
   | 'darkMetal'
   | 'glass'
   | 'exhaust'
@@ -140,8 +141,8 @@ function buildChassisGeometry(
       add('carbonMatte', buildShutlines(D))
     }
 
-    add('cockpitTrim', cockpit.trim)
-    add('carbonMatte', cockpit.carbon)
+    if (cockpit.trim) add('cockpitTrim', cockpit.trim)
+    if (cockpit.carbon) add('carbonMatte', cockpit.carbon)
     if (!D.low) add('glass', buildMirrorGlass())
 
     // Keep the three rain lights in one draw call. At distance each
@@ -240,6 +241,7 @@ function buildChassisGeometry(
 
     const merged = new Map<ChassisBucketName, THREE.BufferGeometry>()
     for (const [mat, list] of buckets) merged.set(mat, mergeGeometries(list))
+    merged.set('cockpitWell', cockpit.well)
     for (const g of merged.values()) g.computeBoundingSphere()
     return { buckets: merged, drsFlap: buildDrsFlap(D) }
   }

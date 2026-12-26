@@ -1,3 +1,4 @@
+import { addBodyRain } from './rendering/bodyRain'
 import { carPaintId } from './rules'
 import type { FrontEndConfig } from './types'
 import {
@@ -713,6 +714,7 @@ export class Engine {
   mountainPanorama!: MountainPanorama
   lighting!: Lighting
   weather!: WeatherController
+  private readonly rainFlows: THREE.Vector3[] = []
   postfx!: PostFX
 
   circuit!: Circuit
@@ -938,6 +940,8 @@ export class Engine {
         console.info('[formula] chunked: ' + r.log.join(' '))
     }
 
+    this.environment.dryWeatherSpectators.visible = !this.weather.isWet
+
     // Freeze static circuit and scenery transforms so Three.js skips recursive matrix updates every frame.
     for (const root of [this.circuit.group, envGroup]) {
       root.updateMatrixWorld(true)
@@ -960,6 +964,7 @@ export class Engine {
       playerIndex: 0,
     })
     this.player = this.field.player
+    for (const car of this.field.cars) this.attachBodyRain(car)
 
     await this.ui.loadingStep('loadingSystems')
     this.input = new Input(window)
@@ -1008,6 +1013,7 @@ export class Engine {
     this.postfx = new PostFX(this.renderer, this.scene, this.camera, {
       quality: this.quality,
     })
+    this.postfx.rainGrade = this.weather.isWet
     // FX hook: soft-particle depth fade reads the GTAO G-buffer; heat haze needs the renderer to blit the framebuffer.
     this.particles.attachRenderer(this.renderer, this.camera, this.postfx)
     await this.ui.loadingStep('loadingSession')
@@ -1035,6 +1041,32 @@ export class Engine {
     return grid
   }
 
+  private attachBodyRain(car: OpponentCar): void {
+    // Stagger the drops on adjacent cars and keep the flow across LOD changes.
+    const flow = (this.rainFlows[car.index] ??= new THREE.Vector3(
+      car.index * 13.73,
+      -1,
+      1,
+    ))
+    if (car === this.player) {
+      addBodyRain(car.model.driver.hands.material, flow, true)
+    }
+    for (const model of [car.model, car.model.far]) {
+      if (!model) continue
+      const materials = model.materials
+      for (const material of [
+        materials.paint,
+        materials.paintSecondary,
+        materials.accent,
+        materials.carbon,
+        materials.carbonMatte,
+        materials.cockpitTrim,
+      ]) {
+        addBodyRain(material, flow)
+      }
+    }
+  }
+
   async configureGrid(driver: number, livery: number): Promise<void> {
     await prewarmPlayerLivery(driver, livery)
     this.lifetime.signal.throwIfAborted()
@@ -1052,6 +1084,7 @@ export class Engine {
       car.model.dispose()
       car.entry = entry
       car.model = model
+      this.attachBodyRain(car)
       this.scene.add(model.group)
       if (car.ai) {
         car.ai = this.field.createAi(car.vehicle, entry, i, grid.length)
@@ -1125,6 +1158,8 @@ export class Engine {
 
   setWeather(weather: WeatherId): void {
     this.weather.apply(weather, true)
+    if (this.environment)
+      this.environment.dryWeatherSpectators.visible = !this.weather.isWet
     this.sky.time = Math.random() * 18000
     this.sky.update(0)
     if (this.skyPanorama?.mesh.visible) this.skyPanorama.bake(this.renderer)
@@ -1134,6 +1169,7 @@ export class Engine {
       this.lighting.aerialBrightness,
     )
     if (this.particles) this.particles.wet = this.weather.isWet
+    if (this.postfx) this.postfx.rainGrade = this.weather.isWet
     this.postfx?.resetHistory()
   }
 
@@ -1558,9 +1594,18 @@ export class Engine {
   render(dt: number): void {
     const t0 = performance.now()
     this.renderer.info.reset()
+    const cockpit = this.rig.mode === 'cockpit' && !this.rig.lookBack
+    for (const car of this.field.activeCars) {
+      const flow = this.rainFlows[car.index]
+      flow.z = cockpit && car === this.player ? 0 : 1
+      const speed = car === this.player ? this._target.speed : car.vehicle.speed
+      flow.y = this.weather.isWet ? clamp(speed / 75, 0, 1) : -1
+      if (this.weather.isWet) flow.x += dt * (0.75 + flow.y * 0.95)
+    }
     this.updateMirrors()
     this.updateCarEnvProbe()
     this.weather.beforeRender(this.renderer, dt)
+    this.postfx.setLensRain(this.rig.mode === 'cockpit', this._target.speed)
     this.postfx.render(dt)
     this.stats.drawCalls = this.renderer.info.render.calls
     this.stats.triangles = this.renderer.info.render.triangles

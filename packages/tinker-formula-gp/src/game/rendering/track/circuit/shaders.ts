@@ -350,7 +350,8 @@ apexNrmTexel.xy = mix( apexNrmTexel.xy, vec2( 0.5 ), skid * 0.5 );
 // ~1/sin(depression) across the road, so widen the roughness lobe with
 // footprint to keep resolved sheen and fold the rest into the aggregate.
 vec2 apexFoot = fwidth( vWorld.xz );
-apexRough = clamp( apexRough + clamp( length( apexFoot ) * 1.6, 0.0, 0.32 ), 0.0, 1.0 );
+float footprintRoughness = clamp( length( apexFoot ) * 1.6, 0.0, 0.32 );
+apexRough = clamp( apexRough + footprintRoughness, 0.0, 1.0 );
 
 // Wet asphalt & subtle drainage film (anisotropic along track direction, no polka-dot blobs).
 if ( uWetness > 0.001 ) {
@@ -365,7 +366,9 @@ if ( uWetness > 0.001 ) {
   sampledDiffuseColor.rgb *= mix( 1.0, 0.68, uWetness );
   sampledDiffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.94, 0.97, 1.02 ), uWetness );
   float dampRough = clamp( 0.28 + ( apexRough - 0.35 ) * 0.45, 0.28, 0.56 );
-  float wetRough = mix( dampRough, 0.17, apexPuddle );
+  // Keep a footprint-dependent roughness floor where pooled water reflects lamps.
+  float puddleRough = 0.22 + footprintRoughness * 0.6;
+  float wetRough = mix( dampRough, puddleRough, apexPuddle );
   apexRough = mix( apexRough, wetRough, uWetness );
   apexNrmTexel.xy = mix( apexNrmTexel.xy, vec2( 0.5 ), uWetness * 0.14 + apexPuddle * 0.42 );
 
@@ -416,8 +419,8 @@ if ( uWetness > 0.001 && uReflStrength > 0.001 ) {
     float edgeMask = smoothstep( 0.0, 0.045, border );
     float distFade = 1.0 - smoothstep( 90.0, 240.0, distToCam );
     if ( edgeMask > 0.002 && distFade > 0.002 ) {
-      float blur = mix( 1.05, 0.32, apexPuddle );
-      float baseMip = mix( 2.2, 0.45, apexPuddle );
+      float blur = mix( 1.05, 0.55, apexPuddle );
+      float baseMip = mix( 2.2, 1.25, apexPuddle );
       vec3 reflCol = vec3( 0.0 );
       float wSum = 0.0;
       for ( int i = -4; i <= 4; i ++ ) {

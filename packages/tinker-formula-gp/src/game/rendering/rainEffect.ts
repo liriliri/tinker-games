@@ -2,8 +2,10 @@ import * as THREE from 'three'
 import { makeRng } from 'tinker-share/lib/textures/noise'
 import type { OpponentCar } from '../car/opponents'
 import type { WeatherEffect, WeatherEffectContext } from './weather'
+import { RainLights } from './rainLights'
+import { BodySplashes } from './bodySplashes'
 
-const RAIN_NEAR_COUNT = 1200
+const RAIN_NEAR_COUNT = 2400
 const RAIN_FAR_COUNT = 16800
 const RAIN_TOTAL = RAIN_NEAR_COUNT + RAIN_FAR_COUNT
 
@@ -121,7 +123,7 @@ function buildRainStreaks() {
     uEyeSpeed: { value: new THREE.Vector3() },
     uPixel: { value: new THREE.Vector2(1280, 720) },
     uGroundY: { value: 0 },
-    uDensity: { value: 1.0 },
+    uDensity: { value: 1.5 },
   }
 
   const mat = new THREE.ShaderMaterial({
@@ -188,7 +190,7 @@ function buildRainStreaks() {
         // Optical sub-pixel footprint with energy conservation so drops stay delicate and filmic.
         float focal = projectionMatrix[1][1] * uPixel.y * 0.5;
         float radius = clamp(focal * (0.00028 + 0.00053 * mass) / max(0.9, depth), 0.11, 2.0);
-        float halfW = max(0.86, 0.69 + radius);
+        float halfW = max(1.05, 0.88 + radius);
         vec4 clip = mix(a, b, 0.5 + position.y);
         clip.xy += (position.x * 2.0) * 2.0 * halfW * edge * clip.w / uPixel;
 
@@ -208,7 +210,7 @@ function buildRainStreaks() {
       void main() {
         float side = 1.0 - smoothstep(0.025, 1.0, abs(vTaper.x));
         float lengthwise = (1.0 - smoothstep(0.54, 1.0, abs(vTaper.y))) * (0.78 + 0.19 * vTaper.y);
-        float alpha = min(0.39, vTaper.z * side * lengthwise);
+        float alpha = min(0.48, 1.85 * vTaper.z * side * lengthwise);
         if (alpha < 0.002) discard;
         vec3 hue = mix(vec3(0.47, 0.55, 0.65), vec3(0.86, 0.90, 0.92), vTaper.w);
         gl_FragColor = vec4(hue, alpha);
@@ -319,9 +321,9 @@ function buildSprayPlumes() {
         vec3 n = texture2D(uFilm, vNoiseUV).rgb;
         float lobe = texture2D(uFilm, vNoiseUV * 1.65 + vec2(0.22, 0.51)).r;
         float density = 0.25 + 0.95 * n.r + 0.22 * n.g + 0.32 * lobe;
-        float weight = min(0.46, vCloud.x * radial * radial * density);
+        float weight = min(0.32, vCloud.x * radial * radial * density * 0.72);
         if (weight < 0.003) discard;
-        vec3 base = vec3(0.22, 0.26, 0.30) * (0.76 + 0.24 * n.r + 0.11 * vLocalUV.y + 0.095 * lobe);
+        vec3 base = vec3(0.14, 0.17, 0.20) * (0.76 + 0.24 * n.r + 0.11 * vLocalUV.y + 0.095 * lobe);
         gl_FragColor = vec4(base, weight);
       }
     `,
@@ -337,6 +339,8 @@ function buildSprayPlumes() {
 }
 
 export class RainEffect implements WeatherEffect {
+  private lights?: RainLights
+  private readonly bodySplashes = new BodySplashes()
   private readonly streaks = buildRainStreaks()
   private readonly spray = buildSprayPlumes()
   private readonly group = new THREE.Group()
@@ -525,6 +529,13 @@ export class RainEffect implements WeatherEffect {
     this.spray.uniforms.uTime.value = this.time
     const cars = ctx.getCars?.()
     if (cars?.length) {
+      const player = cars[0]
+      this.bodySplashes.update(
+        player.model.group,
+        this.time,
+        player.vehicle.speed,
+        su.uPixel.value.y,
+      )
       this.emitAcc += safeDt
       if (this.emitAcc >= 1 / 30) {
         this.emitAcc = 0
@@ -563,6 +574,13 @@ export class RainEffect implements WeatherEffect {
     _dt: number,
     ctx: WeatherEffectContext,
   ): void {
+    const cars = ctx.getCars?.() ?? []
+    if (cars.length && (!this.lights || this.lights.capacity < cars.length)) {
+      this.lights?.dispose()
+      this.lights = new RainLights(cars.length)
+      this.group.add(this.lights.mesh)
+    }
+    this.lights?.update(cars)
     this.patchWetSurface()
     if (!this.savedMats.length) return
 
@@ -593,7 +611,12 @@ export class RainEffect implements WeatherEffect {
     // Mirror the camera across the horizontal road plane at the player car's height.
     const carY = ctx.getCars?.()[0]?.vehicle.position.y ?? 0
     const planeY = carY
-    if (cam.position.y <= planeY + 0.05) return
+    if (cam.position.y <= planeY + 0.05) {
+      for (const { rainUniforms } of this.savedMats) {
+        if (rainUniforms) rainUniforms.uReflStrength.value = 0
+      }
+      return
+    }
 
     const rCam = this.reflCamera
     rCam.fov = cam.fov
@@ -623,20 +646,26 @@ export class RainEffect implements WeatherEffect {
     for (const saved of this.savedMats) {
       if (saved.rainUniforms) {
         saved.rainUniforms.uReflMatrix.value.copy(_reflMatrix)
-        saved.rainUniforms.uReflStrength.value = 1.0
+        saved.rainUniforms.uReflStrength.value = THREE.MathUtils.smoothstep(
+          cam.position.y - planeY,
+          0.05,
+          0.3,
+        )
       }
     }
 
-    // Hide the road meshes, rain streaks, and spray so the road reflects cleanly.
-    const prevGroupVis = this.group.visible
-    const prevRoadVis = this.asphaltMeshes.map((m) => m.visible)
+    // Lamp effects are authored for direct viewing. Their HDR cards can
+    // turn into large white patches when sampled through the wet-road mips.
+    const hidden: THREE.Object3D[] = [this.group, ...this.asphaltMeshes]
+    for (const name of ['Towers-floodlightPanel', 'Towers-floodlightHalo']) {
+      const lamp = ctx.scene.getObjectByName(name)
+      if (lamp) hidden.push(lamp)
+    }
+    const previousVisibility = hidden.map((object) => object.visible)
     const prevTarget = renderer.getRenderTarget()
     const prevShadows = renderer.shadowMap.autoUpdate
     try {
-      this.group.visible = false
-      for (let i = 0; i < this.asphaltMeshes.length; i++) {
-        this.asphaltMeshes[i].visible = false
-      }
+      for (const object of hidden) object.visible = false
       renderer.shadowMap.autoUpdate = false
       renderer.setRenderTarget(this.reflTarget)
       renderer.clear()
@@ -644,14 +673,15 @@ export class RainEffect implements WeatherEffect {
     } finally {
       renderer.setRenderTarget(prevTarget)
       renderer.shadowMap.autoUpdate = prevShadows
-      this.group.visible = prevGroupVis
-      for (let i = 0; i < this.asphaltMeshes.length; i++) {
-        this.asphaltMeshes[i].visible = prevRoadVis[i]
-      }
+      hidden.forEach((object, i) => {
+        object.visible = previousVisibility[i]
+      })
     }
   }
 
   dispose(): void {
+    this.lights?.dispose()
+    this.bodySplashes.dispose()
     this.reflTarget?.dispose()
     this.reflTarget = null
     this.group.removeFromParent()

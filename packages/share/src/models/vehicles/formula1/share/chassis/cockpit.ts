@@ -95,11 +95,23 @@ export function buildCockpit(D: BodySpec) {
     0.22,
     -0.32,
   )
+  const well = mergeGeometries([liner, base])
+  const positions = well.attributes.position
+  const colors = new Float32Array(positions.count * 3)
+  const floorTone = new THREE.Color(0x050609)
+  const rimTone = new THREE.Color(0x242730)
+  const tone = new THREE.Color()
+  for (let i = 0; i < positions.count; i++) {
+    const light = THREE.MathUtils.smoothstep(positions.getY(i), 0.35, 0.62)
+    tone.lerpColors(floorTone, rimTone, light).toArray(colors, i * 3)
+  }
+  well.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   if (D.low)
     return {
       shell: bodyUV(shell),
-      trim: liner,
-      carbon: matteUV(base),
+      well,
+      trim: undefined,
+      carbon: undefined,
       fittings: undefined,
     }
   const rimPath = new THREE.CatmullRomCurve3(edge, true)
@@ -161,19 +173,12 @@ export function buildCockpit(D: BodySpec) {
     .translate(WHEEL_CENTER.x, WHEEL_CENTER.y, WHEEL_CENTER.z)
   return {
     shell: bodyUV(shell),
+    well,
     fittings: D.extras
       ? buildCockpitFittings(rows.map((row) => row[right]))
       : undefined,
     carbon: rim,
-    trim: mergeGeometries([
-      liner,
-      base,
-      backrest,
-      headrest,
-      ...pads,
-      dash,
-      column,
-    ]),
+    trim: mergeGeometries([backrest, headrest, ...pads, dash, column]),
   }
 }
 

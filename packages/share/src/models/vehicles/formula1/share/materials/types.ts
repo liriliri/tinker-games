@@ -16,6 +16,7 @@ export interface CarMaterials extends TeamDecalMaterials {
   tyre: THREE.MeshPhysicalMaterial
   glass: THREE.MeshPhysicalMaterial
   cockpitTrim: THREE.MeshPhysicalMaterial
+  cockpitWell: THREE.MeshBasicMaterial
   brakeDisc: THREE.MeshPhysicalMaterial
   brakeDuct: THREE.MeshPhysicalMaterial
   caliper: THREE.MeshPhysicalMaterial

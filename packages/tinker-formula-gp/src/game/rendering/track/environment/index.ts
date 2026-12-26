@@ -38,6 +38,7 @@ export class Environment {
   group: THREE.Group
   rng: Rng
   grandstands: THREE.Object3D[]
+  readonly dryWeatherSpectators = new THREE.Group()
   readonly barrierContacts = new BarrierContacts()
   animated: { value: number }[]
   readonly gantries: { dispose(): void }[] = []
@@ -66,6 +67,8 @@ export class Environment {
     this.detail = o.detail ?? 'high'
     this.group = new THREE.Group()
     this.group.name = 'Environment'
+    this.dryWeatherSpectators.name = 'DryWeatherSpectators'
+    this.group.add(this.dryWeatherSpectators)
     this.rng = makeRng(hashSeed('environment'))
     this.grandstands = []
     this.animated = []
@@ -184,6 +187,7 @@ interface EnvironmentParts {
     scale?: number,
     fill?: number,
     style?: number,
+    dryOnly?: boolean,
   ): void
   _buildPeople(): THREE.Group
   _buildPitLane(): THREE.Group
