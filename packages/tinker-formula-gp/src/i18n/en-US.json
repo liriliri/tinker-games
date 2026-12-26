@@ -1,4 +1,10 @@
 {
+  "selectCar": "SELECT CAR",
+  "carPalette": "COLOUR SCHEME",
+  "paletteOriginal": "Original",
+  "paletteRed": "Red",
+  "paletteBlue": "Blue",
+  "paletteGreen": "Green",
   "loadingRaceCode": "LOADING RACE ENGINE…",
   "loadingRenderer": "INITIALIZING RENDERER…",
   "loadingLighting": "PREPARING SKY, LIGHTING AND SHADOWS…",
@@ -36,7 +42,6 @@
   "drsZones": "DRS ZONES",
   "cars": "CARS",
   "teams": "TEAMS",
-  "raceSetup": "RACE SETUP",
   "selectTrack": "SELECT CIRCUIT",
   "prevTrack": "PREVIOUS CIRCUIT",
   "nextTrack": "NEXT CIRCUIT",

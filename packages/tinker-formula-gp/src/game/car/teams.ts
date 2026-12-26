@@ -1,3 +1,4 @@
+import { CAR_PALETTES, LIVERY_LABELS } from '../rules'
 /** Championship roster: ten teams, twenty drivers and the grid order; palettes are local, the car models come from tinker-share's formula1 family. */
 import {
   w17,
@@ -210,31 +211,45 @@ export function randomEntryIndex(random: () => number = Math.random): number {
 }
 
 /** Alternate paint is scoped to the player model. Timing and team identity stay unchanged. */
-export function withLivery(entry: GridEntry, choice: number): GridEntry {
-  if (!choice) return entry
+export function withLivery(entry: GridEntry, paintId: number): GridEntry {
+  if (!paintId) return entry
+  const choice = paintId % LIVERY_LABELS.length
+  const custom = CAR_PALETTES[Math.floor(paintId / LIVERY_LABELS.length)]
   const team = entry.team
-  const palette =
-    choice === 1
-      ? {
-          primary: '#f5ecd4',
-          secondary: team.primary,
-          accent: '#bf913b',
-          style: 'split' as const,
-        }
-      : {
-          primary: '#19192d',
-          secondary: team.primary,
-          accent: '#69ffdf',
-          style: 'wave' as const,
-        }
+  const livery =
+    choice === 0
+      ? team
+      : choice === 1
+        ? {
+            primary: '#f5ecd4',
+            secondary: team.primary,
+            accent: '#bf913b',
+            style: 'split' as const,
+          }
+        : {
+            primary: '#19192d',
+            secondary: team.primary,
+            accent: '#69ffdf',
+            style: 'wave' as const,
+          }
+  const [primary, secondary, accent] = custom ?? [
+    livery.primary,
+    livery.secondary,
+    livery.accent,
+  ]
   return {
     ...entry,
     team: {
       ...team,
-      ...palette,
-      id: team.id + '-kit-' + choice,
-      basecoat: palette.primary,
-      tone: { nose: team.primary, tail: team.primary },
+      primary,
+      secondary,
+      accent,
+      style: livery.style,
+      id: team.id + '-kit-' + paintId,
+      basecoat: primary,
+      tone: custom
+        ? { nose: secondary, tail: secondary }
+        : { nose: team.primary, tail: team.primary },
     },
   }
 }

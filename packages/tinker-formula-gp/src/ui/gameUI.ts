@@ -2,12 +2,9 @@ import { Circuit } from '../game/rendering/track/circuit'
 import { TRACKS } from '../game/rendering/track/circuit/tracks'
 import Component from 'licia/Component'
 import { t } from 'tinker-share/lib/i18n'
-import { randomEntryIndex } from '../game/car/teams'
+import { carPaintId } from '../game/rules'
 import { loadPrefs, savePrefs } from '../lib/storage'
-import {
-  DEFAULT_WEATHER_ID,
-  isWeatherId,
-} from '../game/rendering/weather'
+import { DEFAULT_WEATHER_ID, isWeatherId } from '../game/rendering/weather'
 import type { RaceSession } from '../game/session'
 import type { FrontEndConfig } from '../game/types'
 import { HUD } from './hud'
@@ -16,11 +13,11 @@ import { MainMenu, wordmark } from './mainMenu'
 import type { MenuActions, MenuPanel } from './menuPanel'
 import { PauseMenu } from './pauseMenu'
 import { RaceResults } from './raceResults'
-import { RaceSetup } from './raceSetup'
+import { CarSelect } from './carSelect'
 import { SettingsMenu } from './settingsMenu'
 import { TrackSelect } from './trackSelect'
 
-type Screen = 'title' | 'tracks' | 'setup' | 'pause' | 'settings' | 'results'
+type Screen = 'title' | 'tracks' | 'cars' | 'pause' | 'settings' | 'results'
 
 export class GameUI extends Component {
   private session!: RaceSession
@@ -173,7 +170,6 @@ export class GameUI extends Component {
     this.hidden = false
     this.config = {
       sessionType: 'race',
-      driver: 0,
       ...loadPrefs(laps),
     }
     if (this.config.trackId !== this.menuCircuit.id) {
@@ -235,11 +231,7 @@ export class GameUI extends Component {
     const createPanel = {
       title: () => new MainMenu(el, this.menuCircuit, config, menuActions),
       tracks: () => new TrackSelect(el, config, menuActions),
-      setup: () => {
-        // No car picker: the player's seat is redrawn each time setup opens.
-        config.driver = randomEntryIndex()
-        return new RaceSetup(el, this.menuCircuit, config, menuActions)
-      },
+      cars: () => new CarSelect(el, config, menuActions),
       pause: () => new PauseMenu(el, session, menuActions),
       settings: () => new SettingsMenu(el, config, menuActions),
       results: () => new RaceResults(el, session, menuActions),
@@ -249,7 +241,7 @@ export class GameUI extends Component {
       el.classList.remove('off')
       requestAnimationFrame(() => el.classList.add('on'))
     })
-    if (name === 'title' || name === 'tracks' || name === 'setup') {
+    if (name === 'title' || name === 'tracks' || name === 'cars') {
       this.engine?.hud?.setVisible?.(false)
       this.showPreview(true)
     }
@@ -265,7 +257,7 @@ export class GameUI extends Component {
   }
 
   private _set(group: string, value: string, el: HTMLElement): void {
-    const numeric = ['livery', 'laps', 'gridSlot']
+    const numeric = ['driver', 'livery', 'palette', 'laps', 'gridSlot']
     const config = this.config as unknown as Record<
       string,
       string | number | boolean
@@ -279,6 +271,7 @@ export class GameUI extends Component {
     for (const o of container.querySelectorAll('.opt')) o.classList.remove('on')
     el.classList.add('on')
     savePrefs(this.config)
+    if (this.activePanel instanceof CarSelect) this.activePanel.update()
     this._applyLive(group)
   }
 
@@ -323,7 +316,7 @@ export class GameUI extends Component {
       case 'quick':
       case 'timeTrial':
         this.config.sessionType = action === 'quick' ? 'race' : 'timeTrial'
-        this.show('tracks')
+        this.show('cars')
         break
       case 'tracks':
         this.show('tracks')
@@ -333,9 +326,6 @@ export class GameUI extends Component {
         break
       case 'nextTrack':
         this._cycleTrack(1)
-        break
-      case 'setupNext':
-        this.show('setup')
         break
       case 'settings':
         this._settingsFrom = this.screen
@@ -347,8 +337,8 @@ export class GameUI extends Component {
       case 'title':
         this.show('title')
         break
-      case 'setup':
-        this.show('tracks')
+      case 'cars':
+        this.show('cars')
         break
       case 'resume':
         this.hide()
@@ -368,7 +358,7 @@ export class GameUI extends Component {
       0,
       TRACKS.findIndex((tr) => tr.id === this.config.trackId),
     )
-    const idx = ((cur + delta) % n + n) % n
+    const idx = (((cur + delta) % n) + n) % n
     this.config.trackId = TRACKS[idx].id
     savePrefs(this.config)
     this._applyLive('trackId')
@@ -385,8 +375,10 @@ export class GameUI extends Component {
         this.hideLoading()
       } else {
         await this.showLoading('loadingGrid')
-        await engine.configureGrid(c.driver, c.livery)
-        engine.setWeather(isWeatherId(c.weather) ? c.weather : DEFAULT_WEATHER_ID)
+        await engine.configureGrid(c.driver, carPaintId(c.livery, c.palette))
+        engine.setWeather(
+          isWeatherId(c.weather) ? c.weather : DEFAULT_WEATHER_ID,
+        )
         await this.loadingStep('loadingSession')
         this.session.beginConfiguredSession(c)
         // The car was just restaged on the grid: cut the camera there instead of
@@ -438,8 +430,8 @@ export class GameUI extends Component {
       if (!this.visible && this.engine) this.show('pause')
       else if (this.screen === 'pause') this.hide()
       else if (this.screen === 'settings') this._act('back')
-      else if (this.screen === 'tracks') this.show('title')
-      else if (this.screen === 'setup') this.show('tracks')
+      else if (this.screen === 'tracks') this.show('cars')
+      else if (this.screen === 'cars') this.show('title')
       return
     }
     if (!this.visible) {
@@ -465,15 +457,15 @@ export class GameUI extends Component {
       this.screen === 'tracks'
     ) {
       e.preventDefault()
-      this._act('setupNext')
+      this._act('start')
       return
     }
     if (
       (e.code === 'Enter' || e.code === 'NumpadEnter') &&
-      this.screen === 'setup'
+      this.screen === 'cars'
     ) {
       e.preventDefault()
-      this._act('start')
+      this._act('tracks')
       return
     }
     const panel = this.activePanel

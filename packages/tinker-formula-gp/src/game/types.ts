@@ -413,6 +413,7 @@ export interface FrontEndConfig {
   weather: WeatherId
   driver: number
   livery: number
+  palette: number
   difficulty: string
   laps: number
   gridSlot: number

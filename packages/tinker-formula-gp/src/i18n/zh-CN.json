@@ -1,4 +1,10 @@
 {
+  "selectCar": "选择赛车",
+  "carPalette": "配色",
+  "paletteOriginal": "原厂",
+  "paletteRed": "红色",
+  "paletteBlue": "蓝色",
+  "paletteGreen": "绿色",
   "loadingRaceCode": "正在加载比赛引擎…",
   "loadingRenderer": "正在初始化渲染器…",
   "loadingLighting": "正在准备天空、光照和阴影…",
@@ -36,7 +42,6 @@
   "drsZones": "个 DRS 区",
   "cars": "辆赛车",
   "teams": "支车队",
-  "raceSetup": "比赛设置",
   "selectTrack": "选择赛道",
   "prevTrack": "上一条赛道",
   "nextTrack": "下一条赛道",

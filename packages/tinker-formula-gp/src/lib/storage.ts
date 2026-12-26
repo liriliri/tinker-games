@@ -1,3 +1,4 @@
+import { fullGrid } from '../game/car/teams'
 import LocalStore from 'licia/LocalStore'
 import clamp from 'licia/clamp'
 import { DEFAULT_QUALITY, QUALITY } from '../game/rendering/quality'
@@ -7,6 +8,7 @@ import {
   TRACKS,
 } from '../game/rendering/track/circuit/tracks'
 import {
+  CAR_PALETTES,
   DIFFICULTIES,
   LIVERY_LABELS,
   RACE_LAPS,
@@ -14,7 +16,7 @@ import {
 } from '../game/rules'
 import type { FrontEndConfig } from '../game/types'
 
-type Prefs = Omit<FrontEndConfig, 'sessionType' | 'driver'>
+type Prefs = Omit<FrontEndConfig, 'sessionType'>
 
 const store = new LocalStore('tinker-formula-gp')
 
@@ -22,6 +24,8 @@ export function loadPrefs(defaultLaps: number): Prefs {
   const saved = store.get<Partial<Prefs> | undefined>('prefs') ?? {}
 
   const {
+    driver,
+    palette,
     trackId,
     weather,
     livery,
@@ -33,6 +37,14 @@ export function loadPrefs(defaultLaps: number): Prefs {
     quality,
   } = saved
   return {
+    driver:
+      typeof driver === 'number' && Object.hasOwn(fullGrid(), driver)
+        ? driver
+        : 0,
+    palette:
+      typeof palette === 'number' && Object.hasOwn(CAR_PALETTES, palette)
+        ? palette
+        : 0,
     trackId:
       typeof trackId === 'string' && TRACKS.some((tr) => tr.id === trackId)
         ? trackId
@@ -63,6 +75,8 @@ export function loadPrefs(defaultLaps: number): Prefs {
 }
 
 export function savePrefs({
+  driver,
+  palette,
   trackId,
   weather,
   livery,
@@ -74,6 +88,8 @@ export function savePrefs({
   quality,
 }: Prefs): void {
   store.set('prefs', {
+    driver,
+    palette,
     trackId,
     weather,
     livery,

@@ -1,3 +1,4 @@
+import { carPaintId } from './rules'
 import type { FrontEndConfig } from './types'
 import {
   sceneryRule,
@@ -884,7 +885,10 @@ export class Engine {
     this.scene.fog = this.fog
 
     await this.ui.loadingStep('loadingTextures')
-    const player = { driver: config?.driver ?? 0, livery: config?.livery ?? 0 }
+    const player = {
+      driver: config?.driver ?? 0,
+      livery: config ? carPaintId(config.livery, config.palette) : 0,
+    }
     await prewarmTextures(player, (completed, total) =>
       this.ui.loadingProgress(completed, total),
     )
@@ -933,7 +937,7 @@ export class Engine {
 
     await this.ui.loadingStep('loadingGrid')
     this.entries = this.gridForDriver(config?.driver ?? 0)
-    this.selectedLivery = config?.livery ?? 0
+    this.selectedLivery = config ? carPaintId(config.livery, config.palette) : 0
     this.field = new OpponentField({
       barriers: this.environment.barrierContacts,
       groundProbe: this.environment.sampleDrivingGround.bind(this.environment),

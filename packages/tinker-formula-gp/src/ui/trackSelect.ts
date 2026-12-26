@@ -1,3 +1,4 @@
+import { DIFFICULTIES, RACE_LAPS, STARTING_GRID_OPTIONS } from '../game/rules'
 import * as THREE from 'three'
 import { t } from 'tinker-share/lib/i18n'
 import { Circuit } from '../game/rendering/track/circuit'
@@ -51,7 +52,10 @@ function buildTrack3D(circuit: Circuit): THREE.Group {
   const scale = 6.2 / span
   // Slight vertical exaggeration so elevation changes read nicely in miniature
   const yScale = scale * 2.6
-  const ribbonHalfW = Math.max(0.11, Math.min(0.22, circuit.halfWidth * scale * 2.4))
+  const ribbonHalfW = Math.max(
+    0.11,
+    Math.min(0.22, circuit.halfWidth * scale * 2.4),
+  )
   // Pronounced vertical side wall height for strong 3D depth at eye-level angle
   const wallH = 0.24
   const floorY = (minY - cy) * yScale - wallH - 0.14
@@ -73,10 +77,18 @@ function buildTrack3D(circuit: Circuit): THREE.Group {
     topPos.push(px - rx, py, pz - rz, px + rx, py, pz + rz)
     // Deep vertical skirt walls extending down to the base plane
     edgePos.push(
-      px - rx, py, pz - rz,
-      px - rx, floorY, pz - rz,
-      px + rx, py, pz + rz,
-      px + rx, floorY, pz + rz,
+      px - rx,
+      py,
+      pz - rz,
+      px - rx,
+      floorY,
+      pz - rz,
+      px + rx,
+      py,
+      pz + rz,
+      px + rx,
+      floorY,
+      pz + rz,
     )
 
     const a = i * 2
@@ -86,8 +98,18 @@ function buildTrack3D(circuit: Circuit): THREE.Group {
     const ea = i * 4
     const eb = ((i + 1) % count) * 4
     edgeIdx.push(
-      ea, eb, ea + 1, eb, eb + 1, ea + 1,
-      ea + 2, ea + 3, eb + 2, eb + 2, ea + 3, eb + 3,
+      ea,
+      eb,
+      ea + 1,
+      eb,
+      eb + 1,
+      ea + 1,
+      ea + 2,
+      ea + 3,
+      eb + 2,
+      eb + 2,
+      ea + 3,
+      eb + 3,
     )
   }
 
@@ -142,10 +164,16 @@ function buildTrack3D(circuit: Circuit): THREE.Group {
     opacity: 0.85,
   })
   group.add(
-    new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(leftPts), edgeLineMat),
+    new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(leftPts),
+      edgeLineMat,
+    ),
   )
   group.add(
-    new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(rightPts), edgeLineMat),
+    new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(rightPts),
+      edgeLineMat,
+    ),
   )
 
   // Glowing racing centreline
@@ -268,12 +296,38 @@ export class TrackSelect extends MenuPanel {
               ${WEATHER_LIST.map((w) => renderOption(w.id, t(w.labelKey), w.id === config.weather)).join('')}
             </div>
           </div>
+          ${
+            config.sessionType === 'race'
+              ? `<div class="track-race-options">
+          <div class="row"><div class="lab">${t('difficulty')}</div>
+            <div class="opts" data-group="difficulty">
+              ${Object.entries(DIFFICULTIES)
+                .map(([k, d]) =>
+                  renderOption(k, t(d.labelKey), k === config.difficulty),
+                )
+                .join('')}
+            </div></div>
+
+          <div class="row"><div class="lab">${t('raceDistance')}</div>
+            <div class="opts" data-group="laps">
+              ${RACE_LAPS.map((n) => renderOption(n, `${n} ${t('laps')}`, n === config.laps)).join('')}
+            </div></div>
+
+          <div class="row"><div class="lab">${t('startingGrid')}</div>
+            <div class="opts" data-group="gridSlot">
+              ${STARTING_GRID_OPTIONS.map(([v, l]) =>
+                renderOption(v, t(l), v === config.gridSlot),
+              ).join('')}
+            </div></div>
+          </div>`
+              : ''
+          }
         </div>
         <div class="foot">
-          <div class="btn" data-act="title">${t('back')}</div>
+          <div class="btn" data-act="cars">${t('back')}</div>
           <div class="spacer"></div>
-          <div class="lab start-hint">${t('enterToNext')}</div>
-          <div class="btn go" data-act="setupNext">${t('next')}</div>
+          <div class="lab start-hint">${t('enterToStart')}</div>
+          <div class="btn go" data-act="start">${t('enterSession')}</div>
         </div>
       </div>`,
       actions,

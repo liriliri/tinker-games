@@ -918,3 +918,35 @@ canvas {
   transform: skewX(-11deg);
   text-shadow: 0 8px 40px rgba(0, 0, 0, 0.85);
 }
+
+#formula-frontend .car-preview {
+  position: relative;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 50% 60%, #24334a, #101723 75%);
+}
+
+#formula-frontend .car-preview canvas {
+  display: block;
+  width: 100%;
+  height: clamp(150px, 33vh, 300px);
+}
+
+#formula-frontend .car-preview canvas[hidden] {
+  display: none;
+}
+
+#formula-frontend .car-preview-name {
+  padding: 8px 16px;
+  text-align: center;
+  font-weight: 700;
+}
+
+#formula-frontend .track-race-options {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+#formula-frontend .track-race-options .row {
+  margin: 0;
+}

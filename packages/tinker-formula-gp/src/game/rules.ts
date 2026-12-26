@@ -15,6 +15,13 @@ export const STARTING_GRID_OPTIONS: ReadonlyArray<readonly [number, string]> = [
   [16, 'gridP16'],
   [20, 'gridLast'],
 ]
+export const CAR_PALETTES = [
+  null,
+  ['#da303f', '#171b26', '#f8d16a'],
+  ['#2864dc', '#e4edf8', '#54e5ee'],
+  ['#18764f', '#101d1b', '#ecc170'],
+] as const
+
 export const LIVERY_LABELS = ['liveryWorks', 'liveryHeritage', 'liverySpecial']
 
 export const DIFFICULTIES: Record<string, DifficultyDef> = {
@@ -124,4 +131,9 @@ export function formatRaceTime(seconds: number): string {
   const m = Math.floor((seconds - h * 3600) / 60)
   const s = seconds - h * 3600 - m * 60
   return `${h}:${lpad(String(m), 2, '0')}:${lpad(s.toFixed(3), 6, '0')}`
+}
+
+// The grid and texture worker use one paint ID for the pattern and palette.
+export function carPaintId(livery: number, palette: number): number {
+  return livery + palette * LIVERY_LABELS.length
 }

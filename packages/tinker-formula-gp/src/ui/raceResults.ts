@@ -49,7 +49,7 @@ export class RaceResults extends MenuPanel {
           <div class="btn" data-act="title">${t('mainMenu')}</div>
           <div class="spacer"></div>
           ${fl ? `<div class="lab" style="margin-right:16px">${t('fastestLap')} <span class="num purple" style="font-size:15px">${formatLapTime(fl.time)}</span> ${fl.code}</div>` : ''}
-          <div class="btn go" data-act="setup">${t('newSession')}</div>
+          <div class="btn go" data-act="cars">${t('newSession')}</div>
         </div>
       </div>`,
       actions,
