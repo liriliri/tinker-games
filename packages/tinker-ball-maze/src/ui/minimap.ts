@@ -39,12 +39,9 @@ export class Minimap extends Component {
     }
     this.ctx = ctx
 
-    this.setup({
-      events: {
-        pointerdown: this.onPointerDown,
-        contextmenu: this.onContextMenu,
-      },
-    })
+    container.addEventListener('pointerdown', this.onPointerDown)
+    container.addEventListener('lostpointercapture', this.onPointerUp)
+    container.addEventListener('contextmenu', this.onContextMenu)
     container.addEventListener('touchstart', this.onTouchStart, {
       passive: false,
     })
@@ -54,6 +51,9 @@ export class Minimap extends Component {
   }
 
   destroy() {
+    this.container.removeEventListener('pointerdown', this.onPointerDown)
+    this.container.removeEventListener('lostpointercapture', this.onPointerUp)
+    this.container.removeEventListener('contextmenu', this.onContextMenu)
     this.container.removeEventListener('touchstart', this.onTouchStart)
     window.removeEventListener('pointerup', this.onPointerUp)
     window.removeEventListener('pointercancel', this.onPointerUp)
@@ -159,7 +159,7 @@ export class Minimap extends Component {
   }
 
   private onPointerDown = (event: PointerEvent) => {
-    if (event.pointerType === 'mouse' && event.button !== 0) {
+    if (this.revealPointerId !== null || event.button !== 0) {
       return
     }
     event.preventDefault()

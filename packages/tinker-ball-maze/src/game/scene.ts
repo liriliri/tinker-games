@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { brickWall } from 'tinker-share/textures/materials/brickWall'
 import { wornMetal } from 'tinker-share/textures/materials/wornMetal'
 import { cobblestone } from 'tinker-share/textures/road/cobblestone'
@@ -6,9 +7,12 @@ import { grassGround } from 'tinker-share/textures/terrain/grassGround'
 import type { PhotoSurface } from 'tinker-share/textures/types'
 import {
   BALL_RADIUS,
+  BALL_SEGMENT_HEIGHT,
+  BALL_SEGMENT_WIDTH,
   CAMERA_LIGHT_HEIGHT,
   ENV_MAP_MOVE_THRESHOLD,
-  ENV_MAP_UPDATE_INTERVAL,
+  ENV_MAP_UPDATE_INTERVAL_MS,
+  getShadowCameraSpan,
   PLAY_LIGHT_INTENSITY,
   getCameraDistance,
 } from './constants'
@@ -55,14 +59,15 @@ export function loadGameTextures(anisotropy: number): GameTextures {
 export function createWallMaterial(textures: GameTextures) {
   configureRepeat(textures.brick, 0.5)
 
-  const material = new THREE.MeshLambertMaterial({
+  const material = new THREE.MeshPhongMaterial({
     map: textures.brick.map,
     normalMap: textures.brick.normalMap,
-    normalScale: new THREE.Vector2(1.9, 1.9),
+    normalScale: new THREE.Vector2(2.7, 2.7),
+    specular: 0x24201d,
+    shininess: 18,
     color: 0xf2ebe2,
-    flatShading: true,
   })
-  material.customProgramCacheKey = () => 'wall-lambert-contact'
+  material.customProgramCacheKey = () => 'wall-phong-relief'
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace(
       '#include <common>',
@@ -73,8 +78,11 @@ varying vec3 vWallWorldNormal;`,
     shader.vertexShader = shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-vec4 wallWorldPos = modelMatrix * vec4(transformed, 1.0);
-vWallWorldPos = wallWorldPos.xyz;
+vec4 wallWorldPos = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  wallWorldPos = instanceMatrix * wallWorldPos;
+#endif
+vWallWorldPos = (modelMatrix * wallWorldPos).xyz;
 vWallWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`,
     )
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -104,23 +112,18 @@ vec2 wallOrientedMapUv(vec2 defaultUv) {
 #endif`,
     )
     shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      THREE.ShaderChunk.normal_fragment_begin.replace(
+        'vNormalMapUv',
+        'wallOrientedMapUv(vNormalMapUv)',
+      ),
+    )
+    shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_maps>',
-      `#ifdef USE_NORMALMAP_OBJECTSPACE
-  normal = texture2D(normalMap, wallOrientedMapUv(vNormalMapUv)).xyz * 2.0 - 1.0;
-  #ifdef FLIP_SIDED
-    normal = -normal;
-  #endif
-  #ifdef DOUBLE_SIDED
-    normal = normal * faceDirection;
-  #endif
-  normal = normalize(normalMatrix * normal);
-#elif defined(USE_NORMALMAP_TANGENTSPACE)
-  vec3 mapN = texture2D(normalMap, wallOrientedMapUv(vNormalMapUv)).xyz * 2.0 - 1.0;
-  mapN.xy *= normalScale;
-  normal = normalize(tbn * mapN);
-#elif defined(USE_BUMPMAP)
-  normal = perturbNormalArb(-vViewPosition, normal, dHdxy_fwd(), faceDirection);
-#endif`,
+      THREE.ShaderChunk.normal_fragment_maps.replace(
+        'vec3 mapN = texture2D( normalMap, vNormalMapUv )',
+        'vec3 mapN = texture2D( normalMap, wallOrientedMapUv(vNormalMapUv) )',
+      ),
     )
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <color_fragment>',
@@ -160,10 +163,9 @@ diffuseColor.rgb = min(diffuseColor.rgb * 1.28 + vec3(0.035), vec3(1.0));`,
 
 function generateMazeMeshes(
   field: MazeGrid,
-  wallMaterial: THREE.MeshLambertMaterial,
+  wallMaterial: THREE.MeshPhongMaterial,
 ) {
-  const walls: THREE.Vector3[] = []
-  const contactPositions: THREE.Vector3[] = []
+  const walls: THREE.Vector2[] = []
 
   for (let i = 0; i < field.dimension; i++) {
     for (let j = 0; j < field.dimension; j++) {
@@ -171,13 +173,13 @@ function generateMazeMeshes(
         continue
       }
 
-      walls.push(new THREE.Vector3(i, j, 0.498))
-      contactPositions.push(new THREE.Vector3(i, j, 0.002))
+      walls.push(new THREE.Vector2(i, j))
     }
   }
 
-  const geometry = new THREE.BoxGeometry(1.02, 1.02, 1.12)
-  geometry.translate(0, 0, -0.06)
+  const wallHeight = 1.12
+  const geometry = new RoundedBoxGeometry(1.02, 1.02, wallHeight, 1, 0.045)
+  geometry.translate(0, 0, wallHeight / 2)
 
   const mazeMesh = new THREE.InstancedMesh(
     geometry,
@@ -187,13 +189,18 @@ function generateMazeMeshes(
   mazeMesh.count = walls.length
 
   const matrix = new THREE.Matrix4()
-  walls.forEach((position, index) => {
-    matrix.makeTranslation(position.x, position.y, position.z)
+  walls.forEach(({ x, y }, index) => {
+    // Keep most wall tops level and scatter stable height variations by cell.
+    const variation =
+      ((Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663)) >>> 0) % 100
+    const heightScale = variation < 8 ? 0.65 : 1
+    matrix.makeScale(1, 1, heightScale)
+    matrix.setPosition(x, y, -0.122)
     mazeMesh.setMatrixAt(index, matrix)
   })
   mazeMesh.instanceMatrix.needsUpdate = true
   mazeMesh.castShadow = true
-  mazeMesh.receiveShadow = false
+  mazeMesh.receiveShadow = true
 
   const contactGeometry = new THREE.PlaneGeometry(1.035, 1.035)
   const contactMaterial = new THREE.MeshBasicMaterial({
@@ -208,11 +215,11 @@ function generateMazeMeshes(
   const wallContactMesh = new THREE.InstancedMesh(
     contactGeometry,
     contactMaterial,
-    Math.max(contactPositions.length, 1),
+    Math.max(walls.length, 1),
   )
-  wallContactMesh.count = contactPositions.length
-  contactPositions.forEach((position, index) => {
-    matrix.makeTranslation(position.x, position.y, position.z)
+  wallContactMesh.count = walls.length
+  walls.forEach(({ x, y }, index) => {
+    matrix.makeTranslation(x, y, 0.002)
     wallContactMesh.setMatrixAt(index, matrix)
   })
   wallContactMesh.instanceMatrix.needsUpdate = true
@@ -237,11 +244,98 @@ export function disposeLevelMeshes(scene: THREE.Scene, meshes: LevelMeshes) {
   // The wall material is shared by every level, so only its geometry goes.
   scene.remove(meshes.mazeMesh)
   meshes.mazeMesh.geometry.dispose()
+  meshes.mazeMesh.dispose()
+  meshes.wallContactMesh.dispose()
 
   disposeMesh(scene, meshes.wallContactMesh)
   disposeMesh(scene, meshes.grassMesh)
   disposeMesh(scene, meshes.planeMesh)
   disposeMesh(scene, meshes.ballMesh)
+}
+
+function blendExitIntoGrass(
+  material: THREE.MeshStandardMaterial,
+  grass: PhotoSurface,
+  { escapeX, escapeY }: LevelLayout,
+  dimension: number,
+  grassSize: number,
+) {
+  const outward = new THREE.Vector2(
+    escapeX < 0 ? -1 : escapeX >= dimension ? 1 : 0,
+    escapeY < 0 ? -1 : escapeY >= dimension ? 1 : 0,
+  )
+  const center = (dimension - 1) / 2
+  const edge = new THREE.Vector2(
+    escapeX - center,
+    escapeY - center,
+  ).addScaledVector(outward, -0.5)
+
+  material.customProgramCacheKey = () => 'floor-exit-grass'
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.exitEdge = { value: edge }
+    shader.uniforms.exitOutward = { value: outward }
+    shader.uniforms.exitGrassSize = { value: grassSize }
+    shader.uniforms.exitGrassRepeat = { value: grass.map.repeat.clone() }
+    shader.uniforms.exitGrassMap = { value: grass.map }
+    shader.uniforms.exitGrassNormal = { value: grass.normalMap }
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec2 vFloorPosition;',
+      )
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvFloorPosition = position.xy;',
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec2 vFloorPosition;
+uniform vec2 exitEdge;
+uniform vec2 exitOutward;
+uniform float exitGrassSize;
+uniform vec2 exitGrassRepeat;
+uniform sampler2D exitGrassMap;
+uniform sampler2D exitGrassNormal;`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+vec2 fromExit = vFloorPosition - exitEdge;
+float inward = -dot(fromExit, exitOutward);
+float across = abs(dot(fromExit, vec2(-exitOutward.y, exitOutward.x)));
+float grassBlend = 0.0;
+vec2 grassUv = (vFloorPosition / exitGrassSize + 0.5) * exitGrassRepeat;
+vec2 grassDx = dFdx(grassUv);
+vec2 grassDy = dFdy(grassUv);
+if (inward < 1.35 && across < 0.59) {
+  float irregularity = sin(across * 39.0) * sin(fromExit.x * 17.0 + fromExit.y * 23.0);
+  float reach = 1.05 + 0.25 * irregularity;
+  grassBlend = (1.0 - smoothstep(0.08, reach, inward))
+    * (1.0 - smoothstep(0.48, 0.59, across));
+  diffuseColor.rgb = mix(diffuseColor.rgb,
+    textureGrad(exitGrassMap, grassUv, grassDx, grassDy).rgb, grassBlend);
+}`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.92, grassBlend);',
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        THREE.ShaderChunk.normal_fragment_maps.replace(
+          'mapN.xy *= normalScale;',
+          `mapN.xy *= normalScale;
+        if (grassBlend > 0.0) {
+          vec3 grassN = textureGrad(exitGrassNormal, grassUv, grassDx, grassDy).xyz * 2.0 - 1.0;
+          grassN.xy *= 0.75;
+          mapN = mix(mapN, grassN, grassBlend);
+        }`,
+        ),
+      )
+  }
 }
 
 type BuildLevelArgs = {
@@ -250,7 +344,7 @@ type BuildLevelArgs = {
   layout: LevelLayout
   mazeDimension: number
   textures: GameTextures
-  wallMaterial: THREE.MeshLambertMaterial
+  wallMaterial: THREE.MeshPhongMaterial
   envMap: THREE.Texture
   camera: THREE.PerspectiveCamera
   light: THREE.PointLight
@@ -276,7 +370,11 @@ export function buildLevelScene(args: BuildLevelArgs): LevelMeshes {
   placeCameraAndLight(layout, camera, light)
 
   const ballMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(BALL_RADIUS, 48, 32),
+    new THREE.SphereGeometry(
+      BALL_RADIUS,
+      BALL_SEGMENT_WIDTH,
+      BALL_SEGMENT_HEIGHT,
+    ),
     createBallMaterial(textures, envMap),
   )
   ballMesh.position.set(startX, startY, BALL_RADIUS)
@@ -292,8 +390,10 @@ export function buildLevelScene(args: BuildLevelArgs): LevelMeshes {
   configureRepeat(textures.grass, mazeDimension * 2.4)
 
   const grassSize = mazeDimension * 10
+  // Both ground planes are flat, and three.js lights and normal-maps them
+  // per fragment, so they do not need any subdivision.
   const grassMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(grassSize, grassSize, mazeDimension, mazeDimension),
+    new THREE.PlaneGeometry(grassSize, grassSize),
     new THREE.MeshStandardMaterial({
       map: textures.grass.map,
       normalMap: textures.grass.normalMap,
@@ -308,18 +408,15 @@ export function buildLevelScene(args: BuildLevelArgs): LevelMeshes {
     (mazeDimension - 1) / 2,
     -0.006,
   )
+  // Write the floor depth first so covered grass pixels can be rejected.
+  grassMesh.renderOrder = 1
   grassMesh.receiveShadow = true
   scene.add(grassMesh)
 
   configureRepeat(textures.floor, mazeDimension * 0.32)
 
   const planeMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(
-      mazeDimension,
-      mazeDimension,
-      mazeDimension,
-      mazeDimension,
-    ),
+    new THREE.PlaneGeometry(mazeDimension, mazeDimension),
     new THREE.MeshStandardMaterial({
       map: textures.floor.map,
       normalMap: textures.floor.normalMap,
@@ -328,6 +425,13 @@ export function buildLevelScene(args: BuildLevelArgs): LevelMeshes {
       roughness: 0.52,
       metalness: 0.0,
     }),
+  )
+  blendExitIntoGrass(
+    planeMesh.material,
+    textures.grass,
+    layout,
+    mazeDimension,
+    grassSize,
   )
   planeMesh.position.set(
     (mazeDimension - 1) / 2,
@@ -347,17 +451,16 @@ export function buildLevelScene(args: BuildLevelArgs): LevelMeshes {
 }
 
 export class BallReflection {
-  private frame = 0
+  private lastUpdateAt = -Infinity
   private lastX = 0
   private lastY = 0
 
   /** How long the last cube-camera refresh took, in milliseconds. */
   lastCostMs = 0
 
-  reset(x: number, y: number) {
-    this.frame = 0
-    this.lastX = x
-    this.lastY = y
+  reset() {
+    this.lastUpdateAt = -Infinity
+    this.lastCostMs = 0
   }
 
   update(
@@ -365,30 +468,32 @@ export class BallReflection {
     renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,
     envCamera: THREE.CubeCamera,
-    envTarget: THREE.WebGLCubeRenderTarget,
-    force = false,
   ) {
     const x = ballMesh.position.x
     const y = ballMesh.position.y
     const moved =
       Math.hypot(x - this.lastX, y - this.lastY) > ENV_MAP_MOVE_THRESHOLD
 
-    this.frame++
-    if (!force && !moved && this.frame % ENV_MAP_UPDATE_INTERVAL !== 0) {
+    const now = performance.now()
+    const elapsed = now - this.lastUpdateAt
+    if (
+      elapsed < ENV_MAP_UPDATE_INTERVAL_MS ||
+      (Number.isFinite(elapsed) && !moved)
+    ) {
+      this.lastCostMs = 0
       return
     }
 
+    this.lastUpdateAt = now
     this.lastX = x
     this.lastY = y
 
-    const material = ballMesh.material as THREE.MeshStandardMaterial
     ballMesh.visible = false
     envCamera.position.copy(ballMesh.position)
     const start = performance.now()
     envCamera.update(renderer, scene)
     this.lastCostMs = performance.now() - start
     ballMesh.visible = true
-    material.envMap = envTarget.texture
   }
 }
 
@@ -463,9 +568,9 @@ export function updateFollowLighting(
 
 export function updateShadowCamera(
   sideLight: THREE.DirectionalLight,
-  mazeDimension: number,
+  aspect: number,
 ) {
-  const span = mazeDimension * 0.55 + 2
+  const span = getShadowCameraSpan(aspect)
   const shadowCamera = sideLight.shadow.camera
   shadowCamera.left = -span
   shadowCamera.right = span

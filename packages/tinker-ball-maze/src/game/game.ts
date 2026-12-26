@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { Howl, Howler } from 'howler'
 import { Body, Box, Circle, Contact, ContactImpulse, Vec2, World } from 'planck'
 import clamp from 'licia/clamp'
+import { isDev } from 'tinker-share/lib/debug'
 import {
   AMBIENT_LIGHT_INTENSITY,
   BALL_RADIUS,
@@ -12,6 +13,13 @@ import {
   HIT_SOUND_MAX_VOLUME,
   HIT_SOUND_MIN_IMPULSE,
   HIT_SOUND_MIN_VOLUME,
+  FAST_FRAME_MS,
+  getRenderPixelRatio,
+  SCALE_CHECK_FRAMES,
+  SCALE_COOLDOWN_FRAMES,
+  MAX_ANISOTROPY,
+  RENDER_SCALE_STEPS,
+  SLOW_FRAME_MS,
   PLAY_LIGHT_INTENSITY,
   ROLLING_SOUND_MAX_SPEED,
   ROLLING_SOUND_MAX_VOLUME,
@@ -20,6 +28,7 @@ import {
   ROLLING_SOUND_VOLUME_SMOOTHING,
   SHADOW_INTENSITY,
   SHADOW_MAP_SIZE,
+  SHADOW_MOVE_EPSILON,
   SHADOW_NORMAL_BIAS,
   SHADOW_RADIUS,
   SHADOW_WARMUP_FRAMES,
@@ -56,18 +65,52 @@ import {
   type LevelMeshes,
 } from './scene'
 
-export type GameStats = {
+type GameStats = {
   physicsMs: number
   renderMs: number
+  gpuMs?: number
   envMs: number
+  renderScale: number
+}
+
+/** How many frame intervals the readout keeps. */
+const FRAME_SAMPLE_COUNT = 30
+
+/**
+ * The frame intervals of the last frames, with the median and how much they
+ * wander. A steady interval means the host paces the frames, a wandering one
+ * means the frame itself is too slow.
+ */
+function frameTiming(intervals: number[]) {
+  if (intervals.length === 0) {
+    return { medianMs: 0, spreadMs: 0 }
+  }
+  const sorted = [...intervals].sort((a, b) => a - b)
+  const median = sorted[Math.floor(sorted.length / 2)]
+  const low = sorted[Math.floor(sorted.length * 0.1)]
+  const high = sorted[Math.floor(sorted.length * 0.9)]
+  return {
+    medianMs: median,
+    spreadMs: (high - low) / 2,
+  }
 }
 
 /** The rows the game adds under the frame numbers. */
-export function diagnosticRows(stats: GameStats): Array<[string, string]> {
+export function diagnosticRows(
+  stats: GameStats,
+  intervals: number[],
+): Array<[string, string]> {
+  const frame = frameTiming(intervals)
   return [
     ['physics', `${stats.physicsMs.toFixed(2)} ms`],
-    ['render', `${stats.renderMs.toFixed(2)} ms`],
+    ['render CPU', `${stats.renderMs.toFixed(2)} ms`],
+    [
+      'WebGL GPU',
+      stats.gpuMs === undefined ? '—' : `${stats.gpuMs.toFixed(2)} ms`,
+    ],
     ['env', `${stats.envMs.toFixed(2)} ms`],
+    ['frame', `${frame.medianMs.toFixed(1)} ms ±${frame.spreadMs.toFixed(1)}`],
+    ['scale', `${stats.renderScale.toFixed(2)}x`],
   ]
 }
 
@@ -76,6 +119,7 @@ export class Game {
     physicsMs: 0,
     renderMs: 0,
     envMs: 0,
+    renderScale: 1,
   }
 
   readonly renderer: THREE.WebGLRenderer
@@ -96,11 +140,27 @@ export class Game {
   private axisInput: AxisInput
 
   private textures!: GameTextures
-  private wallMaterial: THREE.MeshLambertMaterial
+  private wallMaterial: THREE.MeshPhongMaterial
   private envTarget: THREE.WebGLCubeRenderTarget
   private envCamera: THREE.CubeCamera
   private ballReflection = new BallReflection()
 
+  private gpuTimer?: {
+    gl: WebGL2RenderingContext
+    elapsed: number
+    disjoint: number
+    query: WebGLQuery | null
+  }
+
+  private shadowDirty = true
+  private lastFrameAt = 0
+  /** The frame intervals of the last frames, for the readout. */
+  readonly frameIntervals: number[] = []
+  private renderScaleIndex = 0
+  private scaleCooldown = 0
+  private framesSinceScaleCheck = 0
+  private lastShadowX = 0
+  private lastShadowY = 0
   private screenFlashPhase: ScreenFlashPhase = 'hold'
   private screenFlashStartTime = 0
   private levelReadyAt = 0
@@ -118,17 +178,32 @@ export class Game {
     canvas: HTMLCanvasElement,
     private readonly ui: GameUI,
   ) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    })
+    if (isDev()) {
+      const gl = this.renderer.getContext()
+      const extension = gl.getExtension('EXT_disjoint_timer_query_webgl2')
+      if (extension && 'beginQuery' in gl) {
+        this.gpuTimer = {
+          gl,
+          elapsed: extension.TIME_ELAPSED_EXT,
+          disjoint: extension.GPU_DISJOINT_EXT,
+          query: null,
+        }
+      }
+    }
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = TONE_MAPPING_EXPOSURE
     this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    this.renderer.shadowMap.type = THREE.PCFShadowMap
     // Three refreshes the shadow map on every render() call and the cube
     // camera makes several of them, so the map is refreshed once per frame.
     this.renderer.shadowMap.autoUpdate = false
-    this.renderer.setSize(window.innerWidth, window.innerHeight)
-    this.renderer.setPixelRatio(window.devicePixelRatio)
+    this.applyRenderScale()
 
     this.scene.add(new THREE.AmbientLight(0xffffff, AMBIENT_LIGHT_INTENSITY))
 
@@ -160,7 +235,7 @@ export class Game {
     this.envTarget = new THREE.WebGLCubeRenderTarget(ENV_MAP_SIZE)
     this.envCamera = new THREE.CubeCamera(0.1, 100, this.envTarget)
     this.textures = loadGameTextures(
-      this.renderer.capabilities.getMaxAnisotropy(),
+      Math.min(this.renderer.capabilities.getMaxAnisotropy(), MAX_ANISOTROPY),
     )
     this.wallMaterial = createWallMaterial(this.textures)
 
@@ -187,6 +262,16 @@ export class Game {
   private animate = () => {
     requestAnimationFrame(this.animate)
 
+    const now = performance.now()
+    if (this.lastFrameAt > 0) {
+      this.frameIntervals.push(now - this.lastFrameAt)
+      if (this.frameIntervals.length > FRAME_SAMPLE_COUNT) {
+        this.frameIntervals.shift()
+      }
+    }
+    this.lastFrameAt = now
+
+    const gpuSample = this.gameState === 'play' && this.beginGpuSample()
     switch (this.gameState) {
       case 'boot':
         this.boot()
@@ -198,6 +283,29 @@ export class Game {
         this.victoryFlash()
         break
     }
+
+    if (gpuSample) this.gpuTimer!.gl.endQuery(this.gpuTimer!.elapsed)
+    this.updateRenderScale()
+  }
+
+  private beginGpuSample() {
+    const timer = this.gpuTimer
+    if (!timer || timer.gl.isContextLost()) return false
+
+    const { gl, query, elapsed, disjoint } = timer
+    if (query) {
+      if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) return false
+
+      this.stats.gpuMs = gl.getParameter(disjoint)
+        ? undefined
+        : gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6
+      gl.deleteQuery(query)
+    }
+
+    timer.query = gl.createQuery()
+    if (!timer.query) return false
+    gl.beginQuery(elapsed, timer.query)
+    return true
   }
 
   private boot() {
@@ -241,11 +349,11 @@ export class Game {
       light: this.light,
     })
 
-    updateShadowCamera(this.sideLight, this.mazeDimension)
+    updateShadowCamera(this.sideLight, this.camera.aspect)
 
-    const { startX, startY } = this.levelLayout
     this.ui.setLevel(level)
-    this.ballReflection.reset(startX, startY)
+    this.ballReflection.reset()
+    this.shadowDirty = true
     this.shadowWarmUpFrames = 0
     this.shadowsReady = false
     this.levelReadyAt = 0
@@ -331,7 +439,7 @@ export class Game {
       this.sideLight,
       this.sideLightTarget,
     )
-    this.updateBallReflection(true)
+    this.updateBallReflection()
     this.updateMinimap()
     this.renderScene()
   }
@@ -504,11 +612,30 @@ export class Game {
     // The shadow map is refreshed here rather than at the top of the frame:
     // the cube camera renders first, with the ball hidden, and a shadow map
     // drawn then would leave the ball without its shadow.
-    this.renderer.shadowMap.needsUpdate = true
+    this.refreshShadowMap()
 
     const start = performance.now()
     this.renderer.render(this.scene, this.camera)
     this.stats.renderMs = performance.now() - start
+  }
+
+  /**
+   * The shadow camera follows the ball, so a ball that stands still keeps the
+   * shadow map it already has and the depth pass is skipped.
+   */
+  private refreshShadowMap() {
+    const { x, y } = this.levelMeshes.ballMesh.position
+    const moved =
+      Math.abs(x - this.lastShadowX) > SHADOW_MOVE_EPSILON ||
+      Math.abs(y - this.lastShadowY) > SHADOW_MOVE_EPSILON
+    if (!this.shadowDirty && !moved) {
+      return
+    }
+
+    this.shadowDirty = false
+    this.lastShadowX = x
+    this.lastShadowY = y
+    this.renderer.shadowMap.needsUpdate = true
   }
 
   private updateMinimap() {
@@ -520,14 +647,12 @@ export class Game {
     this.ui.updateMinimap(this.maze, ballMesh.position.x, ballMesh.position.y)
   }
 
-  private updateBallReflection(force = false) {
+  private updateBallReflection() {
     this.ballReflection.update(
       this.levelMeshes.ballMesh,
       this.renderer,
       this.scene,
       this.envCamera,
-      this.envTarget,
-      force,
     )
     this.stats.envMs = this.ballReflection.lastCostMs
   }
@@ -574,10 +699,64 @@ export class Game {
     this.rollingSound.volume(0)
   }
 
+  /**
+   * The ratio the canvas draws at: the resolution budget, scaled down by the
+   * step the adaptive render scale has reached.
+   */
+  private applyRenderScale() {
+    const step = RENDER_SCALE_STEPS[this.renderScaleIndex]
+    const width = window.innerWidth
+    const height = window.innerHeight
+    this.stats.renderScale = step
+    this.renderer.setDrawingBufferSize(
+      width,
+      height,
+      getRenderPixelRatio(width, height) * step,
+    )
+    this.renderer.domElement.style.width = `${width}px`
+    this.renderer.domElement.style.height = `${height}px`
+  }
+
+  /** Average frame intervals so alternating 16.7 and 33.3 ms frames both count. */
+  private updateRenderScale() {
+    if (this.scaleCooldown > 0) {
+      this.scaleCooldown--
+      return
+    }
+    this.framesSinceScaleCheck++
+    if (this.framesSinceScaleCheck < SCALE_CHECK_FRAMES) {
+      return
+    }
+    this.framesSinceScaleCheck = 0
+
+    const averageMs =
+      this.frameIntervals.reduce((sum, interval) => sum + interval, 0) /
+      this.frameIntervals.length
+    const lowest = RENDER_SCALE_STEPS.length - 1
+    if (averageMs > SLOW_FRAME_MS && this.renderScaleIndex < lowest) {
+      this.setRenderScaleIndex(this.renderScaleIndex + 1)
+      return
+    }
+
+    if (averageMs < FAST_FRAME_MS && this.renderScaleIndex > 0) {
+      this.setRenderScaleIndex(this.renderScaleIndex - 1)
+    }
+  }
+
+  private setRenderScaleIndex(index: number) {
+    this.renderScaleIndex = index
+    this.scaleCooldown = SCALE_COOLDOWN_FRAMES
+    this.applyRenderScale()
+  }
+
   private onResize() {
-    this.renderer.setSize(window.innerWidth, window.innerHeight)
+    // The device pixel ratio can change when the window moves to another
+    // screen, so the resolution budget is applied again here.
+    this.applyRenderScale()
     this.camera.aspect = window.innerWidth / window.innerHeight
     this.camera.position.z = getCameraDistance(this.camera.aspect)
     this.camera.updateProjectionMatrix()
+    updateShadowCamera(this.sideLight, this.camera.aspect)
+    this.shadowDirty = true
   }
 }

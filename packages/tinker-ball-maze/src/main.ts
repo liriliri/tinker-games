@@ -24,7 +24,7 @@ async function init() {
   installDiagnostics({
     container: root,
     renderer: game.renderer,
-    rows: () => diagnosticRows(game.stats),
+    rows: () => diagnosticRows(game.stats, game.frameIntervals),
     style: {
       color: 'rgba(255, 246, 234, 0.95)',
       background: 'rgba(18, 14, 11, 0.72)',
