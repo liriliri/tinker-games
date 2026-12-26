@@ -1,4 +1,3 @@
-import { type TreeMassOptions } from 'tinker-share/textures/terrain/treeMass'
 import * as THREE from 'three'
 import type { Ctx2D } from 'tinker-share/lib/textures/canvas'
 
@@ -232,18 +231,6 @@ export interface SignFace {
   tex: THREE.Texture
   wide: boolean
   list: FlagPlacement[]
-}
-
-export interface MassBand {
-  mode: 'track' | 'ring'
-  r0: number
-  r1: number
-  n: number
-  w: number
-  h: number
-  key: string
-  tex: TreeMassOptions
-  tone: [number, number]
 }
 
 export interface CityBand {

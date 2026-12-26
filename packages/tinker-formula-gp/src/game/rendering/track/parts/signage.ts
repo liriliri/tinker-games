@@ -56,7 +56,15 @@ import {
   distanceSign,
 } from '../environment/signTextures'
 import type { Environment } from '../environment'
-import { sampleTerrainHeight } from './terrain'
+import { Foundations } from './foundations'
+
+// Keep fixed structures upright even where the road climbs or descends.
+function levelFacing(right: THREE.Vector3, side: number) {
+  return new THREE.Quaternion().setFromAxisAngle(
+    UP,
+    Math.atan2(-side * right.x, -side * right.z),
+  )
+}
 
 export const signagePart = {
   _buildSignage(this: Environment): THREE.Group {
@@ -165,6 +173,7 @@ export const signagePart = {
     const c = this.circuit
     const group = new THREE.Group()
     group.name = 'MarshalPosts'
+    const foundations = new Foundations()
 
     const postGeo = assets.geometry('env/marshal', marshalPostGeometry)
     const mat = assets.material('env/marshalMat', marshalPostMaterial)
@@ -181,9 +190,11 @@ export const signagePart = {
       if (this.corr.skip[this._ci(idx, side)]) continue
       const lat = side * (this.corr.barrier[this._ci(idx, side)] + 3.4)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
-      if (!this.isSiteClear(_v.x, _v.z, 2.0, 0.25)) continue
-      _v.y = this.terrainHeightAt(_v.x, _v.z)
-      const q = this._faceTrack(sm, side, new THREE.Quaternion())
+      const q = levelFacing(sm.right, side)
+      if (
+        !foundations.place(this, _v, q, { width: 3.6, depth: 2.8, z: -1.3 }, 2)
+      )
+        continue
       _m.compose(_v, q, _one)
       mats.push(_m.clone())
       flags.push({ p: _v.clone(), q, cell: i % 2 })
@@ -213,12 +224,14 @@ export const signagePart = {
     group.add(inst)
     if (flags.length)
       group.add(this._flagField(flags, 1.15, 0.75, 1.88, 3.47, 2, 0.3))
+    foundations.attach(group)
     return group
   },
   _buildTowers(this: Environment): THREE.Group {
     const c = this.circuit
     const group = new THREE.Group()
     group.name = 'Towers'
+    const foundations = new Foundations()
 
     /**
      * Broadcast camera scaffold: galvanised tube (mid grey, ~0.42 albedo), dark
@@ -240,9 +253,9 @@ export const signagePart = {
       if (this.corr.skip[this._ci(idx, side)]) return
       const lat = side * (this.corr.barrier[this._ci(idx, side)] + 5.5)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
-      if (!this.isSiteClear(_v.x, _v.z, 2.5, 0.3)) return
-      _v.y = this.terrainHeightAt(_v.x, _v.z)
-      _m.compose(_v, this._faceTrack(sm, side, _q), _one)
+      const q = levelFacing(sm.right, side)
+      if (!foundations.place(this, _v, q, { width: 2.6, depth: 2.6 }, 2)) return
+      _m.compose(_v, q, _one)
       tvM.push(_m.clone())
     })
     if (tvM.length) {
@@ -265,9 +278,9 @@ export const signagePart = {
       const side = i % 3 === 0 ? -1 : 1
       const lat = side * (this.corr.barrier[this._ci(idx, side)] + 24)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
-      if (!this.isSiteClear(_v.x, _v.z, 4.5, 0.35)) return
-      _v.y = this.terrainHeightAt(_v.x, _v.z)
-      _m.compose(_v, this._faceTrack(sm, side, _q), _one)
+      const q = levelFacing(sm.right, side)
+      if (!foundations.place(this, _v, q, { width: 2.5, depth: 2.5 }, 2)) return
+      _m.compose(_v, q, _one)
       pylons.setMatrixAt(pylonCount++, _m)
     })
     pylons.count = pylonCount
@@ -305,9 +318,10 @@ export const signagePart = {
       if (this.corr.skip[this._ci(idx, side)]) continue
       const lat = side * (this.corr.barrier[this._ci(idx, side)] + 6.2)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
-      if (!this.isSiteClear(_v.x, _v.z, 2.2, 0.35)) continue
-      _v.y = this.terrainHeightAt(_v.x, _v.z)
-      _m.compose(_v, this._faceTrack(sm, side, _q), _one)
+      const q = levelFacing(sm.right, side)
+      if (!foundations.place(this, _v, q, { width: 1.2, depth: 1.2 }, 2))
+        continue
+      _m.compose(_v, q, _one)
       lightMats.push(_m.clone())
     }
     if (lightMats.length) {
@@ -346,9 +360,9 @@ export const signagePart = {
       if (this.corr.skip[this._ci(idx, side)]) return
       const lat = side * (this.corr.barrier[this._ci(idx, side)] + 10.5)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
-      if (!this.isSiteClear(_v.x, _v.z, 5.5, 0.35)) return
-      _v.y = this.terrainHeightAt(_v.x, _v.z)
-      _m.compose(_v, this._faceTrack(sm, side, _q), _one)
+      const q = levelFacing(sm.right, side)
+      if (!foundations.place(this, _v, q, { width: 7, depth: 11 }, 2)) return
+      _m.compose(_v, q, _one)
       craneMats.push(_m.clone())
     })
     if (craneMats.length) {
@@ -359,6 +373,7 @@ export const signagePart = {
         }),
       )
     }
+    foundations.attach(group)
     return group
   },
   _buildTracksideFurniture(this: Environment): THREE.Group {
@@ -388,59 +403,8 @@ export const signagePart = {
       cabin: cabin.boundingBox!,
       marquee: marquee.boundingBox!,
     }
-    const foundations: THREE.Matrix4[] = []
+    const foundations = new Foundations()
     const position = new THREE.Vector3()
-    const corner = new THREE.Vector3()
-    const ground = { height: 0, grass: 0, gravel: 0 }
-    const foundation = (
-      kind: keyof typeof footprints,
-      sc: number,
-      s: number,
-    ): boolean => {
-      const box = footprints[kind]
-      const minX = box.min.x * sc - 0.12
-      const maxX = box.max.x * sc + 0.12
-      const minZ = box.min.z * sc - 0.12
-      const maxZ = box.max.z * sc + 0.12
-      let top = -Infinity
-      let bottom = Infinity
-      for (let j = 0; j <= 4; j++) {
-        for (let i = 0; i <= 4; i++) {
-          corner
-            .set(
-              minX + ((maxX - minX) * i) / 4,
-              0,
-              minZ + ((maxZ - minZ) * j) / 4,
-            )
-            .applyQuaternion(_q)
-            .add(position)
-          if (!this.isSiteClear(corner.x, corner.z, 4.0)) return false
-          const near = c.nearest(corner, s)
-          this.sampleDrivingGround(near.s, near.lateral, ground)
-          const meshY = this.terrain
-            ? sampleTerrainHeight(this.terrain, corner.x, corner.z)
-            : ground.height
-          const surface = Math.max(ground.height, meshY)
-          top = Math.max(top, surface)
-          bottom = Math.min(bottom, surface)
-        }
-      }
-      // Skip sloped sites rather than embedding cabins or marquees into a hillside.
-      const span = Math.max(maxX - minX, maxZ - minZ)
-      if (top - bottom > Math.max(0.35, span * 0.08)) return false
-      // The building stands on a horizontal plinth whose sides extend into the slope.
-      top += 0.04
-      bottom -= 0.3
-      corner
-        .set((minX + maxX) / 2, 0, (minZ + maxZ) / 2)
-        .applyQuaternion(_q)
-        .add(position)
-      corner.y = (top + bottom) / 2
-      _m.compose(corner, _q, _v2.set(maxX - minX, top - bottom, maxZ - minZ))
-      foundations.push(_m.clone())
-      position.y = top - box.min.y * sc
-      return true
-    }
     const margins = { cabin: 4.5, marquee: 7, stack: 1.5 }
     for (let k = 0; k < SITES; k++) {
       const s = c.wrapS((k + 0.42) * (c.length / SITES) + (rng() - 0.5) * 60)
@@ -471,8 +435,16 @@ export const signagePart = {
         _q.copy(q).multiply(_qb.setFromAxisAngle(UP, extraYaw))
         if (kind === 'stack') {
           position.y = this._vergeY(i, side, side * (b + out)) + 0.02
-        } else if (!foundation(kind, sc, s)) {
-          return
+        } else {
+          const { min, max } = footprints[kind]
+          const pad = {
+            width: (max.x - min.x) * sc + 0.24,
+            depth: (max.z - min.z) * sc + 0.24,
+            x: ((min.x + max.x) * sc) / 2,
+            z: ((min.z + max.z) * sc) / 2,
+          }
+          if (!foundations.place(this, position, _q, pad, 4)) return
+          position.y -= min.y * sc
         }
         _m.compose(position, _q, _v2.set(sc, sc, sc))
         sets[kind].push(_m.clone())
@@ -500,24 +472,7 @@ export const signagePart = {
       }
     }
 
-    if (foundations.length) {
-      const geo = assets.geometry(
-        'env/furnitureFoundation',
-        () => new THREE.BoxGeometry(1, 1, 1),
-      )
-      const material = assets.material(
-        'env/furnitureFoundation',
-        () =>
-          new THREE.MeshStandardMaterial({ color: 0x91938c, roughness: 0.94 }),
-      )
-      group.add(
-        instancedMesh(geo, material, foundations, {
-          name: 'FurnitureFoundations',
-          castShadow: true,
-          receiveShadow: true,
-        }),
-      )
-    }
+    foundations.attach(group)
 
     for (const [name, geo, material = mat] of [
       ['cabin', cabin],

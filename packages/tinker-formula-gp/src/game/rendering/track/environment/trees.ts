@@ -6,19 +6,32 @@ import {
   broadleafTree,
   type BroadleafSpecies,
 } from 'tinker-share/models/environments/tree/broadleafTree'
+import { ashShrubGeometry } from 'tinker-share/models/environments/vegetation/shrubs'
 import { aerialPerspective } from './foliage'
 
 interface TreeInstance {
-  species: BroadleafSpecies
+  species: BroadleafSpecies | 'shrub'
   matrix: THREE.Matrix4
   tint: THREE.Color
 }
 
-export function distantTreeGeometry(name: string): THREE.BufferGeometry {
-  const [part, species] = name.split('-')
-  return broadleafTree(species as BroadleafSpecies).far[
-    part === 'Canopy' ? 'leaves' : 'branches'
-  ]
+function treeModel(kind: TreeInstance['species']) {
+  return kind === 'shrub' ? ashShrubGeometry() : broadleafTree(kind)
+}
+
+export function treeLevels(name: string) {
+  const [part, kind] = name.split('-')
+  const model = treeModel(kind as TreeInstance['species'])
+  const key = part === 'Canopy' ? 'leaves' : 'branches'
+  return [model.close[key], model.near[key], model.far[key]]
+}
+
+export function treeFoliage(leafKind: BroadleafSpecies) {
+  return assets.material(`env/broadleaf/foliage/${leafKind}`, () =>
+    aerialPerspective(broadleafLeafMaterial(leafKind), {
+      key: 'tree-leaves',
+    }),
+  )
 }
 
 export function addTrees(
@@ -29,14 +42,13 @@ export function addTrees(
   const bark = assets.material('env/broadleaf/bark', () =>
     aerialPerspective(broadleafBarkMaterial(), { key: 'tree-bark' }),
   )
-  for (const species of ['oak', 'ash'] as const) {
+  for (const species of ['oak', 'ash', 'shrub'] as const) {
     const instances = trees.filter((tree) => tree.species === species)
     if (!instances.length) continue
-    const model = broadleafTree(species)
+    const model = treeModel(species)
+    const leafKind = species === 'shrub' ? 'ash' : species
     const geometries = low ? model.far : model.near
-    const foliage = assets.material(`env/broadleaf/foliage/${species}`, () =>
-      aerialPerspective(broadleafLeafMaterial(species), { key: 'tree-leaves' }),
-    )
+    const foliage = treeFoliage(leafKind)
     for (const part of ['branches', 'leaves'] as const) {
       const leaves = part === 'leaves'
       const mesh = new THREE.InstancedMesh(

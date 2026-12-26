@@ -1,15 +1,15 @@
 import models from './models'
 import { defineProp } from '../../defineModel'
 import { hedgerowGeometry } from './share/geometry'
-import { treeMassMaterial } from './share/materials'
+import { foliageMaterial } from './share/materials'
 
-export function hedgeGeometry() {
-  return hedgerowGeometry(8.4, 2.5, 2.3)
+export function hedgeGeometry(compact = false) {
+  return hedgerowGeometry(8.4, 2.5, 2.3, compact)
 }
 
 export const hedge = defineProp(models.hedge, {
   geometryKey: 'model/hedge',
-  materialKey: 'model/treeMass',
+  materialKey: 'model/foliage',
   build: () => hedgeGeometry(),
-  surface: treeMassMaterial,
+  surface: foliageMaterial,
 })

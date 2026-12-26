@@ -1,10 +1,8 @@
 import { surfaceOptions } from '../../textures/surfaceOptions'
-import { vegetationOptions } from '../../textures/vegetationOptions'
 import { facade as facadeTexture } from 'tinker-share/textures/scenic/facade'
-import type { TreeMassOptions } from 'tinker-share/textures/terrain/treeMass'
 import { bushGeometry } from 'tinker-share/models/environments/vegetation/bush'
 import { hedgeGeometry } from 'tinker-share/models/environments/vegetation/hedge'
-import { woodlandGeometry } from 'tinker-share/models/environments/vegetation/woodland'
+import { broadleafTree } from 'tinker-share/models/environments/tree/broadleafTree'
 import { buildingGeometry } from 'tinker-share/models/environments/city'
 /** Vegetation, spectator estate, far landscape and distant buildings. */
 import * as THREE from 'three'
@@ -17,7 +15,6 @@ import { setShadows } from 'tinker-share/lib/models/shadow'
 import { clamp, lerp } from 'tinker-share/lib/math'
 import {
   type CityBand,
-  type MassBand,
   instancedMesh,
   _col,
   _m,
@@ -29,10 +26,14 @@ import {
 import { UP } from '../circuit/layout'
 import { tiledMaps } from '../materials'
 
-import { aerialPerspective, treeMassTexture } from '../environment/foliage'
-import { addTrees } from '../environment/trees'
+import { addTrees, treeFoliage } from '../environment/trees'
 import type { Environment } from '../environment'
-import { sampleTerrainHeight, terrainCell, type TerrainGrid } from './terrain'
+import {
+  FIELD_PITCH,
+  sampleTerrainHeight,
+  terrainCell,
+  type TerrainGrid,
+} from './terrain'
 
 const MAX_PLOT_EARTHWORK = 2.5 // metres, skip sites that would cut deeply into a hillside
 
@@ -46,18 +47,142 @@ export const sceneryPart = {
     const low = this.detail === 'low'
     const trees: Parameters<typeof addTrees>[1] = []
     const treeRng = makeRng(hashSeed('trackside-groves'))
-    const groveCount = low ? 150 : 460
+    const bushes: THREE.Matrix4[] = []
+    const scrubRng = makeRng(hashSeed('woodland-floor'))
+    const groveCount = low ? 110 : 260
+    // Keep trees off the service road, building pads and spectator terraces.
+    const footprints: THREE.Box3[] = []
+    this.group.traverse((obj) => {
+      if (
+        !(obj instanceof THREE.InstancedMesh) ||
+        !(obj.name.endsWith('Foundations') || obj.name.startsWith('City'))
+      )
+        return
+      if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox()
+      for (let i = 0; i < obj.count; i++) {
+        obj.getMatrixAt(i, _m)
+        footprints.push(obj.geometry.boundingBox!.clone().applyMatrix4(_m))
+      }
+    })
+    const clear = (x: number, z: number, radius: number) =>
+      this.isSiteClear(x, z, 11 + radius) &&
+      !footprints.some(
+        (b) =>
+          x >= b.min.x - radius &&
+          x <= b.max.x + radius &&
+          z >= b.min.z - radius &&
+          z <= b.max.z + radius,
+      )
     const slopeAt = (x: number, z: number, y: number): number => {
       const hx = this.terrainHeightAt(x + 8, z)
       const hz = this.terrainHeightAt(x, z + 8)
       return Math.hypot(hx - y, hz - y) / 8
     }
+    const plant = (x: number, z: number, shrub: boolean, height: number) => {
+      const width = height * lerp(0.84, 1.23, treeRng())
+      if (!clear(x, z, width * (shrub ? 1.25 : 4.5))) return
+      const y = this.terrainHeightAt(x, z)
+      if (slopeAt(x, z, y) > 0.46) return
+      const species = shrub ? 'shrub' : treeRng() < 0.64 ? 'oak' : 'ash'
+      _q.setFromAxisAngle(UP, treeRng() * Math.PI * 2)
+      _m.compose(_v.set(x, y - 0.22, z), _q, _v2.set(width, height, width))
+      const light = lerp(0.72, 1.06, treeRng())
+      const warm = lerp(-0.08, 0.14, treeRng())
+      const tint = new THREE.Color().setRGB(
+        light * (1 + warm),
+        light,
+        light * (0.91 - warm),
+      )
+      trees.push({ species, matrix: _m.clone(), tint })
+    }
+
+    // Stagger the understory and canopy in depth. Clusters rather than
+    // straight rows leave occasional views through to the distant mountains.
+    for (const side of [-1, 1]) {
+      const spacing = (low ? 15 : 9) * (c.track?.street ? 2 : 1)
+      for (let s = 0; s < c.length; s += spacing) {
+        const i = c.sampleIndex(s + treeRng() * spacing * 0.75)
+        if (this.corr.skip[this._ci(i, side)]) continue
+        const sm = c.samples[i]
+        const barrier = this._outerBarrierWidth(i, side)
+        const offset = 22 + 6 * Math.sin(s * 0.031 + side) + 9 * treeRng()
+        const place = (
+          out: number,
+          along: number,
+          shrub: boolean,
+          height: number,
+        ) => {
+          const lat = side * (barrier + out)
+          plant(
+            sm.position.x + sm.right.x * lat + sm.tangent.x * along,
+            sm.position.z + sm.right.z * lat + sm.tangent.z * along,
+            shrub,
+            height,
+          )
+        }
+        // Overlap lightweight thickets behind the individual shrubs on slopes.
+        const lat = side * (barrier + offset + 15 + scrubRng() * 10)
+        const x = sm.position.x + sm.right.x * lat
+        const z = sm.position.z + sm.right.z * lat
+        if (clear(x, z, 7) && this._sampleField(x, z).d > 40) {
+          const y = this.terrainHeightAt(x, z)
+          if (slopeAt(x, z, y) < 0.32) {
+            _q.setFromAxisAngle(
+              UP,
+              Math.atan2(-sm.tangent.z, sm.tangent.x) +
+                (scrubRng() - 0.5) * 0.8,
+            )
+            _m.compose(
+              _v.set(x, y - 0.55, z),
+              _q,
+              _v2.set(1.8 + scrubRng() * 0.8, 1.8 + scrubRng() * 1.6, 2),
+            )
+            bushes.push(_m.clone())
+          }
+        }
+        if (treeRng() < 0.85) {
+          place(offset, 0, false, lerp(0.82, 1.38, treeRng()))
+          for (let j = 0; j < (low ? 1 : 3); j++) {
+            place(
+              Math.max(14, offset - 8 + treeRng() * 8),
+              (treeRng() - 0.5) * 12,
+              true,
+              lerp(1.25, 2.55, treeRng()),
+            )
+          }
+        }
+        // Fill the gap below the taller crowns with saplings and tall scrub.
+        if (!low) {
+          const scrub = treeRng() < 0.74
+          place(
+            offset + 8 + treeRng() * 12,
+            -spacing * 0.35,
+            scrub,
+            scrub ? lerp(2.6, 4, treeRng()) : lerp(0.48, 0.77, treeRng()),
+          )
+        }
+        place(
+          offset + 13 + treeRng() * 14,
+          spacing * 0.5,
+          false,
+          lerp(1.15, 1.85, treeRng()),
+        )
+        if (!low)
+          place(
+            offset + 37 + treeRng() * 26,
+            -4,
+            false,
+            lerp(1.35, 2.1, treeRng()),
+          )
+      }
+    }
+
     for (let i = 0; i < groveCount; i++) {
       const si = Math.floor(((i + treeRng()) / groveCount) * c.samples.length)
       const sample = c.samples[si]
       const side = treeRng() < 0.5 ? -1 : 1
       const setback =
-        this.corr.barrier[this._ci(si, side)] + lerp(42, 300, treeRng() ** 1.55)
+        this.corr.barrier[this._ci(si, side)] + lerp(75, 260, treeRng() ** 1.55)
       const centreX =
         sample.position.x +
         sample.right.x * side * setback +
@@ -72,50 +197,13 @@ export const sceneryPart = {
         const radius = lerp(2.5, 22, Math.pow(treeRng(), 0.72))
         const x = centreX + Math.cos(angle) * radius
         const z = centreZ + Math.sin(angle) * radius
-        if (this._sampleField(x, z).d < 38 || this._inStructure(x, z, 11))
-          continue
-        const y = this.terrainHeightAt(x, z)
-        // Skip overly steep cliff faces where upright trunks look unnaturally planted.
-        if (slopeAt(x, z, y) > 0.48) continue
-        const species = treeRng() < 0.6 ? 'oak' : 'ash'
-        const height = lerp(0.76, 1.58, treeRng())
-        const width =
-          height *
-          (species === 'oak'
-            ? lerp(0.92, 1.32, treeRng())
-            : lerp(0.7, 1.02, treeRng()))
-        _q.setFromAxisAngle(UP, treeRng() * Math.PI * 2)
-        _m.compose(_v.set(x, y - 0.25, z), _q, _v2.set(width, height, width))
-        const light = lerp(0.8, 1.14, treeRng())
-        const warm = lerp(-0.08, 0.1, treeRng())
-        const tint = new THREE.Color().setRGB(
-          light * (1 + warm),
-          light * (1 + warm * 0.25),
-          light * (1 - warm * 0.9) * lerp(0.82, 1.06, treeRng()),
-        )
-        trees.push({ species, matrix: _m.clone(), tint })
+        plant(x, z, false, lerp(1.0, 1.95, treeRng()))
       }
     }
     addTrees(group, trees, low)
 
-    const bushGeo = assets.geometry('env/bush', bushGeometry)
-    const bushMat = assets.material(
-      'env/bushMat',
-      () =>
-        new THREE.MeshStandardMaterial({
-          map: treeMassTexture(
-            'env/scrubTex',
-            vegetationOptions['env/scrubTex'],
-          ),
-          alphaTest: 0.42,
-          side: THREE.DoubleSide,
-          roughness: 0.96,
-          metalness: 0,
-          envMapIntensity: 0.45,
-          color: 0xffffff,
-        }),
-    )
-    const bushes = []
+    const bushGeo = assets.geometry('env/bush', () => bushGeometry(true))
+    const bushMat = treeFoliage('oak')
     const n = c.samples.length
     for (let clump = 0; clump < 70; clump++) {
       const i0 = Math.floor(rng() * n)
@@ -137,7 +225,7 @@ export const sceneryPart = {
         const lat = side * (d0 + walk + (rng() - 0.5) * 2.5)
         _v.copy(sm.position).addScaledVector(sm.right, lat)
         _v.addScaledVector(sm.tangent, (rng() - 0.5) * c.step)
-        if (this._sampleField(_v.x, _v.z).d < 36 || this._inStructure(_v.x, _v.z, 8))
+        if (this._sampleField(_v.x, _v.z).d < 85 || !clear(_v.x, _v.z, 3))
           continue
         _v.y = this.terrainHeightAt(_v.x, _v.z) - 0.3
         this._alongTrack(sm, _q)
@@ -161,26 +249,9 @@ export const sceneryPart = {
     const rng = makeRng(hashSeed('farland'))
 
     // --- hedgerow field boundaries on the parcel grid ---
-    const hedgeGeo = assets.geometry('env/hedgeSeg', hedgeGeometry)
-    const hedgeMat = assets.material('env/hedgeMat', () =>
-      aerialPerspective(
-        new THREE.MeshStandardMaterial({
-          map: treeMassTexture(
-            'env/hedgeTex',
-            vegetationOptions['env/hedgeTex'],
-          ),
-          alphaTest: 0.42,
-          side: THREE.DoubleSide,
-          roughness: 0.95,
-          metalness: 0,
-          envMapIntensity: 0.5,
-          color: 0xffffff,
-        }),
-        { key: 'hedge' },
-      ),
-    )
-
-    const P = 158 // parcel pitch (matches turfGrade)
+    const hedgeGeo = assets.geometry('env/hedgeSeg', () => hedgeGeometry(true))
+    const hedgeMat = treeFoliage('oak')
+    const P = FIELD_PITCH
     const b = this.bounds
     const x0 = Math.floor((b.minX - 700) / P),
       x1 = Math.ceil((b.maxX + 700) / P)
@@ -239,154 +310,86 @@ export const sceneryPart = {
       group.add(inst)
     }
 
-    // --- woodland masses ----------------------------------------------------
-    const MASS_VARIANTS = 6
-    const massGeo = (
-      w: number,
-      h: number,
-      key: string,
-      variant: number,
-    ): THREE.BufferGeometry =>
-      assets.geometry(`env/mass-${key}-${variant}`, () =>
-        woodlandGeometry(w, h, variant),
-      )
-    const massMat = (key: string, o: TreeMassOptions): THREE.Material =>
-      assets.material(`env/massMat-${key}`, () =>
-        aerialPerspective(
-          new THREE.MeshStandardMaterial({
-            map: treeMassTexture(`env/massTex-${key}`, o),
-            alphaTest: 0.42,
-            side: THREE.DoubleSide,
-            roughness: 0.94,
-            metalness: 0,
-            envMapIntensity: 0.62,
-            color: 0xffffff,
-          }),
-          { key: 'mass' },
+    // Small overlapping groves follow the ground even when viewed across a valley.
+    const c = this.circuit
+    const valleyY =
+      c.samples.reduce((sum, sm) => sum + sm.position.y, 0) / c.samples.length
+    const trees: THREE.Matrix4[] = []
+    const colours: number[] = []
+    const count = this.detail === 'low' ? 280 : 500
+    for (let i = 0; i < count; i++) {
+      const si = Math.floor(((i + rng()) / count) * c.samples.length)
+      const sm = c.samples[si]
+      const side = rng() < 0.5 ? -1 : 1
+      const out = this.corr.barrier[this._ci(si, side)] + lerp(230, 500, rng())
+      const cx = sm.position.x + sm.right.x * side * out
+      const cz = sm.position.z + sm.right.z * side * out
+      const size = lerp(1.25, 2.15, rng())
+      const density = 16 + Math.floor(rng() * 15)
+      for (let j = 0; j < density; j++) {
+        const angle = j * 2.39996 + rng() * 0.5
+        const r = Math.sqrt(j) * size * 3.9
+        const x = cx + Math.cos(angle) * r
+        const z = cz + Math.sin(angle) * r
+        if (this._sampleField(x, z).d < 205 || this._inStructure(x, z)) continue
+        const y = this.terrainHeightAt(x, z)
+        if (y > valleyY + 68) continue
+        const h = size * lerp(0.58, 1.22, rng()) * (1 - (0.23 * j) / density)
+        const w = size * lerp(0.85, 1.3, rng())
+        _q.setFromAxisAngle(UP, rng() * Math.PI * 2)
+        _m.compose(
+          _v.set(x, y - (j % 4 === 0 ? h * 2.9 : h * 1.25), z),
+          _q,
+          _v2.set(w, h, w),
+        )
+        trees.push(_m.clone())
+        const light = lerp(0.45, 0.8, rng())
+        const warm = lerp(-0.1, 0.14, rng())
+        colours.push(light * (1 + warm), light, light * (0.94 - warm))
+      }
+    }
+    if (trees.length) {
+      // Larger overlapping leaf clusters hide the simplified branch structure.
+      const woodlandLeaves = assets.geometry('env/woodland-leaves', () => {
+        const geo = broadleafTree('oak').far.leaves.clone()
+        const pos = geo.attributes.position
+        const centre = new THREE.Vector3()
+        const point = new THREE.Vector3()
+        for (let i = 0; i < pos.count; i += 4) {
+          centre.set(0, 0, 0)
+          for (let j = i; j < i + 4; j++)
+            centre.add(point.fromBufferAttribute(pos, j))
+          centre.multiplyScalar(0.25)
+          for (let j = i; j < i + 4; j++) {
+            point
+              .fromBufferAttribute(pos, j)
+              .sub(centre)
+              .multiplyScalar(1.85)
+              .add(centre)
+            pos.setXYZ(j, point.x, point.y, point.z)
+          }
+        }
+        geo.computeBoundingSphere()
+        return geo
+      })
+      const trunk = assets.geometry('env/woodland-trunk', () =>
+        new THREE.CylinderGeometry(0.12, 0.32, 7, 4, 1, true).translate(
+          0,
+          3.5,
+          0,
         ),
       )
-
-    // Dense enclosing woodland wall hugging the slopes right behind the foreground groves.
-    const bands: MassBand[] = [
-      {
-        mode: 'track',
-        r0: 110,
-        r1: 480,
-        n: 420,
-        w: 72,
-        h: 26,
-        key: 'mid',
-        tex: vegetationOptions['env/massTex-mid'],
-        tone: [0.58, 0.88],
-      },
-    ]
-    const c = this.circuit
-    const n = c.samples.length
-    let valleyYSum = 0
-    for (let i = 0; i < n; i++) valleyYSum += c.samples[i].position.y
-    const valleyY = n > 0 ? valleyYSum / n : 0
-    for (const bd of bands) {
-      const mat = massMat(bd.key, bd.tex)
-      const mats: THREE.Matrix4[] = [],
-        tints: number[] = []
-      let ax = 0,
-        az = 0,
-        left = 0
-      for (let i = 0; i < bd.n; i++) {
-        let x, z
-        if (left > 0) {
-          left--
-          x = ax + (rng() - 0.5) * bd.w * 2.4
-          z = az + (rng() - 0.5) * bd.w * 2.4
-        } else if (bd.mode === 'track') {
-          const si = Math.floor(((i + rng()) / bd.n) * n) % n
-          const sm = c.samples[si]
-          const side = rng() < 0.5 ? -1 : 1
-          const out =
-            this.corr.barrier[this._ci(si, side)] +
-            lerp(bd.r0, bd.r1, Math.pow(rng(), 0.75))
-          x =
-            sm.position.x +
-            sm.right.x * side * out +
-            sm.tangent.x * (rng() - 0.5) * 120
-          z =
-            sm.position.z +
-            sm.right.z * side * out +
-            sm.tangent.z * (rng() - 0.5) * 120
-          ax = x
-          az = z
-          left = 1 + Math.floor(rng() * 4)
-        } else {
-          const a = ((i + rng() * 0.85) / bd.n) * Math.PI * 2
-          const r = this.radius + lerp(bd.r0, bd.r1, Math.pow(rng(), 0.8))
-          x = this.centre.x + Math.cos(a) * r
-          z = this.centre.z + Math.sin(a) * r
-          ax = x
-          az = z
-          left = 1 + Math.floor(rng() * 3)
-        }
-        if (this._sampleField(x, z).d < 160) continue
-        if (this._inStructure(x, z)) continue
-        const y = this.terrainHeightAt(x, z)
-        // Keep woodland cards on the valley floor and foothills so bare peaks
-        // never sprout isolated flat billboards on flat summits (where slope ~ 0).
-        const maxElev = bd.mode === 'ring' ? 46 : 68
-        const elev = y - valleyY
-        if (elev > maxElev) continue
-        const probe = Math.max(16, bd.w * 0.25)
-        const slope =
-          Math.hypot(
-            this.terrainHeightAt(x + probe, z) -
-              this.terrainHeightAt(x - probe, z),
-            this.terrainHeightAt(x, z + probe) -
-              this.terrainHeightAt(x, z - probe),
-          ) /
-          (probe * 2)
-        // Skip steep mountainsides so cards connect cleanly along the foothills.
-        if (slope > (bd.mode === 'ring' ? 0.2 : 0.34)) continue
-        // Taper card height gently as the treeline climbs up the foothills.
-        const elevT = Math.max(0, Math.min(1, elev / maxElev))
-        const taper = 1 - elevT * elevT * 0.38
-        _v.set(x, y - bd.h * (0.18 + slope * 0.5), z)
-        _q.setFromAxisAngle(
-          UP,
-          Math.atan2(this.centre.x - x, this.centre.z - z) +
-            (rng() - 0.5) * 0.7,
-        )
-        const s = 0.72 + rng() * 0.66
-        _m.compose(_v, _q, _v2.set(s, s * (0.7 + rng() * 0.55) * taper, s))
-        mats.push(_m.clone())
-        const g = lerp(bd.tone[0], bd.tone[1], Math.pow(rng(), 0.8))
-        const hj = (rng() - 0.5) * 2
-        tints.push(
-          g * (1 + hj * 0.09),
-          g * (1 - Math.abs(hj) * 0.02),
-          g * (1 - hj * 0.13),
-        )
-      }
-      if (!mats.length) continue
-      for (let vi = 0; vi < MASS_VARIANTS; vi++) {
-        const sel = []
-        for (let i = vi; i < mats.length; i += MASS_VARIANTS) sel.push(i)
-        if (!sel.length) continue
-        const inst = new THREE.InstancedMesh(
-          massGeo(bd.w, bd.h, bd.key, vi),
-          mat,
-          sel.length,
-        )
-        const tc = new Float32Array(sel.length * 3)
-        sel.forEach((src, k) => {
-          inst.setMatrixAt(k, mats[src])
-          tc[k * 3] = tints[src * 3]
-          tc[k * 3 + 1] = tints[src * 3 + 1]
-          tc[k * 3 + 2] = tints[src * 3 + 2]
-        })
-        inst.instanceColor = new THREE.InstancedBufferAttribute(tc, 3)
-        inst.instanceMatrix.needsUpdate = true
-        inst.instanceColor.needsUpdate = true
-        inst.name = `Woodland-${bd.key}-${vi}`
-        group.add(inst)
-      }
+      const bark = assets.material(
+        'env/woodland-bark',
+        () => new THREE.MeshLambertMaterial({ color: 0x45382c }),
+      )
+      group.add(
+        instancedMesh(woodlandLeaves, treeFoliage('oak'), trees, {
+          name: 'Woodland-leaves',
+          colours,
+        }),
+        instancedMesh(trunk, bark, trees, { name: 'Woodland-trunks' }),
+      )
     }
     setShadows(group, false, false)
     return group

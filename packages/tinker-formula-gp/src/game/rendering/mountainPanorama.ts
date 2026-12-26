@@ -48,6 +48,8 @@ export class MountainPanorama {
       type: THREE.HalfFloatType,
       depthBuffer: false,
       stencilBuffer: false,
+      // The narrow elevation band has roughly three times the vertical texel density.
+      anisotropy: 4,
       generateMipmaps: true,
       minFilter: THREE.LinearMipmapLinearFilter,
       magFilter: THREE.LinearFilter,
@@ -70,7 +72,8 @@ export class MountainPanorama {
           float az = (uv.x - 0.5) * 6.28318530718;
           float y = mix(${MIN_Y.toFixed(2)}, ${MAX_Y.toFixed(2)}, uv.y);
           float r = sqrt(max(0.0, 1.0 - y * y));
-          vDir = vec3(sin(az) * r, y, -cos(az) * r);
+          // Keep interpolated azimuth independent of elevation.
+          vDir = vec3(sin(az), y / r, -cos(az));
           gl_Position = vec4(position.xy, 0.0, 1.0);
         }
       `,

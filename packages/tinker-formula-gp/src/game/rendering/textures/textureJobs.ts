@@ -29,7 +29,6 @@ import { gravel } from 'tinker-share/textures/terrain/gravel'
 import { fabric } from 'tinker-share/textures/materials/fabric'
 import { rubber } from 'tinker-share/textures/materials/rubber'
 import { brushedMetal } from 'tinker-share/textures/materials/brushedMetal'
-import { treeMass } from 'tinker-share/textures/terrain/treeMass'
 import { garageInterior } from 'tinker-share/textures/scenic/garageInterior'
 import { facade } from 'tinker-share/textures/scenic/facade'
 import { asphaltDetail } from 'tinker-share/textures/road/asphaltDetail'
@@ -73,7 +72,6 @@ import {
   trackKerbs,
   surfaceOptions,
 } from './surfaceOptions'
-import { vegetationOptions } from './vegetationOptions'
 import {
   packTexture,
   unpackTexture,
@@ -349,9 +347,6 @@ export const fixedTextureJobs: TextureJob[] = [
   texture('track/detail', asphaltDetail.create),
   texture('track/gridAtlas', gridBox.create),
   texture('env/facade', facade.create),
-  ...Object.entries(vegetationOptions).map(([key, options]) =>
-    texture(key, () => treeMass.create({ ...options, key })),
-  ),
   texture('env/fenceTex', chainLink.create),
   texture('env/crowd', () => crowd.create({})),
   texture('env/flags', flagTexture),

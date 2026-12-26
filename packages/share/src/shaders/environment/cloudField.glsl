@@ -41,6 +41,23 @@ float sampleCloudBody(
   float overcastEdge = mix(0.4, 0.28, clamp((overcast - 0.2) * 1.25, 0.0, 1.0));
   float edge = mix(clearEdge, overcastEdge, overcast);
   float feather = mix(0.27, 0.36, overcast);
+#ifdef CLOUD_FINE_DETAIL
+  float body = smoothstep(0.48, 0.72, noise.r);
+  float weight = mix(body, 0.4, overcast);
+  shape -= 0.13 * (1.0 - body) * (1.0 - overcast);
+  // RG8 noise is bounded by one. Skip all three lookups if even the
+  // strongest possible relief cannot cross the cloud threshold.
+  const vec3 weights = vec3(0.32, 0.17, 0.1);
+  const vec3 bias = vec3(0.64, 0.67, 0.67);
+  if (shape + weight * dot(weights, 1.0 - bias) <= edge) return 0.0;
+
+  // Modulate the volume before thresholding so billows change the silhouette.
+  float billow = textureLod(uCloudNoise, uvw.zxy * 4.3, 0.0).r;
+  float curl = textureLod(uCloudNoise, uvw.yzx * 10.7, 0.0).r;
+  float wisps = textureLod(uCloudNoise, uvw * 24.7, 0.0).r;
+  shape += weight * dot(weights, vec3(billow, curl, wisps) - bias);
+  feather *= 0.46;
+#endif
   return smoothstep(edge, edge + feather, shape);
 }
 

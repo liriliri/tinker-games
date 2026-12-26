@@ -1228,7 +1228,7 @@ export class Engine {
       _camVel.divideScalar(Math.max(dt, 1e-4))
     }
 
-    // Aerial perspective is an extinction coefficient: `sky.js` replaces three's fog with a single-scattering integral, haze = 1 - exp(-d * density * aerialStrength), i.e. Koschmieder visibility 3.912 / (density * strength). Shipping density 0.00072 gives 6.0 km visibility; the old 0.00044 gave 11 km and inverted the depth order.
+    // The aerial fog shader uses density times aerialStrength as extinction.
     const sunUp = clamp(this.sky.sunDirection.y, 0, 1)
     if (this.fog) {
       this.weather.fogColor(this.sky.skyColour(), this.fog.color)

@@ -1,11 +1,5 @@
-import * as THREE from 'three'
-import { assets } from '../../../../lib/models/assets'
-import { treeMass } from '../../../../textures/terrain/treeMass'
+import { broadleafLeafMaterial } from '../../tree/broadleafTree'
 
-export function treeMassMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    map: assets.texture('model/treeMass', () => treeMass.create()),
-    side: THREE.DoubleSide,
-    alphaTest: 0.42,
-  })
+export function foliageMaterial() {
+  return broadleafLeafMaterial('oak')
 }

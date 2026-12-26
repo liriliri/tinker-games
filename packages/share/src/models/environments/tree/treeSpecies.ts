@@ -159,7 +159,13 @@ function growTree(profile: TreeProfile) {
   return { limbs, crown }
 }
 
-function bakeTree(limbs: Limb[], crown: CrownCluster[], far: boolean) {
+function bakeTree(
+  limbs: Limb[],
+  crown: CrownCluster[],
+  detail: 'close' | 'near' | 'far',
+) {
+  const far = detail === 'far'
+  const close = detail === 'close'
   const branches = limbs.map(({ start, end, baseRadius, tipRadius }) => {
     const axis = end.clone().sub(start)
     const length = axis.length()
@@ -167,7 +173,7 @@ function bakeTree(limbs: Limb[], crown: CrownCluster[], far: boolean) {
       tipRadius,
       baseRadius,
       length,
-      far ? 3 : 6,
+      far ? 3 : close ? 9 : 6,
       1,
       true,
     )
@@ -187,6 +193,45 @@ function bakeTree(limbs: Limb[], crown: CrownCluster[], far: boolean) {
   const cards: THREE.BufferGeometry[] = []
   const colors: number[] = []
   for (const { center, size, angle, shade } of crown) {
+    if (close) {
+      // Spread curved sprays around the twig tip. The upper sprays catch
+      // light from above, while the low outer leaves droop over the branch.
+      for (let j = 0; j < 5; j++) {
+        const yaw = angle + j * GOLDEN_ANGLE
+        const radius = j < 3 ? 0.27 + 0.08 * Math.sin(yaw * 3) : 0.13
+        const spray = new THREE.PlaneGeometry(1, 1, 2, 2)
+        const p = spray.attributes.position
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i),
+            y = p.getY(i)
+          const bend = 0.5 * x * x + 0.34 * y * y
+          p.setXYZ(i, x, y * 0.94 - bend * 0.4, radius - bend)
+          const light = shade * (0.89 + y * 0.29 + (j >= 3 ? 0.09 : 0))
+          colors.push(light, light, light)
+        }
+        spray.computeVertexNormals()
+        spray
+          .rotateZ(0.36 * Math.sin(yaw))
+          .rotateX(j < 3 ? -0.38 : -1.05)
+          .translate(0, j < 3 ? -0.06 : 0.22, 0)
+          .rotateY(yaw)
+          .scale(size, size, size)
+          .translate(center.x, center.y, center.z)
+        cards.push(spray)
+        if (j < 3) {
+          const fringe = new THREE.PlaneGeometry(0.46, 0.38)
+            .rotateZ(yaw)
+            .rotateX(-0.65)
+            .translate(0, 0.16 * Math.sin(yaw), radius + 0.18)
+            .rotateY(yaw + 0.5)
+            .scale(size, size, size)
+            .translate(center.x, center.y, center.z)
+          cards.push(fringe)
+          for (let k = 0; k < 4; k++) colors.push(shade, shade, shade)
+        }
+      }
+      continue
+    }
     for (let face = 0; face < (far ? 1 : 2); face++) {
       const card = new THREE.PlaneGeometry(size, size * 0.88)
         .rotateX(face === 0 ? 0.26 : -0.42)
@@ -280,18 +325,26 @@ export function createTreeSpecies(
 
   function geometries() {
     let far: ReturnType<typeof bakeTree> | undefined
+    let close: ReturnType<typeof bakeTree> | undefined
     return assets.get(
       `model/tree/${info.id}`,
       () => {
         const { limbs, crown } = growTree(profile)
-        const near = bakeTree(limbs, crown, false)
+        const near = bakeTree(limbs, crown, 'near')
         const scale = heightScale(near, height)
         scaleTree(near, scale)
         return {
           near,
+          get close() {
+            if (!close) {
+              close = bakeTree(limbs, crown, 'close')
+              scaleTree(close, scale)
+            }
+            return close
+          },
           get far() {
             if (!far) {
-              far = bakeTree(limbs, crown, true)
+              far = bakeTree(limbs, crown, 'far')
               scaleTree(far, scale)
             }
             return far
@@ -300,6 +353,7 @@ export function createTreeSpecies(
       },
       ({ near }) => {
         const baked = far ? [near, far] : [near]
+        if (close) baked.push(close)
         for (const { branches, leaves } of baked) {
           branches.dispose()
           leaves.dispose()
@@ -389,7 +443,7 @@ export function createTreeSpecies(
 
 function buildPreviewTree(profile: TreeProfile, height: number) {
   const { limbs, crown } = growTree(profile)
-  const geometry = bakeTree(limbs, crown, false)
+  const geometry = bakeTree(limbs, crown, 'near')
   scaleTree(geometry, heightScale(geometry, height))
   return geometry
 }

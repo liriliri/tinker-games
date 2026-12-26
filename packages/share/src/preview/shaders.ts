@@ -1,10 +1,13 @@
 import * as T from 'three'
 import { shaders } from '../shaders/catalog'
-import type { ModelInstance } from '../models/types'
-import { models, type Model } from './models'
+import type { ModelInstance, ModelParameters } from '../models/types'
+import { models, type Model, type ModelOptions } from './models'
 import { makeRng } from '../lib/textures/noise'
 
 export interface Preview extends ModelInstance {
+  parameters?: ModelParameters
+  applyParameters?(options: ModelOptions): void
+  prepare?(renderer: T.WebGLRenderer): void
   render?(renderer: T.WebGLRenderer, draw: () => void): void
 }
 
@@ -478,9 +481,15 @@ async function program(entry: Entry) {
   if (entry.id === 'explosion') return explosion(mat)
   const uSunDir = uniform(new T.Vector3(-0.35, 0.65, 0.75).normalize())
   if (entry.id === 'volumetric-clouds') {
-    const { Sky } = await import('../shaders/environment/atmosphericSky')
+    const { Sky, detailedSkyDefines } =
+      await import('../shaders/environment/atmosphericSky')
+    const { createCloudField } =
+      await import('../shaders/environment/cloudField')
+    let seed = 8207
+    let hour = 15.2
     const sky = new Sky({
-      timeOfDay: 15.2,
+      cloudSeed: seed,
+      timeOfDay: hour,
       northOffset: 118,
       cloudCoverage: 0.46,
       cloudThickness: 2350,
@@ -491,9 +500,57 @@ async function program(entry: Entry) {
     })
     mat.side = T.FrontSide
     mat.uniforms = sky.uniforms
-    mat.defines = sky.material.defines
+    mat.defines = { ...detailedSkyDefines }
+    const u = sky.uniforms
+    const parameters: ModelParameters = {
+      seed: { label: 'Seed', initial: seed, min: 0, max: 9999, step: 1 },
+      hour: {
+        label: 'Time of day',
+        initial: hour,
+        min: 5.5,
+        max: 18.5,
+        step: 0.1,
+      },
+    }
+    const bindings = new Map<string, { value: number }>()
+    function slider(
+      key: string,
+      label: string,
+      field: { value: number },
+      min: number,
+      max: number,
+      step: number,
+    ) {
+      parameters[key] = { label, initial: field.value, min, max, step }
+      bindings.set(key, field)
+    }
+    slider('coverage', 'Coverage', u.uCloudCoverage, 0, 1, 0.01)
+    slider('density', 'Density', u.uCloudDensity, 0, 2, 0.05)
+    slider('base', 'Base (m)', u.uCloudBase, 500, 4000, 50)
+    slider('thickness', 'Depth (m)', u.uCloudThickness, 300, 4000, 50)
+    slider('scale', 'Noise scale', u.uCloudScale, 0.3, 2.5, 0.05)
+    slider('erosion', 'Erosion', u.uCloudErosion, 0, 2, 0.05)
+    slider('gain', 'Sunlight', u.uCloudGain, 0, 1, 0.01)
+    slider('contrast', 'Contrast', u.uCloudContrast, 0.5, 5, 0.1)
+    slider('cirrus', 'Cirrus', u.uCirrusAmount, 0, 1, 0.01)
+    slider('opacity', 'Cirrus opacity', u.uCirrusOpacity, 0, 1, 0.01)
+    function applyParameters(values: ModelOptions) {
+      if (seed !== Number(values.seed)) {
+        seed = Number(values.seed)
+        const field = createCloudField(seed)
+        u.uCloudWeather.value.dispose()
+        u.uCloudNoise.value.dispose()
+        u.uCloudWeather.value = field.weather
+        u.uCloudNoise.value = field.noise
+      }
+      if (hour !== Number(values.hour)) {
+        hour = Number(values.hour)
+        sky.setTimeOfDay(hour)
+      }
+      for (const [key, field] of bindings) field.value = Number(values[key])
+    }
     let previousTime = 0
-    return sample(
+    const preview = sample(
       new T.Mesh(new T.PlaneGeometry(3.4, 1.7), mat),
       () => sky.dispose(),
       (t) => {
@@ -501,6 +558,7 @@ async function program(entry: Entry) {
         previousTime = t
       },
     )
+    return { ...preview, parameters, applyParameters }
   }
   if (entry.id === 'sky') {
     mat.side = T.FrontSide
@@ -521,34 +579,118 @@ async function program(entry: Entry) {
     )
   }
   if (entry.id === 'mountain-ring') {
-    mat.side = T.DoubleSide
-    mat.transparent = true
     mat.vertexShader = `
       varying vec3 vDir;
       void main() {
         vec2 uv = position.xy / vec2(3.4, 1.2) + 0.5;
-        float az = (uv.x - 0.5) * 1.9;
-        float y = mix(-0.02, 0.25, uv.y);
+        float az = (uv.x - 0.5) * 0.46;
+        float y = mix(-0.02, 0.14, uv.y);
         float r = sqrt(max(0.0, 1.0 - y * y));
-        vDir = vec3(sin(az) * r, y, -cos(az) * r);
+        // Keep interpolated azimuth independent of elevation.
+        vDir = vec3(sin(az), y / r, -cos(az));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `
     mat.uniforms = {
       uSunDir,
       uHorizonColor: uniform(new T.Color(0x6e849e)),
-      uHazeAmount: uniform(0.78),
-      uSeed: uniform(7.0),
-      uElevationScale: uniform(1.0),
+      uHazeAmount: uniform(0.42),
+      uSeed: uniform(3),
+      uElevationScale: uniform(0.24),
+      uSnowLineOffset: uniform(0),
+      uOvercast: uniform(0),
     }
-    return sample(
-      new T.Mesh(new T.PlaneGeometry(3.4, 1.2), mat),
-      undefined,
-      (t) =>
-        uSunDir.value
-          .set(Math.sin(t * 0.25 - 0.55), 0.34, Math.cos(t * 0.25 - 0.55))
-          .normalize(),
+    // The ray directions depend only on plane coordinates, not the orbit camera.
+    const target = new T.WebGLRenderTarget(1024, 360, {
+      depthBuffer: false,
+      generateMipmaps: true,
+      minFilter: T.LinearMipmapLinearFilter,
+    })
+    const camera = new T.OrthographicCamera(-1.7, 1.7, 0.6, -0.6, 0, 2)
+    camera.position.z = 1
+    const source = new T.Mesh(new T.PlaneGeometry(3.4, 1.2, 32, 4), mat)
+    mat.side = T.FrontSide
+    mat.transparent = false
+    const display = new T.MeshBasicMaterial({
+      map: target.texture,
+      side: T.DoubleSide,
+      toneMapped: false,
+    })
+    // Bake linear radiance, then convert to the display colour space once.
+    mat.uniforms.uLinearOutput = uniform(1)
+    const mountains = new T.Mesh(new T.PlaneGeometry(3.4, 1.2), display)
+    let dirty = true
+    function prepare(renderer: T.WebGLRenderer) {
+      if (!dirty) return
+      const previous = renderer.getRenderTarget()
+      const color = renderer.getClearColor(new T.Color())
+      const alpha = renderer.getClearAlpha()
+      try {
+        renderer.setRenderTarget(target)
+        renderer.setClearColor(0x709bc7, 1)
+        renderer.clear()
+        renderer.render(source, camera)
+        dirty = false
+      } finally {
+        renderer.setClearColor(color, alpha)
+        renderer.setRenderTarget(previous)
+      }
+    }
+    const parameters = {
+      seed: { label: 'Seed', initial: 3, min: 0, max: 100, step: 1 },
+      height: {
+        label: 'Height',
+        initial: 0.24,
+        min: 0.1,
+        max: 0.3,
+        step: 0.01,
+      },
+      snow: {
+        label: 'Snow line',
+        initial: 1.18,
+        min: 0.6,
+        max: 1.8,
+        step: 0.02,
+      },
+      haze: { label: 'Haze', initial: 0.42, min: 0.02, max: 2, step: 0.02 },
+      overcast: { label: 'Overcast', initial: 0, min: 0, max: 1, step: 0.05 },
+      azimuth: {
+        label: 'Sun azimuth',
+        initial: -32,
+        min: -180,
+        max: 180,
+        step: 1,
+      },
+      altitude: { label: 'Sun height', initial: 32, min: 5, max: 85, step: 1 },
+    }
+    function applyParameters(values: ModelOptions) {
+      dirty = true
+      mat.uniforms.uSeed.value = Number(values.seed)
+      mat.uniforms.uElevationScale.value = Number(values.height)
+      mat.uniforms.uSnowLineOffset.value = Number(values.snow) - 1.18
+      mat.uniforms.uHazeAmount.value = Number(values.haze)
+      mat.uniforms.uOvercast.value = Number(values.overcast)
+      uSunDir.value.setFromSphericalCoords(
+        1,
+        T.MathUtils.degToRad(90 - Number(values.altitude)),
+        T.MathUtils.degToRad(Number(values.azimuth)),
+      )
+    }
+    applyParameters(
+      Object.fromEntries(
+        Object.entries(parameters).map(([key, field]) => [key, field.initial]),
+      ),
     )
+    return {
+      ...sample(mountains, () => {
+        source.geometry.dispose()
+        mat.dispose()
+        target.dispose()
+      }),
+      parameters,
+      applyParameters,
+      prepare,
+    }
   }
   if (entry.category !== 'water')
     throw new Error('Missing preview for ' + entry.id)
@@ -619,7 +761,7 @@ export function shaderPreviews(environment: () => T.Texture): Model[] {
       group: category[0].toUpperCase() + category.slice(1),
       search,
       preview:
-        id === 'volumetric-clouds'
+        id === 'volumetric-clouds' || id === 'mountain-ring'
           ? { elevation: 0 }
           : { elevation: flat ? 0.92 : 0.12 },
       async create() {

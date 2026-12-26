@@ -48,7 +48,7 @@ import {
 } from 'tinker-share/models/characters/people'
 import { boardMaterial, flagTexture } from '../environment/textures'
 import type { Environment } from '../environment'
-import { sampleTerrainHeight } from './terrain'
+import { surveyPlot } from './foundations'
 export const standsPart = {
   _standModuleGeometry(this: Environment): THREE.BufferGeometry {
     return assets.geometry('env/standModule', grandstandModuleGeometry)
@@ -80,17 +80,12 @@ export const standsPart = {
       { f: 0.845, mods: 4 },
     ]
     const out: StandPlacement[] = []
-    const ground = { height: 0, grass: 0, gravel: 0 }
     const point = new THREE.Vector3()
-    const halfWidth = GRANDSTAND_WIDTH / 2
-    const groundAcross = [
-      -halfWidth,
-      -halfWidth / 2,
-      0,
-      halfWidth / 2,
-      halfWidth,
-    ]
-    const groundDepth = [-STAND_FRONT, 0, STAND_BACK / 2, STAND_BACK]
+    const footprint = {
+      width: GRANDSTAND_WIDTH,
+      depth: STAND_FRONT + STAND_BACK,
+      z: (STAND_FRONT - STAND_BACK) / 2,
+    }
     for (const spot of spots) {
       let s0 = c.wrapS(spot.s !== undefined ? spot.s : spot.f * L)
       if (spot.f !== undefined) {
@@ -113,7 +108,9 @@ export const standsPart = {
       if (spot.s !== undefined && spot.s > 0 && Math.abs(sm0.curvature) > 0.005)
         continue
       const flatTan = sm0.tangent.clone().setY(0).normalize()
-      const flatRight = new THREE.Vector3().crossVectors(flatTan, UP).normalize()
+      const flatRight = new THREE.Vector3()
+        .crossVectors(flatTan, UP)
+        .normalize()
       const sm = { ...sm0, tangent: flatTan, right: flatRight }
       const side =
         spot.side ??
@@ -138,58 +135,37 @@ export const standsPart = {
       const centre = sm.position
         .clone()
         .addScaledVector(outward, edge + 9 + (spot.out ?? 0))
+      const yaw = this._faceTrack(sm, side)
+      // Keep adjacent modules level, but step down or break the row before
+      // a low module would need a tall retaining wall.
       const row: StandPlacement[] = []
       let base = -Infinity
+      let lowest = Infinity
+      const finishRow = () => {
+        for (const stand of row) {
+          stand.p.y = base
+          stand.foundationDepth = base - stand.foundationDepth
+          out.push(stand)
+        }
+        row.length = 0
+        base = -Infinity
+        lowest = Infinity
+      }
       for (let m = 0; m < spot.mods; m++) {
         const offset = (m - (spot.mods - 1) / 2) * GRANDSTAND_WIDTH
         const p = centre.clone().addScaledVector(sm.tangent, offset)
-        let modTop = -Infinity
-        let modBottom = Infinity
-        let bottom = Infinity
-        let blocked = false
-        for (const dx of groundAcross) {
-          for (const dz of groundDepth) {
-            point
-              .copy(p)
-              .addScaledVector(sm.tangent, dx)
-              .addScaledVector(outward, dz)
-            // Check against the GLOBAL nearest track segment and existing stands
-            // so no corner crosses inside ANY barrier.
-            const globalNear = c.nearest(point)
-            const globalSide = Math.sign(globalNear.lateral) || 1
-            const globalBarrier = this._outerBarrierWidth(
-              c.sampleIndex(globalNear.s),
-              globalSide,
-            )
-            if (Math.abs(globalNear.lateral) < globalBarrier + 4.0) {
-              blocked = true
-              break
-            }
-            const near = c.nearest(point, s0 + offset + dx)
-            this.sampleDrivingGround(near.s, near.lateral, ground)
-            const meshHeight = this.terrain
-              ? sampleTerrainHeight(this.terrain, point.x, point.z)
-              : ground.height
-            const hMax = Math.max(meshHeight, ground.height)
-            const hMin = Math.min(meshHeight, ground.height)
-            modTop = Math.max(modTop, hMax)
-            modBottom = Math.min(modBottom, hMin)
-            bottom = Math.min(bottom, hMin - 0.5)
-          }
-          if (blocked) break
-        }
-        // Skip modules perched on steep slopes or embankments between track tiers.
-        if (!blocked && modTop - modBottom > 3.5) blocked = true
-        if (!blocked) {
-          base = Math.max(base, modTop + 0.08)
-          row.push({ p, sm, side, foundationDepth: bottom })
-        }
+        const site = surveyPlot(this, p, yaw, footprint, 4, 1.2)
+        if (
+          !site ||
+          Math.max(base, site.top) - Math.min(lowest, site.bottom) > 1.6
+        )
+          finishRow()
+        if (!site || site.top - site.bottom > 1.6) continue
+        base = Math.max(base, site.top)
+        lowest = Math.min(lowest, site.bottom)
+        row.push({ p, sm, side, foundationDepth: site.bottom })
       }
-      for (const stand of row) {
-        stand.p.y = base
-        stand.foundationDepth = base - stand.foundationDepth
-        out.push(stand)
-      }
+      finishRow()
     }
     return out
   },
@@ -425,8 +401,7 @@ export const standsPart = {
         if (!this.isSiteClear(_v.x, _v.z, 1.5, 0.25)) continue
         _v.y = this.terrainHeightAt(_v.x, _v.z) + 0.01
         const q = this._faceTrack(sm, side, new THREE.Quaternion())
-        const pose =
-          tracksidePoses[Math.floor(rng() * tracksidePoses.length)]
+        const pose = tracksidePoses[Math.floor(rng() * tracksidePoses.length)]
         const kit = tracksideKits[Math.floor(rng() * tracksideKits.length)]
         this._person(_v, q, kit, pose, (rng() - 0.5) * 0.65, 1.0, 0)
         if (rng() < 0.08) vergeFlags.push({ p: _v.clone(), q, cell: k % 4 })

@@ -19,6 +19,18 @@ const H_MIE = 1200
 
 // -- GLSL --
 
+export const detailedSkyDefines = {
+  ATMO_STEPS: 20,
+  ATMO_LIGHT_STEPS: 6,
+  CLOUD_STEPS: 192,
+  CLOUD_FINE_DETAIL: 1,
+  CLOUD_LIGHT_STEPS: 8,
+  CLOUD_DS_FRAC: '0.018',
+  CLOUD_LOD_RATE: '0.000078',
+  CLOUD_RANGE: '116000.0',
+  CLOUD_SKIP_MAX: '2.2',
+} as const
+
 export const atmosphericSkyFragment = composeShader(skyFragmentTemplate, {
   ATMOSPHERE_GLSL: atmosphereGLSL,
   NOISE_GLSL: noiseGLSL,
@@ -49,6 +61,7 @@ interface SkyUniforms {
   uSunIrradiance: Uniform<number>
   uMultiScatter: Uniform<number>
   uHazeMulti: Uniform<number>
+  uSkyTint: Uniform<THREE.Vector3>
   uMieG: Uniform<number>
   uTurbidity: Uniform<number>
   uGroundColour: Uniform<THREE.Vector3>
@@ -147,6 +160,7 @@ export class Sky {
       uMultiScatter: { value: opts.multiScatter ?? 1.35 },
       /** Achromatic aerosol multiple scattering that forms the pale horizon band. */
       uHazeMulti: { value: opts.hazeMulti ?? 6.2 },
+      uSkyTint: { value: new THREE.Vector3(1, 1, 1) },
       uMieG: { value: 0.76 },
       /** Aerosol loading; 2.4 is the clean-air reference. */
       uTurbidity: { value: 2.7 },

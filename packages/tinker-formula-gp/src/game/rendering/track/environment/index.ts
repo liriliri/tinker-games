@@ -16,7 +16,6 @@ import type {
   Bounds2D,
   CorridorData,
   EnvironmentCircuit,
-  EnvironmentCircuitNearest,
   EnvironmentCircuitSample,
   EnvironmentDetail,
   EnvironmentOptions,
@@ -143,7 +142,6 @@ interface EnvironmentParts {
     lateral: number,
     out: VehicleGroundSample,
   ): void
-  _carvedHeight(near: EnvironmentCircuitNearest, x: number, z: number): number
   _axis(minV: number, maxV: number): number[]
   _buildTerrain(): TerrainGrid
   _buildRunOff(): THREE.Mesh

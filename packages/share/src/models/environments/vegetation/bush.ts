@@ -1,15 +1,15 @@
 import models from './models'
 import { defineProp } from '../../defineModel'
 import { bushClumpGeometry } from './share/geometry'
-import { treeMassMaterial } from './share/materials'
+import { foliageMaterial } from './share/materials'
 
-export function bushGeometry() {
-  return bushClumpGeometry(5.4, 1.7, 1.8)
+export function bushGeometry(compact = false) {
+  return bushClumpGeometry(5.4, 1.7, 1.8, compact)
 }
 
 export const bush = defineProp(models.bush, {
   geometryKey: 'model/bush',
-  materialKey: 'model/treeMass',
+  materialKey: 'model/foliage',
   build: () => bushGeometry(),
-  surface: treeMassMaterial,
+  surface: foliageMaterial,
 })

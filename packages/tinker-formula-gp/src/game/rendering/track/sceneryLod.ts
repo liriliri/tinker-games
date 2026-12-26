@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { grandstandModuleGeometry } from 'tinker-share/models/environments/trackside/grandstandModule'
 import { debrisFencePostGeometry } from 'tinker-share/models/environments/trackside/debrisFencePost'
-import { distantTreeGeometry } from './environment/trees'
+import { treeLevels } from './environment/trees'
 import { figureGeometry } from 'tinker-share/models/characters/people'
 
 // Cell width, detail and shadow distances are in track metres.
@@ -38,13 +38,10 @@ const rules: Record<string, SceneryRule> = {
   },
   BarrierPosts: { cell: 300, shadow: 75, range: 380 },
   BarrierGates: { cell: 320, shadow: 90, range: 450 },
-  TreeTrunks: {
-    cell: 320,
-    shadow: 140,
-    detail: 420,
-    compact: distantTreeGeometry,
-  },
-  Canopy: { cell: 320, shadow: 190, detail: 420, compact: distantTreeGeometry },
+  TreeTrunks: { cell: 144, shadow: 110, range: 640 },
+  Canopy: { cell: 144, shadow: 145, range: 640 },
+  Understory: { cell: 120, shadow: 75, range: 285 },
+  Woodland: { cell: 480, shadow: 0, range: 1550 },
   Bushes: { cell: 320, shadow: 110, range: 560 },
   Towers: { cell: 420, shadow: 230 },
   Hedgerows: { cell: 500, shadow: 0, range: 780 },
@@ -59,7 +56,10 @@ const rules: Record<string, SceneryRule> = {
 
 export function sceneryRule(mesh: THREE.Mesh): SceneryRule | undefined {
   const name = mesh.name || mesh.parent?.name || ''
-  return rules[name.split('-')[0]]
+  const [part, kind] = name.split('-')
+  if ((part === 'Canopy' || part === 'TreeTrunks') && kind === 'shrub')
+    return rules.Understory
+  return rules[part]
 }
 
 // Share vertex buffers across cells, but keep colours and lighting in instance order.
@@ -78,12 +78,22 @@ function figureCell(
 
 export function sceneryLevels(mesh: THREE.Mesh, rule?: SceneryRule) {
   if (mesh.name.endsWith('-low')) return
+  if (
+    rule === rules.TreeTrunks ||
+    rule === rules.Canopy ||
+    rule === rules.Understory
+  ) {
+    return {
+      distances: rule === rules.Understory ? [32, 95] : [65, 225],
+      geometries: treeLevels(mesh.name),
+      level: 1,
+    }
+  }
   const build = rule?.compact
   if (!build || !rule.detail) return
-  const far =
-    build === distantTreeGeometry
-      ? build(mesh.name)
-      : assets.geometry('env/distant/' + mesh.name, () => build(mesh.name))
+  const far = assets.geometry('env/distant/' + mesh.name, () =>
+    build(mesh.name),
+  )
   const low = mesh.geometry
   if (rule !== rules.People)
     return { distances: [rule.detail], geometries: [low, far], level: 0 }

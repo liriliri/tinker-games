@@ -23,6 +23,7 @@ export interface WeatherSkyProfile {
   cirrusGain: number
   /** Optional override; falls back to the turbidity computed by `setTimeOfDay()`. */
   turbidity?: number
+  skyTint?: [number, number, number]
   hazeMulti: number
   sunDiscIntensity: number
   sunIrradiance: number
@@ -106,7 +107,9 @@ export const WEATHER_DEFS: Record<WeatherId, WeatherDef> = {
       cirrusAmount: 0.24,
       cirrusOpacity: 0.26,
       cirrusGain: 0.2,
-      hazeMulti: 6.2,
+      turbidity: 1.35,
+      skyTint: [0.54, 0.91, 1.72],
+      hazeMulti: 2.1,
       sunDiscIntensity: 220,
       sunIrradiance: 22.0,
       windSpeed: 9.0,
@@ -121,11 +124,11 @@ export const WEATHER_DEFS: Record<WeatherId, WeatherDef> = {
       aerialStrength: 0.9,
       aerialBrightness: 1.0,
       aerialHeightScale: 850,
-      aerialSunGlow: 0.13,
+      aerialSunGlow: 0.045,
       sunGlareScale: 1.0,
     },
     fog: {
-      densityScale: 1.0,
+      densityScale: 0.27,
       desaturate: 0.0,
       brightness: 1.15,
     },
@@ -301,6 +304,7 @@ export class WeatherController {
     u.uCirrusGain.value = s.cirrusGain
     if (s.turbidity !== undefined) u.uTurbidity.value = s.turbidity
     u.uHazeMulti.value = s.hazeMulti
+    u.uSkyTint.value.fromArray(s.skyTint ?? [1, 1, 1])
     u.uSunDiscIntensity.value = s.sunDiscIntensity
     u.uSunIrradiance.value = s.sunIrradiance
     u.uIntensity.value = s.intensity

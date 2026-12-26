@@ -8,7 +8,7 @@ const bark = {
     .href,
 }
 
-export const ashShrub = createTreeSpecies(models.ashShrub, {
+const ash = createTreeSpecies(models.ashShrub, {
   ...bark,
   height: 1.35,
   profile: {
@@ -21,7 +21,9 @@ export const ashShrub = createTreeSpecies(models.ashShrub, {
     branchCount: 7,
   },
   leaves: 'ash',
-}).model
+})
+export const ashShrub = ash.model
+export const ashShrubGeometry = ash.geometries
 
 export const aspenShrub = createTreeSpecies(models.aspenShrub, {
   ...bark,

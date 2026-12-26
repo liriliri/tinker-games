@@ -1,42 +1,25 @@
 import * as THREE from 'three'
 import {
   atmosphericSkyFragment,
+  detailedSkyDefines,
   type Sky,
 } from 'tinker-share/shaders/environment/atmosphericSky'
 
-const PANO_WIDTH = 2560
-const PANO_HEIGHT = 854
+const PANO_WIDTH = 4096
+const PANO_HEIGHT = 1024
 // Rational horizon warp (matching f1-rain-race's sky.js): concentrates pixels
 // near the horizon with finite slope everywhere (no singularity at y = 0).
 const HORIZON_WARP = 0.42
 
-/**
- * Bakes the procedural 128-step `atmosphericSky` once on load / weather change
- * into a 3:1 upper-hemisphere panorama texture (matching f1-rain-race's
- * 2172x724 sky strip layout), then renders the sky dome with a single texture
- * lookup per pixel.
- */
+// The detailed shader uses stable midpoint samples, so bake straight to the mipmapped texture.
 export class SkyPanorama {
   readonly mesh: THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial>
-  private readonly rawTarget: THREE.WebGLRenderTarget
   private readonly target: THREE.WebGLRenderTarget
   private readonly bakeScene = new THREE.Scene()
-  private readonly smoothScene = new THREE.Scene()
   private readonly bakeCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly bakeMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
-  private readonly smoothMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
 
-  constructor(private readonly sky: Sky) {
-    this.rawTarget = new THREE.WebGLRenderTarget(PANO_WIDTH, PANO_HEIGHT, {
-      type: THREE.HalfFloatType,
-      depthBuffer: false,
-      stencilBuffer: false,
-      generateMipmaps: false,
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-      wrapS: THREE.RepeatWrapping,
-      wrapT: THREE.ClampToEdgeWrapping,
-    })
+  constructor(sky: Sky) {
     this.target = new THREE.WebGLRenderTarget(PANO_WIDTH, PANO_HEIGHT, {
       type: THREE.HalfFloatType,
       depthBuffer: false,
@@ -53,16 +36,7 @@ export class SkyPanorama {
     const bakeMat = new THREE.ShaderMaterial({
       name: 'SkyPanoramaBake',
       uniforms: sky.uniforms,
-      defines: {
-        ATMO_STEPS: 20,
-        ATMO_LIGHT_STEPS: 6,
-        CLOUD_STEPS: 192,
-        CLOUD_LIGHT_STEPS: 8,
-        CLOUD_DS_FRAC: '0.028',
-        CLOUD_LOD_RATE: '0.000095',
-        CLOUD_RANGE: '116000.0',
-        CLOUD_SKIP_MAX: '2.2',
-      },
+      defines: { ...detailedSkyDefines },
       depthTest: false,
       depthWrite: false,
       toneMapped: false,
@@ -84,50 +58,6 @@ export class SkyPanorama {
     this.bakeMesh = new THREE.Mesh(bakeGeo, bakeMat)
     this.bakeMesh.frustumCulled = false
     this.bakeScene.add(this.bakeMesh)
-
-    // One-time 3x3 tent smooth removes IGN grain after dithered cloud raymarching
-    // so clouds have neither horizontal shell lines nor frozen stipple noise.
-    const smoothGeo = new THREE.PlaneGeometry(2, 2)
-    const smoothMat = new THREE.ShaderMaterial({
-      name: 'SkyPanoramaSmooth',
-      uniforms: {
-        uRaw: { value: this.rawTarget.texture },
-        uTexel: { value: new THREE.Vector2(1 / PANO_WIDTH, 1 / PANO_HEIGHT) },
-      },
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = vec4(position.xy, 0.0, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        varying vec2 vUv;
-        uniform sampler2D uRaw;
-        uniform vec2 uTexel;
-        void main() {
-          vec2 dx = vec2(uTexel.x, 0.0);
-          vec2 dy = vec2(0.0, uTexel.y);
-          vec3 col =
-            texture2D(uRaw, vUv).rgb * 4.0 +
-            (texture2D(uRaw, vUv - dx).rgb +
-             texture2D(uRaw, vUv + dx).rgb +
-             texture2D(uRaw, vUv - dy).rgb +
-             texture2D(uRaw, vUv + dy).rgb) * 2.0 +
-            (texture2D(uRaw, vUv - dx - dy).rgb +
-             texture2D(uRaw, vUv + dx - dy).rgb +
-             texture2D(uRaw, vUv - dx + dy).rgb +
-             texture2D(uRaw, vUv + dx + dy).rgb);
-          gl_FragColor = vec4(col / 16.0, 1.0);
-        }
-      `,
-    })
-    this.smoothMesh = new THREE.Mesh(smoothGeo, smoothMat)
-    this.smoothMesh.frustumCulled = false
-    this.smoothScene.add(this.smoothMesh)
 
     const displayGeo = new THREE.BoxGeometry(2, 2, 2)
     const displayMat = new THREE.ShaderMaterial({
@@ -194,28 +124,18 @@ export class SkyPanorama {
 
   bake(renderer: THREE.WebGLRenderer): void {
     const prevTarget = renderer.getRenderTarget()
-    const prevDither = this.sky.uniforms.uDisableDither.value
-    // Keep IGN dithering active during the bake to break up horizontal cloud shell banding,
-    // then filter the grain away in the one-time smooth pass into `this.target`.
-    this.sky.uniforms.uDisableDither.value = 0
     try {
-      renderer.setRenderTarget(this.rawTarget)
-      renderer.render(this.bakeScene, this.bakeCamera)
       renderer.setRenderTarget(this.target)
-      renderer.render(this.smoothScene, this.bakeCamera)
+      renderer.render(this.bakeScene, this.bakeCamera)
     } finally {
-      this.sky.uniforms.uDisableDither.value = prevDither
       renderer.setRenderTarget(prevTarget)
     }
   }
 
   dispose(): void {
-    this.rawTarget.dispose()
     this.target.dispose()
     this.bakeMesh.geometry.dispose()
     this.bakeMesh.material.dispose()
-    this.smoothMesh.geometry.dispose()
-    this.smoothMesh.material.dispose()
     this.mesh.geometry.dispose()
     this.mesh.material.dispose()
   }

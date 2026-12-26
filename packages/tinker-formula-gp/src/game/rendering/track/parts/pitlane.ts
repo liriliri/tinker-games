@@ -56,6 +56,7 @@ import { GARAGE_SIGN_ROWS, garageSignTexture } from '../environment/garage'
 import { breakTiling } from 'tinker-share/shaders/surfaces/breakTiling'
 import { boardMaterial } from '../environment/textures'
 import type { Environment } from '../environment'
+import { Foundations } from './foundations'
 
 export const pitStart = -420
 export const laneLength = 640
@@ -220,6 +221,13 @@ export const pitlanePart = {
     group.add(boxes)
 
     const garageTransforms: THREE.Matrix4[] = []
+    const foundations = new Foundations()
+    const garagePad = {
+      width: GARAGE.width,
+      depth: GARAGE.depth + 0.6,
+      z: (0.6 - GARAGE.depth) / 2,
+    }
+    const probe = new THREE.Vector3()
 
     // Each sign carries its team's wordmark instead of a pastel swatch.
     const signMat = assets.material(
@@ -242,7 +250,24 @@ export const pitlanePart = {
       const lat = outer - 0.6
       _v.copy(sm.position).addScaledVector(sm.right, lat)
       _v.y = pitY(sm, lat)
-      this._alongTrack(sm, _q)
+      // Fixed garages must meet the pit apron even where its cut sits above
+      // the surrounding terrain. Keep the slab level and extend it below grade.
+      _q.setFromAxisAngle(UP, Math.atan2(sm.right.x, sm.right.z))
+      let bottom = _v.y
+      for (let i = 0; i <= 6; i++) {
+        for (let j = 0; j <= 6; j++) {
+          probe
+            .set(
+              (i / 6 - 0.5) * garagePad.width,
+              0,
+              0.6 - (j / 6) * garagePad.depth,
+            )
+            .applyQuaternion(_q)
+            .add(_v)
+          bottom = Math.min(bottom, this.terrainHeightAt(probe.x, probe.z))
+        }
+      }
+      foundations.add(_v, _q, garagePad, bottom - 0.3)
       garageTransforms.push(new THREE.Matrix4().compose(_v, _q, _one))
 
       const b = sp.length / 3
@@ -323,6 +348,7 @@ export const pitlanePart = {
     const sg = stripGeometry(sp, suv, sidx)
     const signs = new THREE.Mesh(sg, signMat)
     signs.name = 'GarageSigns'
+    foundations.attach(group)
     group.add(...createGarageInstances(garageTransforms), signs)
 
     const wallGeo = assets.geometry('env/pitwall', pitWallGeometry)

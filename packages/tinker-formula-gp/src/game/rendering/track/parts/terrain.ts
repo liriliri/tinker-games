@@ -16,7 +16,6 @@ import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import {
-  type EnvironmentCircuitNearest,
   type EnvironmentCircuitSample,
   type PaintBucket,
   ARMCO,
@@ -46,11 +45,22 @@ import type { VehicleGroundSample } from '../../../car/vehicle'
 import { laneLength, pitStart, pitSurfaceY } from './pitlane'
 
 const drivingSample = emptySample()
+const terrainSample = emptySample()
 const _siteProbe = new THREE.Vector3()
 
 /** The baked turf albedo carries 80% of the final colour, so this trim is
  * what actually sets the grass brightness. */
 const TURF_ALBEDO_TRIM = 0xc2c2c2
+
+export const FIELD_PITCH = 158
+// Linear multipliers compensate for the green turf map beneath the vertex tint.
+const FIELD_TINTS = [
+  [0.62, 0.78, 0.82], // lush pasture
+  [1.13, 0.92, 0.72], // olive meadow
+  [2.25, 1.12, 0.82], // straw
+  [1.72, 0.68, 0.58], // turned soil
+  [1.68, 0.98, 0.78], // dry grass
+] as const
 
 export interface TerrainGrid {
   mesh: THREE.Mesh
@@ -305,7 +315,10 @@ export const terrainPart = {
         const ix = this._ci(i, side)
         let limit = maxCheck
         if (side * k > 0.001) {
-          limit = Math.min(limit, Math.max(minBarrier, (1 / Math.abs(k)) * 0.82))
+          limit = Math.min(
+            limit,
+            Math.max(minBarrier, (1 / Math.abs(k)) * 0.82),
+          )
         }
         const nx = sm.right.x * side
         const nz = sm.right.z * side
@@ -502,9 +515,23 @@ export const terrainPart = {
         const near = this.circuit.nearest(
           _v.set(x0 + i * step, 0, z0 + j * step),
         )
-        y[j * nx + i] = near.surfaceY
+        // Banking belongs to the road, not to the surrounding valley.
+        y[j * nx + i] = this.circuit.sampleAt(near.s, terrainSample).position.y
         d[j * nx + i] = Math.abs(near.lateral)
       }
+    }
+    // Diffuse the boundary between neighbouring stretches of road at different
+    // elevations. Keep samples close to the centreline anchored.
+    const next = y.slice()
+    for (let pass = 0; pass < 16; pass++) {
+      for (let j = 1; j < nz - 1; j++) {
+        for (let i = 1; i < nx - 1; i++) {
+          const k = j * nx + i
+          const mean = (y[k - 1] + y[k + 1] + y[k - nx] + y[k + nx]) * 0.25
+          next[k] = lerp(y[k], mean, 0.7 * smoothstep(10, 60, d[k]))
+        }
+      }
+      y.set(next)
     }
     this._field = { x0, z0, step, nx, nz, y, d }
   },
@@ -570,12 +597,7 @@ export const terrainPart = {
     if (this.terrain) return sampleTerrainHeight(this.terrain, x, z)
     return this._analyticHeight(this._sampleField(x, z), x, z)
   },
-  terrainSlopeAt(
-    this: Environment,
-    x: number,
-    z: number,
-    span = 2,
-  ): number {
+  terrainSlopeAt(this: Environment, x: number, z: number, span = 2): number {
     const dx =
       this.terrainHeightAt(x + span, z) - this.terrainHeightAt(x - span, z)
     const dz =
@@ -606,25 +628,28 @@ export const terrainPart = {
     x: number,
     z: number,
   ): number {
-    if (f.d < 150)
-      return this._carvedHeight(this.circuit.nearest(_v.set(x, 0, z)), x, z)
-    const blend = clamp((f.d - 150) / 260, 0, 1)
-    return lerp(f.y - CARVE_DEPTH, f.y + this._relief(x, z), blend * blend)
-  },
-  _carvedHeight(
-    this: Environment,
-    near: EnvironmentCircuitNearest,
-    x: number,
-    z: number,
-  ): number {
+    const fieldY = f.y - CARVE_DEPTH
+    const relief = smoothstep(65, 350, f.d)
+    const ground =
+      relief > 0 ? fieldY + relief * (this._relief(x, z) + CARVE_DEPTH) : fieldY
+    if (f.d >= 150) return ground
+    const near = this.circuit.nearest(_v.set(x, 0, z))
     const side = near.lateral < 0 ? -1 : 1
     const i = this.circuit.sampleIndex(near.s)
     const outer = this.corr.carve[this._ci(i, side)]
     const a = Math.abs(near.lateral)
-    const sm = this.circuit.samples[i]
+    const sm = this.circuit.sampleAt(near.s, terrainSample)
     const carved = this._edgeY(sm, side * Math.min(a, outer)) - CARVE_DEPTH
-    const blend = clamp((a - outer) / 200, 0, 1)
-    return lerp(carved, near.surfaceY + this._relief(x, z), blend * blend)
+    // Fade out the nearest road before switching to the continuous field.
+    const blend = smoothstep(outer, 150, f.d)
+    return lerp(
+      carved,
+      ground,
+      Math.max(
+        smoothstep(115, 150, f.d),
+        blend * smoothstep(outer, outer + 36, a),
+      ),
+    )
   },
   _axis(this: Environment, minV: number, maxV: number): number[] {
     const CORE = this.circuit.track?.street ? 6 : 9
@@ -706,7 +731,7 @@ export const terrainPart = {
                   c.halfWidth + 1.15 + 22,
                   dist,
                 )
-                const allowed = lerp(floorY, out, t)
+                const allowed = lerp(floorY, h, t)
                 if (allowed < out) out = allowed
               }
             }
@@ -716,7 +741,7 @@ export const terrainPart = {
       return out
     }
 
-    const smoothMask = new Uint8Array(nx * nz)
+    const smoothMask = new Float32Array(nx * nz)
     let pi = 0,
       ui = 0,
       ci = 0
@@ -727,24 +752,65 @@ export const terrainPart = {
         const f = this._sampleField(x, z)
         let y = this._analyticHeight(f, x, z)
         if (f.d < 60) y = capToLowerTrack(x, z, y)
-        if (f.d < 80) {
+        const k = j * nx + i
+        smoothMask[k] = 1 - smoothstep(150, 260, f.d)
+        if (f.d < 100) {
           const near = c.nearest(_siteProbe.set(x, 0, z))
           const side = near.lateral < 0 ? -1 : 1
           const bar = this.corr.barrier[this._ci(c.sampleIndex(near.s), side)]
-          if (Math.abs(near.lateral) > bar + 3.5) smoothMask[j * nx + i] = 1
+          smoothMask[k] *= smoothstep(
+            bar + 3.5,
+            bar + 17,
+            Math.abs(near.lateral),
+          )
         }
         pos[pi++] = x
         pos[pi++] = y
         pos[pi++] = z
         uv[ui++] = x / 3
         uv[ui++] = z / 3
-
+      }
+    }
+    // Relax sharp ridge creases and diagonal spikes on steep embankments between
+    // adjacent track tiers while keeping the road bed itself pinned.
+    const yCur = new Float32Array(nx * nz)
+    const yTmp = new Float32Array(nx * nz)
+    for (let k = 0; k < nx * nz; k++) yCur[k] = pos[k * 3 + 1]
+    for (let pass = 0; pass < 12; pass++) {
+      yTmp.set(yCur)
+      for (let j = 1; j < nz - 1; j++) {
+        const row = j * nx
+        for (let i = 1; i < nx - 1; i++) {
+          const k = row + i
+          if (!smoothMask[k]) continue
+          const mean =
+            (yCur[k - 1] + yCur[k + 1] + yCur[k - nx] + yCur[k + nx]) * 0.25
+          yTmp[k] = lerp(yCur[k], mean, 0.5 * smoothMask[k])
+        }
+      }
+      yCur.set(yTmp)
+    }
+    for (let k = 0; k < nx * nz; k++) {
+      if (smoothMask[k]) pos[k * 3 + 1] = yCur[k]
+    }
+    // Tint the final surface, including the smoothed embankments.
+    for (let j = 0; j < nz; j++) {
+      const front = Math.max(0, j - 1),
+        back = Math.min(nz - 1, j + 1)
+      const z = az[j]
+      for (let i = 0; i < nx; i++) {
+        const x = ax[i]
+        const y = yCur[j * nx + i]
+        const f = this._sampleField(x, z)
         const wild = clamp((f.d - 90) / 340, 0, 1)
         const far = clamp((f.d - 750) / 2400, 0, 1)
-        // Estimate local terrain slope so steep hillsides expose earthy/rocky tint instead of flat turf green.
-        const hX = this._analyticHeight(this._sampleField(x + 12, z), x + 12, z)
-        const hZ = this._analyticHeight(this._sampleField(x, z + 12), x, z + 12)
-        const slope = clamp(Math.hypot(hX - y, hZ - y) / 12, 0, 1)
+        const left = Math.max(0, i - 1),
+          right = Math.min(nx - 1, i + 1)
+        const dx =
+          (yCur[j * nx + right] - yCur[j * nx + left]) / (ax[right] - ax[left])
+        const dz =
+          (yCur[back * nx + i] - yCur[front * nx + i]) / (az[back] - az[front])
+        const slope = Math.hypot(dx, dz)
         const rockMix = smoothstep(0.18, 0.56, slope) * wild
         const highMix = clamp((y - 18) / 110, 0, 1) * wild
         const patch = seamlessFbm(
@@ -765,43 +831,45 @@ export const terrainPart = {
         // Blend dry meadow patches, lush hollows, elevated scrub and exposed slopes into vertex colour.
         const shade =
           (0.58 + patch * 0.52) * (0.76 + patch2 * 0.46) * (0.88 + patch3 * 0.2)
-        const dryPatch = smoothstep(0.46, 0.8, patch2) * wild
-        const base = shade * lerp(0.95, 1.14, wild)
-        let cr = base * lerp(0.96, 1.12, dryPatch * 0.7 + highMix * 0.45)
-        let cg = base * lerp(1.02, 1.0, dryPatch * 0.5 + highMix * 0.35)
-        let cb = base * lerp(0.93, 0.8, dryPatch * 0.65 + highMix * 0.5)
-        // Steep faces shift toward warm grey-brown earth/rock.
-        const rockL = base * 1.02
-        cr = lerp(cr, rockL * 1.14, rockMix * 0.72)
-        cg = lerp(cg, rockL * 0.99, rockMix * 0.72)
-        cb = lerp(cb, rockL * 0.83, rockMix * 0.72)
+        // Follow the hedgerow grid in the valley. On steep or distant
+        // slopes, let continuous patches of scrub and earth replace fields.
+        const pasture = smoothstep(48, 135, f.d)
+        const field = c.track?.street
+          ? 0
+          : pasture *
+            (1 - smoothstep(0.065, 0.2, slope)) *
+            (1 -
+              smoothstep(
+                this.radius + 350,
+                this.radius + 700,
+                Math.hypot(x - this.centre.x, z - this.centre.z),
+              )) *
+            (0.52 + 0.37 * patch)
+        // Merge parcels along alternating axes, keeping their boundaries
+        // aligned with the hedges and breaking up repeating square plots.
+        const gx = Math.floor(x / FIELD_PITCH)
+        const gz = Math.floor(z / FIELD_PITCH)
+        const block = hashSeed(Math.floor(gx / 2) + ':' + Math.floor(gz / 2))
+        const strip = block & 1 ? gx : gz
+        const tint =
+          FIELD_TINTS[hashSeed(String(strip), block) % FIELD_TINTS.length]
+        const dry = smoothstep(
+          0.36,
+          0.68,
+          patch2 + (patch - 0.5) * 0.23 + highMix * 0.15,
+        )
+        const base = shade * lerp(0.95, 1.08, wild)
+        let cr = lerp(0.96, lerp(0.72, 1.82, dry), pasture)
+        let cg = lerp(1.02, lerp(0.79, 0.94, dry), pasture)
+        let cb = lerp(0.93, lerp(0.86, 0.74, dry), pasture)
+        cr = base * lerp(lerp(cr, tint[0], field), 1.36, rockMix)
+        cg = base * lerp(lerp(cg, tint[1], field), 0.72, rockMix)
+        cb = base * lerp(lerp(cb, tint[2], field), 1.05, rockMix)
         // Soften contrast slightly in the far field; aerial perspective takes the rest.
         col[ci++] = lerp(cr, cr * 0.84 + 0.14, far)
         col[ci++] = lerp(cg, cg * 0.84 + 0.14, far)
         col[ci++] = lerp(cb, cb * 0.84 + 0.15, far)
       }
-    }
-    // Relax sharp ridge creases and diagonal spikes on steep embankments between
-    // adjacent track tiers while keeping the road bed itself pinned.
-    const yCur = new Float32Array(nx * nz)
-    const yTmp = new Float32Array(nx * nz)
-    for (let k = 0; k < nx * nz; k++) yCur[k] = pos[k * 3 + 1]
-    for (let pass = 0; pass < 12; pass++) {
-      yTmp.set(yCur)
-      for (let j = 1; j < nz - 1; j++) {
-        const row = j * nx
-        for (let i = 1; i < nx - 1; i++) {
-          const k = row + i
-          if (!smoothMask[k]) continue
-          yTmp[k] =
-            yCur[k] * 0.5 +
-            (yCur[k - 1] + yCur[k + 1] + yCur[k - nx] + yCur[k + nx]) * 0.125
-        }
-      }
-      yCur.set(yTmp)
-    }
-    for (let k = 0; k < nx * nz; k++) {
-      if (smoothMask[k]) pos[k * 3 + 1] = yCur[k]
     }
     appendGridIndices(idx, nz, nx, 0, true)
 
@@ -831,7 +899,7 @@ export const terrainPart = {
           stripeAmount: 0.048,
           stripeWorld: true,
           stripeAngle: 0.62,
-          parcelMetres: 158,
+          parcelMetres: FIELD_PITCH,
           parcelAmount: 0.85,
           fine: 0.065,
         },
@@ -1034,10 +1102,10 @@ varying float vEdge;`,
     const n = c.samples.length
     const hw = c.halfWidth
     const COLS = 6
-    const pos = [],
-      uv = [],
-      col = [],
-      idx: number[] = []
+    const pos: number[] = []
+    const uv: number[] = []
+    const col: number[] = []
+    const idx: number[] = []
     let base = 0
 
     for (const side of [-1, 1]) {
@@ -1068,14 +1136,29 @@ varying float vEdge;`,
               { freq: 11, octaves: 2, seed: 823 },
             )
         const frayScale = clamp((this.corr.tail[ix] - 2.0) / 6.0, 0, 1)
+        const end = outer - fray * frayScale
+        const shelf = this.corr.barrier[ix]
         for (let cix = 0; cix < COLS; cix++) {
-          const t = side < 0 ? 1 - cix / (COLS - 1) : cix / (COLS - 1)
-          const lat =
-            side *
-            (lerp(inner, outer, t) -
-              fray * frayScale * smoothstep(0.62, 1.0, t))
+          // Always put a vertex on the barrier, even when the tail is narrow.
+          const column = side < 0 ? COLS - 1 - cix : cix
+          const distance =
+            column <= 2
+              ? lerp(inner, shelf, column / 2)
+              : lerp(shelf, end, (column - 2) / (COLS - 3))
+          const t = clamp(
+            (distance - inner) / Math.max(0.5, outer - inner),
+            0,
+            1,
+          )
+          const lat = side * distance
           _v.copy(sm.position).addScaledVector(sm.right, lat)
-          _v.y = this._vergeY(i, side, lat, t)
+          _v.y =
+            column === 0 ? this._edgeY(sm, lat) : this._vergeY(i, side, lat, t)
+          if (column > 2) {
+            const ground = this.terrainHeightAt(_v.x, _v.z)
+            const blend = smoothstep(Math.max(shelf, end - 5), end, distance)
+            _v.y = lerp(_v.y, Math.min(_v.y, ground - 0.03), blend)
+          }
           pos.push(_v.x, _v.y, _v.z)
           uv.push(lat / 3, sm.s / 3)
           const dirt = 1 - smoothstep(0.0, 0.18, t)
@@ -1096,6 +1179,48 @@ varying float vEdge;`,
       }
       appendGridIndices(idx, rows, COLS, base)
       base += rows * COLS
+    }
+
+    // Between two verge vertices the terrain can dip across a triangle
+    // diagonal. Close that gap with a separate skirt so the top normals stay smooth.
+    const grid = this.terrain
+    if (grid) {
+      const heights = grid.mesh.geometry.getAttribute('position')
+      for (const side of [-1, 1]) {
+        const edge = side < 0 ? 0 : (n + 1) * COLS + COLS - 1
+        const start = pos.length / 3
+        for (let i = 0; i <= n; i++) {
+          const k = edge + i * COLS
+          const x = pos[k * 3],
+            y = pos[k * 3 + 1],
+            z = pos[k * 3 + 2]
+          pos.push(x, y, z, x, y, z)
+          uv.push(uv[2 * k], uv[2 * k + 1], uv[2 * k], uv[2 * k + 1])
+          for (let v = 0; v < 2; v++)
+            col.push(col[3 * k], col[3 * k + 1], col[3 * k + 2])
+          if (!i) continue
+          // Every point of the segment is bounded below by the lowest
+          // corner of the grid cells intersecting its bounding box.
+          const prev = (k - COLS) * 3
+          const x0 = terrainCell(grid.x, Math.min(x, pos[prev]))
+          const x1 = terrainCell(grid.x, Math.max(x, pos[prev])) + 1
+          const z0 = terrainCell(grid.z, Math.min(z, pos[prev + 2]))
+          const z1 = terrainCell(grid.z, Math.max(z, pos[prev + 2])) + 1
+          let floor = Math.min(y, pos[prev + 1])
+          for (let j = z0; j <= z1; j++)
+            for (let l = x0; l <= x1; l++)
+              floor = Math.min(floor, heights.getY(j * grid.x.length + l))
+          const bottom = (start + i * 2 + 1) * 3 + 1
+          pos[bottom] = floor - 0.05
+          pos[bottom - 6] = Math.min(pos[bottom - 6], floor - 0.05)
+        }
+        // Give the vertical face a non-degenerate texture coordinate.
+        for (let v = start + 1; v < pos.length / 3; v += 2) {
+          uv[2 * v] =
+            uv[2 * v - 2] + (side * (pos[3 * v - 2] - pos[3 * v + 1])) / 3
+        }
+        appendGridIndices(idx, n + 1, 2, start, side < 0)
+      }
     }
 
     const g = ribbonGeometry(pos, uv, col, idx)

@@ -195,18 +195,28 @@ async function select(item: Entry) {
   parameterRevision++
   parameterPanel?.destroy()
   parameterPanel =
-    !clean && entry.catalog === 'Models'
+    !clean && entry.instance.parameters
       ? modelParameterPanel(
           ui.parameterHost,
           entry.instance.parameters,
-          (options) => applyModelOptions(item, options),
+          (options) => {
+            if (!entry.instance.applyParameters)
+              return applyModelOptions(item, options)
+            entry.instance.applyParameters(options)
+            invalidate()
+          },
+          entry.catalog === 'Shaders'
+            ? 'Shader parameters'
+            : 'Model parameters',
         )
       : undefined
   ui.parameterHost.hidden = !parameterPanel
   // Keep atlases, decals and masks facing forward by default.
   const flat =
     entry.instance.size.z === 0 &&
-    (entry.catalog === 'Materials' || entry.id === 'volumetric-clouds')
+    (entry.catalog === 'Materials' ||
+      entry.id === 'volumetric-clouds' ||
+      entry.id === 'mountain-ring')
   setRotate(
     controls.enabled &&
       (rotateOverride ??
@@ -273,6 +283,7 @@ function resize() {
 const thumbnailCamera = camera.clone()
 const pending = new Set<Loaded>()
 function render(entry: Loaded, view: T.PerspectiveCamera) {
+  entry.instance.prepare?.(renderer)
   const paint = () =>
     view === thumbnailCamera
       ? renderer.render(scene, view)

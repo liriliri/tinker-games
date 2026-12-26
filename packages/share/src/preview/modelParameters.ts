@@ -8,12 +8,13 @@ export function modelParameterPanel(
   container: HTMLElement,
   parameters: ModelParameters | undefined,
   apply: (options: ModelOptions) => void,
+  title: string,
 ) {
   const fields = Object.entries(parameters ?? {})
   if (!fields.length) return
 
   const panel = new ParamPanel(container, {
-    title: 'Model parameters',
+    title,
     theme: 'dark',
   })
   const values: ModelOptions = {}
