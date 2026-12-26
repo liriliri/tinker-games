@@ -200,7 +200,7 @@ export const signagePart = {
     })
     group.add(inst)
     if (flags.length)
-      group.add(this._flagField(flags, 1.15, 0.75, 1.85, 3.72, 2, 0.3))
+      group.add(this._flagField(flags, 1.15, 0.75, 1.88, 3.47, 2, 0.3))
     return group
   },
   _buildTowers(this: Environment): THREE.Group {

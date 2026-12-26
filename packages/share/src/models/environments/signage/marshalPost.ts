@@ -45,23 +45,23 @@ export function marshalPostGeometry(): THREE.BufferGeometry {
 
   // Keep adjoining boxes off the same visible plane to avoid z-fighting.
   k.box(insideWidth, 0.12, depth - 2 * wall - 0.02, {
-    y: height - 0.06,
+    y: height - 0.08,
     z: -depth / 2 - 0.01,
     colour: frame,
   })
   k.box(width, 0.26, wall, { y: height + 0.13, z: -0.1, colour: frame })
   k.box(width + 0.32, 0.12, depth + 0.6, {
-    y: 2.6,
+    y: 2.62,
     z: -depth / 2 + 0.05,
     rx: -0.09,
     colour: 0x586772,
   })
 
   for (const side of [-1, 1]) {
-    k.box(0.11, 1.1, 0.11, { x: side * 1.6, y: 0.55, z: 0.62, colour: frame })
+    k.box(0.11, 1.0, 0.11, { x: side * 1.6, y: 0.5, z: 0.62, colour: frame })
   }
-  k.box(3.3, 0.1, 0.1, { y: 1.05, z: 0.62, colour: safety })
-  k.box(3.3, 0.08, 0.08, { y: 0.6, z: 0.62, colour: frame })
+  k.box(3.33, 0.1, 0.13, { y: 1.05, z: 0.62, colour: safety })
+  k.box(3.09, 0.08, 0.08, { y: 0.6, z: 0.62, colour: frame })
   k.cyl(0.09, 0.44, 6, { x: 1.43, y: 0.22, z: 0.31, colour: 0xb63226 })
 
   // The flag in Formula GP mounts to this mast.
@@ -92,7 +92,7 @@ export const marshalPost = defineModel({
 
     const width = 1.15
     const geometry = new THREE.PlaneGeometry(width, 0.75, 5, 1)
-    geometry.translate(1.85 + width / 2, 3.72, 0.3)
+    geometry.translate(1.88 + width / 2, 3.47, 0.3)
     geometry.setAttribute(
       'aPhase',
       new THREE.InstancedBufferAttribute(new Float32Array([0]), 1),
