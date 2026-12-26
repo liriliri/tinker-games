@@ -2,21 +2,15 @@ import type { SurfaceMaps } from 'tinker-share/lib/textures/texture'
 import { sand as sandTexture } from 'tinker-share/textures/terrain/sand'
 import { snow as snowTexture } from 'tinker-share/textures/terrain/snow'
 import type { PhotoSurface } from 'tinker-share/textures/types'
-import { sea } from 'tinker-share/shaders/water/sea'
+import { createSeaMaps, sea } from 'tinker-share/shaders/water/sea'
 import * as THREE from 'three'
 import { createSeaFloats } from './floats'
 import { createBeachRocks } from './rocks'
 
-/**
- * Harbour sea around the sand island. Water shading follows
- * `references/sea-water-effect-three-js-main` (TDM Seascape / sea_octave),
- * adapted to a displaced mesh that respects the beach shore line.
- */
-
 const SAND_GRAIN_DENSITY = 0.09
 /** Finer than sand — snow.jpg reads chunky at sand scale. */
 const SNOW_GRAIN_DENSITY = 0.22
-const SURFACE_SEGMENTS = 512
+const SURFACE_SEGMENTS = 256
 const SAND_SEGMENTS = 64
 
 /** Plateau height of the sand island the arena sits on. */
@@ -41,7 +35,7 @@ export interface SeaSystem {
   islandTopY: number
   /** Swap outer beach + shoal to snow when the arena has snow tiles. */
   setSnowBeach: (enabled: boolean) => void
-  update: (camera: THREE.Camera) => void
+  update: () => void
   dispose: () => void
 }
 
@@ -102,6 +96,7 @@ function shoreDistance(quayHalf: number): number {
 }
 
 export function createSea(options: {
+  detail: Promise<THREE.Texture>
   rockMaps: SurfaceMaps
   size: number
   quayHalf: number
@@ -171,19 +166,18 @@ export function createSea(options: {
   sand.renderOrder = 0
   group.add(sand)
 
-  // ---- Seascape water mesh -------------------------------------------
+  // ---- Harbour water mesh -------------------------------------------
+  const seaMaps = createSeaMaps(options.detail)
   const uniforms = {
+    ...seaMaps.uniforms,
     uTime: { value: 0 },
     uShore: { value: shore },
     uQuayHalf: { value: quayHalf },
     uCornerR: { value: ISLAND_CORNER_R },
     uSunDir: { value: sunDirection.clone().normalize() },
-    uEye: { value: new THREE.Vector3(0, 24, 8) },
     uSandMap: { value: sandMap },
     uSandRepeat: { value: sandMap.repeat.clone() },
     uSeaSize: { value: size },
-    // Omit the finest octave by default to reduce rendering cost at play distance.
-    uOctaves: { value: 3 },
     uBeachSnow: { value: 0 },
   }
 
@@ -216,6 +210,7 @@ export function createSea(options: {
 
   const waterMaterial = new THREE.ShaderMaterial({
     uniforms,
+    defines: { HAS_BED: 1 },
     vertexShader: sea.vertexShader,
     fragmentShader: sea.fragmentShader,
     side: THREE.DoubleSide,
@@ -232,6 +227,28 @@ export function createSea(options: {
     SURFACE_SEGMENTS,
   )
   waterGeometry.rotateX(-Math.PI / 2)
+  // Sample the same two triangles as the beach mesh, including its shoreline noise.
+  const bed = new Float32Array(waterGeometry.attributes.position.count)
+  const stride = SAND_SEGMENTS + 1
+  const ratio = SURFACE_SEGMENTS / SAND_SEGMENTS
+  for (let i = 0; i < bed.length; i++) {
+    const x = (i % (SURFACE_SEGMENTS + 1)) / ratio
+    const z = Math.floor(i / (SURFACE_SEGMENTS + 1)) / ratio
+    const col = Math.min(Math.floor(x), SAND_SEGMENTS - 1)
+    const row = Math.min(Math.floor(z), SAND_SEGMENTS - 1)
+    const index = row * stride + col
+    const a = shoreHeights[index]
+    const b = shoreHeights[index + stride]
+    const c = shoreHeights[index + stride + 1]
+    const d = shoreHeights[index + 1]
+    const u = x - col
+    const v = z - row
+    bed[i] =
+      u + v <= 1
+        ? a + (d - a) * u + (b - a) * v
+        : c + (b - c) * (1 - u) + (d - c) * (1 - v)
+  }
+  waterGeometry.setAttribute('bedHeight', new THREE.BufferAttribute(bed, 1))
   const water = new THREE.Mesh(waterGeometry, waterMaterial)
   water.name = 'sea-surface'
   water.position.y = WATER_Y
@@ -296,10 +313,9 @@ export function createSea(options: {
       sandMaterial.needsUpdate = true
       paintShoreColors(enabled)
     },
-    update(camera) {
+    update() {
       elapsed += 1 / 60
       uniforms.uTime.value = elapsed
-      uniforms.uEye.value.copy(camera.position)
       floats.update()
     },
     dispose() {
@@ -309,6 +325,7 @@ export function createSea(options: {
       sandMaterial.dispose()
       sandTexture.dispose(sandSurface)
       if (snowSurface) snowTexture.dispose(snowSurface)
+      seaMaps.dispose()
       waterGeometry.dispose()
       waterMaterial.dispose()
     },

@@ -701,6 +701,13 @@ async function program(entry: Entry) {
     '\n#include <colorspace_fragment>\n}',
   )
   const sea = entry.id === 'sea'
+  const seaMaps = sea
+    ? (await import('../shaders/water/sea')).createSeaMaps(
+        import('../textures/masks/seaDetail').then(({ seaDetail }) =>
+          seaDetail.create(),
+        ),
+      )
+    : undefined
   const size = sea ? 20 : 5
   uSunDir.value.set(-0.48, 0.86, -0.25).normalize()
   const uTime = uniform(0)
@@ -717,7 +724,7 @@ async function program(entry: Entry) {
     uEye,
     ...(sea
       ? {
-          uOctaves: uniform(4),
+          ...seaMaps?.uniforms,
           uQuayHalf: uniform(2),
           uCornerR: uniform(1),
           uShore: uniform(0.2),
@@ -744,6 +751,7 @@ async function program(entry: Entry) {
     new T.Group().add(bed, water),
     () => {
       mask.dispose()
+      seaMaps?.dispose()
       rock.dispose(maps)
     },
     (t) => (uTime.value = t),

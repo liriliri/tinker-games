@@ -8,6 +8,13 @@ export default {
     type: 'mask',
     ownership: 'owned',
   },
+  seaDetail: {
+    id: 'sea-detail',
+    name: 'Sea Detail',
+    category: 'masks',
+    type: 'mask',
+    ownership: 'owned',
+  },
   swirlNormal: {
     id: 'swirl-normal',
     name: 'Swirl Normal',

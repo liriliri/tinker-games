@@ -343,6 +343,7 @@ export class BattleScene {
     // Outer face of the concrete border ring.
     const quayHalf = HALF_FIELD + 0.55
     this.sea = createSea({
+      detail: this.textures.seaDetail,
       size: SEA_SIZE,
       rockMaps: this.textures.stone,
       quayHalf,
@@ -1628,7 +1629,7 @@ export class BattleScene {
       }
     }
     this.wetGround?.update(this.renderer, this.scene, this.camera, time / 1000)
-    this.sea?.update(this.camera)
+    this.sea?.update()
     this.composer.render()
   }
 }

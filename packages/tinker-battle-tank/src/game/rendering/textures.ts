@@ -1,6 +1,7 @@
 import { createBaker } from 'tinker-share/lib/textures/bakeTexture'
 import { crater } from 'tinker-share/textures/decals/crater'
 import { leaf } from 'tinker-share/textures/masks/leaf'
+import { seaDetail } from 'tinker-share/textures/masks/seaDetail'
 import { wetness } from 'tinker-share/textures/masks/wetness'
 import { brick } from 'tinker-share/textures/materials/brick'
 import { pouredConcrete } from 'tinker-share/textures/materials/pouredConcrete'
@@ -54,6 +55,8 @@ export async function preloadBattleTextures() {
   }
   for (const texture of Object.values(curb)) texture.needsUpdate = true
   return {
+    // Start after the required assets so the menu can appear immediately.
+    seaDetail: bake(seaDetail).then(({ result }) => result),
     concrete: concrete.result,
     border: border.result,
     walls: walls.result,
