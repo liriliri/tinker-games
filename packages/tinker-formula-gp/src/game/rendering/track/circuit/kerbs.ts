@@ -122,12 +122,18 @@ export const circuitKerbsPart = {
         (this.wrapS(sB) - this.wrapS(sA) + this.length) % this.length
       if (spanM < 2 || spanM > 60) return
       const steps = Math.max(4, Math.round(spanM / 1.5))
+      // The kerb narrows to 42 % of its width (and is clamped to the paved
+      // envelope) where it meets the turf, so the turf must start at that
+      // width or its edge no longer lines up with the kerb's.
+      const join = this.sampleAt(this.wrapS(taperAt > 0 ? sB : sA), scratch)
+      const room = hw + VERGE - 0.14 - join.width
+      const joinW = clamp(width, 0.5, Math.max(0.5, room)) * 0.42
       for (let r = 0; r <= steps; r++) {
         const t = r / steps
         const d = spanM * t
         const sm = this.sampleAt(this.wrapS(sA + d), scratch)
         const k = taperAt > 0 ? t : 1 - t
-        const wr = width * (k * k * (3 - 2 * k)) * 0.98 + 0.02
+        const wr = joinW * (k * k * (3 - 2 * k)) * 0.98 + 0.02
         for (const p of [
           { lat: -0.02, h: 0.006 },
           { lat: wr * 0.5, h: 0.01 },

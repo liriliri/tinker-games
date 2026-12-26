@@ -389,6 +389,9 @@ export class GameUI extends Component {
         engine.setWeather(isWeatherId(c.weather) ? c.weather : DEFAULT_WEATHER_ID)
         await this.loadingStep('loadingSession')
         this.session.beginConfiguredSession(c)
+        // The car was just restaged on the grid: cut the camera there instead of
+        // letting it glide over from wherever the last session left it.
+        engine.rig.snap()
         this.hideLoading()
       }
       this.hide()

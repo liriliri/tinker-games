@@ -27,6 +27,11 @@ import { UP } from '../circuit/layout'
 import { tiledMaps } from '../materials'
 
 import { addTrees, treeFoliage } from '../environment/trees'
+import {
+  DiscGrid,
+  forestDensity,
+  townDensity,
+} from '../environment/forestField'
 import type { Environment } from '../environment'
 import {
   FIELD_PITCH,
@@ -49,7 +54,6 @@ export const sceneryPart = {
     const treeRng = makeRng(hashSeed('trackside-groves'))
     const bushes: THREE.Matrix4[] = []
     const scrubRng = makeRng(hashSeed('woodland-floor'))
-    const groveCount = low ? 110 : 260
     // Keep trees off the service road, building pads and spectator terraces.
     const footprints: THREE.Box3[] = []
     this.group.traverse((obj) => {
@@ -78,7 +82,13 @@ export const sceneryPart = {
       const hz = this.terrainHeightAt(x, z + 8)
       return Math.hypot(hx - y, hz - y) / 8
     }
-    const plant = (x: number, z: number, shrub: boolean, height: number) => {
+    const plant = (
+      x: number,
+      z: number,
+      shrub: boolean,
+      height: number,
+      back = false,
+    ) => {
       const width = height * lerp(0.84, 1.23, treeRng())
       if (!clear(x, z, width * (shrub ? 1.25 : 4.5))) return
       const y = this.terrainHeightAt(x, z)
@@ -93,111 +103,87 @@ export const sceneryPart = {
         light,
         light * (0.91 - warm),
       )
-      trees.push({ species, matrix: _m.clone(), tint })
+      trees.push({ species, matrix: _m.clone(), tint, back })
     }
 
-    // Stagger the understory and canopy in depth. Clusters rather than
-    // straight rows leave occasional views through to the distant mountains.
+    // Favour the outside of corners: the side facing away from the turn.
+    const nSamples = c.samples.length
+    const window = Math.max(2, Math.round(nSamples * 0.012))
+    const outer = (i: number, side: number) => {
+      const a = c.samples[(i - window + nSamples) % nSamples]
+      const b = c.samples[(i + window) % nSamples]
+      const r = c.samples[i].right
+      // Positive when the track bends toward +right.
+      const bend =
+        r.x * (b.tangent.x - a.tangent.x) + r.z * (b.tangent.z - a.tangent.z)
+      const k = Math.min(1, Math.max(-1, -bend * side * 6))
+      return 0.2 + 0.8 * (0.5 + 0.5 * k)
+    }
+
+    // Variable-density Poisson-disc scatter in a strip beside each kerb. A
+    // world-space density field decides where forest blocks and clearings
+    // sit; the local disc radius shrinks as density grows, so dense blocks
+    // pack tightly while thin stretches stay open.
+    const R_MIN = 6.5
+    const R_MAX = 30
+    const NEAR = 14
+    const FAR = 170
+    const grid = new DiscGrid(R_MAX)
     for (const side of [-1, 1]) {
-      const spacing = (low ? 15 : 9) * (c.track?.street ? 2 : 1)
-      for (let s = 0; s < c.length; s += spacing) {
-        const i = c.sampleIndex(s + treeRng() * spacing * 0.75)
+      const attempts = Math.round((c.length * (FAR - NEAR)) / (low ? 22 : 11))
+      for (let n = 0; n < attempts; n++) {
+        const s = treeRng() * c.length
+        const i = c.sampleIndex(s)
         if (this.corr.skip[this._ci(i, side)]) continue
         const sm = c.samples[i]
-        const barrier = this._outerBarrierWidth(i, side)
-        const offset = 22 + 6 * Math.sin(s * 0.031 + side) + 9 * treeRng()
-        const place = (
-          out: number,
-          along: number,
-          shrub: boolean,
-          height: number,
-        ) => {
-          const lat = side * (barrier + out)
-          plant(
-            sm.position.x + sm.right.x * lat + sm.tangent.x * along,
-            sm.position.z + sm.right.z * lat + sm.tangent.z * along,
-            shrub,
-            height,
-          )
-        }
-        // Overlap lightweight thickets behind the individual shrubs on slopes.
-        const lat = side * (barrier + offset + 15 + scrubRng() * 10)
+        const out = NEAR + treeRng() * (FAR - NEAR)
+        const lat = side * (this._outerBarrierWidth(i, side) + out)
         const x = sm.position.x + sm.right.x * lat
         const z = sm.position.z + sm.right.z * lat
-        if (clear(x, z, 7) && this._sampleField(x, z).d > 40) {
-          const y = this.terrainHeightAt(x, z)
-          if (slopeAt(x, z, y) < 0.32) {
-            _q.setFromAxisAngle(
-              UP,
-              Math.atan2(-sm.tangent.z, sm.tangent.x) +
-                (scrubRng() - 0.5) * 0.8,
-            )
+        // Dense blocks gather on the outside of corners and thin out with
+        // distance from the circuit, where the woodland backdrop takes over.
+        const dens =
+          forestDensity(x, z) *
+          outer(i, side) *
+          (1 - 0.75 * clamp((out - 60) / 110, 0, 1))
+        if (treeRng() > dens) continue
+        const r = R_MIN + (1 - dens) ** 1.5 * (R_MAX - R_MIN)
+        if (!grid.fits(x, z, r)) continue
+        const t = clamp(
+          0.2 + ((out - NEAR) / 140) * 0.55 + treeRng() * 0.35,
+          0,
+          1,
+        )
+        const before = trees.length
+        plant(x, z, false, lerp(0.85, 1.9, t), out > 50)
+        if (trees.length === before) continue
+        grid.add(x, z, r)
+        // Understory: dense woods get shrubs and thickets under the crowns.
+        if (!low && treeRng() < 0.15 + 0.6 * dens) {
+          const a = treeRng() * Math.PI * 2
+          const d = 3 + treeRng() * 4
+          plant(
+            x + Math.cos(a) * d,
+            z + Math.sin(a) * d,
+            true,
+            lerp(1.25, 2.55, treeRng()),
+            out > 50,
+          )
+        }
+        if (treeRng() < 0.3 * dens && this._sampleField(x, z).d > 40) {
+          const bx = x + (scrubRng() - 0.5) * 8
+          const bz = z + (scrubRng() - 0.5) * 8
+          const y = this.terrainHeightAt(bx, bz)
+          if (clear(bx, bz, 7) && slopeAt(bx, bz, y) < 0.32) {
+            _q.setFromAxisAngle(UP, scrubRng() * Math.PI * 2)
             _m.compose(
-              _v.set(x, y - 0.55, z),
+              _v.set(bx, y - 0.55, bz),
               _q,
               _v2.set(1.8 + scrubRng() * 0.8, 1.8 + scrubRng() * 1.6, 2),
             )
             bushes.push(_m.clone())
           }
         }
-        if (treeRng() < 0.85) {
-          place(offset, 0, false, lerp(0.82, 1.38, treeRng()))
-          for (let j = 0; j < (low ? 1 : 3); j++) {
-            place(
-              Math.max(14, offset - 8 + treeRng() * 8),
-              (treeRng() - 0.5) * 12,
-              true,
-              lerp(1.25, 2.55, treeRng()),
-            )
-          }
-        }
-        // Fill the gap below the taller crowns with saplings and tall scrub.
-        if (!low) {
-          const scrub = treeRng() < 0.74
-          place(
-            offset + 8 + treeRng() * 12,
-            -spacing * 0.35,
-            scrub,
-            scrub ? lerp(2.6, 4, treeRng()) : lerp(0.48, 0.77, treeRng()),
-          )
-        }
-        place(
-          offset + 13 + treeRng() * 14,
-          spacing * 0.5,
-          false,
-          lerp(1.15, 1.85, treeRng()),
-        )
-        if (!low)
-          place(
-            offset + 37 + treeRng() * 26,
-            -4,
-            false,
-            lerp(1.35, 2.1, treeRng()),
-          )
-      }
-    }
-
-    for (let i = 0; i < groveCount; i++) {
-      const si = Math.floor(((i + treeRng()) / groveCount) * c.samples.length)
-      const sample = c.samples[si]
-      const side = treeRng() < 0.5 ? -1 : 1
-      const setback =
-        this.corr.barrier[this._ci(si, side)] + lerp(75, 260, treeRng() ** 1.55)
-      const centreX =
-        sample.position.x +
-        sample.right.x * side * setback +
-        sample.tangent.x * (treeRng() - 0.5) * 24
-      const centreZ =
-        sample.position.z +
-        sample.right.z * side * setback +
-        sample.tangent.z * (treeRng() - 0.5) * 24
-      const count = 5 + Math.floor(treeRng() * 6)
-      for (let j = 0; j < count; j++) {
-        const angle = treeRng() * Math.PI * 2
-        const radius = lerp(2.5, 22, Math.pow(treeRng(), 0.72))
-        const x = centreX + Math.cos(angle) * radius
-        const z = centreZ + Math.sin(angle) * radius
-        plant(x, z, false, lerp(1.0, 1.95, treeRng()))
       }
     }
     addTrees(group, trees, low)
@@ -321,9 +307,10 @@ export const sceneryPart = {
       const si = Math.floor(((i + rng()) / count) * c.samples.length)
       const sm = c.samples[si]
       const side = rng() < 0.5 ? -1 : 1
-      const out = this.corr.barrier[this._ci(si, side)] + lerp(230, 500, rng())
+      const out = this.corr.barrier[this._ci(si, side)] + lerp(150, 420, rng())
       const cx = sm.position.x + sm.right.x * side * out
       const cz = sm.position.z + sm.right.z * side * out
+      if (rng() > 0.3 + 0.7 * forestDensity(cx, cz)) continue
       const size = lerp(1.25, 2.15, rng())
       const density = 16 + Math.floor(rng() * 15)
       for (let j = 0; j < density; j++) {
@@ -515,13 +502,17 @@ export const sceneryPart = {
     const cityGeometry = (kind: number): THREE.BufferGeometry =>
       assets.geometry(`env/city-${kind}`, () => buildingGeometry(kind))
 
+    // Buildings gather into settlements (a world-space density field) and keep
+    // their distance from one another rather than sitting at even intervals.
+    const lots = new DiscGrid(100)
     for (let bi = 0; bi < bands.length; bi++) {
       const b = bands[bi]
+      const candidates = b.n * 3
       const buckets = new Map<number, { m: THREE.Matrix4[]; c: number[] }>()
-      for (let i = 0; i < b.n; i++) {
+      for (let i = 0; i < candidates; i++) {
         const kind = b.kinds[Math.floor(rng() * b.kinds.length)]
         if (b.mode === 'track') {
-          const si = Math.floor(((i + rng()) / b.n) * nS) % nS
+          const si = Math.floor(((i + rng()) / candidates) * nS) % nS
           const sm = c.samples[si]
           const side = rng() < 0.5 ? -1 : 1
           const out =
@@ -538,7 +529,7 @@ export const sceneryPart = {
           )
           if (this._sampleField(_v.x, _v.z).d < 190) continue
         } else {
-          const a = ((i + rng() * 0.9) / b.n) * Math.PI * 2
+          const a = ((i + rng() * 0.9) / candidates) * Math.PI * 2
           const r = this.radius + lerp(b.r0, b.r1, Math.pow(rng(), 0.7))
           _v.set(
             this.centre.x + Math.cos(a) * r,
@@ -546,6 +537,10 @@ export const sceneryPart = {
             this.centre.z + Math.sin(a) * r,
           )
         }
+        const town = townDensity(_v.x, _v.z, isStreet ? 0.45 : 0.04)
+        if (rng() > town) continue
+        const spacing = 28 + (1 - town) * 60
+        if (!lots.fits(_v.x, _v.z, spacing)) continue
         const s = lerp(b.s0, b.s1, Math.pow(rng(), 1.4))
         _v2.set(
           s * (0.82 + rng() * 0.42),
@@ -562,6 +557,7 @@ export const sceneryPart = {
         footprint.copy(bounds).applyMatrix4(_m)
         const height = levelPlot(footprint)
         if (height === undefined) continue
+        lots.add(_v.x, _v.z, spacing)
         _v.y = height - 0.03
         _m.setPosition(_v)
         let list = buckets.get(kind)

@@ -309,6 +309,7 @@ export const signagePart = {
       'env/floodlightHaloMat',
       floodlightHaloMaterial,
     )
+    this.floodlightMats = { panel: lightPanelMat, halo: lightHaloMat }
     const lightCount = Math.max(12, Math.floor(c.length / 190))
     const lightMats: THREE.Matrix4[] = []
     for (let i = 0; i < lightCount; i++) {
@@ -323,6 +324,12 @@ export const signagePart = {
         continue
       _m.compose(_v, q, _one)
       lightMats.push(_m.clone())
+      this.floodlightSpots.push(
+        _v
+          .clone()
+          .addScaledVector(sm.right, -side * 2)
+          .add(new THREE.Vector3(0, 16.5, 0)),
+      )
     }
     if (lightMats.length) {
       group.add(

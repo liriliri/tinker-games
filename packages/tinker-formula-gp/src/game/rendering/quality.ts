@@ -18,14 +18,14 @@ export const QUALITY = {
     labelKey: 'qualityHigh',
     sceneryScale: 1.5,
     ratio: 1.25,
-    pixels: 1600 * 900,
+    pixels: 1920 * 1080,
     shadows: [2048, 2048, 2048, 1024],
   },
   ultra: {
     labelKey: 'qualityUltra',
     sceneryScale: 1.5,
     ratio: 1.5,
-    pixels: 1920 * 1080,
+    pixels: 2560 * 1440,
     shadows: [4096, 2048, 2048, 1024],
   },
 }

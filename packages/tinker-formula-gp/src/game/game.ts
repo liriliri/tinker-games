@@ -898,6 +898,10 @@ export class Engine {
       this.ui.loadingStep(step),
     )
     this.scene.add(envGroup)
+    this.lighting.setTowerLights(
+      this.environment.floodlightSpots,
+      this.environment.floodlightMats,
+    )
 
     // Split track-wide meshes so the frustum and shadow cascades can reject them; `?chunk=0` skips it.
     this._worldChunks = []

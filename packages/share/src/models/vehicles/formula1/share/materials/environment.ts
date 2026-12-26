@@ -49,7 +49,7 @@ export function envResponse<T extends THREE.Material>(
 }
 
 // Presets use diffuse gain, specular gain and specular desaturation.
-export const PAINT_ENV = [0.94, 0.8, 0.75]
+export const PAINT_ENV = [1.25, 1.0, 0.75]
 
-export const CARBON_ENV = [1.3, 1.1, 0.55]
-export const CARBON_MATTE_ENV = [1.05, 1.9, 0.9]
+export const CARBON_ENV = [1.7, 1.3, 0.55]
+export const CARBON_MATTE_ENV = [1.4, 1.9, 0.9]

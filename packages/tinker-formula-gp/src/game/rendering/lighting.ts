@@ -245,6 +245,17 @@ export class Lighting {
   fill: THREE.HemisphereLight
   floodlights: THREE.DirectionalLight[]
   floodBoost: number
+  /** 0-1: trackside floodlight towers switched on (rain gloom). */
+  floodlightLevel = 0
+  private _towerSpots: THREE.Vector3[] = []
+  private _towerLights: THREE.PointLight[] = []
+  private _towerMats: {
+    panel: THREE.MeshStandardMaterial
+    halo: THREE.MeshBasicMaterial
+    panelBase: number
+    haloBase: number
+    haloColour: THREE.Color
+  } | null = null
   pmrem: THREE.PMREMGenerator
   envScene: THREE.Scene
   envRT: THREE.WebGLRenderTarget | null
@@ -515,8 +526,7 @@ export class Lighting {
       THREE.LinearSRGBColorSpace,
     )
     // The IBL carries the sky, so by day the unoccludable hemisphere fill is only a halved bounce trim; at night it stands in for stadium spill.
-    this.fill.intensity =
-      (0.055 + 0.05 * i) * this.fillBoost + night * 0.55
+    this.fill.intensity = (0.055 + 0.05 * i) * this.fillBoost + night * 0.55
 
     for (const l of this.floodlights) l.intensity = night * 1.35
     for (const l of this.floodlights) l.color.copy(FLOODLIGHT_COLOUR)
@@ -711,7 +721,8 @@ export class Lighting {
       this.referenceEV + (ev100 - this.referenceEV) * this.adaptation
     this.ev100 = target
 
-    const e = (this.exposureBias * this.exposureScale) / (1.2 * Math.pow(2, target))
+    const e =
+      (this.exposureBias * this.exposureScale) / (1.2 * Math.pow(2, target))
     this.renderer.toneMappingExposure = THREE.MathUtils.clamp(
       e,
       this.exposureRange[0],
@@ -851,12 +862,71 @@ export class Lighting {
     this._rescueKey()
 
     this._applyKeyIntensity()
+    this._updateTowerLights()
 
     this._applyShadowSide()
     this._fitCascades()
     this._updateAerial()
 
     if (this._envDirty) this.refreshEnvironment()
+  }
+
+  /** Tower lamp positions and the materials that glow with them. */
+  setTowerLights(
+    spots: THREE.Vector3[],
+    mats?: { panel: THREE.MeshStandardMaterial; halo: THREE.MeshBasicMaterial },
+  ): void {
+    this._towerSpots = spots
+    this._towerMats = mats
+      ? {
+          ...mats,
+          panelBase: mats.panel.emissiveIntensity,
+          haloBase: mats.halo.opacity,
+          haloColour: mats.halo.color.clone(),
+        }
+      : null
+  }
+
+  // A few point lights hop between the towers nearest the focus; the range
+  // cut-off keeps the hand-over invisible because towers stand ~190 m apart.
+  _updateTowerLights(): void {
+    const level = this.floodlightLevel
+    const m = this._towerMats
+    if (m) {
+      // HDR values: bloom turns the overshoot into a glow around the lamp bank.
+      m.panel.emissiveIntensity = m.panelBase + 6 * level
+      m.halo.opacity = Math.min(1, m.haloBase + 0.5 * level)
+      m.halo.color.copy(m.haloColour).multiplyScalar(1 + 5 * level)
+    }
+    const on = level > 0.01 && this._towerSpots.length > 0
+    if (on && !this._towerLights.length) {
+      for (let i = 0; i < 4; i++) {
+        const l = new THREE.PointLight(FLOODLIGHT_COLOUR, 0, 150, 2)
+        l.name = `TowerLight${i}`
+        l.castShadow = false
+        this._towerLights.push(l)
+      }
+    }
+    for (const l of this._towerLights) {
+      if (on && !l.parent) this.scene.add(l)
+      else if (!on && l.parent) this.scene.remove(l)
+    }
+    if (!on) return
+    const spots = [...this._towerSpots]
+      .sort(
+        (a, b) =>
+          a.distanceToSquared(this._focus) - b.distanceToSquared(this._focus),
+      )
+      .slice(0, this._towerLights.length)
+    this._towerLights.forEach((l, i) => {
+      const s = spots[i]
+      if (!s) {
+        l.intensity = 0
+        return
+      }
+      l.position.copy(s)
+      l.intensity = 4500 * level
+    })
   }
 
   /** `WebGLShadowMap` draws FrontSide casters with BackSide, culling single-sided aero and writing a tyre's bottom on the ground, so contact shadows vanish. `DoubleSide` writes the nearest surface along the light ray; the normal offset above handles the acne that re-exposes. */
@@ -909,8 +979,10 @@ export class Lighting {
       const light = this.cascadeLights[i]
       // Keep distant cascade frustums locked to their cached shadow map on skipped frames.
       if (i >= 2) {
-        const stride = i === 2 ? 2 : 4
-        const phase = i === 2 ? 0 : 1
+        // Cars cross these cascades at 60-90 m/s: a cached map shows their
+        // shadow stepping at 15-30 Hz, which reads as flicker.
+        const stride = i === 2 ? 1 : 2
+        const phase = 0
         if (frame >= 4 && frame % stride !== phase) continue
         light.shadow.needsUpdate = true
       }
@@ -1037,6 +1109,7 @@ export class Lighting {
       m.geometry.dispose()
       m.material.dispose()
     }
+    for (const l of this._towerLights) l.removeFromParent()
     this.pmrem.dispose()
   }
 }

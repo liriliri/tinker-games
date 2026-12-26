@@ -41,6 +41,12 @@ export class Environment {
   readonly barrierContacts = new BarrierContacts()
   animated: { value: number }[]
   readonly gantries: { dispose(): void }[] = []
+  /** Lamp positions of the floodlight towers, for the rain-time point lights. */
+  readonly floodlightSpots: THREE.Vector3[] = []
+  floodlightMats?: {
+    panel: THREE.MeshStandardMaterial
+    halo: THREE.MeshBasicMaterial
+  }
   setStartLights?: (count: number) => void
   corr!: CorridorData
   trackBox!: Bounds2D

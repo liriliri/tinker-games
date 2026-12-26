@@ -579,6 +579,20 @@ export const pitlanePart = {
       })
       if (!nearStart && !nearDrs) bridgeFractions.push(s)
     }
+    // Own material: front faces only, nudged toward the camera so the banner
+    // never z-fights with the girder fascia at long range.
+    const bridgeBannerMat = boardMaterial(
+      'env/bridgeBanner',
+      'env/boardGantry',
+      boardOptions['env/boardGantry'],
+      {
+        roughness: 0.5,
+        envMapIntensity: 0.9,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -4,
+      },
+    )
     const bridgeBannerGeo = assets.geometry(
       `env/sponsorBridgeBanner-${span}`,
       () => new THREE.PlaneGeometry(span - 3.6, 2.0),
@@ -622,8 +636,8 @@ export const pitlanePart = {
         }
       }
       for (const dz of [-1, 1]) {
-        const banner = new THREE.Mesh(bridgeBannerGeo, bannerMat)
-        banner.position.set(0, 8.8, dz * 1.38)
+        const banner = new THREE.Mesh(bridgeBannerGeo, bridgeBannerMat)
+        banner.position.set(0, 8.8, dz * 1.5)
         if (dz < 0) banner.rotation.y = Math.PI
         mount.add(banner)
       }

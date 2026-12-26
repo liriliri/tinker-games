@@ -84,7 +84,7 @@ export function sceneryLevels(mesh: THREE.Mesh, rule?: SceneryRule) {
     rule === rules.Understory
   ) {
     return {
-      distances: rule === rules.Understory ? [32, 95] : [65, 225],
+      distances: rule === rules.Understory ? [90, 220] : [170, 420],
       geometries: treeLevels(mesh.name),
       level: 1,
     }

@@ -374,7 +374,7 @@ export class PostFX {
       sharpen: 0.55,
       flare: 0.23,
       lutMix: 1.0,
-      saturation: 1.0,
+      saturation: 1.05,
       exposureTrim: 1.0,
       smaa: true,
       // ASC CDL on scene-referred linear before the tone map: the negative

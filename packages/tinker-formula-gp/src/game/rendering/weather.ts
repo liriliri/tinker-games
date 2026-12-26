@@ -42,6 +42,8 @@ export interface WeatherLightingProfile {
   aerialHeightScale: number
   aerialSunGlow: number
   sunGlareScale: number
+  /** 0-1: how strongly the floodlight towers are lit and light the track. */
+  floodlight?: number
 }
 
 export interface WeatherFogProfile {
@@ -120,7 +122,7 @@ export const WEATHER_DEFS: Record<WeatherId, WeatherDef> = {
       environmentIntensity: 1.7,
       shadowIntensity: 1.0,
       fillBoost: 1.0,
-      exposureScale: 1.0,
+      exposureScale: 1.1,
       aerialStrength: 0.9,
       aerialBrightness: 1.0,
       aerialHeightScale: 850,
@@ -200,21 +202,22 @@ export const WEATHER_DEFS: Record<WeatherId, WeatherDef> = {
       intensity: 0.115,
     },
     lighting: {
-      sunBoost: 1.45,
+      sunBoost: 1.7,
       environmentIntensity: 1.55,
       shadowIntensity: 0.4,
-      fillBoost: 1.35,
-      exposureScale: 0.64,
+      fillBoost: 1.5,
+      exposureScale: 0.74,
       aerialStrength: 1.05,
-      aerialBrightness: 0.34,
+      aerialBrightness: 0.4,
       aerialHeightScale: 780,
       aerialSunGlow: 0.02,
       sunGlareScale: 0.0,
+      floodlight: 1,
     },
     fog: {
       densityScale: 1.42,
       desaturate: 0.35,
-      brightness: 0.46,
+      brightness: 0.53,
     },
     wetSurface: true,
     effects: ['rain'],
@@ -323,6 +326,7 @@ export class WeatherController {
     this.lighting.aerialBrightness = l.aerialBrightness
     this.lighting.aerialHeightScale = l.aerialHeightScale
     this.lighting.aerialSunGlow = l.aerialSunGlow
+    this.lighting.floodlightLevel = l.floodlight ?? 0
     this.lighting.syncToSky()
     this.lighting.invalidateShadows()
     if (refreshEnv) this.lighting.refreshEnvironment()
@@ -333,7 +337,9 @@ export class WeatherController {
 
   fogDensity(sunUp: number, fogScale = 1): number {
     return (
-      (0.00038 + (1 - sunUp) * 0.00029) * this.current.fog.densityScale * fogScale
+      (0.00038 + (1 - sunUp) * 0.00029) *
+      this.current.fog.densityScale *
+      fogScale
     )
   }
 
