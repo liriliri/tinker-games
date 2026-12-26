@@ -19,8 +19,6 @@ import {
   bodySpec,
   buildNose,
   buildNoseChamfer,
-  buildPodRampLip,
-  buildPodShroud,
   buildSidepod,
   buildSidepodInlet,
 } from './chassis/body'
@@ -43,6 +41,7 @@ import {
   AXLE_FRONT_Z,
   AXLE_REAR_Z,
   DETAIL,
+  RW_HALF_SPAN,
   TRACK_FRONT,
   TRACK_REAR,
 } from './chassis/spec'
@@ -51,6 +50,8 @@ import type { CarMaterials } from './materials/types'
 import type { CarEntry, FormulaKit, DetailLevel } from './types'
 import { WheelSet, buildWheelSet } from './wheels/wheelSet'
 import * as THREE from 'three'
+
+const EXHAUST_Y = 0.458
 
 type ChassisBucketName =
   | 'paint'
@@ -61,6 +62,7 @@ type ChassisBucketName =
   | 'darkMetal'
   | 'glass'
   | 'exhaust'
+  | 'rainLight'
 
 interface ChassisGeometry {
   buckets: Map<ChassisBucketName, THREE.BufferGeometry>
@@ -94,7 +96,7 @@ function buildChassisGeometry(
       kit.wing.painted ? 'paintSecondary' : 'carbonMatte',
       buildFrontWing(D, kit.wing),
     )
-    const rw = buildRearWing(D)
+    const rw = buildRearWing(D, kit.rearWing)
     add('carbon', rw.gloss)
     add('carbonMatte', rw.matte)
     const mirrors = buildMirrors(D)
@@ -116,9 +118,6 @@ function buildChassisGeometry(
     add('darkMetal', susp.metal)
     for (const side of [-1, 1]) {
       add('carbonMatte', buildSidepodInlet(side, D))
-
-      add('carbonMatte', buildPodShroud(side, D))
-      add('carbonMatte', buildPodRampLip(side, D))
     }
     const scoop = buildScoop(kit, D.ring)
     add('paint', scoop.shell)
@@ -132,29 +131,98 @@ function buildChassisGeometry(
     add('carbonMatte', cockpit.carbon)
     add('glass', buildMirrorGlass())
 
-    const pipe = new THREE.CylinderGeometry(
-      0.052,
-      0.058,
-      0.2,
-      D.extras ? 16 : 8,
-      1,
-      true,
-    )
-    pipe.rotateX(Math.PI / 2)
-    pipe.translate(0, 0.436, 2.4)
-    add('exhaust', pipe)
-    for (const side of [-1, 1]) {
-      const wg = new THREE.CylinderGeometry(
-        0.022,
-        0.024,
-        0.13,
-        D.extras ? 10 : 6,
+    // Keep the three rain lights in one draw call. At distance each
+    // array becomes a solid lens so individual LEDs don't shimmer.
+    function rainLight(
+      x: number,
+      y: number,
+      z: number,
+      cols: number,
+      rows: number,
+    ) {
+      const pitch = 0.022
+      const w = cols * pitch
+      const h = rows * pitch
+      const bezel = new THREE.BoxGeometry(w + 0.012, h + 0.012, 0.03)
+      add('darkMetal', bezel.translate(x, y, z - 0.015))
+      if (!D.extras) {
+        add(
+          'rainLight',
+          new THREE.PlaneGeometry(w, h).translate(x, y, z + 0.002),
+        )
+        return
+      }
+      for (let i = 0; i < cols; i++) {
+        for (let j = 0; j < rows; j++) {
+          const led = new THREE.CircleGeometry(0.0095, 8)
+          add(
+            'rainLight',
+            led.translate(
+              x + (i + 0.5) * pitch - w / 2,
+              y + (j + 0.5) * pitch - h / 2,
+              z + 0.002,
+            ),
+          )
+        }
+      }
+    }
+    rainLight(0, 0.306, 2.505, 5, 6)
+    for (const side of [-1, 1])
+      rainLight(side * RW_HALF_SPAN, 0.72, 2.575, 1, 10)
+
+    function tailpipe(
+      x: number,
+      y: number,
+      z: number,
+      radius: number,
+      length: number,
+      segments: number,
+    ) {
+      const pipe = new THREE.CylinderGeometry(
+        radius,
+        radius * 1.1,
+        length,
+        segments,
         1,
         true,
       )
-      wg.rotateX(Math.PI / 2)
-      wg.translate(side * 0.086, 0.47, 2.36)
-      add('exhaust', wg)
+      add('exhaust', pipe.rotateX(Math.PI / 2).translate(x, y, z - length / 2))
+      // Stop before the painted engine cover. Distant cars only need a
+      // dark face at the opening.
+      const depth = D.extras ? radius * 0.9 : 0
+      const bore = D.extras ? radius * 0.9 : radius
+      const back = new THREE.CircleGeometry(bore, segments)
+      add('cockpitTrim', back.translate(x, y, z - depth))
+      if (!D.extras) return
+
+      const lip = new THREE.RingGeometry(
+        bore,
+        radius,
+        segments,
+        1,
+        -Math.PI / 2,
+      )
+      add('exhaust', lip.translate(x, y, z))
+      // Reverse the winding to face the inside of the pipe.
+      const liner = new THREE.CylinderGeometry(
+        bore,
+        bore,
+        depth,
+        segments,
+        1,
+        true,
+        0,
+        -2 * Math.PI,
+      )
+      liner.computeVertexNormals()
+      add(
+        'darkMetal',
+        liner.rotateX(Math.PI / 2).translate(x, y, z - depth / 2),
+      )
+    }
+    tailpipe(0, EXHAUST_Y, 2.5, 0.052, 0.2, D.extras ? 24 : 8)
+    for (const side of [-1, 1]) {
+      tailpipe(side * 0.086, 0.47, 2.45, 0.022, 0.155, D.extras ? 12 : 8)
     }
 
     const merged = new Map<ChassisBucketName, THREE.BufferGeometry>()
@@ -191,7 +259,8 @@ function mountChassis(
   const bodyMeshes = []
   for (const [name, geometry] of buckets) {
     const mesh = new THREE.Mesh(geometry, materials[name] ?? materials.carbon)
-    mesh.castShadow = mesh.receiveShadow = name !== 'glass'
+    mesh.castShadow = mesh.receiveShadow =
+      name !== 'glass' && name !== 'rainLight'
     mesh.name = `body:${name}`
     root.add(mesh)
     bodyMeshes.push(mesh)
@@ -325,7 +394,7 @@ export class CarModel {
       chaseTarget: new THREE.Vector3(0, 0.58, 0.2),
       nose: new THREE.Vector3(0, 0.22, -2.95),
       tail: new THREE.Vector3(0, 0.45, 2.45),
-      exhaust: new THREE.Vector3(0, 0.44, 2.52),
+      exhaust: new THREE.Vector3(0, EXHAUST_Y, 2.52),
       roll: new THREE.Vector3(0, 0.99, 0.2),
       frontWing: new THREE.Vector3(0, 0.1, -2.95),
     }

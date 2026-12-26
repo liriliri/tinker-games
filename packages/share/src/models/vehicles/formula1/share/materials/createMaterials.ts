@@ -345,6 +345,10 @@ export function createCarMaterials(
     darkMetal,
     titanium,
     exhaust,
+    rainLight: new THREE.MeshBasicMaterial({
+      color: new THREE.Color().setRGB(3, 0.025, 0.008),
+      toneMapped: false,
+    }),
     tyre,
     glass,
     cockpitTrim,

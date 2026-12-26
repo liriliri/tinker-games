@@ -179,13 +179,6 @@ export function buildShutlines(D: BodySpec): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = []
   parts.push(shutline(D.nose, -1.352, D.ring))
   parts.push(shutline(D.nose, -2.28, D.ring, { grow: 0.003 }))
-  parts.push(shutline(D.cover, 0.76, D.ring, { grow: 0.003 }))
-  parts.push(shutline(D.cover, 1.7, D.ring, { grow: 0.003 }))
-  for (const side of [-1, 1]) {
-    const pod = D.pod.map((s) => ({ ...s, x: side * s.x }))
-    parts.push(shutline(pod, 0.3, D.ring, { grow: 0.003 }))
-    parts.push(shutline(pod, 1.12, D.ring, { grow: 0.003 }))
-  }
   return mergeGeometries(parts)
 }
 

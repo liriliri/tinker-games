@@ -8,7 +8,6 @@ import {
   plateGeometry,
   bodySection,
   bodyUV,
-  loftUV,
   matteUV,
   metricUV,
   sectionOffset,
@@ -154,7 +153,7 @@ export function buildNoseChamfer(D: BodySpec): THREE.BufferGeometry {
     const path: BladePathPoint[] = []
     for (let k = 0; k <= steps; k++) {
       const t = k / steps
-      const z = -3.178 + t * 1.298
+      const z = THREE.MathUtils.lerp(D.nose[0].z + 0.002, -1.88, t)
       const st = stationAt(D.nose, z)
       const y = (st.yTop + st.yBot) * 0.5
 
@@ -189,22 +188,6 @@ export function buildSidepod(side: number, D: BodySpec): THREE.BufferGeometry {
   return bodyUV(bodyLoft(stations, D.ring, { caps: false }))
 }
 
-function podUnderArc(count: number, o: Station, grow: number): THREE.Vector3[] {
-  const { z, x = 0, yTop, yBot } = o
-  const cy = (yTop + yBot) * 0.5
-  const A0 = Math.PI * 1.06,
-    A1 = Math.PI * 1.94
-  const pts: THREE.Vector3[] = []
-  for (let i = 0; i <= count; i++) {
-    const { px, py } = sectionOffset(o, A0 + (A1 - A0) * (i / count))
-    const l = Math.hypot(px, py) || 1
-    pts.push(
-      new THREE.Vector3(x + px + (px / l) * grow, cy + py + (py / l) * grow, z),
-    )
-  }
-  return pts
-}
-
 export function skinPoint(
   st: Station,
   side: number,
@@ -213,65 +196,6 @@ export function skinPoint(
   const cy = (st.yTop + st.yBot) * 0.5
   const { px, py } = sectionOffset(st, a)
   return { x: side * ((st.x ?? 0) + px), y: cy + py }
-}
-
-export function buildPodShroud(
-  side: number,
-  D: BodySpec,
-): THREE.BufferGeometry {
-  const n = D.extras ? 12 : 6
-  const sections = D.pod
-    .slice(0, D.pod.length - 1)
-    .map((s) => podUnderArc(n, { ...s, x: side * s.x }, 0.005))
-  const g = loft(sections, { closed: false, caps: false })
-  g.computeVertexNormals()
-  return loftUV(g, sections, WEAVE.carbonMatte[0], WEAVE.carbonMatte[1], false)
-}
-
-export function buildPodRampLip(
-  side: number,
-  D: BodySpec,
-): THREE.BufferGeometry {
-  const surfaceAt = (st: Station, f: number): { x: number; y: number } => {
-    const cy = (st.yTop + st.yBot) * 0.5
-    const c = Math.pow(f, (st.nTop ?? 3.4) / 2)
-    const a = Math.acos(THREE.MathUtils.clamp(c, -1, 1))
-    return { x: side * (st.x! + f * st.hw), y: cy + sectionOffset(st, a).py }
-  }
-  const parts: THREE.BufferGeometry[] = []
-  const steps = D.extras ? 12 : 6
-  const ramp: BladePathPoint[] = []
-  for (let k = 0; k <= steps; k++) {
-    const t = k / steps
-    const z = THREE.MathUtils.lerp(D.pod[0].z + 0.09, 1.18, t)
-    const st = stationAt(D.pod, z)
-    const p = surfaceAt(st, 0.9)
-    const fade =
-      Math.sin(Math.min(1, t / 0.1) * Math.PI * 0.5) *
-      Math.sin(Math.min(1, (1 - t) / 0.16) * Math.PI * 0.5)
-    const h = 0.01 + fade * 0.026
-    ramp.push({ x: p.x, z, y0: p.y - 0.02, y1: p.y + h })
-  }
-  parts.push(bladeGeometry(ramp, 0.013))
-
-  const crease: BladePathPoint[] = []
-  for (let k = 0; k <= steps; k++) {
-    const t = k / steps
-    const z = THREE.MathUtils.lerp(D.pod[0].z + 0.04, 1.34, t)
-    const st = stationAt(D.pod, z)
-    const fade =
-      Math.sin(Math.min(1, t / 0.09) * Math.PI * 0.5) *
-      Math.sin(Math.min(1, (1 - t) / 0.14) * Math.PI * 0.5)
-    const y = (st.yTop + st.yBot) * 0.5
-    crease.push({
-      x: side * (st.x! + st.hw + 0.004),
-      z,
-      y0: y - 0.026 * fade - 0.004,
-      y1: y + 0.01 * fade + 0.004,
-    })
-  }
-  parts.push(bladeGeometry(crease, 0.015))
-  return mergeGeometries(parts)
 }
 
 // Reverse the section order so the duct normals face inward.
@@ -305,16 +229,25 @@ export function buildSidepodInlet(
     nBot: 4,
   }
 
-  const lip = loft([bodySection(ring, mouth), bodySection(ring, skin)], {
-    closed: true,
-    caps: false,
+  // Roll the skin into the duct. Sweep the upper or lower rim forward
+  // instead of overlapping the opening with a separate flat shelf.
+  const reach = { vertical: 0, split: 0.052, shelf: 0.114, overbite: 0.15 }[
+    inlet
+  ]
+  const rim = bodySection(ring, mouth)
+  const outer = bodySection(ring, skin)
+  const roll = rim.map((p, i) => {
+    const t = (p.y - mouth.yBot) / (mouth.yTop - mouth.yBot)
+    const extension = reach * Math.pow(inlet === 'overbite' ? t : 1 - t, 3)
+    p.z -= extension
+    const edge = p.clone().lerp(outer[i], 0.5)
+    edge.z = p.z - 0.006
+    return edge
   })
-  lip.computeVertexNormals()
-  parts.push(metricUV(lip, WEAVE.carbonMatte[0], WEAVE.carbonMatte[1]))
 
   const center = (mouth.yTop + mouth.yBot) / 2
   const height = mouth.yTop - mouth.yBot
-  const throat = [0, 0.18, 0.48, 0.8, 1].map((t) => {
+  const throat = [0.18, 0.48, 0.8, 1].map((t) => {
     const depth = mouth.z + t * 0.32
     const st = stationAt(D.pod, depth)
     const y = THREE.MathUtils.lerp(center, (st.yTop + st.yBot) / 2, t)
@@ -328,29 +261,21 @@ export function buildSidepodInlet(
       yTop: y + (height * scale) / 2,
     }
   })
-  parts.push(buildInletThroat(throat, ring))
+  const sections = throat.map((st) => bodySection(ring, st)).reverse()
+  sections.push(rim, roll, outer)
+  const duct = loft(sections, { closed: true, caps: false })
+  duct.computeVertexNormals()
+  parts.push(metricUV(duct, WEAVE.carbonMatte[0], WEAVE.carbonMatte[1]))
 
   if (inlet === 'split' || inlet === 'vertical') {
     const vertical = inlet === 'split'
     const vane = new THREE.BoxGeometry(
-      vertical ? 0.012 : mouth.hw * 2,
-      vertical ? height : 0.014,
+      vertical ? 0.012 : mouth.hw * 2 + 0.008,
+      vertical ? height + 0.008 : 0.014,
       0.12,
     )
-    vane.translate(skin.x!, center, skin.z + 0.028)
+    vane.translate(skin.x!, center, mouth.z + 0.068)
     parts.push(matteUV(vane))
-  }
-  if (inlet !== 'vertical') {
-    const upper = inlet === 'overbite'
-    const length = upper ? 0.19 : inlet === 'split' ? 0.084 : 0.148
-    const shelf = new THREE.BoxGeometry(skin.hw * 2, 0.015, length)
-    shelf.rotateX(upper ? 0.12 : -0.1)
-    shelf.translate(
-      skin.x!,
-      upper ? skin.yTop - 0.007 : skin.yBot + 0.007,
-      skin.z - length / 2 + 0.018,
-    )
-    parts.push(matteUV(shelf))
   }
   return mergeGeometries(parts)
 }

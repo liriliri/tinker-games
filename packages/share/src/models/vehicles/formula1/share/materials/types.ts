@@ -11,6 +11,7 @@ export interface CarMaterials extends TeamDecalMaterials {
   metal: THREE.MeshPhysicalMaterial
   darkMetal: THREE.MeshPhysicalMaterial
   titanium: THREE.MeshPhysicalMaterial
+  rainLight: THREE.MeshBasicMaterial
   exhaust: THREE.MeshPhysicalMaterial
   tyre: THREE.MeshPhysicalMaterial
   glass: THREE.MeshPhysicalMaterial

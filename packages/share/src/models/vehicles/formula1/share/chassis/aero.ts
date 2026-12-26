@@ -22,7 +22,6 @@ import {
 } from './geometry'
 import {
   FW_HALF_SPAN,
-  FW_MAX_X,
   RW_CHORD,
   RW_HALF_SPAN,
   RW_MAIN_Y,
@@ -214,9 +213,9 @@ export function buildFloorFences(D: DetailSpec): THREE.BufferGeometry {
       const steps = D.extras ? 7 : 4
       for (let k = 0; k <= steps; k++) {
         const t = k / steps
-        const z = -1.66 + t * (0.76 + f * 0.18)
+        const z = -1.63 + t * (0.76 + f * 0.18)
         const x =
-          side * (0.18 + f * 0.15 + Math.pow(t, 1.5) * (0.36 + f * 0.18))
+          side * (0.18 + f * 0.07 + Math.pow(t, 1.5) * (0.36 + f * 0.19))
         const h = 0.055 + f * 0.02 + Math.sin(t * Math.PI) * 0.048
         path.push({ x, z, y0: 0.052 - t * 0.008, y1: 0.052 + h })
       }
@@ -254,8 +253,8 @@ export function buildBargeboards(D: DetailSpec): THREE.BufferGeometry {
       outer.push({
         x,
         z,
-        y0: 0.13 + t * 0.06,
-        y1: 0.33 + t * 0.09,
+        y0: 0.05 - t * 0.006,
+        y1: 0.24 + 0.15 * Math.sin(t * Math.PI * 0.72),
       })
     }
     parts.push(bladeGeometry(outer, 0.014))
@@ -268,26 +267,21 @@ export function buildBargeboards(D: DetailSpec): THREE.BufferGeometry {
       inner.push({
         x,
         z,
-        y0: 0.09 + t * 0.03,
+        y0: 0.05 - t * 0.006,
         y1: 0.23 + t * 0.07,
       })
     }
     parts.push(bladeGeometry(inner, 0.011))
 
     if (D.extras) {
-      const wing: BladePathPoint[] = []
-      for (let k = 0; k <= 4; k++) {
-        const t = k / 4
-        const z = -0.86 + t * 0.32
-        const x = side * (0.52 + t * 0.18)
-        wing.push({
-          x,
-          z,
-          y0: 0.408 + t * 0.01,
-          y1: 0.436 + t * 0.014,
-        })
-      }
-      parts.push(bladeGeometry(wing, 0.01))
+      // Follow the outer blade exactly so the rolled edge stays seated.
+      const edge = outer.map(({ x, z, y1 }) => ({
+        x,
+        z,
+        y0: y1 - 0.012,
+        y1: y1 + 0.004,
+      }))
+      parts.push(bladeGeometry(edge, 0.032))
     }
   }
   return mergeGeometries(parts)
@@ -298,108 +292,40 @@ export function buildFrontWing(
   wing: FormulaKit['wing'],
 ): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = []
-  const hs = FW_HALF_SPAN
-  const NEUTRAL = 0.072 // half-width of the mandated neutral central section
-
-  const elements: {
-    zLE: number
-    chord: number
-    y: number
-    aoa: number
-    tipRise: number
-    from: number
-    sweep: number
-    roll: number
-  }[] = [
-    {
-      zLE: -3.105,
-      chord: 0.3,
-      y: 0.04,
-      aoa: 0.08,
-      tipRise: 0.02,
-      from: 0.0,
-      sweep: 0.058,
-      roll: 0.12,
-    },
-    {
-      zLE: -2.94,
-      chord: 0.266,
-      y: 0.084,
-      aoa: 0.18,
-      tipRise: 0.024,
-      from: NEUTRAL,
-      sweep: 0.066,
-      roll: 0.2,
-    },
-    {
-      zLE: -2.808,
-      chord: 0.234,
-      y: 0.13,
-      aoa: 0.27,
-      tipRise: 0.027,
-      from: NEUTRAL,
-      sweep: 0.074,
-      roll: 0.27,
-    },
-    {
-      zLE: -2.692,
-      chord: 0.204,
-      y: 0.176,
-      aoa: 0.35,
-      tipRise: 0.03,
-      from: NEUTRAL,
-      sweep: 0.082,
-      roll: 0.34,
-    },
-  ]
-
-  const hsE = hs - 0.002
+  const hs = wing.span
+  const elements = wing.elements.map(
+    ([zLE, chord, y, aoa, from, arch, tipRise, taper]) => ({
+      zLE,
+      chord,
+      y,
+      aoa,
+      from,
+      arch,
+      tipRise,
+      taper,
+    }),
+  )
   const station = (e: (typeof elements)[number], x: number): WingStation => {
     const a = Math.abs(x) / hs
-    const b = THREE.MathUtils.clamp(
-      (Math.abs(x) - e.from) / (hsE - e.from || 1),
-      0,
-      1,
-    )
+    const b = (Math.abs(x) - e.from) / (hs - e.from)
+    const hump = Math.sin(Math.PI * a) ** 2
     return {
       x,
-      zLE:
-        e.zLE +
-        Math.pow(b, 1.8) * e.sweep +
-        wing.sweep * Math.sin(Math.PI * a) ** 2,
-      y:
-        e.y +
-        Math.pow(b, 2.4) * e.tipRise +
-        wing.arch * Math.sin(Math.PI * a) ** 2,
-      chord: e.chord * (1 - Math.pow(b, 2.4) * 0.22),
+      zLE: e.zLE + wing.sweep * a ** 1.35 + wing.bow * hump,
+      y: e.y + e.tipRise * a ** 2 + e.arch * hump,
+      chord: e.chord * (1 - Math.max(0, b) ** 2.4 * e.taper),
       aoa: e.aoa * (1 + b * 0.15),
-      roll: Math.sign(x || 1) * Math.pow(smooth(0.9, 1.0, a), 1.2) * e.roll,
     }
   }
-  if (wing.elements === 3) {
-    elements.splice(1, 2, {
-      ...elements[1],
-      zLE: -2.927,
-      chord: 0.318,
-      y: 0.092,
-      aoa: 0.215,
-    })
-    Object.assign(elements[2], {
-      zLE: -2.731,
-      chord: 0.249,
-      y: 0.159,
-      aoa: 0.344,
-    })
-  }
   for (const e of elements) {
-    const steps = D.wingSteps
+    const steps = e.from ? D.wingSteps : D.wingSteps * 2
     const spans =
       e.from > 0
         ? [
-            [-hsE, -e.from],
-            [e.from, hsE],
+            [-hs, -e.from],
+            [e.from, hs],
           ]
-        : [[-hsE, hsE]]
+        : [[-hs, hs]]
     for (const [x0, x1] of spans) {
       const stations: WingStation[] = []
       for (let i = 0; i <= steps; i++)
@@ -418,109 +344,79 @@ export function buildFrontWing(
     }
   }
 
-  const epOutline: [number, number][] = [
-    [-3.152, 0.006],
-    [-2.9, 0.0],
-    [-2.68, 0.006],
-    [-2.56, 0.02],
-    [-2.505, 0.052],
-    [-2.48, 0.12],
-    [-2.474, 0.186],
-    [-2.492, 0.234],
-    [-2.548, 0.252],
-    [-2.7, 0.234],
-    [-2.9, 0.172],
-    [-3.062, 0.1],
-    [-3.14, 0.046],
-  ]
+  const tip = station(elements[0], hs)
+  const leadingEdge = tip.zLE
   for (const side of [-1, 1]) {
-    const g = plateGeometry(epOutline, 0.014, {
-      curveSegments: D.extras ? 5 : 2,
-      bevel: 0.15,
-      curl: (y, z) =>
-        side *
-        (smooth(0.07, 0.004, y) * 0.019 + // footplate roll-out
-          smooth(0.15, 0.25, y) * smooth(-2.62, -2.47, z) * 0.026), // upper flick
-    })
-    g.translate(side * hs, 0, 0)
-    parts.push(matteUV(g))
+    const plate = plateGeometry(wing.endplate, 0.014, { bevel: 0.15 })
+    plate.translate(side * hs, 0, leadingEdge)
+    parts.push(matteUV(plate))
 
-    const foot: BladePathPoint[] = []
-    const fsteps = D.extras ? 7 : 4
-    for (let k = 0; k <= fsteps; k++) {
-      const t = k / fsteps
-      const z = -3.13 + t * 0.66
-      foot.push({
-        x: side * Math.min(FW_MAX_X, hs - 0.002 + Math.pow(t, 1.7) * 0.026),
-        z,
-        y0: 0.006 + Math.pow(t, 2) * 0.012,
-        y1: 0.024 + Math.pow(t, 1.4) * 0.034,
+    // A low outboard wing runs from the partition to the foot of the tip fence.
+    const outer: WingStation[] = []
+    const steps = D.extras ? 8 : 4
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      outer.push({
+        x: side * (hs + t * (FW_HALF_SPAN - hs)),
+        zLE: leadingEdge + t * 0.068,
+        chord: 0.55 - t * 0.112,
+        y: THREE.MathUtils.lerp(tip.y, 0.057, t),
+        aoa: 0.035 + t * 0.046,
       })
     }
-    parts.push(bladeGeometry(foot, 0.012))
+    if (side < 0) outer.reverse()
+    parts.push(
+      buildWingGeometry(outer, {
+        profileN: D.wingN,
+        thickness: 0.042,
+        camber: 0.045,
+        tile: WEAVE.carbonMatte,
+      }),
+    )
 
-    if (D.extras) {
-      const dive: WingStation[] = []
-      for (let k = 0; k <= 5; k++) {
-        const t = k / 5
-        dive.push({
-          x: side * Math.min(FW_MAX_X, hs + 0.008 + t * 0.02),
-          zLE: -2.62 + t * 0.036,
-          y: 0.158 + t * 0.026,
-          chord: 0.132 - t * 0.034,
-          aoa: 0.24 + t * 0.14,
-          roll: side * t * 0.3,
-        })
-      }
-      if (side < 0) dive.reverse()
-      parts.push(
-        buildWingGeometry(dive, {
-          profileN: 5,
-          thickness: 0.085,
-          camber: 0.1,
-          tile: WEAVE.carbonMatte,
-        }),
-      )
-
-      for (let i = 0; i < 2; i++) {
-        const st: BladePathPoint[] = []
-        for (let k = 0; k <= 4; k++) {
-          const t = k / 4
-          st.push({
-            x: side * (0.59 + i * 0.13 + t * 0.026),
-            z: -3.02 + t * 0.28,
-            y0: 0.01,
-            y1: 0.046 + i * 0.006 + t * 0.024,
-          })
-        }
-        parts.push(bladeGeometry(st, 0.01))
-      }
-    }
+    const fence = plateGeometry(
+      [
+        [0.064, 0.033],
+        [0.51, 0.033],
+        [0.51, 0.1 + wing.outerRise],
+        [0.42, 0.106 + wing.outerRise],
+        [0.2, 0.094],
+        [0.064, 0.076],
+      ],
+      0.012,
+      { bevel: 0.15 },
+    )
+    fence.translate(side * FW_HALF_SPAN, 0, leadingEdge)
+    parts.push(matteUV(fence))
   }
 
-  for (const side of [-1, 1]) {
+  for (const x of wing.pylons) {
+    const base = station(elements[0], x)
     const rows: VerticalRow[] = []
     const steps = D.extras ? 5 : 2
     for (let k = 0; k <= steps; k++) {
       const t = k / steps
       rows.push({
-        y: 0.052 + t * 0.116,
+        y: THREE.MathUtils.lerp(base.y + 0.01, 0.17, t),
         ring: strutRing(
           D.extras ? 12 : 8,
-          -3.026 - t * 0.024,
+          base.zLE + 0.142 + t * 0.076,
           0.168 - t * 0.022,
-          0.03 - t * 0.006,
+          (wing.pylons.length === 1 ? 0.078 : 0.032) - t * 0.006,
         ),
       })
     }
     const p = verticalLoft(rows)
-    p.translate(side * 0.062, 0, 0)
+    p.translate(x, 0, 0)
     parts.push(p)
   }
   return mergeGeometries(parts)
 }
 
-export function buildRearWing(D: DetailSpec): {
+export function buildRearWing(
+  D: DetailSpec,
+  wing: FormulaKit['rearWing'],
+): {
   gloss: THREE.BufferGeometry
   matte: THREE.BufferGeometry
 } {
@@ -533,14 +429,12 @@ export function buildRearWing(D: DetailSpec): {
     const t = i / D.wingSteps
     const x = -hs + 2 * hs * t
     const a = Math.abs(x) / hs
-    const roll = Math.pow(smooth(0.72, 1.0, a), 1.3) * 1.2
     main.push({
-      x: Math.sign(x) * hs * (a - smooth(0.8, 1.0, a) * 0.085),
+      x,
       zLE: 2.1 - smooth(0.55, 1.0, a) * 0.02,
-      y: RW_MAIN_Y + smooth(0.62, 1.0, a) * 0.062,
+      y: RW_MAIN_Y + smooth(0.32, 1.0, a) * wing.rise,
       chord: RW_CHORD - smooth(0.75, 1.0, a) * 0.044,
       aoa: 0.28,
-      roll: Math.sign(x) * roll,
     })
   }
   parts.push(
@@ -595,9 +489,7 @@ export function buildRearWing(D: DetailSpec): {
     [2.566, 0.646],
     [2.562, 0.812],
     [2.546, 0.95],
-    [2.506, 1.036],
-    [2.36, 1.056],
-    [2.16, 1.018],
+    ...wing.crown,
     [2.04, 0.88],
     [2.006, 0.646],
     [1.998, 0.47],
@@ -627,10 +519,10 @@ export function buildRearWing(D: DetailSpec): {
     matte.push(matteUV(rib))
 
     if (D.extras) {
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < wing.louvres; i++) {
         const l = new THREE.BoxGeometry(0.03, 0.014, 0.12)
         l.rotateX(0.42)
-        l.translate(side * (hs + 0.028), 0.716 + i * 0.058, 2.478 - i * 0.012)
+        l.translate(side * (hs + 0.014), 0.694 + i * 0.056, 2.478 - i * 0.012)
         matte.push(matteUV(l))
       }
       const st: BladePathPoint[] = []

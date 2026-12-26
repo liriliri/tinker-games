@@ -7,7 +7,6 @@ export const TRACK_REAR = 1.56
 
 // Measured to the inner face of the endplate.
 export const FW_HALF_SPAN = 0.9
-export const FW_MAX_X = 0.926
 
 export const RW_HALF_SPAN = 0.52
 // Keep the main plane, DRS hinge and endplates aligned when changing the wing height.

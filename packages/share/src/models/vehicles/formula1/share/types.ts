@@ -100,6 +100,27 @@ export interface FormulaKit {
   cover: [z: number, halfWidth: number, bottom: number, top: number][]
   fin: [z: number, height: number][]
   inlet: 'overbite' | 'shelf' | 'split' | 'vertical'
-  wing: { sweep: number; arch: number; elements: 3 | 4; painted: boolean }
+  wing: {
+    // Each flap has its own spanwise profile. Heights are relative to the floor.
+    elements: [
+      zLE: number,
+      chord: number,
+      y: number,
+      aoa: number,
+      from: number,
+      arch: number,
+      tipRise: number,
+      taper: number,
+    ][]
+    pylons: number[]
+    painted: boolean
+    span: number // centreline to the main endplate
+    sweep: number
+    bow: number
+    outerRise: number
+    // Longitudinal offset from the main plane tip and height, in metres.
+    endplate: [number, number][]
+  }
+  rearWing: { rise: number; crown: [number, number][]; louvres: number }
   vents: number
 }
