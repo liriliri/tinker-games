@@ -25,6 +25,7 @@ export class TitleScene {
   )
   private frame: number | null = null
   private lastRender = 0
+  private carVisible = true
 
   private readonly animate = (now: number) => {
     this.frame = requestAnimationFrame(this.animate)
@@ -97,24 +98,52 @@ export class TitleScene {
     )
     this.ready = texturesReady.then(() => {
       const entry = withLivery(fullGrid()[driver], livery)
-      this.car.add(entry.team.model.createDisplayCar(entry, entry.seat))
+      const display = entry.team.model.createCar(
+        entry,
+        'high',
+        entry.seat,
+        false,
+        { driver: false, carbonWeave: false },
+      )
+      this.car.add(display.group)
     })
+  }
+
+  setCarVisible(visible: boolean): void {
+    if (this.carVisible === visible) return
+    this.carVisible = visible
+    this.car.visible = visible
+    this.renderer.domElement.style.display = visible ? '' : 'none'
+    if (this.container.hidden) return
+    if (visible) {
+      this._startLoop()
+    } else {
+      this._stopLoop()
+    }
   }
 
   setVisible(visible: boolean): void {
     if (visible === !this.container.hidden) return
     this.container.hidden = !visible
-    if (visible) {
-      window.addEventListener('resize', this.resize)
-      this.resize()
-      if (!this.reducedMotion.matches) {
-        this.lastRender = performance.now()
-        this.frame = requestAnimationFrame(this.animate)
-      }
+    if (visible && this.carVisible) {
+      this._startLoop()
     } else {
-      if (this.frame !== null) cancelAnimationFrame(this.frame)
-      this.frame = null
-      window.removeEventListener('resize', this.resize)
+      this._stopLoop()
     }
+  }
+
+  private _startLoop(): void {
+    window.addEventListener('resize', this.resize)
+    this.resize()
+    if (!this.reducedMotion.matches && this.frame === null) {
+      this.lastRender = performance.now()
+      this.frame = requestAnimationFrame(this.animate)
+    }
+  }
+
+  private _stopLoop(): void {
+    if (this.frame !== null) cancelAnimationFrame(this.frame)
+    this.frame = null
+    window.removeEventListener('resize', this.resize)
   }
 }

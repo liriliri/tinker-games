@@ -274,6 +274,7 @@ export class HUD {
     h: number,
     cut: Cut = {},
     r = 0,
+    dim = PANEL_DIM,
   ): void {
     if (!this.supportsGlass) return
     let el = this._glassPool.get(id)
@@ -308,7 +309,7 @@ export class HUD {
     el.style.height = `${(h * k).toFixed(1)}px`
     el.style.borderRadius = r ? `${(r * k).toFixed(1)}px` : '0'
     // Brightness buys the type its contrast, so the canvas ink can stay translucent.
-    const f = `blur(${(PANEL_BLUR * k).toFixed(1)}px) saturate(1.16) brightness(${PANEL_DIM})`
+    const f = `blur(${(PANEL_BLUR * k).toFixed(1)}px) saturate(1.16) brightness(${dim})`
     el.style.backdropFilter = f
     el.style.setProperty('-webkit-backdrop-filter', f)
     el.style.display = 'block'
@@ -332,7 +333,7 @@ export class HUD {
     const c = this.ctx
     const cut = o.cut ?? { br: LAYOUT.cut }
     const r = o.radius ?? PANEL_R
-    this._glass(id, x, y, w, h, cut, r)
+    this._glass(id, x, y, w, h, cut, r, o.dim)
     const body = this._path(x, y, w, h, cut, r)
     c.save()
 
@@ -765,7 +766,13 @@ export class HUD {
     const cx = x + radius
     const cy = y + radius
 
-    this._panel('driveGauge', x, y, gaugeSize, gaugeSize, { cut: {}, radius })
+    this._panel('driveGauge', x, y, gaugeSize, gaugeSize, {
+      cut: {},
+      radius,
+      top: 'rgba(14,19,28,0.28)',
+      bottom: 'rgba(4,7,12,0.42)',
+      dim: 0.78,
+    })
 
     this._shownRpm = approach(this._shownRpm, tel.rpmNorm ?? 0, 30, dt)
     const limiter = this._shownRpm > 0.985
@@ -1099,7 +1106,12 @@ export class HUD {
     const mini = this._mini
     if (!miniPath || !mini) return
 
-    this._panel('mini', x, y, size, size, { cut: { tr: LAYOUT.cut } })
+    this._panel('mini', x, y, size, size, {
+      cut: { tr: LAYOUT.cut },
+      top: 'rgba(14,19,28,0.28)',
+      bottom: 'rgba(4,7,12,0.42)',
+      dim: 0.78,
+    })
 
     c.save()
     c.translate(this._snap(x), this._snap(y))

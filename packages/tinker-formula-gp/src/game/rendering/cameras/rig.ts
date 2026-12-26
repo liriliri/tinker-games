@@ -240,6 +240,7 @@ export class CameraRig {
   camera: THREE.PerspectiveCamera
   private readonly defaultNear: number
   circuit: CameraCircuit | null
+  private readonly barrierLimit: ((s: number, side: number) => number) | null
   topSpeed: number
   mode: CameraMode
   prevMode: CameraMode
@@ -292,11 +293,12 @@ export class CameraRig {
 
   constructor(
     camera: THREE.PerspectiveCamera,
-    { circuit, topSpeed = 95 }: CameraRigOptions = {},
+    { circuit, barrierLimit, topSpeed = 95 }: CameraRigOptions = {},
   ) {
     this.camera = camera
     this.defaultNear = camera.near
     this.circuit = circuit ?? null
+    this.barrierLimit = barrierLimit ?? null
     this.topSpeed = topSpeed
     this.mode = 'chase'
     this.prevMode = 'chase'
@@ -629,8 +631,11 @@ export class CameraRig {
             }
           }
           const outside = c.curvatureAt(bestS) > 0 ? -1 : 1
-          const off = (c.sampleAt(bestS).width + 3.2) * outside
-          _tmp.copy(c.pointAt(bestS, off, 0.7))
+          let offMag = c.sampleAt(bestS).width + 3.2
+          if (this.barrierLimit) {
+            offMag = Math.min(offMag, this.barrierLimit(bestS, outside) - 0.8)
+          }
+          _tmp.copy(c.pointAt(bestS, offMag * outside, 0.7))
         } else {
           _tmp
             .copy(t.position)

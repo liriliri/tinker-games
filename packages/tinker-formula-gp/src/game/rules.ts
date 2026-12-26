@@ -20,6 +20,23 @@ export const CAR_PALETTES = [
   ['#da303f', '#171b26', '#f8d16a'],
   ['#2864dc', '#e4edf8', '#54e5ee'],
   ['#18764f', '#101d1b', '#ecc170'],
+  ['#f07c18', '#151820', '#58c9ff'],
+  ['#e8c426', '#181a20', '#f4f6fa'],
+  ['#7838c8', '#141522', '#ff80d5'],
+  ['#c9d1dc', '#181d26', '#00d2be'],
+  ['#1c1f26', '#0d0f13', '#ff414d'],
+] as const
+
+export const CAR_PALETTE_LABELS = [
+  'paletteOriginal',
+  'paletteRed',
+  'paletteBlue',
+  'paletteGreen',
+  'paletteOrange',
+  'paletteYellow',
+  'palettePurple',
+  'paletteSilver',
+  'paletteBlack',
 ] as const
 
 export const LIVERY_LABELS = ['liveryWorks', 'liveryHeritage', 'liverySpecial']

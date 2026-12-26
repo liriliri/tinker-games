@@ -444,11 +444,9 @@ export const circuitKerbsPart = {
       // Sausage humps are 4.2 m on a 2 m sample step, so build them from
       // interpolated samples; `ribbon` bails under five samples and would emit nothing.
       if (corner.sausage) {
-        const base = clamp(
-          kw * 0.92,
-          0.5,
-          hw + VERGE - 1.4 - this.sampleAt(corner.sApex).width,
-        )
+        // Place cleanly outboard of the exit kerb's outer skirt (`exitKw + 0.155`).
+        const exitKw = kw * 0.92
+        const base = exitKw + 0.25
         for (let hI = 0; hI < 4; hI++) {
           humpRun(
             this.wrapS(corner.sApex + 18 + hI * 6.4),

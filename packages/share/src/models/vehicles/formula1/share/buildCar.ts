@@ -306,34 +306,13 @@ function mountWheels(
 
 const DRS_CLOSED_ANGLE = -0.62
 
-/** A high-detail car with the race materials and an empty cockpit. */
-export function createDisplayCar(
-  kit: FormulaKit,
-  entry: CarEntry,
-  livery: THREE.Texture,
-): THREE.Group {
-  const root = new THREE.Group()
-  const materials = createCarMaterials(entry.team, livery, {
-    carbonWeave: false,
-  })
-  const { drsPivot } = mountChassis(root, entry, 'high', kit, materials)
-  drsPivot.rotation.x = DRS_CLOSED_ANGLE
-
-  const { root: steeringWheel } = createSteering('high')
-  steeringWheel.position.copy(WHEEL_CENTER)
-  steeringWheel.rotation.x = WHEEL_TILT
-  steeringWheel.scale.setScalar(STEERING_WHEEL_SCALE)
-  root.add(steeringWheel)
-
-  mountWheels(root, materials, 'high')
-  return root
-}
-
 interface CarModelOptions {
   liveryTexture?: THREE.Texture | null
   chassis: FormulaKit
   distant?: boolean
   deferDriver?: boolean
+  driver?: boolean
+  carbonWeave?: boolean
   detail?: string
 }
 
@@ -376,7 +355,9 @@ export class CarModel {
     this.group.name = `Car:${entry.team.id}:${entry.driver.code}`
 
     const liveryTex = opts.liveryTexture ?? null
-    this.materials = createCarMaterials(entry.team, liveryTex)
+    this.materials = createCarMaterials(entry.team, liveryTex, {
+      carbonWeave: opts.carbonWeave ?? true,
+    })
 
     const { bodyMeshes, drsPivot } = mountChassis(
       this.group,
@@ -391,7 +372,13 @@ export class CarModel {
     this.drsOpenAngle = -0.04
     this.setDRS(0)
 
-    if (!opts.deferDriver) {
+    if (opts.driver === false) {
+      const { root: steeringWheel } = createSteering(this.detail)
+      steeringWheel.position.copy(WHEEL_CENTER)
+      steeringWheel.rotation.x = WHEEL_TILT
+      steeringWheel.scale.setScalar(STEERING_WHEEL_SCALE)
+      this.group.add(steeringWheel)
+    } else if (!opts.deferDriver) {
       const driverDetail = this.detail === 'high' ? 'medium' : 'low'
       const controlsDetail =
         this.detail === 'high' && !opts.distant ? 'high' : driverDetail

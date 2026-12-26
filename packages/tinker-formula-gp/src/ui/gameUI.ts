@@ -1,4 +1,5 @@
 import { Circuit } from '../game/rendering/track/circuit'
+import { fullGrid } from '../game/car/teams'
 import { TRACKS } from '../game/rendering/track/circuit/tracks'
 import Component from 'licia/Component'
 import { t } from 'tinker-share/lib/i18n'
@@ -41,7 +42,7 @@ export class GameUI extends Component {
   }
   private menuCircuit!: Circuit
   private createRace!: (config: FrontEndConfig) => Promise<void>
-  private showPreview!: (visible: boolean) => void
+  private showPreview!: (visible: boolean, showCar?: boolean) => void
   private _settingsFrom: Screen | null = null
 
   private loading: HTMLDivElement | null = null
@@ -162,7 +163,7 @@ export class GameUI extends Component {
     circuit: Circuit,
     laps: number,
     createRace: (config: FrontEndConfig) => Promise<void>,
-    showPreview: (visible: boolean) => void,
+    showPreview: (visible: boolean, showCar?: boolean) => void,
   ): void {
     this.menuCircuit = circuit
     this.createRace = createRace
@@ -243,7 +244,7 @@ export class GameUI extends Component {
     })
     if (name === 'title' || name === 'tracks' || name === 'cars') {
       this.engine?.hud?.setVisible?.(false)
-      this.showPreview(true)
+      this.showPreview(true, name === 'title')
     }
     if (this.engine && name !== 'results') {
       this.engine.frozen = true
@@ -327,6 +328,12 @@ export class GameUI extends Component {
       case 'nextTrack':
         this._cycleTrack(1)
         break
+      case 'prevCar':
+        this._cycleCar(-1)
+        break
+      case 'nextCar':
+        this._cycleCar(1)
+        break
       case 'settings':
         this._settingsFrom = this.screen
         this.show('settings')
@@ -350,6 +357,23 @@ export class GameUI extends Component {
       default:
         break
     }
+  }
+
+  private _cycleCar(delta: number): void {
+    const grid = fullGrid()
+    const modelDrivers = [...new Set(grid.map(({ team }) => team.model))].map(
+      (model) => grid.findIndex(({ team }) => team.model === model),
+    )
+    const cur = Math.max(
+      0,
+      modelDrivers.findIndex(
+        (idx) => grid[idx].team.model === grid[this.config.driver].team.model,
+      ),
+    )
+    const next = (((cur + delta) % modelDrivers.length) + modelDrivers.length) % modelDrivers.length
+    this.config.driver = modelDrivers[next]
+    savePrefs(this.config)
+    if (this.activePanel instanceof CarSelect) this.activePanel.update()
   }
 
   private _cycleTrack(delta: number): void {
@@ -440,15 +464,17 @@ export class GameUI extends Component {
         this.session.skipFormation()
       return
     }
-    if (this.screen === 'tracks') {
+    if (this.screen === 'tracks' || this.screen === 'cars') {
       if (e.code === 'ArrowLeft') {
         e.preventDefault()
-        this._cycleTrack(-1)
+        if (this.screen === 'tracks') this._cycleTrack(-1)
+        else this._cycleCar(-1)
         return
       }
       if (e.code === 'ArrowRight') {
         e.preventDefault()
-        this._cycleTrack(1)
+        if (this.screen === 'tracks') this._cycleTrack(1)
+        else this._cycleCar(1)
         return
       }
     }

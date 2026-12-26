@@ -266,69 +266,71 @@ export class TrackSelect extends MenuPanel {
     super(
       container,
       `
-      <div class="panel sheet track-sheet">
-        <div class="rule"></div>
-        <div class="head"><h2>${t('selectTrack')}</h2>
-          <div class="sub">${t(config.sessionType === 'race' ? 'quickRace' : 'timeTrial')}</div></div>
-        <div class="body track-carousel-body">
-          <div class="track-carousel">
-            <button type="button" class="track-nav track-nav-prev" data-act="prevTrack" aria-label="${t('prevTrack')}">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-            </button>
-            <div class="track-stage">
-              <div class="track-canvas-wrap">
-                <canvas class="track-3d-canvas"></canvas>
-              </div>
-              <div class="track-overlay">
-                <div class="track-counter num">${String(startIdx + 1).padStart(2, '0')} / ${String(TRACKS.length).padStart(2, '0')}</div>
-                <div class="track-title">${t(tr.nameKey)}</div>
-                <div class="track-stats">${(c.length / 1000).toFixed(3)} KM · ${c.corners.length} ${t('corners')} · ${c.drsZones.length} DRS</div>
-              </div>
-            </div>
-            <button type="button" class="track-nav track-nav-next" data-act="nextTrack" aria-label="${t('nextTrack')}">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-            </button>
+      <div class="fs-screen fs-track">
+        <header class="fs-head">
+          <div class="fs-title-wrap">
+            <h2>${t('selectTrack')}</h2>
+            <span class="fs-rule"></span>
           </div>
-          <div class="track-dots" data-group="trackId">${dots}</div>
-          <div class="track-weather">
-            <div class="lab">${t('weather')}</div>
-            <div class="opts" data-group="weather">
-              ${WEATHER_LIST.map((w) => renderOption(w.id, t(w.labelKey), w.id === config.weather)).join('')}
+          <div class="fs-sub">${t(config.sessionType === 'race' ? 'quickRace' : 'timeTrial')}</div>
+        </header>
+        <div class="fs-stage track-carousel">
+          <button type="button" class="track-nav track-nav-prev" data-act="prevTrack" aria-label="${t('prevTrack')}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+          </button>
+          <div class="track-stage">
+            <div class="track-canvas-wrap">
+              <canvas class="track-3d-canvas"></canvas>
+            </div>
+            <div class="track-overlay">
+              <div class="track-counter num">${String(startIdx + 1).padStart(2, '0')} / ${String(TRACKS.length).padStart(2, '0')}</div>
+              <div class="track-title">${t(tr.nameKey)}</div>
+              <div class="track-stats">${(c.length / 1000).toFixed(3)} KM · ${c.corners.length} ${t('corners')} · ${c.drsZones.length} DRS</div>
             </div>
           </div>
-          ${
-            config.sessionType === 'race'
-              ? `<div class="track-race-options">
-          <div class="row"><div class="lab">${t('difficulty')}</div>
-            <div class="opts" data-group="difficulty">
-              ${Object.entries(DIFFICULTIES)
-                .map(([k, d]) =>
-                  renderOption(k, t(d.labelKey), k === config.difficulty),
-                )
-                .join('')}
-            </div></div>
-
-          <div class="row"><div class="lab">${t('raceDistance')}</div>
-            <div class="opts" data-group="laps">
-              ${RACE_LAPS.map((n) => renderOption(n, `${n} ${t('laps')}`, n === config.laps)).join('')}
-            </div></div>
-
-          <div class="row"><div class="lab">${t('startingGrid')}</div>
-            <div class="opts" data-group="gridSlot">
-              ${STARTING_GRID_OPTIONS.map(([v, l]) =>
-                renderOption(v, t(l), v === config.gridSlot),
-              ).join('')}
-            </div></div>
-          </div>`
-              : ''
-          }
+          <button type="button" class="track-nav track-nav-next" data-act="nextTrack" aria-label="${t('nextTrack')}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+          </button>
         </div>
-        <div class="foot">
+        <div class="track-dots" data-group="trackId">${dots}</div>
+        <section class="fs-controls">
+          <div class="fs-control-grid">
+            <div class="row"><div class="lab">${t('weather')}</div>
+              <div class="opts" data-group="weather">
+                ${WEATHER_LIST.map((w) => renderOption(w.id, t(w.labelKey), w.id === config.weather)).join('')}
+              </div>
+            </div>
+            ${
+              config.sessionType === 'race'
+                ? `<div class="row"><div class="lab">${t('difficulty')}</div>
+              <div class="opts" data-group="difficulty">
+                ${Object.entries(DIFFICULTIES)
+                  .map(([k, d]) =>
+                    renderOption(k, t(d.labelKey), k === config.difficulty),
+                  )
+                  .join('')}
+              </div></div>
+
+            <div class="row"><div class="lab">${t('raceDistance')}</div>
+              <div class="opts" data-group="laps">
+                ${RACE_LAPS.map((n) => renderOption(n, `${n} ${t('laps')}`, n === config.laps)).join('')}
+              </div></div>
+
+            <div class="row"><div class="lab">${t('startingGrid')}</div>
+              <div class="opts" data-group="gridSlot">
+                ${STARTING_GRID_OPTIONS.map(([v, l]) =>
+                  renderOption(v, t(l), v === config.gridSlot),
+                ).join('')}
+              </div></div>`
+                : ''
+            }
+          </div>
+        </section>
+        <footer class="fs-foot">
           <div class="btn" data-act="cars">${t('back')}</div>
           <div class="spacer"></div>
-          <div class="lab start-hint">${t('enterToStart')}</div>
           <div class="btn go" data-act="start">${t('enterSession')}</div>
-        </div>
+        </footer>
       </div>`,
       actions,
     )

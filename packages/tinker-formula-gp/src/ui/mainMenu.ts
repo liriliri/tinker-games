@@ -1,5 +1,4 @@
 import { t } from 'tinker-share/lib/i18n'
-import { TEAMS } from '../game/car/teams'
 import type { Circuit } from '../game/rendering/track/circuit'
 import type { FrontEndConfig } from '../game/types'
 import { MenuPanel, renderMenuItem, type MenuActions } from './menuPanel'
@@ -9,11 +8,10 @@ export const wordmark = '<div class="wordmark"><b>FORMULA</b><i>GP</i></div>'
 export class MainMenu extends MenuPanel {
   constructor(
     container: HTMLElement,
-    circuit: Circuit,
+    _circuit: Circuit,
     config: FrontEndConfig,
     actions: MenuActions,
   ) {
-    const c = circuit
     const items = [
       ['quickRace', `${config.laps} ${t('laps')}`, 'quick'],
       ['timeTrial', t('solo'), 'timeTrial'],
@@ -32,13 +30,6 @@ export class MainMenu extends MenuPanel {
           ${renderMenuItem(t(title), act, d, i === 0)}`,
           )
           .join('')}
-      </div>
-      <div class="hint">${t('menuHint')}</div>
-      <div class="brandbar">
-        <span class="dot"></span><b>${t(c.nameKey)}</b>
-        <span>${(c.length / 1000).toFixed(3)} KM</span>
-        <span>${c.drsZones.length} ${t('drsZones')}</span>
-        <span>${TEAMS.length * 2} ${t('cars')} · ${TEAMS.length} ${t('teams')}</span>
       </div>`,
       actions,
     )

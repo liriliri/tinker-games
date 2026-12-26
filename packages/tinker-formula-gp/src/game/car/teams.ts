@@ -224,13 +224,13 @@ export function withLivery(entry: GridEntry, paintId: number): GridEntry {
             primary: '#f5ecd4',
             secondary: team.primary,
             accent: '#bf913b',
-            style: 'split' as const,
+            style: 'panel' as const,
           }
         : {
             primary: '#19192d',
             secondary: team.primary,
             accent: '#69ffdf',
-            style: 'wave' as const,
+            style: 'chevron' as const,
           }
   const [primary, secondary, accent] = custom ?? [
     livery.primary,

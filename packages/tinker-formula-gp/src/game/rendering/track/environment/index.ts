@@ -155,6 +155,7 @@ interface EnvironmentParts {
   _buildServiceRoad(): THREE.Mesh
   _buildRunOffPaint(): THREE.Group
   _buildTrackside(): THREE.Group
+  barrierLimit(s: number, side: number): number
   _outerBarrierWidth(i: number, side: number): number
   _railPosts(list: RailPostPlacement[]): THREE.Group
   _fencePosts(list: TracksidePost[]): THREE.InstancedMesh

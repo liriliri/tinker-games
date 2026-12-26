@@ -44,11 +44,9 @@ The gearbox shifts automatically. To reverse, stop, release the brake, then pres
 
 Use the arrow keys and `Enter` in the main and pause menus. Click options in Setup or Settings. Settings offers four graphics quality levels. English and Simplified Chinese follow the system language.
 
-## Credits
+## Disclaimer
 
-TypeScript rewrite of [jolbol1/apex-gp](https://github.com/jolbol1/apex-gp): the algorithms, constants and shaders are kept identical, with types and the TINKER plugin configuration added. Upstream is ISC licensed - Copyright (c) 2026 jolbol1 and contributors.
-
-This port is renamed **Formula GP** (the upstream project is APEX GP, kept for attribution). It has no affiliation with F1, the FIA or Formula One; the teams, drivers, circuits and event names are fictional.
+**Formula GP** has no affiliation with F1, the FIA or Formula One; the teams, drivers, circuits and event names are fictional.
 
 ## Development
 

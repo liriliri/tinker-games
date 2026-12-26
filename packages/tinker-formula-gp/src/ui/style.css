@@ -375,32 +375,6 @@ canvas {
   );
   border-left: 1px solid rgba(255, 255, 255, 0.1);
 }
-#formula-frontend .brandbar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  gap: 22px;
-  padding: 0 clamp(48px, 7vw, 120px);
-  background: linear-gradient(0deg, rgba(3, 5, 9, 0.92), rgba(3, 5, 9, 0));
-  font-size: 9.5px;
-  letter-spacing: 2.4px;
-  font-weight: 700;
-  color: rgba(223, 233, 243, 0.42);
-}
-#formula-frontend .brandbar b {
-  color: rgba(223, 233, 243, 0.8);
-  font-weight: 700;
-}
-#formula-frontend .brandbar .dot {
-  width: 4px;
-  height: 4px;
-  background: var(--formula-accent);
-  border-radius: 50%;
-}
 #formula-frontend .item {
   position: relative;
   display: flex;
@@ -443,12 +417,6 @@ canvas {
 }
 #formula-frontend .item.sel .t {
   color: #fff;
-}
-#formula-frontend .hint {
-  margin-top: 34px;
-  font-size: 10px;
-  letter-spacing: 2.6px;
-  color: rgba(223, 233, 243, 0.3);
 }
 
 /* ── setup ─────────────────────────────────────────────────────────────── */
@@ -559,7 +527,6 @@ canvas {
   margin-right: 8px;
   vertical-align: -1px;
   border-radius: 1px;
-  box-shadow: 0 0 7px currentColor;
 }
 
 /* ── track selector carousel ──────────────────────────────────────────── */
@@ -756,17 +723,11 @@ canvas {
 #formula-frontend .spacer {
   margin-left: auto;
 }
-#formula-frontend .start-hint {
-  margin-right: 14px;
-}
 
 @media (max-width: 640px) {
   #formula-frontend .sheet .row {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
-  }
-  #formula-frontend .start-hint {
-    display: none;
   }
 }
 
@@ -919,26 +880,266 @@ canvas {
   text-shadow: 0 8px 40px rgba(0, 0, 0, 0.85);
 }
 
+/* ── full-screen setup (car & track select) ───────────────────────────── */
+#formula-frontend .fs-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    rgba(6, 10, 16, 0.72) 0%,
+    rgba(6, 10, 16, 0.08) 24%,
+    rgba(6, 10, 16, 0.1) 62%,
+    rgba(6, 10, 16, 0.84) 100%
+  );
+}
+#formula-frontend .fs-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding: clamp(20px, 3.2vh, 36px) clamp(24px, 4.5vw, 64px) 14px;
+}
+#formula-frontend .fs-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+#formula-frontend .fs-head h2 {
+  margin: 0;
+  font-size: clamp(26px, 3.2vw, 40px);
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1;
+  letter-spacing: 3.5px;
+  color: #fff;
+  text-transform: uppercase;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.65);
+}
+#formula-frontend .fs-rule {
+  display: block;
+  width: clamp(92px, 12vw, 180px);
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    var(--formula-brand) 0%,
+    rgba(255, 65, 77, 0.25) 75%,
+    transparent 100%
+  );
+  transform: skewX(-24deg);
+}
+#formula-frontend .fs-sub {
+  padding: 5px 14px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2.8px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  transform: skewX(-12deg);
+}
+#formula-frontend .fs-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 180px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#formula-frontend .track-stage.car-preview {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+#formula-frontend .track-stage.car-preview canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#formula-frontend .fs-stage.track-carousel {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: clamp(44px, 5vw, 76px) minmax(0, 1fr) clamp(
+      44px,
+      5vw,
+      76px
+    );
+  align-items: center;
+  justify-items: center;
+  padding: 0 clamp(8px, 2vw, 32px);
+  gap: 8px;
+}
+#formula-frontend .fs-stage .track-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 200px;
+  border: 0;
+}
+#formula-frontend .fs-stage .track-canvas-wrap {
+  background: radial-gradient(
+    ellipse 58% 52% at 50% 44%,
+    rgba(255, 255, 255, 0.05) 0%,
+    rgba(255, 65, 77, 0.025) 45%,
+    transparent 76%
+  );
+}
+#formula-frontend .fs-controls {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  width: 100%;
+  max-height: 36vh;
+  overflow-y: auto;
+  padding: 14px clamp(16px, 4vw, 64px) 16px;
+  background: transparent;
+}
+#formula-frontend .fs-control-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 14px clamp(20px, 3vw, 44px);
+  max-width: 1480px;
+  margin: 0 auto;
+}
+#formula-frontend .fs-control-grid .row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  max-width: 100%;
+}
+#formula-frontend .fs-control-grid .lab {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 2.6px;
+  color: rgba(223, 233, 243, 0.5);
+  text-transform: uppercase;
+  text-align: center;
+}
+#formula-frontend .fs-control-grid .opts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+}
+#formula-frontend .fs-control-grid .opt {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 13px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  white-space: nowrap;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.045);
+  color: rgba(233, 240, 248, 0.68);
+  transition:
+    color 0.14s ease,
+    background 0.14s ease,
+    border-color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+#formula-frontend .fs-control-grid .opt:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+#formula-frontend .fs-control-grid .opt.on {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 65, 77, 0.14),
+    rgba(255, 65, 77, 0.28)
+  );
+  border-color: rgba(255, 65, 77, 0.55);
+  color: #fff;
+  box-shadow: inset 0 -2px 0 var(--formula-brand);
+}
+#formula-frontend .fs-control-grid .opt .sw {
+  width: 7px;
+  height: 11px;
+  margin-right: 7px;
+  vertical-align: middle;
+  border-radius: 1px;
+}
+#formula-frontend .fs-foot {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px clamp(20px, 4.5vw, 64px) clamp(16px, 2.6vh, 28px);
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: linear-gradient(
+    180deg,
+    rgba(5, 8, 13, 0) 0%,
+    rgba(5, 8, 13, 0.62) 100%
+  );
+}
+#formula-frontend .fs-foot .btn {
+  padding: 13px 34px;
+  font-size: 13.5px;
+  letter-spacing: 3px;
+}
+#formula-frontend .fs-screen .track-dots {
+  flex-shrink: 0;
+  padding: 4px 0 8px;
+}
+@media (max-width: 720px) {
+  #formula-frontend .fs-head {
+    padding: 16px 20px 10px;
+  }
+  #formula-frontend .fs-sub {
+    display: none;
+  }
+  #formula-frontend .fs-controls {
+    padding: 10px 14px 12px;
+    max-height: 42vh;
+  }
+  #formula-frontend .fs-control-grid {
+    gap: 10px 16px;
+  }
+  #formula-frontend .fs-control-grid .opt {
+    padding: 6px 10px;
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+  #formula-frontend .fs-foot {
+    padding: 12px 16px 16px;
+  }
+  #formula-frontend .fs-foot .btn {
+    padding: 11px 22px;
+    letter-spacing: 2px;
+  }
+}
+
 #formula-frontend .car-preview {
   position: relative;
   border-radius: 12px;
-  background: radial-gradient(ellipse at 50% 60%, #24334a, #101723 75%);
+  background: transparent;
 }
 
 #formula-frontend .car-preview canvas {
   display: block;
   width: 100%;
-  height: clamp(150px, 33vh, 300px);
+  height: clamp(220px, 44vh, 420px);
 }
 
 #formula-frontend .car-preview canvas[hidden] {
   display: none;
-}
-
-#formula-frontend .car-preview-name {
-  padding: 8px 16px;
-  text-align: center;
-  font-weight: 700;
 }
 
 #formula-frontend .track-race-options {

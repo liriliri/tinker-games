@@ -63,11 +63,23 @@ const FIXED_DT = 1 / 60
 
 /** Module-level scratch — nothing on the per-frame path may allocate. */
 const _camVel = new THREE.Vector3()
+const _camInvQ = new THREE.Quaternion()
 const _fwd = new THREE.Vector3()
 const _tmp = new THREE.Vector3()
 
 /** Camera modes bolted to the car: onboard treatment (long shutter, vanishing-point smear). */
 const ONBOARD_MODES = new Set(['chase', 'highChase', 'cockpit', 'bumper'])
+/** Low external director shots that can clip into opponents or barriers. */
+const LOW_DIRECTOR_MODES = new Set(['side', 'front', 'trackside'])
+const AUTO_CAM_MODES = [
+  'highChase',
+  'chase',
+  'cockpit',
+  'bumper',
+  'side',
+  'front',
+  'trackside',
+] as const
 
 // Screen-size tiers are measured in CSS pixels so they work across viewports.
 const CAR_LOD_PX = [280, 160, 60]
@@ -953,6 +965,7 @@ export class Engine {
     this.input = new Input(window)
     this.rig = new CameraRig(this.camera, {
       circuit: this.circuit,
+      barrierLimit: (s, side) => this.environment.barrierLimit(s, side),
     })
     this._target = {
       position: this.player.model.group.position,
@@ -1003,6 +1016,8 @@ export class Engine {
     applyDebugFlags(this)
 
     this._bindEvents()
+    // Sync renderer, camera, postFX and HUD if the window was resized while loading.
+    this.resize()
 
     this.field.syncModels()
     this.rig.snap()
@@ -1219,22 +1234,23 @@ export class Engine {
     }
     if (this._autoCam && !this.frozen) {
       this._autoCamTimer -= dt
-      if (this._autoCamTimer <= 0) {
-        this._autoCamTimer = 4 + Math.random() * 5
-        const modes = [
-          'highChase',
-          'chase',
-          'cockpit',
-          'bumper',
-          'side',
-          'front',
-          'trackside',
-        ].filter((m) => m !== this.rig.mode)
-        this.rig.setMode(modes[Math.floor(Math.random() * modes.length)], true)
-        this._camCut = true
-      }
+      if (this._autoCamTimer <= 0) this._switchAutoCam()
     }
     this.rig.update(dt)
+    if (
+      this._autoCam &&
+      !this.frozen &&
+      this._isCameraObstructed(this.camera.position)
+    ) {
+      this._switchAutoCam()
+      this.rig.update(dt)
+      // If the new angle is also obstructed, fall back to a safe chase view.
+      if (this._isCameraObstructed(this.camera.position)) {
+        this.rig.setMode('chase', true)
+        this._camCut = true
+        this.rig.update(dt)
+      }
+    }
 
     // Track the rig's live focus distance or a rig-driven DOF subject drifts out of focus; `postfx.render` re-derives CoC every frame.
     if (this.postfx.settings.dof.enabled && this.rig.focusDistance > 0.1) {
@@ -1340,6 +1356,36 @@ export class Engine {
   }
 
   /** Use the nearest edge of each static cell to keep close objects detailed. */
+  _switchAutoCam(): void {
+    this._autoCamTimer = 4 + Math.random() * 5
+    const modes = AUTO_CAM_MODES.filter((m) => m !== this.rig.mode)
+    this.rig.setMode(modes[Math.floor(Math.random() * modes.length)], true)
+    this._camCut = true
+  }
+
+  _isCameraObstructed(pos: THREE.Vector3): boolean {
+    if (!LOW_DIRECTOR_MODES.has(this.rig.mode)) return false
+    if (this.environment.barrierContacts.intersects(pos.x, pos.z, 0.5)) {
+      return true
+    }
+    for (const car of this.field.activeCars) {
+      if (car === this.player) continue
+      const group = car.model.group
+      _tmp
+        .subVectors(pos, group.position)
+        .applyQuaternion(_camInvQ.copy(group.quaternion).invert())
+      if (
+        Math.abs(_tmp.x) <= 1.35 &&
+        Math.abs(_tmp.z) <= 3.2 &&
+        _tmp.y >= -0.15 &&
+        _tmp.y <= 1.45
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
   _updateWorldLod(): void {
     const chunks = this._worldChunks
     if (!chunks || !chunks.length) return

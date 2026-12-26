@@ -38,6 +38,7 @@ export interface FollowTarget {
 
 export interface CameraRigOptions {
   circuit?: CameraCircuit | null
+  barrierLimit?: (s: number, side: number) => number
   topSpeed?: number
 }
 

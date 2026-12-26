@@ -166,6 +166,21 @@ function barrierFaceOffset(type: number): number {
 }
 
 export const tracksidePart = {
+  /** Innermost barrier/pit-wall lateral offset from the centreline on `side`. */
+  barrierLimit(this: Environment, s: number, side: number): number {
+    const c = this.circuit
+    const n = this.corr.n
+    const f = c.wrapS(s) / c.step
+    const i0 = Math.floor(f) % n
+    const i1 = (i0 + 1) % n
+    const inner = (i: number): number => {
+      const ix = this._ci(i, side)
+      // Pit wall sits along -(hw + 1.6) with a 0.27 m contact radius.
+      if (this.corr.skip[ix]) return c.halfWidth + 1.33
+      return this.corr.barrier[ix] - barrierFaceOffset(this.corr.type[ix])
+    }
+    return Math.min(inner(i0), inner(i1))
+  },
   _outerBarrierWidth(this: Environment, i: number, side: number): number {
     const c = this.circuit
     const width = this.corr.barrier[this._ci(i, side)]

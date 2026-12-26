@@ -119,6 +119,30 @@ export class BarrierContacts {
     }
     return true
   }
+
+  /** Whether a disc `(x, z, radius)` overlaps any registered barrier segment. */
+  intersects(x: number, z: number, radius: number): boolean {
+    const minX = Math.floor((x - radius) / CELL)
+    const maxX = Math.floor((x + radius) / CELL)
+    const minZ = Math.floor((z - radius) / CELL)
+    const maxZ = Math.floor((z + radius) / CELL)
+    for (let cx = minX; cx <= maxX; cx++) {
+      for (let cz = minZ; cz <= maxZ; cz++) {
+        const cell = this.cells.get(cellKey(cx, cz))
+        if (!cell) continue
+        for (const edge of cell) {
+          const dx = x - edge.x
+          const dz = z - edge.z
+          const along = clamp(dx * edge.tx + dz * edge.tz, 0, edge.length)
+          const px = dx - edge.tx * along
+          const pz = dz - edge.tz * along
+          const limit = radius + edge.halfWidth
+          if (px * px + pz * pz <= limit * limit) return true
+        }
+      }
+    }
+    return false
+  }
 }
 
 function barrierHit(

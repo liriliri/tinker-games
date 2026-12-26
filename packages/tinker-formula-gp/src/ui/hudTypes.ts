@@ -83,6 +83,7 @@ export interface PanelOptions {
   accentSide?: string
   accentH?: number
   edge?: string
+  dim?: number
 }
 
 export interface TextOptions {
