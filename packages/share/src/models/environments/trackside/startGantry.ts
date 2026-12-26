@@ -68,6 +68,9 @@ function startGantryGeometry(
       y: bottom + 0.2,
       colour: 0xd0d4d8,
     })
+    // Top cap and aviation obstruction beacon matching f1-rain-race.
+    k.box(0.55, 0.42, 1.35, { x, y: trussY + railOffset + 0.31, colour: 0xd6d9dc })
+    k.cyl(0.08, 0.2, 8, { x, y: trussY + railOffset + 0.62, colour: 0xd92c24 })
   }
   return k.build()
 }
@@ -84,11 +87,25 @@ function startGantryMaterial(): THREE.MeshStandardMaterial {
 }
 
 function startLightBarGeometry(): THREE.BufferGeometry {
-  return new Kit(0.5)
+  const k = new Kit(0.5)
     .box(9.6, 1.8, 0.36, { colour: 0x0a0b0d })
-    .box(10.0, 0.16, 0.5, { y: 0.98, colour: 0x2a2d31 })
-    .box(10.0, 0.16, 0.5, { y: -0.98, colour: 0x2a2d31 })
-    .build()
+    .box(10.0, 0.16, 0.54, { y: 0.98, colour: 0x2a2d31 })
+    .box(10.0, 0.16, 0.54, { y: -0.98, colour: 0x2a2d31 })
+  // Individual column dividers and top sun visors for stronger daylight contrast.
+  for (let i = 0; i <= columns; i++) {
+    k.box(0.09, 1.8, 0.46, {
+      x: (i - columns / 2) * 1.8,
+      z: 0.05,
+      colour: 0x1b1e22,
+    })
+  }
+  for (let i = 0; i < columns; i++) {
+    const cx = (i - (columns - 1) / 2) * 1.8
+    for (const y of [0.8, -0.06]) {
+      k.box(1.12, 0.07, 0.34, { x: cx, y, z: 0.22, colour: 0x1f2328 })
+    }
+  }
+  return k.build()
 }
 
 function startLightBarMaterial(): THREE.MeshStandardMaterial {

@@ -161,6 +161,22 @@ export function buildingGeometry(kind = 0) {
     }
     k.cyl(1.9, 30, 12, { x: -30, y: 15, z: 16, r2: 2.4, colour: 0xc0bcb2 })
     k.box(16, 4.0, 9, { x: 30, y: 2.0, z: 24, colour: 0xaeb2ae })
+  } else if (kind === 8) {
+    // Stacked mid-rise residential apartment block with parapet and rooftop water tank (inspired by f1-rain-race).
+    const w = 15.5
+    const d = 17.5
+    const totalH = 34
+    const tiers = 4
+    const tierH = totalH / tiers
+    for (let i = 0; i < tiers; i++) {
+      k.box(w, tierH + 0.08, d, {
+        y: (i + 0.5) * tierH,
+        colour: i % 2 === 0 ? 0xc4bfb6 : 0xb8b2a8,
+      })
+    }
+    k.box(w + 0.8, 0.9, d + 0.8, { y: totalH + 0.45, colour: 0x989d9e })
+    k.box(4.8, 2.2, 5.2, { x: 2.4, y: totalH + 2.0, z: -2.0, colour: 0xaeaaa0 })
+    k.cyl(0.18, 5.2, 6, { x: -4.2, y: totalH + 3.5, z: 3.0, colour: 0x7a8086 })
   } else {
     k.box(23, 118, 23, { y: 59, colour: 0x9fb0bd })
     k.box(24.4, 1.4, 24.4, { y: 118.9, colour: 0xa9b0b6 })
@@ -184,6 +200,7 @@ export const building = defineProp<{ kind?: number }>(models.building, {
         Skyscraper: 5,
         Rowhouses: 6,
         'Sawtooth Factory': 7,
+        'Apartment Block': 8,
       },
     },
   },

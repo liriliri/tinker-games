@@ -119,6 +119,69 @@ function create() {
             ctx.fill()
           }
         }
+        // Stacked tyre columns at both bay corners (inspired by f1-rain-race).
+        for (const tx of [S * 0.08, S * 0.92]) {
+          for (let s = 0; s < 4; s++) {
+            const ty = S * (0.88 - s * 0.078)
+            ctx.fillStyle = '#1f2428'
+            ctx.fillRect(tx - S * 0.048, ty - S * 0.056, S * 0.096, S * 0.068)
+            ctx.fillStyle = '#171a1c'
+            ctx.beginPath()
+            ctx.ellipse(tx, ty, S * 0.048, S * 0.02, 0, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.fillStyle = '#343839'
+            ctx.beginPath()
+            ctx.ellipse(tx, ty - S * 0.056, S * 0.048, S * 0.018, 0, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.fillStyle = '#1b1e20'
+            ctx.beginPath()
+            ctx.ellipse(tx, ty - S * 0.054, S * 0.027, S * 0.01, 0, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.fillStyle = '#778c97'
+            ctx.fillRect(tx + S * 0.012, ty - S * 0.038, S * 0.022, S * 0.012)
+          }
+        }
+        // Mechanic crew silhouettes inside the bay (inspired by f1-rain-race).
+        const crewColors = ['#b83e2f', '#3d5866', '#d8d6ca']
+        for (let m = 0; m < 3; m++) {
+          const mx = S * (0.24 + m * 0.25 + (rng() - 0.5) * 0.05)
+          const my = S * (0.66 + rng() * 0.06)
+          ctx.fillStyle = 'rgba(18,24,30,0.42)'
+          ctx.beginPath()
+          ctx.ellipse(mx, my + S * 0.27, S * 0.048, S * 0.016, 0, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.save()
+          ctx.translate(mx, my)
+          ctx.rotate((rng() - 0.5) * 0.08)
+          ctx.fillStyle = '#182024'
+          ctx.beginPath()
+          ctx.ellipse(0, -S * 0.032, S * 0.022, S * 0.028, 0, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.fillStyle = '#283036'
+          ctx.fillRect(-S * 0.042, 0, S * 0.084, S * 0.095)
+          ctx.fillStyle = crewColors[m % crewColors.length]
+          ctx.fillRect(-S * 0.042, S * 0.008, S * 0.084, S * 0.062)
+          ctx.fillStyle = '#eeedda'
+          ctx.fillRect(-S * 0.042, S * 0.026, S * 0.084, S * 0.009)
+          for (const side of [-1, 1]) {
+            ctx.fillStyle = '#171b22'
+            ctx.beginPath()
+            ctx.ellipse(side * S * 0.022, S * 0.165, S * 0.018, S * 0.09, 0, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.beginPath()
+            ctx.ellipse(side * S * 0.042, S * 0.045, S * 0.013, S * 0.048, 0, 0, Math.PI * 2)
+            ctx.fill()
+          }
+          ctx.restore()
+        }
+        // Subtle corner vignette deepens the back wall recess.
+        const vig = ctx.createLinearGradient(0, 0, S, 0)
+        vig.addColorStop(0, 'rgba(13,19,26,0.52)')
+        vig.addColorStop(0.22, 'rgba(13,19,26,0.06)')
+        vig.addColorStop(0.78, 'rgba(13,19,26,0.08)')
+        vig.addColorStop(1, 'rgba(13,19,26,0.54)')
+        ctx.fillStyle = vig
+        ctx.fillRect(0, 0, S, S)
       })
       cell(S, 0, () => {
         const g = ctx.createLinearGradient(0, 0, 0, S)
@@ -270,13 +333,16 @@ function create() {
         ctx.fillStyle = '#6e747a'
         for (let i = 0; i < 6; i++)
           ctx.fillRect(0, S * (0.06 + i * 0.16), S, S * 0.02)
-        // Strip lights — the brightest thing in the sheet, and still only 0.95.
-        ctx.fillStyle = '#f2f4f2'
-        for (let i = 0; i < 3; i++)
-          ctx.fillRect(S * 0.1, S * (0.16 + i * 0.3), S * 0.8, S * 0.055)
-        ctx.fillStyle = 'rgba(255,255,240,0.35)'
-        for (let i = 0; i < 3; i++)
-          ctx.fillRect(S * 0.06, S * (0.13 + i * 0.3), S * 0.88, S * 0.115)
+        // Strip lights with housings — warm-white tubes inspired by f1-rain-race.
+        for (let i = 0; i < 3; i++) {
+          const ly = S * (0.16 + i * 0.3)
+          ctx.fillStyle = 'rgba(255,250,224,0.28)'
+          ctx.fillRect(S * 0.06, ly - S * 0.03, S * 0.88, S * 0.115)
+          ctx.fillStyle = '#4e5255'
+          ctx.fillRect(S * 0.09, ly - S * 0.008, S * 0.82, S * 0.071)
+          ctx.fillStyle = '#fff8dd'
+          ctx.fillRect(S * 0.1, ly, S * 0.8, S * 0.055)
+        }
       })
     },
     { wrapS: THREE.ClampToEdgeWrapping },

@@ -63,10 +63,16 @@ function create(options: CrowdOptions = {}): THREE.CanvasTexture<Canvas2D> {
         const ox = cix * cell
         const oy = r * cell
         const shirt = rng.pick(shirts)
+        const accent = rng.pick(shirts)
         const skin = rng.pick(skins)
         const cx = ox + cell * 0.5
         const lean = rng.range(-0.06, 0.06) * cell
         const armsUp = rng() < 0.28
+        const oneArmUp = !armsUp && rng() < 0.16
+        const headX = cx + lean
+        const headY = oy + cell * 0.3
+
+        // Torso
         x.fillStyle = shirt
         x.beginPath()
         x.moveTo(cx - cell * 0.2 + lean, oy + cell * 0.42)
@@ -75,30 +81,80 @@ function create(options: CrowdOptions = {}): THREE.CanvasTexture<Canvas2D> {
         x.lineTo(cx - cell * 0.26, oy + cell * 0.98)
         x.closePath()
         x.fill()
+
+        // Side shading & subtle chest highlight for volume (inspired by f1-rain-race).
+        x.fillStyle = 'rgba(10,16,22,0.28)'
+        x.fillRect(cx - cell * 0.23, oy + cell * 0.52, cell * 0.08, cell * 0.45)
+        x.fillRect(cx + cell * 0.15, oy + cell * 0.5, cell * 0.08, cell * 0.47)
+        x.fillStyle = 'rgba(244,240,224,0.22)'
+        x.fillRect(cx - cell * 0.09, oy + cell * 0.45, cell * 0.06, cell * 0.28)
+
+        // Jersey stripe (~32%) and racing number (~36%).
+        if (rng() < 0.32) {
+          x.fillStyle = accent
+          x.fillRect(cx - cell * 0.21 + lean, oy + cell * 0.54, cell * 0.42, cell * 0.08)
+        }
+        if (rng() < 0.36) {
+          x.fillStyle = 'rgba(240,236,216,0.72)'
+          x.font = `italic 700 ${Math.round(cell * 0.22)}px Arial`
+          x.textAlign = 'center'
+          x.textBaseline = 'middle'
+          x.fillText(String(1 + Math.floor(rng() * 95)), cx + lean, oy + cell * 0.72)
+        }
+
+        // Arms and hands
         x.strokeStyle = shirt
         x.lineWidth = cell * 0.11
         x.lineCap = 'round'
+        const leftUp = armsUp || oneArmUp
+        const rightUp = armsUp
+        const lhX = cx - cell * 0.3
+        const lhY = oy + cell * (leftUp ? 0.18 : 0.8)
+        const rhX = cx + cell * 0.3
+        const rhY = oy + cell * (rightUp ? 0.18 : 0.8)
         x.beginPath()
-        if (armsUp) {
-          x.moveTo(cx - cell * 0.18, oy + cell * 0.5)
-          x.lineTo(cx - cell * 0.3, oy + cell * 0.18)
-          x.moveTo(cx + cell * 0.18, oy + cell * 0.5)
-          x.lineTo(cx + cell * 0.3, oy + cell * 0.18)
-        } else {
-          x.moveTo(cx - cell * 0.2, oy + cell * 0.48)
-          x.lineTo(cx - cell * 0.3, oy + cell * 0.8)
-          x.moveTo(cx + cell * 0.2, oy + cell * 0.48)
-          x.lineTo(cx + cell * 0.3, oy + cell * 0.8)
-        }
+        x.moveTo(cx - cell * 0.19, oy + cell * 0.49)
+        x.lineTo(lhX, lhY)
+        x.moveTo(cx + cell * 0.19, oy + cell * 0.49)
+        x.lineTo(rhX, rhY)
         x.stroke()
+
         x.fillStyle = skin
         x.beginPath()
-        x.arc(cx + lean, oy + cell * 0.3, cell * 0.145, 0, Math.PI * 2)
+        x.arc(lhX, lhY, cell * 0.055, 0, Math.PI * 2)
+        x.arc(rhX, rhY, cell * 0.055, 0, Math.PI * 2)
         x.fill()
-        x.fillStyle = rng() < 0.5 ? shirt : '#2a2f38'
+
+        // Head, face tint, and optional baseball cap brim.
+        x.fillStyle = skin
         x.beginPath()
-        x.arc(cx + lean, oy + cell * 0.28, cell * 0.15, Math.PI, Math.PI * 2)
+        x.arc(headX, headY, cell * 0.145, 0, Math.PI * 2)
         x.fill()
+        x.fillStyle = 'rgba(20,24,30,0.38)'
+        x.fillRect(headX - cell * 0.09, headY - cell * 0.04, cell * 0.18, cell * 0.032)
+
+        const hasCap = rng() < 0.45
+        x.fillStyle = hasCap ? accent : rng() < 0.5 ? shirt : '#2a2f38'
+        x.beginPath()
+        x.arc(headX, oy + cell * 0.28, cell * 0.15, Math.PI, Math.PI * 2)
+        x.fill()
+        if (hasCap) {
+          x.fillRect(headX - cell * 0.15, oy + cell * 0.24, cell * 0.33, cell * 0.045)
+        }
+
+        // Translucent rain poncho (~16%), directly inspired by f1-rain-race.
+        if (rng() < 0.16) {
+          x.fillStyle = 'rgba(188,202,195,0.26)'
+          x.beginPath()
+          x.moveTo(headX - cell * 0.16, headY + cell * 0.03)
+          x.lineTo(cx - cell * 0.3, oy + cell * 0.58)
+          x.lineTo(cx - cell * 0.28, oy + cell * 0.96)
+          x.lineTo(cx + cell * 0.28, oy + cell * 0.96)
+          x.lineTo(cx + cell * 0.3, oy + cell * 0.58)
+          x.lineTo(headX + cell * 0.16, headY + cell * 0.03)
+          x.closePath()
+          x.fill()
+        }
       }
     }
     return canvasTexture(c)

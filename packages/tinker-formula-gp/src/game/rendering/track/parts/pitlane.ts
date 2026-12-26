@@ -23,6 +23,11 @@ import {
   gantryFootingX,
   startGantry,
 } from 'tinker-share/models/environments/trackside/startGantry'
+import {
+  bridgeFooting,
+  bridgeFootingX,
+  sponsorBridge,
+} from 'tinker-share/models/environments/trackside/sponsorBridge'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { trackAsphalt } from '../../textures/surfaceOptions'
 import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
@@ -535,6 +540,69 @@ export const pitlanePart = {
     }
     place(0, false)
     for (const zone of c.drsZones) place(zone.startS, true)
+
+    // Over-track sponsor box-girder bridges inspired by f1-rain-race, placed clear of start/DRS gantries.
+    const bridgeCount = Math.max(3, Math.min(5, Math.floor(c.length / 950)))
+    const bridgeFractions: number[] = []
+    for (let i = 0; i < bridgeCount; i++) {
+      const s = c.wrapS(((i + 0.5) / bridgeCount) * c.length)
+      const nearStart = Math.min(s, c.length - s) < 220
+      const nearDrs = c.drsZones.some((z) => {
+        const d = Math.abs(c.wrapS(s - z.startS))
+        return Math.min(d, c.length - d) < 160
+      })
+      if (!nearStart && !nearDrs) bridgeFractions.push(s)
+    }
+    const bridgeBannerGeo = assets.geometry(
+      `env/sponsorBridgeBanner-${span}`,
+      () => new THREE.PlaneGeometry(span - 3.6, 2.0),
+    )
+    for (const s of bridgeFractions) {
+      const sm = c.sampleAt(s)
+      const y = this._edgeY(sm, 0) - 0.06
+      const inPit = c.wrapS(sm.s - pitStart) < laneLength
+      const bridge = sponsorBridge.create({
+        span,
+        clearance: 8.8,
+        footingY: (x) => {
+          const ground =
+            x < 0 && inPit ? pitSurfaceY(this, sm, x) : this._edgeY(sm, x)
+          return ground - y - 0.25
+        },
+      })
+      const mount = bridge.root
+      mount.position.copy(sm.position)
+      mount.position.y = y
+      mount.quaternion.setFromRotationMatrix(
+        _m2.makeBasis(sm.right, UP, _fb.crossVectors(sm.right, UP)),
+      )
+      for (const side of [-1, 1]) {
+        const x = bridgeFootingX(span, side)
+        const halfWidth = bridgeFooting.width / 2
+        const halfDepth = bridgeFooting.depth / 2
+        const corners = [
+          [x - halfWidth, -halfDepth],
+          [x + halfWidth, -halfDepth],
+          [x + halfWidth, halfDepth],
+          [x - halfWidth, halfDepth],
+        ].map(([localX, localZ]) =>
+          new THREE.Vector3(localX, 0, localZ)
+            .applyQuaternion(mount.quaternion)
+            .add(mount.position),
+        )
+        for (const [i, a] of corners.entries()) {
+          const b = corners[(i + 1) % corners.length]
+          this.barrierContacts.add(a.x, a.z, b.x, b.z)
+        }
+      }
+      for (const dz of [-1, 1]) {
+        const banner = new THREE.Mesh(bridgeBannerGeo, bannerMat)
+        banner.position.set(0, 8.8, dz * 1.38)
+        if (dz < 0) banner.rotation.y = Math.PI
+        mount.add(banner)
+      }
+      group.add(mount)
+    }
     return group
   },
 }

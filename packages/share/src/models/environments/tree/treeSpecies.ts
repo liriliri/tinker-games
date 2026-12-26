@@ -4,6 +4,7 @@ import { mergeGeometries } from '../../../lib/models/geometry'
 import { makeRng } from '../../../lib/textures/noise'
 import { createInstance, defineModel } from '../../defineModel'
 import type { ModelInfo } from '../../types'
+import { leafTexture, type LeafKind } from './leafTexture'
 
 interface TreeProfile {
   seed: number
@@ -240,7 +241,7 @@ function treeTexture(
 interface TreeSpeciesOptions {
   profile: TreeProfile
   height?: number
-  leaves: string
+  leaves: LeafKind
   barkColor: string
   barkNormal: string
 }
@@ -249,16 +250,13 @@ export function createTreeSpecies(
   info: ModelInfo,
   { profile, height = 10, leaves, barkColor, barkNormal }: TreeSpeciesOptions,
 ) {
-  const leafTexture = () => treeTexture(leaves, THREE.SRGBColorSpace)
+  const leafMap = () => leafTexture(leaves)
   const barkMap = () => treeTexture(barkColor, THREE.SRGBColorSpace, true)
   const barkNormals = () => treeTexture(barkNormal, THREE.NoColorSpace, true)
 
   async function ready() {
-    await Promise.all([
-      leafTexture().ready,
-      barkMap().ready,
-      barkNormals().ready,
-    ])
+    leafMap()
+    await Promise.all([barkMap().ready, barkNormals().ready])
   }
 
   function barkMaterial() {
@@ -272,9 +270,9 @@ export function createTreeSpecies(
 
   function leafMaterial() {
     return new THREE.MeshStandardMaterial({
-      map: leafTexture().map,
+      map: leafMap(),
       vertexColors: true,
-      alphaTest: 0.45,
+      alphaTest: 0.385,
       side: THREE.DoubleSide,
       roughness: 0.95,
     })

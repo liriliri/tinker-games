@@ -12,7 +12,7 @@ export const pineTree = createTreeSpecies(models.pineTree, {
     conifer: true,
   },
   height: 14,
-  leaves: new URL('./assets/pine_leaves.webp', import.meta.url).href,
+  leaves: 'pine',
   barkColor: new URL('./assets/pine_bark_color.webp', import.meta.url).href,
   barkNormal: new URL('./assets/pine_bark_normal.webp', import.meta.url).href,
 }).model

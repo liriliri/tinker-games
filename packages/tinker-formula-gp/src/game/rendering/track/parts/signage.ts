@@ -11,6 +11,18 @@ import {
 } from 'tinker-share/models/environments/signage/marshalPost'
 import { timingTowerGeometry } from 'tinker-share/models/environments/signage/timingTower'
 import { pylonGeometry } from 'tinker-share/models/environments/signage/pylon'
+import {
+  floodlightHaloGeometry,
+  floodlightHaloMaterial,
+  floodlightPanelGeometry,
+  floodlightPanelMaterial,
+  floodlightTowerGeometry,
+  floodlightTowerMaterial,
+} from 'tinker-share/models/environments/trackside/floodlight'
+import {
+  recoveryCraneGeometry,
+  recoveryCraneMaterial,
+} from 'tinker-share/models/environments/trackside/recoveryCrane'
 import { marshalCabinGeometry } from 'tinker-share/models/environments/signage/marshalCabin'
 import {
   marqueeGeometry,
@@ -261,6 +273,92 @@ export const signagePart = {
     pylons.count = pylonCount
     pylons.instanceMatrix.needsUpdate = true
     group.add(pylons)
+
+    // Trackside louvered floodlight towers inspired by f1-rain-race.
+    const lightTowerGeo = assets.geometry('env/floodlight', () =>
+      floodlightTowerGeometry(),
+    )
+    const lightPanelGeo = assets.geometry('env/floodlightPanel', () =>
+      floodlightPanelGeometry(),
+    )
+    const lightHaloGeo = assets.geometry('env/floodlightHalo', () =>
+      floodlightHaloGeometry(),
+    )
+    const lightTowerMat = assets.material(
+      'env/floodlightMat',
+      floodlightTowerMaterial,
+    )
+    const lightPanelMat = assets.material(
+      'env/floodlightPanelMat',
+      floodlightPanelMaterial,
+    )
+    const lightHaloMat = assets.material(
+      'env/floodlightHaloMat',
+      floodlightHaloMaterial,
+    )
+    const lightCount = Math.max(12, Math.floor(c.length / 190))
+    const lightMats: THREE.Matrix4[] = []
+    for (let i = 0; i < lightCount; i++) {
+      const idx = c.sampleIndex(((i + 0.5) / lightCount) * c.length)
+      const sm = c.samples[idx]
+      const side = i % 2 ? 1 : -1
+      if (this.corr.skip[this._ci(idx, side)]) continue
+      const lat = side * (this.corr.barrier[this._ci(idx, side)] + 6.2)
+      _v.copy(sm.position).addScaledVector(sm.right, lat)
+      if (!this.isSiteClear(_v.x, _v.z, 2.2, 0.35)) continue
+      _v.y = this.terrainHeightAt(_v.x, _v.z)
+      _m.compose(_v, this._faceTrack(sm, side, _q), _one)
+      lightMats.push(_m.clone())
+    }
+    if (lightMats.length) {
+      group.add(
+        instancedMesh(lightTowerGeo, lightTowerMat, lightMats, {
+          name: 'Towers-floodlight',
+          castShadow: true,
+        }),
+      )
+      group.add(
+        instancedMesh(lightPanelGeo, lightPanelMat, lightMats, {
+          name: 'Towers-floodlightPanel',
+          castShadow: false,
+        }),
+      )
+      group.add(
+        instancedMesh(lightHaloGeo, lightHaloMat, lightMats, {
+          name: 'Towers-floodlightHalo',
+          castShadow: false,
+        }),
+      )
+    }
+
+    // Trackside recovery cranes stationed outside high-speed zones (inspired by f1-rain-race).
+    const craneGeo = assets.geometry('env/recoveryCrane', recoveryCraneGeometry)
+    const craneMat = assets.material(
+      'env/recoveryCraneMat',
+      recoveryCraneMaterial,
+    )
+    const craneSpots = [0.22, 0.56, 0.84]
+    const craneMats: THREE.Matrix4[] = []
+    craneSpots.forEach((f, i) => {
+      const idx = c.sampleIndex(f * c.length)
+      const sm = c.samples[idx]
+      const side = i % 2 ? -1 : 1
+      if (this.corr.skip[this._ci(idx, side)]) return
+      const lat = side * (this.corr.barrier[this._ci(idx, side)] + 10.5)
+      _v.copy(sm.position).addScaledVector(sm.right, lat)
+      if (!this.isSiteClear(_v.x, _v.z, 5.5, 0.35)) return
+      _v.y = this.terrainHeightAt(_v.x, _v.z)
+      _m.compose(_v, this._faceTrack(sm, side, _q), _one)
+      craneMats.push(_m.clone())
+    })
+    if (craneMats.length) {
+      group.add(
+        instancedMesh(craneGeo, craneMat, craneMats, {
+          name: 'Towers-recoveryCrane',
+          castShadow: true,
+        }),
+      )
+    }
     return group
   },
   _buildTracksideFurniture(this: Environment): THREE.Group {

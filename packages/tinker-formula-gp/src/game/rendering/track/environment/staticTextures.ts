@@ -49,6 +49,56 @@ export function screenFeedTexture() {
   })
 }
 
+/** LED timing tower board inspired by f1-rain-race (POS / LAP / S1 / S2 / S3 / INT). */
+export function timingBoardTexture() {
+  return canvasTexture('env/timingBoard', 512, 320, (ctx, w, h) => {
+    ctx.fillStyle = '#080f17'
+    ctx.fillRect(0, 0, w, h)
+
+    // Header bar
+    ctx.fillStyle = '#10202e'
+    ctx.fillRect(0, 0, w, 42)
+    ctx.fillStyle = '#8cc8db'
+    ctx.font = `700 21px ${DISPLAY}`
+    ctx.textBaseline = 'middle'
+    ctx.fillText('POS   TEAM      S1       S2       S3      INT', 16, 22)
+    ctx.fillStyle = '#255269'
+    ctx.fillRect(0, 42, w, 2)
+
+    const rowColors = ['#daecef', '#9fe579', '#f6bc4f']
+    const rows = 8
+    const rowH = (h - 46) / rows
+    for (let i = 0; i < rows; i++) {
+      const y = 46 + i * rowH
+      if (i % 2 === 1) {
+        ctx.fillStyle = 'rgba(255,255,255,0.03)'
+        ctx.fillRect(0, y, w, rowH)
+      }
+      const team = TEAMS[i % TEAMS.length]
+      ctx.fillStyle = team.primary
+      ctx.fillRect(6, y + 5, 5, rowH - 10)
+
+      ctx.fillStyle = rowColors[i % rowColors.length]
+      ctx.font = `700 20px monospace`
+      const code = team.name.slice(0, 3).toUpperCase()
+      const s1 = `18.${5 + (i % 4)}${i}`
+      const s2 = `41.${12 + i * 2}`
+      const s3 = `23.${3 + (i % 5)}${(i * 3) % 10}`
+      const gap = i === 0 ? 'LEADER' : `+0.${14 + i * 7}${i}`
+      ctx.fillText(
+        `0${i + 1}    ${code}     ${s1}   ${s2}   ${s3}   ${gap}`,
+        18,
+        y + rowH / 2 + 1,
+      )
+    }
+
+    // Subtle LED scanline grid
+    ctx.fillStyle = 'rgba(0,0,0,0.22)'
+    for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1)
+    for (let x = 0; x < w; x += 4) ctx.fillRect(x, 0, 1, h)
+  })
+}
+
 export function pitBoxTexture() {
   return canvasTexture(
     'env/pitboxTex',

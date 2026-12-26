@@ -416,28 +416,62 @@ export const sceneryPart = {
         }),
     )
 
-    const bands: CityBand[] = [
-      {
-        mode: 'track',
-        kinds: [2, 7, 3, 6, 2, 6, 4],
-        n: 130,
-        r0: 140,
-        r1: 520,
-        s0: 0.85,
-        s1: 1.45,
-        tone: [0.16, 0.34],
-      },
-      {
-        mode: 'ring',
-        kinds: [2, 2, 3, 4, 6, 7],
-        n: 140,
-        r0: 260,
-        r1: 720,
-        s0: 0.9,
-        s1: 1.65,
-        tone: [0.22, 0.38],
-      },
-    ]
+    const isStreet = !!this.circuit.track?.street
+    const bands: CityBand[] = isStreet
+      ? [
+          {
+            mode: 'track',
+            kinds: [6, 8, 8, 6, 8, 0, 8, 6, 1],
+            n: 260,
+            r0: 36,
+            r1: 170,
+            s0: 0.78,
+            s1: 1.28,
+            tone: [0.16, 0.36],
+          },
+          {
+            mode: 'track',
+            kinds: [8, 8, 0, 1, 6, 8, 5, 0],
+            n: 220,
+            r0: 140,
+            r1: 420,
+            s0: 0.9,
+            s1: 1.5,
+            tone: [0.16, 0.34],
+          },
+          {
+            mode: 'ring',
+            kinds: [0, 1, 8, 8, 5, 6, 0],
+            n: 180,
+            r0: 260,
+            r1: 720,
+            s0: 0.95,
+            s1: 1.6,
+            tone: [0.18, 0.36],
+          },
+        ]
+      : [
+          {
+            mode: 'track',
+            kinds: [2, 7, 3, 6, 2, 6, 4],
+            n: 130,
+            r0: 140,
+            r1: 520,
+            s0: 0.85,
+            s1: 1.45,
+            tone: [0.16, 0.34],
+          },
+          {
+            mode: 'ring',
+            kinds: [2, 2, 3, 4, 6, 7],
+            n: 140,
+            r0: 260,
+            r1: 720,
+            s0: 0.9,
+            s1: 1.65,
+            tone: [0.22, 0.38],
+          },
+        ]
     const c = this.circuit
     const nS = c.samples.length
     const { mesh, x, z } = terrain

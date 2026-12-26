@@ -20,7 +20,7 @@ export const ashShrub = createTreeSpecies(models.ashShrub, {
     trunkRadius: 0.13,
     branchCount: 7,
   },
-  leaves: new URL('../tree/assets/ash_leaves.webp', import.meta.url).href,
+  leaves: 'ash',
 }).model
 
 export const aspenShrub = createTreeSpecies(models.aspenShrub, {
@@ -35,7 +35,7 @@ export const aspenShrub = createTreeSpecies(models.aspenShrub, {
     trunkRadius: 0.11,
     branchCount: 10,
   },
-  leaves: new URL('../tree/assets/aspen_leaves.webp', import.meta.url).href,
+  leaves: 'aspen',
 }).model
 
 export const pineShrub = createTreeSpecies(models.pineShrub, {
@@ -51,5 +51,5 @@ export const pineShrub = createTreeSpecies(models.pineShrub, {
     trunkRadius: 0.17,
     branchCount: 13,
   },
-  leaves: new URL('../tree/assets/pine_leaves.webp', import.meta.url).href,
+  leaves: 'pine',
 }).model

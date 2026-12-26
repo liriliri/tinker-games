@@ -29,12 +29,12 @@ const species = {
   oak: createTreeSpecies(models.oakTree, {
     ...bark,
     profile: profiles.oak,
-    leaves: new URL('./assets/oak_leaves.webp', import.meta.url).href,
+    leaves: 'oak',
   }),
   ash: createTreeSpecies(models.ashTree, {
     ...bark,
     profile: profiles.ash,
-    leaves: new URL('./assets/ash_leaves.webp', import.meta.url).href,
+    leaves: 'ash',
   }),
 }
 

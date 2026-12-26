@@ -1,4 +1,7 @@
-import { screenFeedTexture } from '../environment/staticTextures'
+import {
+  screenFeedTexture,
+  timingBoardTexture,
+} from '../environment/staticTextures'
 import { boardOptions } from '../../textures/boardOptions'
 import { spriteMaterial } from 'tinker-share/shaders/environment/spectators'
 import { wavingFlag } from 'tinker-share/shaders/environment/wavingFlag'
@@ -308,10 +311,22 @@ export const standsPart = {
         envMapIntensity: 0.3,
       })
     })
+    const timingMat = assets.material('env/bigscreenTiming', () => {
+      const tex = timingBoardTexture()
+      return new THREE.MeshStandardMaterial({
+        map: tex,
+        emissiveMap: tex,
+        emissive: 0xffffff,
+        emissiveIntensity: 0.52,
+        roughness: 0.38,
+        metalness: 0.0,
+        envMapIntensity: 0.25,
+      })
+    })
     const screenSpots = [this._stands[11], this._stands[24]].filter(Boolean)
     const screenRadius = 7.5 // Covers the frame, panel and support legs in XZ.
     const c = this.circuit
-    for (const st of screenSpots) {
+    for (const [si, st] of screenSpots.entries()) {
       let placed = false
       // Place the big screen across the track facing the grandstand so it
       // never blocks the spectators' sightline from the seating bowl.
@@ -331,7 +346,10 @@ export const standsPart = {
       frame.quaternion.copy(q)
       frame.castShadow = true
       frame.name = 'BigScreen'
-      const panel = new THREE.Mesh(new THREE.PlaneGeometry(12.6, 7.6), panelMat)
+      const panel = new THREE.Mesh(
+        new THREE.PlaneGeometry(12.6, 7.6),
+        si % 2 === 1 ? timingMat : panelMat,
+      )
       panel.position
         .copy(_v)
         .addScaledVector(_v2.copy(st.sm.right).multiplyScalar(st.side), 0.38)

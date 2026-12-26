@@ -56,4 +56,22 @@ export default {
     name: 'Start Gantry',
     tags: [...trackside.tags, 'start light', 'light bar', 'traffic light'],
   },
+  floodlight: {
+    ...trackside,
+    id: 'floodlight',
+    name: 'Floodlight Tower',
+    tags: [...trackside.tags, 'light', 'tower', 'night'],
+  },
+  sponsorBridge: {
+    ...trackside,
+    id: 'sponsor-bridge',
+    name: 'Sponsor Bridge',
+    tags: [...trackside.tags, 'bridge', 'gantry', 'banner'],
+  },
+  recoveryCrane: {
+    ...trackside,
+    id: 'recovery-crane',
+    name: 'Recovery Crane',
+    tags: [...trackside.tags, 'crane', 'marshal', 'recovery'],
+  },
 } satisfies Record<string, ModelInfo>
