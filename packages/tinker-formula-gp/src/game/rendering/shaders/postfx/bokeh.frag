@@ -26,13 +26,14 @@ void main() {
     float t = (float(i) + 0.5) / float(taps);
     float r = sqrt(t);
     float a = float(i) * GA;
-    vec2 o = vec2(cos(a), sin(a)) * r * radius;
+    float dist = r * radius;
+    vec2 o = vec2(cos(a), sin(a)) * dist;
     vec4 s = texture(tDiffuse, vUv + o * uTexel);
     // A sample only contributes if its own CoC reaches this pixel.
     float sr = abs(s.a) * uMaxCoC;
-    float w = clamp((sr - length(o)) * 0.5 + 1.0, 0.0, 1.0);
+    float w = clamp((sr - dist) * 0.5 + 1.0, 0.0, 1.0);
     // Near-field samples always spill forward.
-    w = max(w, s.a < -0.02 ? clamp(sr - length(o) + 1.0, 0.0, 1.0) : 0.0);
+    w = max(w, s.a < -0.02 ? clamp(sr - dist + 1.0, 0.0, 1.0) : 0.0);
     sum += s.rgb * w;
     wsum += w;
   }

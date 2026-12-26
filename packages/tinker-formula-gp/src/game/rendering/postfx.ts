@@ -24,7 +24,7 @@ import {
   QUAD_VERT,
   RESOLVE_FRAG,
   TILE_MAX_FRAG,
-} from './postfxShaders'
+} from './shaders/postfx'
 
 // Halton(2,3), the standard TAA jitter sequence.
 function halton(index: number, base: number): number {

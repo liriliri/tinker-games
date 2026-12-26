@@ -40,10 +40,7 @@ float ign(vec2 p) {
   return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
 }
 
-// Silhouette guard: fit a local plane in inverse depth. Inverse depth is linear
-// in screen space for any plane, so taps compare against the extrapolated centre
-// surface, and the smaller one-sided slope wins at silhouettes.
-// Returns ( 1/z, d(1/z)/dx, d(1/z)/dy ) per pixel.
+// Inverse-depth plane fit: (1/z, d(1/z)/dx, d(1/z)/dy) per pixel.
 vec3 planeFit(vec2 uv, float zC) {
   float iz = 1.0 / max(zC, 1e-3);
   float ixp = 1.0 / max(linearDepth(uv + vec2(uTexel.x, 0.0)), 1e-3) - iz;
@@ -61,9 +58,6 @@ vec3 planeFit(vec2 uv, float zC) {
   );
 }
 
-// Smear ceiling is depth-graded and relative to frame height (full near, scaled
-// by uFarFactor far), so near tarmac can dissolve while the horizon stays
-// readable and the limit is resolution independent.
 float maxPxAt(float z) {
   float k = mix(uNearFactor, uFarFactor, smoothstep(uGradeNear, uGradeFar, z));
   return uMaxPixelsFrac * uResolution.y * k;
@@ -76,8 +70,7 @@ vec2 clampVel(vec2 v, float maxPx) {
   return px / uResolution;
 }
 
-// Pure screen-space zoom, clamped against its own ceiling so the geometry clamp
-// cannot cancel it; magnitude grows with |uv - centre|, so the frame centre stays sharp.
+// Screen-space radial zoom with its own ceiling, graded by depth.
 vec2 radialAt(vec2 uv, float z) {
   vec2 toC = uv - uRadialCentre;
   vec2 r = toC * uRadial * smoothstep(0.05, 0.9, length(toC));
@@ -86,11 +79,9 @@ vec2 radialAt(vec2 uv, float z) {
   return clampVel(r, uRadialMaxFrac * uResolution.y * k);
 }
 
-// Ego subject: near AND locked to the camera. It is derived from the velocity
-// buffer so postfx needs no scene-graph contract, but rotating wheels are not
-// protected because their spin carries real surface velocity.
-float egoAt(vec2 uv, float z) {
-  float px = length(texture(tVelocity, uv).xy * uResolution);
+// Near pixels locked to the camera (ego subject); spinning wheels stay unprotected.
+float egoAt(vec2 vel, float z) {
+  float px = length(vel * uResolution);
   float slow = 1.0 - smoothstep(uEgoVel, uEgoVel * 2.5, px);
   float near = 1.0 - smoothstep(uEgoNear, uEgoNear * 1.8, z);
   return slow * near;
@@ -99,22 +90,21 @@ float egoAt(vec2 uv, float z) {
 void main() {
   vec3 centre = texture(tDiffuse, vUv).rgb;
   float zC = linearDepth(vUv);
+  vec2 velC = texture(tVelocity, vUv).xy;
 
   // Grade by ego rather than gating on it: a hard test leaves a one-texel rim
   // of full-strength smear round the subject.
-  float egoC = egoAt(vUv, zC);
+  float egoC = egoAt(velC, zC);
   if (egoC > 0.995) {
     gl_FragColor = vec4(centre, 1.0);
     return;
   }
   float maxC = maxPxAt(zC) * (1.0 - 0.96 * egoC);
 
-  vec2 rawC = texture(tVelocity, vUv).xy * uScale;
+  vec2 rawC = velC * uScale;
   vec2 rawN = texture(tNeighbour, vUv).xy * uScale;
 
-  // A spinning wheel is not a translating object: rotation maps its circle onto
-  // itself, so the outline must stay hard. Rotation-dominated pixels gather
-  // along their own axis, capped at uSpinMaxPx.
+  // Spinning wheels map onto themselves; cap gather along their own axis.
   float lenC0 = length(rawC * uResolution);
   float lenN0 = length(rawN * uResolution);
   float nearW = 1.0 - smoothstep(uEgoNear, uEgoNear * 1.8, zC);
@@ -145,6 +135,7 @@ void main() {
 
   // Tile motion is only trusted where the pixel is not rotating.
   vec2 vAlt = mix(vn, vc, spin);
+  float lenAlt = length(vAlt * uResolution);
 
   // Per-pixel dither turns the hard steps of an evenly spaced 32-tap gather into
   // grain the temporal filter removes; a per-frame constant would leave ghost lines.
@@ -163,15 +154,17 @@ void main() {
 
   for (int i = 0; i < TAPS; i++) {
     if (i >= taps) break;
-    float t = mix(-1.0, 1.0, (float(i) + jitter + 1.0) * invT);
-    vec2 v = i % 2 == 0 ? vAlt : vc;
+    float t = 2.0 * (float(i) + jitter + 1.0) * invT - 1.0;
+    bool useAlt = i % 2 == 0;
+    vec2 v = useAlt ? vAlt : vc;
+    float vLen = useAlt ? lenAlt : lenC;
     vec2 suv = vUv + v * t * 0.5;
     float zS = linearDepth(suv);
     vec2 vS =
       clampVel(texture(tVelocity, suv).xy * uScale, maxPxAt(zS)) +
       radialAt(suv, zS);
     float lenS = length(vS * uResolution);
-    float dist = abs(t) * 0.5 * length(v * uResolution);
+    float dist = abs(t) * 0.5 * vLen;
 
     // Predicted depth of our own surface at this tap.
     vec2 oPx = (suv - vUv) * uResolution;
@@ -182,9 +175,7 @@ void main() {
     float same = 1.0 - smoothstep(uDepthGuard, uDepthGuard * 2.4, abs(rel));
     float ahead = smoothstep(uDepthGuard * 1.6, uDepthGuard * 4.0, -rel);
 
-    // McGuire 2012: softDepth(a, b) is ~1 when a is closer than b, so weight the
-    // in-front term by the sample's velocity and the behind term by ours; both
-    // are plane-fit gated so only genuine occluders smear onto us.
+    // McGuire 2012 depth-gated gather weights.
     float behind = softDepth(zC, zS) * same;
     float w =
       ahead * coneWeight(dist, lenS) +
@@ -199,9 +190,7 @@ void main() {
   }
   vec3 blurred = sum / max(wsum, 1e-4);
 
-  // Motion blur is a 1-D integral along velocity; the gather leaks across it, so
-  // fold back a low-frequency estimate sampled only along the streak to restore
-  // across-streak detail without softening the streak direction.
+  // Fold back along-streak low-pass to restore across-streak detail.
   vec2 dPx = vc * uResolution;
   float dLen = length(dPx);
   vec2 stepUv = (dLen > 1e-4 ? dPx / dLen : vec2(1.0, 0.0)) * uTexel;

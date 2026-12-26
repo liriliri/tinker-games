@@ -1,65 +1,11 @@
 import * as THREE from 'three'
+import RIBBON_VERT from '../shaders/smokeRibbon.vert?raw'
+import RIBBON_FRAG from '../shaders/smokeRibbon.frag?raw'
 
 const MAX_TRAILS = 16
 const MAX_NODES = 24
 const VERTS_PER_TRAIL = MAX_NODES * 2
 const INDS_PER_TRAIL = (MAX_NODES - 1) * 6
-
-const RIBBON_VERT = /* glsl */ `
-attribute vec2 aInfo; // x = normalised age (0..1), y = intensity (0..1)
-varying vec2 vUv;
-varying float vAge;
-varying float vIntensity;
-varying float vViewZ;
-
-void main() {
-  vUv = uv;
-  vAge = aInfo.x;
-  vIntensity = aInfo.y;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vViewZ = -mv.z;
-  gl_Position = projectionMatrix * mv;
-}
-`
-
-const RIBBON_FRAG = /* glsl */ `
-uniform sampler2D uMap;
-uniform float uTime;
-uniform vec3 uColour;
-uniform vec3 uFogColour;
-uniform float uFogDensity;
-
-varying vec2 vUv;
-varying float vAge;
-varying float vIntensity;
-varying float vViewZ;
-
-void main() {
-  if (vIntensity <= 0.004 || vAge >= 1.0) discard;
-
-  // Soft ribbon edge across width (0..1) and tapered birth/tail along length.
-  float edge = sin(clamp(vUv.y, 0.0, 1.0) * 3.14159265);
-  edge = edge * edge;
-
-  // Sample FBM noise from the smoke atlas (G/B channels) scrolling slightly along the trail.
-  vec2 nUv = vec2(vUv.x * 0.5 + uTime * 0.08, vUv.y * 0.5);
-  vec2 nUv2 = vec2(vUv.x * 0.27 - uTime * 0.04 + 0.5, vUv.y * 0.5 + 0.5);
-  float n1 = texture2D(uMap, fract(nUv)).g;
-  float n2 = texture2D(uMap, fract(nUv2)).b;
-  float noise = mix(n1, n2, 0.45);
-
-  // Noise erosion dissolves the tail organically while keeping the wheel wake solid.
-  float late = smoothstep(0.2, 1.0, vAge);
-  float erode = mix(1.0, smoothstep(late * 0.62, late * 0.62 + 0.36, noise + edge * 0.38), late);
-  float lifeFade = (1.0 - smoothstep(0.25, 1.0, vAge)) * smoothstep(0.0, 0.06, vAge + 0.03);
-  float alpha = edge * erode * lifeFade * vIntensity * 0.72;
-  if (alpha < 0.004) discard;
-
-  float fogF = 1.0 - exp(-vViewZ * vViewZ * uFogDensity * uFogDensity);
-  vec3 col = mix(uColour, uFogColour, fogF * 0.88);
-  gl_FragColor = vec4(col, alpha);
-}
-`
 
 interface TrailNode {
   x: number

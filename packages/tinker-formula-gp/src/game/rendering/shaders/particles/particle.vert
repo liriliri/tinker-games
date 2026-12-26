@@ -32,22 +32,23 @@ void main() {
   vRadius = aSize;
 
   if (aLife >= 1.0) {
-    // parked: never rasterise
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     gl_PointSize = 0.0;
     return;
   }
 
+  // Sprite stays centred on the particle with a one-sided capsule inside it.
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vViewZ = -mv.z;
+  vec4 cH = projectionMatrix * mv;
+  gl_Position = cH;
+
   float lenPx = 0.0;
   vec2 dir = vec2(0.0, 1.0);
 
   #ifdef STRETCH
-  // Streak along apparent motion, not world motion: a shutter smear is the path
-  // traced across the sensor, so velocity is relative to the camera.
   vec3 sVel = aVel - uCamVel * uCamRel;
-  vec4 mvH = modelViewMatrix * vec4(position, 1.0);
   vec4 mvT = modelViewMatrix * vec4(position - sVel * uStretch, 1.0);
-  vec4 cH = projectionMatrix * mvH;
   vec4 cT = projectionMatrix * mvT;
   vec2 d = (cH.xy / max(cH.w, 1e-4) - cT.xy / max(cT.w, 1e-4)) * uHalfRes;
   lenPx = min(length(d), uMaxStreak);
@@ -55,16 +56,7 @@ void main() {
   else lenPx = 0.0;
   #endif
 
-  // Sprite stays centred on the particle's true position with the capsule
-  // one-sided inside it (see FRAG); centring mid-streak pushes a ground-skimming
-  // spark below the tarmac.
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vViewZ = -mv.z;
-  gl_Position = projectionMatrix * mv;
-
   float px = aSize * uPixelScale / max(-mv.z, 0.35);
-  // Screen-size ceiling: a world-space sprite the camera drives into grows without
-  // bound. Fade it out as it approaches the cap, computed before the streak.
   vBig = 1.0;
   if (uMaxPx > 0.0) {
     vBig = clamp((uMaxPx * 1.75 - px) / (uMaxPx * 0.75), 0.0, 1.0);

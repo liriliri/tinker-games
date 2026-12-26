@@ -16,10 +16,9 @@ void main() {
   vec3 k = texture(tDiffuse, vUv + uTexel * vec2(1.0, 1.0)).rgb;
   vec3 l = texture(tDiffuse, vUv + uTexel * vec2(-1.0, -1.0)).rgb;
   vec3 m = texture(tDiffuse, vUv + uTexel * vec2(1.0, -1.0)).rgb;
-  vec3 o = (j + k + l + m) * 0.125;
-  o += (a + b + d + e) * 0.03125;
-  o += (b + c + e + f) * 0.03125;
-  o += (d + e + g + h) * 0.03125;
-  o += (e + f + h + i) * 0.03125;
+  vec3 o =
+    (j + k + l + m + e) * 0.125 +
+    (b + d + f + h) * 0.0625 +
+    (a + c + g + i) * 0.03125;
   gl_FragColor = vec4(o, 1.0);
 }

@@ -4,6 +4,10 @@ import type { OpponentCar } from '../car/opponents'
 import type { WeatherEffect, WeatherEffectContext } from './weather'
 import { RainLights } from './rainLights'
 import { BodySplashes } from './bodySplashes'
+import rainStreaksVert from './shaders/rainStreaks.vert?raw'
+import rainStreaksFrag from './shaders/rainStreaks.frag?raw'
+import tyreSprayVert from './shaders/tyreSpray.vert?raw'
+import tyreSprayFrag from './shaders/tyreSpray.frag?raw'
 
 const RAIN_NEAR_COUNT = 2400
 const RAIN_FAR_COUNT = 16800
@@ -128,94 +132,14 @@ function buildRainStreaks() {
 
   const mat = new THREE.ShaderMaterial({
     name: 'WeatherRainStreaks',
+    defines: { RAIN_NEAR_COUNT },
     uniforms,
     transparent: true,
     depthTest: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    vertexShader: /* glsl */ `
-      attribute vec4 aSeed;
-      uniform vec3 uCentre;
-      uniform vec3 uDrift;
-      uniform vec3 uWind;
-      uniform vec3 uEyeSpeed;
-      uniform vec2 uPixel;
-      uniform float uGroundY;
-      uniform float uDensity;
-      varying vec4 vTaper;
-
-      void main() {
-        bool nearLayer = gl_InstanceID < ${RAIN_NEAR_COUNT};
-        vec3 span = nearLayer ? vec3(4.3, 3.67, 4.55) : vec3(28.0, 22.0, 28.0);
-        vec3 mid = nearLayer ? mix(cameraPosition, uCentre, 0.19) : uCentre;
-        float mass = aSeed.w * aSeed.w;
-        float terminal = 5.65 + 3.86 * aSeed.w;
-        vec3 carry = vec3(uDrift.x, uDrift.y * terminal, uDrift.z);
-        vec3 local = fract(aSeed.xyz + (carry - mid) / span + 0.5) - 0.5;
-        vec3 world = mid + span * local;
-        vec3 eye = (viewMatrix * vec4(world, 1.0)).xyz;
-        float depth = -eye.z;
-        float dist = length(eye);
-        float farFade = 1.0 - smoothstep(0.407, 0.5, max(max(abs(local.x), abs(local.z)), abs(local.y)));
-        float heightAboveGround = world.y - uGroundY;
-
-        float speed = length(uEyeSpeed);
-        float rush = clamp(speed / 65.0, 0.0, 1.0);
-        float nearZ = mix(0.26, 1.66 + aSeed.z * 0.65, rush);
-        if (depth < 0.12 || heightAboveGround < -0.1 || dist < nearZ || dist > 26.0 || farFade < 0.001) {
-          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-          vTaper = vec4(0.0);
-          return;
-        }
-
-        vec3 fall = mat3(viewMatrix) * vec3(uWind.x, -terminal, uWind.z);
-        vec3 sweep = mat3(viewMatrix) * uEyeSpeed;
-        float farFocus = smoothstep(2.2, 8.8, depth);
-        float shutter = mix(0.006 + 0.0105 * mass, (0.0055 + 0.0108 * mass) * (0.76 + 0.38 * farFocus), rush);
-        float sweepLimit = terminal * mix(1.08, 0.5, farFocus);
-        float tracking = sweepLimit * inversesqrt(sweepLimit * sweepLimit + dot(sweep, sweep));
-        vec3 travel = (fall - sweep * mix(1.0, tracking, smoothstep(0.0, 0.24, rush))) * shutter;
-
-        // Energy-conserving angular shutter limit (matches f1-rain-race car-material.js).
-        vec2 arc = (travel.xy + eye.xy * (travel.z / depth)) / depth;
-        float arcLimit = 0.010 + 0.014 * mass + 0.004 * (1.0 - smoothstep(2.6, 7.8, depth));
-        float response = inversesqrt(1.0 + dot(arc, arc) / (arcLimit * arcLimit));
-        travel *= response;
-
-        vec4 a = projectionMatrix * vec4(eye - 0.5 * travel, 1.0);
-        vec4 b = projectionMatrix * vec4(eye + 0.5 * travel, 1.0);
-        vec2 dir = (b.xy / max(0.12, b.w) - a.xy / max(0.12, a.w)) * uPixel;
-        vec2 edge = vec2(-dir.y, dir.x) * inversesqrt(0.0001 + dot(dir, dir));
-
-        // Optical sub-pixel footprint with energy conservation so drops stay delicate and filmic.
-        float focal = projectionMatrix[1][1] * uPixel.y * 0.5;
-        float radius = clamp(focal * (0.00028 + 0.00053 * mass) / max(0.9, depth), 0.11, 2.0);
-        float halfW = max(1.05, 0.88 + radius);
-        vec4 clip = mix(a, b, 0.5 + position.y);
-        clip.xy += (position.x * 2.0) * 2.0 * halfW * edge * clip.w / uPixel;
-
-        float shine = fract(aSeed.z * 507.37);
-        float scatter = (0.46 + 0.54 * mass) * (0.39 + 0.61 * shine);
-        float volume = (1.0 - smoothstep(12.0, 26.0, dist)) * smoothstep(nearZ, nearZ + 1.4, dist);
-        float groundFade = smoothstep(-0.1, 0.18, heightAboveGround);
-        float energy = (nearLayer ? 0.85 : 1.0) * uDensity * scatter * volume * (0.32 + radius) / halfW;
-        energy *= mix(1.0, (0.79 + 0.21 * response) * (1.04 + 0.43 * farFocus), rush);
-        vTaper = vec4(position.xy * 2.0, energy * groundFade * farFade, shine);
-        gl_Position = vTaper.z < 0.0006 ? vec4(2.0, 2.0, 2.0, 1.0) : clip;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      varying vec4 vTaper;
-
-      void main() {
-        float side = 1.0 - smoothstep(0.025, 1.0, abs(vTaper.x));
-        float lengthwise = (1.0 - smoothstep(0.54, 1.0, abs(vTaper.y))) * (0.78 + 0.19 * vTaper.y);
-        float alpha = min(0.48, 1.85 * vTaper.z * side * lengthwise);
-        if (alpha < 0.002) discard;
-        vec3 hue = mix(vec3(0.47, 0.55, 0.65), vec3(0.86, 0.90, 0.92), vTaper.w);
-        gl_FragColor = vec4(hue, alpha);
-      }
-    `,
+    vertexShader: rainStreaksVert,
+    fragmentShader: rainStreaksFrag,
   })
 
   const mesh = new THREE.Mesh(geo, mat)
@@ -255,78 +179,8 @@ function buildSprayPlumes() {
     transparent: true,
     depthTest: true,
     depthWrite: false,
-    vertexShader: /* glsl */ `
-      uniform float uTime;
-      attribute vec4 aOrigin;
-      attribute vec4 aDrift;
-      attribute vec4 aShape;
-      varying vec2 vLocalUV;
-      varying vec2 vNoiseUV;
-      varying vec3 vCloud;
-
-      void main() {
-        float elapsed = uTime - aOrigin.w;
-        if (elapsed < 0.0 || elapsed >= aDrift.w || aShape.z < 0.001) {
-          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-          vCloud = vec3(0.0);
-          return;
-        }
-        float a = clamp(elapsed / max(aDrift.w, 0.001), 0.0, 1.0);
-        float seed = aShape.w;
-        float advect = elapsed / (1.0 + elapsed * 2.4);
-        vec3 center = aOrigin.xyz + aDrift.xyz * advect;
-        center.y -= elapsed * elapsed * 0.55;
-        float spread = elapsed * (1.25 + 0.9 * advect);
-        vec2 radii = aShape.xy + vec2(spread, spread * 0.62);
-
-        vec4 mv = modelViewMatrix * vec4(center, 1.0);
-        float z = -mv.z;
-        if (z < 0.25) {
-          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-          vCloud = vec3(0.0);
-          return;
-        }
-
-        float nearFade = smoothstep(0.6, 2.2 + radii.x * 0.5, z);
-        float farFade = 1.0 - smoothstep(75.0, 185.0, z);
-        float alpha = aShape.z * nearFade * farFade * pow(max(0.0, 1.0 - a), 1.55) / (1.0 + spread * 0.85);
-        if (alpha < 0.002) {
-          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-          vCloud = vec3(0.0);
-          return;
-        }
-
-        vec2 p = position.xy;
-        mv.xy += p * radii;
-        gl_Position = projectionMatrix * mv;
-
-        float rot = seed * 28.0 + a * (mod(seed * 100.0, 2.0) > 1.0 ? 1.4 : -1.4);
-        float c = cos(rot);
-        float s = sin(rot);
-        vec2 w = mat2(c, s, -s, c) * p;
-        vLocalUV = p;
-        vNoiseUV = w * 0.34 + vec2(seed * 17.0, seed * 7.0) + vec2(0.04, 0.08) * a;
-        vCloud = vec3(alpha, seed, a);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D uFilm;
-      varying vec2 vLocalUV;
-      varying vec2 vNoiseUV;
-      varying vec3 vCloud;
-
-      void main() {
-        float radial = max(0.0, 1.0 - dot(vLocalUV, vLocalUV));
-        if (radial <= 0.0 || vCloud.x < 0.002) discard;
-        vec3 n = texture2D(uFilm, vNoiseUV).rgb;
-        float lobe = texture2D(uFilm, vNoiseUV * 1.65 + vec2(0.22, 0.51)).r;
-        float density = 0.25 + 0.95 * n.r + 0.22 * n.g + 0.32 * lobe;
-        float weight = min(0.32, vCloud.x * radial * radial * density * 0.72);
-        if (weight < 0.003) discard;
-        vec3 base = vec3(0.14, 0.17, 0.20) * (0.76 + 0.24 * n.r + 0.11 * vLocalUV.y + 0.095 * lobe);
-        gl_FragColor = vec4(base, weight);
-      }
-    `,
+    vertexShader: tyreSprayVert,
+    fragmentShader: tyreSprayFrag,
   })
 
   const mesh = new THREE.Mesh(geo, mat)

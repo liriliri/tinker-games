@@ -106,8 +106,8 @@ void main() {
       vec2 bend = (fine.xy * 0.006 + runoff.xy * 0.016) / vec2(uAspect, 1.0);
       vec3 refracted = texture(tDiffuse, clamp(vUv - bend, 0.0, 1.0)).rgb;
       // The sky catches the lower edge of each bead.
-      float rim = clamp(length(fine.xy + runoff.xy), 0.0, 1.0);
       vec2 slope = fine.xy + runoff.xy;
+      float rim = clamp(length(slope), 0.0, 1.0);
       float glint = max(0.0, 1.0 - length(slope - vec2(-0.23, 0.42)) * 2.8);
       refracted *= 0.79 + rim * 0.2;
       float edge = smoothstep(0.32, 0.78, rim) * max(0.0, -slope.y);

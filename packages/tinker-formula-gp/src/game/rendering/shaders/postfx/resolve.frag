@@ -25,9 +25,7 @@ vec3 viewPos(vec2 uv, float z) {
   return vec3((uv * 2.0 - 1.0) * uProjXY * z, -z);
 }
 
-// Sky is excluded from the G-buffer and clears velocity to 0, which would pin
-// clouds to a yawing camera. Project a point at infinity 100 km along the view
-// ray with the previous view-projection so only camera rotation contributes.
+// Project a far point with previous VP so camera rotation moves the sky.
 vec2 skyVelocity(vec2 uv) {
   vec4 h = uInvViewProj * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
   vec3 dir = normalize(h.xyz / h.w - uCamPos);
@@ -35,9 +33,7 @@ vec2 skyVelocity(vec2 uv) {
   return (uv * 2.0 - 1.0 - p.xy / max(abs(p.w), 1e-6) * sign(p.w)) * 0.5;
 }
 
-// Contact occlusion: 8-tap Alchemy AO (McGuire 2011) at ~0.3 m, the scale of the
-// 50-70 mm F1 floor gap that broad GTAO averages away. It runs in the resolve
-// before near-field smear so the shadow smears with the road instead of being erased.
+// 8-tap Alchemy AO (McGuire 2011) at ~0.3 m for the floor gap that broad GTAO misses.
 float contactAO(vec2 uv, float zC, float dither) {
   float R = uContactRadius;
   float radPx = R / (max(zC, 0.2) * max(uProjXY.y, 1e-4)) * 0.5 / uTexel.y;
@@ -76,10 +72,7 @@ vec3 untm(vec3 c) {
   return c / max(1.0 - luma(c), 1e-4);
 }
 
-// History uses a 5-tap Catmull-Rom kernel, not bilinear: bilinear low-passes the
-// accumulator every frame and softens the subject, while Catmull-Rom's sharpening
-// lobe cancels that without ringing. Normalise by the weight sum or the dropped
-// corner taps darken history into a vignette-shaped luma sag.
+// 5-tap Catmull-Rom history fetch, normalised to avoid darkening edges.
 vec3 sampleHistory(vec2 uv) {
   vec2 texSize = 1.0 / uTexel;
   vec2 sp = uv * texSize;
@@ -111,19 +104,18 @@ vec3 sampleHistory(vec2 uv) {
 void main() {
   vec3 c = texture(tCurrent, vUv).rgb;
 
-  // Fold AO into the neighbourhood too, not just the centre: variance clip bounds
-  // built without AO make occluded pixels look rejected and stop TAA accumulating AO.
+  // Fold AO into the neighbourhood too so variance clipping accumulates AO.
   float aoT = 1.0;
   #ifdef USE_AO
   aoT = texture(tAO, vUv).r;
   #endif
+  float rawC = rawDepth(vUv);
   #ifdef USE_CONTACT
-  float zAO = linearDepth(vUv);
+  float zAO = rawToLinearDepth(rawC);
   if (zAO < uContactFar) aoT = min(aoT, contactAO(vUv, zAO, uDither));
   #endif
 
-  // AO only bounds incoming ambient light, so never deepen an already-black
-  // pixel; otherwise sunlit wing and diffuser collapse into one form-free slab.
+  // Suppress AO on deep shadows to preserve form.
   float aoMul = mix(
     1.0,
     aoT,
@@ -136,10 +128,9 @@ void main() {
     return;
   }
 
-  // Velocity dilation: take the closest fragment's motion in a cross so
-  // silhouettes drag their own velocity rather than the background's.
+  // Cross dilation picks the closest sample's motion for clean silhouettes.
   vec2 vel = texture(tVelocity, vUv).xy;
-  float dBest = rawDepth(vUv);
+  float dBest = rawC;
   vec2 off[4];
   off[0] = vec2(-uTexel.x, -uTexel.y);
   off[1] = vec2(uTexel.x, -uTexel.y);
@@ -163,15 +154,20 @@ void main() {
     return;
   }
 
+  vec3 cur = tm(c);
   vec3 m1 = vec3(0.0),
     m2 = vec3(0.0);
   vec3 nmin = vec3(1e9),
     nmax = vec3(-1e9);
   for (int y = -1; y <= 1; y++) {
     for (int x = -1; x <= 1; x++) {
-      vec3 s = tm(
-        texture(tCurrent, vUv + vec2(float(x), float(y)) * uTexel).rgb * aoMul
-      );
+      vec3 s =
+        x == 0 && y == 0
+          ? cur
+          : tm(
+            texture(tCurrent, vUv + vec2(float(x), float(y)) * uTexel).rgb *
+              aoMul
+          );
       m1 += s;
       m2 += s * s;
       nmin = min(nmin, s);
@@ -187,7 +183,6 @@ void main() {
   vec3 clipped = clamp(hist, lo, hi);
   float rejected = length(hist - clipped);
 
-  vec3 cur = tm(c);
   // Fast movers keep less history; a rejected sample keeps almost none.
   float speed = length(vel / uTexel);
   float blend = uBlend * (1.0 - clamp(speed * 0.008, 0.0, 0.55));

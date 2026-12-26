@@ -22,8 +22,8 @@ import type {
 } from './particleTypes'
 import { Pool } from './particlePool'
 import type { VehicleSurface } from '../../car/vehicle'
-import glowVert from './particleShaders/glow.vert?raw'
-import glowFrag from './particleShaders/glow.frag?raw'
+import glowVert from '../shaders/particles/glow.vert?raw'
+import glowFrag from '../shaders/particles/glow.frag?raw'
 
 // -- Spark glow --
 

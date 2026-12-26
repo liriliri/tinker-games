@@ -34,6 +34,7 @@ varying float vLenPx;
 varying vec2 vDir;
 varying float vAlpha;
 varying float vBig;
+/*__LUMA_GLSL__*/
 
 float viewDepth(float d) {
   // Perspective depth to view-space depth in metres, positive in front of the eye.
@@ -58,8 +59,7 @@ void main() {
   vec2 p = q * vSizePx;
   float along = dot(p, vDir);
   float across = dot(p, vec2(-vDir.y, vDir.x));
-  // One-sided capsule: the head sits at the sprite centre (the particle's true
-  // world position) and the tail runs back along -vDir (tail -> head).
+  // Head at sprite centre, tail back along -vDir.
   float L = vLenPx;
   float t = clamp(along, -L, 0.0);
   float dist = length(vec2(along - t, across));
@@ -75,8 +75,10 @@ void main() {
   // Colour depends on radius as well as age: adding orange at the centre of an
   // already orange ember flattens it into one band.
   hotMask = pow(core, 3.5) * head;
-  albedo = vec3(1.0) + vec3(0.35) * pow(core, 8.0) * head;
-  nz = sqrt(max(0.0, 1.0 - min(1.0, core)));
+  float c2 = core * core;
+  float c4 = c2 * c2;
+  albedo = vec3(1.0) + vec3(0.35) * (c4 * c4) * head;
+  nz = sqrt(max(0.0, 1.0 - core));
   #else
   float ang = vSeed * 6.2831853 + uSpin * vLife * (vSeed - 0.5) * 5.0;
   float ca = cos(ang),
@@ -144,11 +146,8 @@ void main() {
   #endif
 
   #ifdef EMBER
-  // Titanium burns white-hot then cools through orange to deep red; the exponent
-  // holds a chip white-hot for the first ~15% of its life.
+  // Titanium cools from white-hot through orange to red.
   float k = pow(vLife, 0.9 * (0.72 + vSeed * 0.62));
-  // Titanium, not magnesium: the birth colour is 7:1 red:blue and 5.4x the bloom
-  // threshold, so an additive skid stacks toward white ribbons.
   vec3 hot = vec3(9.0, 4.6, 1.3);
   vec3 mid = vec3(4.4, 1.35, 0.2);
   vec3 cool = vec3(1.5, 0.22, 0.03);
@@ -156,10 +155,8 @@ void main() {
     k < 0.45
       ? mix(hot, mid, k / 0.45)
       : mix(mid, cool, (k - 0.45) / 0.55);
-  // Titanium leaves the plank at ~3000 K: the filament is nearly white and the
-  // orange is the cooler shell plus lens glow.
   float chill = 1.0 - smoothstep(0.06, 0.42, vLife);
-  float lum = dot(body, vec3(0.2126, 0.7152, 0.0722));
+  float lum = luma(body);
   vec3 whiteHot = mix(body, vec3(lum), 0.86) * 2.5;
   albedo *= mix(body, whiteHot, hotMask * chill);
   #endif
@@ -175,8 +172,6 @@ void main() {
   float amp = alpha * vAlpha * (1.0 - abs(vLife * 2.0 - 1.0));
   vec2 suv = clamp(gl_FragCoord.xy / uRes + sub * uRefract * amp, 0.002, 0.998);
   vec3 bg = texture2D(uScene, suv).rgb;
-  // vAlpha is the composite weight, not just offset amplitude; compositing at
-  // the swirl mask's own alpha would replace the background with a shifted copy.
   gl_FragColor = vec4(bg * vColour, alpha * fade * uOpacity * vAlpha);
   return;
   #endif

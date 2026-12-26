@@ -2,6 +2,9 @@ import * as THREE from 'three'
 import type { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
 import { mountainRing } from 'tinker-share/shaders/environment/mountainRing'
 import type { WeatherId } from './weather'
+import mountainPanoramaBakeVert from './shaders/mountainPanoramaBake.vert?raw'
+import panoramaDisplayVert from './shaders/panoramaDisplay.vert?raw'
+import mountainPanoramaDisplayFrag from './shaders/mountainPanoramaDisplay.frag?raw'
 
 const PANO_WIDTH = 8192
 const PANO_HEIGHT = 512
@@ -61,22 +64,15 @@ export class MountainPanorama {
     const bakeMat = new THREE.ShaderMaterial({
       name: 'MountainPanoramaBake',
       uniforms: this.uniforms,
+      defines: {
+        MIN_Y: MIN_Y.toFixed(2),
+        MAX_Y: MAX_Y.toFixed(2),
+      },
       depthTest: false,
       depthWrite: false,
       transparent: true,
       toneMapped: false,
-      vertexShader: /* glsl */ `
-        varying vec3 vDir;
-        void main() {
-          vec2 uv = position.xy * 0.5 + 0.5;
-          float az = (uv.x - 0.5) * 6.28318530718;
-          float y = mix(${MIN_Y.toFixed(2)}, ${MAX_Y.toFixed(2)}, uv.y);
-          float r = sqrt(max(0.0, 1.0 - y * y));
-          // Keep interpolated azimuth independent of elevation.
-          vDir = vec3(sin(az), y / r, -cos(az));
-          gl_Position = vec4(position.xy, 0.0, 1.0);
-        }
-      `,
+      vertexShader: mountainPanoramaBakeVert,
       fragmentShader: mountainRing.fragmentShader,
     })
     this.bakeMesh = new THREE.Mesh(bakeGeo, bakeMat)
@@ -89,42 +85,19 @@ export class MountainPanorama {
       uniforms: {
         uPano: { value: this.target.texture },
       },
+      defines: {
+        MIN_Y: MIN_Y.toFixed(2),
+        MAX_Y: MAX_Y.toFixed(2),
+        RANGE_Y: (MAX_Y - MIN_Y).toFixed(2),
+      },
       side: THREE.BackSide,
       transparent: true,
       depthWrite: false,
       depthTest: true,
       fog: false,
       toneMapped: true,
-      vertexShader: /* glsl */ `
-        varying vec3 vDir;
-        void main() {
-          vDir = position;
-          vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
-          gl_Position = p.xyww;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        varying vec3 vDir;
-        uniform sampler2D uPano;
-        void main() {
-          vec3 dir = normalize(vDir);
-          float az = atan(dir.x, -dir.z);
-          float u = fract(az / 6.28318530718 + 0.5);
-          float v = (dir.y - (${MIN_Y.toFixed(2)})) / (${(MAX_Y - MIN_Y).toFixed(2)});
-          // Compute derivatives in uniform control flow before any discard (GLSL requirement),
-          // and wrap horizontal gradients so the 360° seam stays invisible.
-          vec2 uv = vec2(u, v);
-          vec2 dx = dFdx(uv);
-          vec2 dy = dFdy(uv);
-          dx.x = fract(dx.x + 0.5) - 0.5;
-          dy.x = fract(dy.x + 0.5) - 0.5;
-          if (dir.y > ${MAX_Y.toFixed(2)} || dir.y < ${MIN_Y.toFixed(2)}) discard;
-          vec4 tex = textureGrad(uPano, uv, dx, dy);
-          if (tex.a < 0.01) discard;
-          float edge = smoothstep(0.08, 0.88, tex.a);
-          gl_FragColor = vec4(tex.rgb / max(tex.a, 0.05), edge);
-        }
-      `,
+      vertexShader: panoramaDisplayVert,
+      fragmentShader: mountainPanoramaDisplayFrag,
     })
     this.mesh = new THREE.Mesh(displayGeo, displayMat)
     this.mesh.name = 'MountainPanorama'

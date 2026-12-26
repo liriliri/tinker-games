@@ -74,13 +74,12 @@ vec3 lensFlare(vec2 uv, float vis) {
 }
 
 void main() {
-  // Exposure is applied exactly once here to scene-referred linear radiance;
-  // the bloom prefilter already applied the same scalar, so bloom is added in
-  // exposed space and must not be multiplied again.
+  // Exposure is applied once here (matching bloom prefilter).
   vec3 col = sampleScene(vUv) * uExposure;
 
   float redEmission = smoothstep(0.55, 1.95, col.r - 5.0 * max(col.g, col.b));
-  vec3 bloom = texture(tBloom, warp(vUv, uDistortion)).rgb;
+  vec2 warpedUv = warp(vUv, uDistortion);
+  vec3 bloom = texture(tBloom, warpedUv).rgb;
   vec3 dirt = texture(tDirt, vUv).rgb;
   col += bloom * uBloom * (1.0 + dirt * uDirt * 6.0);
 
@@ -104,13 +103,11 @@ void main() {
 
   // Scene-referred grade (ASC CDL).
   col = pow(max(col * uSlope + uOffset, vec3(0.0)), uPower);
-  // Gentle highlight desaturation before tone mapping keeps sunlit carbon and
-  // white paint from clipping flat.
+  // Highlight desaturation before tone mapping.
   float l = luma(col);
   col = mix(col, vec3(l), clamp((l - 1.0) * uHighlightRolloff, 0.0, 0.6));
 
-  // The only tone map: renderer.toneMapping is NoToneMapping so exposed
-  // scene-referred linear values are mapped exactly here.
+  // Only tone map in the pipeline (renderer.toneMapping is NoToneMapping).
   col = acesFitted(col);
 
   // Display-referred grade.
@@ -131,15 +128,14 @@ void main() {
   srgb = mix(vec3(gLum), srgb, uSaturation);
 
   if (uRainGrade) {
-    float metres = linearDepth(warp(vUv, uDistortion));
+    float metres = linearDepth(warpedUv);
     float outside = smoothstep(0.8, 3.5, metres);
     float mist = 1.0 - exp(-0.016 * max(metres - 1.0, 0.0));
     mist = mix(mist, 1.0, 0.24 * outside);
     float lamp = smoothstep(0.83, 1.0, gLum);
     float horizon = smoothstep(0.49, 0.98, vUv.y);
     vec3 haze = mix(vec3(0.22, 0.265, 0.35), vec3(0.11, 0.15, 0.21), horizon);
-    // The sky dome leaves depth at the far plane. Reveal the cloud shading
-    // above the horizon while keeping distant scenery in the rain.
+    // Reveal sky clouds above the horizon while keeping scenery in the mist.
     float sky = smoothstep(0.85 * uFar, uFar, metres);
     float cloudDetail = sky * smoothstep(0.59, 0.9, vUv.y);
     // Keep luminous instruments and floodlights legible through the spray.

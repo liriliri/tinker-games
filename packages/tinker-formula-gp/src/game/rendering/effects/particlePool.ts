@@ -1,7 +1,7 @@
 /** The particle pool: one draw call for every live particle. */
 import * as THREE from 'three'
 import type { ParticleSpawnOptions, PoolOptions } from './particleTypes'
-import { FRAG, VERT } from './particleShaders'
+import { FRAG, VERT } from '../shaders/particles'
 
 const SORT_BUCKETS = 512
 const SORT_RANGE = 260 // Metres; farther particles share the far bucket.
