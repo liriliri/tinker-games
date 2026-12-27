@@ -271,6 +271,7 @@ export class PostFX {
   compositeMat!: THREE.ShaderMaterial
   finishMat!: THREE.ShaderMaterial
   rainGrade = false
+  overcastGrade = false
   _enabled!: Record<PostFXEnableKey, boolean>
   _aoSamples?: number
   _aoRadius?: number
@@ -453,6 +454,7 @@ export class PostFX {
       magFilter: THREE.LinearFilter,
       depthBuffer: true,
       stencilBuffer: false,
+      depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType),
     })
 
     this.hdrA = this._hdrTarget(w, h)
@@ -675,7 +677,8 @@ export class PostFX {
       tDiffuse: { value: null },
       tBloom: { value: this.bloomRT[0].texture },
       tDirt: { value: this.dirt },
-      tDepth: { value: this.depthTexture },
+      // Sample depth from the same pass as the color being graded.
+      tDepth: { value: this.sceneRT.depthTexture },
       uLut: { value: this.lut },
       uNear: { value: 0.25 },
       uFar: { value: 6000 },
@@ -691,6 +694,7 @@ export class PostFX {
       uLutMix: { value: 1 },
       uSaturation: { value: 1 },
       uRainGrade: { value: false },
+      uOvercastGrade: { value: false },
       uSlope: { value: new THREE.Vector3(1, 1, 1) },
       uOffset: { value: new THREE.Vector3(0, 0, 0) },
       uPower: { value: new THREE.Vector3(1, 1, 1) },
@@ -867,7 +871,6 @@ export class PostFX {
 
     const f = this.finishMat.uniforms
     f.uSharpen.value = s.sharpen
-    f.uVignette.value = this._enabled.look ? s.vignette : 0
     f.uGrain.value = this._enabled.look ? s.grain : 0
     f.uAspect.value = w / h
 
@@ -1309,6 +1312,7 @@ export class PostFX {
     this.compositeMat.uniforms.uExposure.value = exposure
     this.compositeMat.uniforms.uSaturation.value = s.saturation
     this.compositeMat.uniforms.uRainGrade.value = this.rainGrade
+    this.compositeMat.uniforms.uOvercastGrade.value = this.overcastGrade
     this.compositeMat.uniforms.uBloom.value =
       s.bloom.enabled && this._enabled.bloom ? this._bloomGain() : 0
     this._blit(this.compositeMat, this.ldrA)
@@ -1327,6 +1331,9 @@ export class PostFX {
       ldr = this.ldrB
     }
     this.finishMat.uniforms.tDiffuse.value = ldr.texture
+    this.finishMat.uniforms.uVignette.value = this._enabled.look
+      ? s.vignette * (this.rainGrade ? 0.45 : 1)
+      : 0
     this.finishMat.uniforms.uTime.value = this.time
     this.finishMat.uniforms.uGrainScale.value = THREE.MathUtils.clamp(
       0.85 / Math.max(r.toneMappingExposure * s.exposureTrim, 0.05),

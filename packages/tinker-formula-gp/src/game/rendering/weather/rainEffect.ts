@@ -473,11 +473,11 @@ export class RainEffect implements WeatherEffect {
     }
 
     const rCam = this.reflCamera
-    rCam.fov = cam.fov
-    rCam.aspect = cam.aspect
+    // Match the main camera's lens, including zoom and projection offsets.
     rCam.near = cam.near
     rCam.far = cam.far
-    rCam.updateProjectionMatrix()
+    rCam.projectionMatrix.copy(cam.projectionMatrix)
+    rCam.projectionMatrixInverse.copy(cam.projectionMatrixInverse)
 
     rCam.position.set(
       cam.position.x,

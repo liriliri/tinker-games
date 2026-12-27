@@ -198,6 +198,7 @@ export class Engine {
   _fogH: number | undefined
   /** The resize listener, so `dispose()` can remove it. */
   _onResize: () => void
+  private resizeObserver?: ResizeObserver
   _raf: number | null
 
   constructor(
@@ -256,7 +257,7 @@ export class Engine {
       alpha: false,
     })
     this.renderer.setPixelRatio(this.renderRatio(width, height))
-    this.renderer.setSize(width, height)
+    this.renderer.setSize(width, height, false)
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     // Tone mapping belongs to PostFX: three only applies `renderer.toneMapping` when drawing to the canvas, so ACESFilmic here double-maps anything drawn straight to screen. `toneMappingExposure` remains the shared scalar lighting.js meters into.
     this.renderer.toneMapping = THREE.NoToneMapping
@@ -448,6 +449,7 @@ export class Engine {
       quality: this.quality,
     })
     this.postfx.rainGrade = this.weather.isWet
+    this.postfx.overcastGrade = this.weather.id === 'overcast'
     // FX hook: soft-particle depth fade reads the GTAO G-buffer; heat haze needs the renderer to blit the framebuffer.
     this.particles.attachRenderer(this.renderer, this.camera, this.postfx)
     await this.ui.loadingStep('loadingSession')
@@ -534,6 +536,8 @@ export class Engine {
 
   _bindEvents(): void {
     window.addEventListener('resize', this._onResize)
+    this.resizeObserver = new ResizeObserver(this._onResize)
+    this.resizeObserver.observe(this.container)
 
     this.input.on('camera', () => {
       if (this.frozen) return
@@ -602,7 +606,10 @@ export class Engine {
       aerialBrightness: this.lighting.aerialBrightness,
     })
     if (this.particles) this.particles.wet = this.weather.isWet
-    if (this.postfx) this.postfx.rainGrade = this.weather.isWet
+    if (this.postfx) {
+      this.postfx.rainGrade = this.weather.isWet
+      this.postfx.overcastGrade = this.weather.id === 'overcast'
+    }
     this.postfx?.resetHistory()
   }
 
@@ -627,7 +634,7 @@ export class Engine {
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     this.renderer.setPixelRatio(this.renderRatio(w, h))
-    this.renderer.setSize(w, h)
+    this.renderer.setSize(w, h, false)
     this.postfx.setSize(w, h)
     this.particles.setViewport(h, this.camera.fov)
     this.hud.resize(w, h, Math.min(window.devicePixelRatio || 1, 2))
@@ -1133,6 +1140,7 @@ export class Engine {
     this.carCubeRT?.dispose()
     this.rig.dispose()
     window.removeEventListener('resize', this._onResize)
+    this.resizeObserver?.disconnect()
     this.input.dispose()
     this.hud.dispose()
     if (!opts?.keepUI) this.ui.destroy()

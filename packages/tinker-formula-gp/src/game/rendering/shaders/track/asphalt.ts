@@ -30,6 +30,7 @@ vec3 apexNrmTexel = vec3( 0.5, 0.5, 1.0 );
 float apexRough = 1.0;
 float apexAO = 1.0;
 float apexPuddle = 0.0;
+float apexSplash = 0.0;
 
 float apexHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 vec2 apexHash2( vec2 p ) {
@@ -48,25 +49,25 @@ float apexFbm( vec2 p ) {
        + apexNoise( p * 4.73 + 11.3 ) * 0.17;
 }
 
-vec2 apexRainRipples( vec2 p, float t ) {
+// One strike per world-space cell. Keep the expanding front inside the cell
+// so each pixel only needs to evaluate one drop, even outside puddles.
+vec2 apexRainRipples( vec2 p, float t, float strength ) {
   vec2 cell = floor( p );
-  vec2 local = fract( p );
-  vec2 grad = vec2( 0.0 );
-  for ( int y = -1; y <= 1; y ++ ) {
-    for ( int x = -1; x <= 1; x ++ ) {
-      vec2 nb = cell + vec2( float( x ), float( y ) );
-      vec2 h = apexHash2( nb );
-      float phase = fract( t * ( 0.9 + 0.65 * h.x ) + h.y * 7.3 );
-      vec2 center = vec2( float( x ), float( y ) ) + 0.2 + 0.6 * apexHash2( nb + 19.7 );
-      vec2 d = local - center;
-      float r = length( d );
-      float ring = phase * 0.42;
-      float w = ( r - ring ) * 40.0;
-      float env = exp( -w * w ) * ( 1.0 - phase ) * smoothstep( 0.0, 0.05, phase );
-      grad += ( d / max( r, 0.001 ) ) * ( -w * env );
-    }
-  }
-  return grad;
+  vec2 seed = apexHash2( cell );
+  float cycle = t * ( 0.95 + seed.x * 0.85 ) + seed.y;
+  float age = fract( cycle ) * 2.0;
+  if ( age >= 1.0 ) return vec2( 0.0 );
+
+  vec2 center = 0.24 + 0.52 * apexHash2( cell + floor( cycle ) * 19.7 + 7.1 );
+  vec2 d = fract( p ) - center;
+  float r = length( d );
+  float w = ( r - 0.18 * age ) * 34.0;
+  float fade = 1.0 - age;
+  float crest = exp( -w * w ) * fade * fade;
+  float impact = ( 1.0 - smoothstep( 0.0, 0.075, r ) )
+               * ( 1.0 - smoothstep( 0.0, 0.23, age ) );
+  apexSplash = strength * ( 0.42 * impact + 0.16 * crest );
+  return d / max( r, 0.001 ) * ( -w * crest * strength );
 }
 
 // Hex stochastic tiling: three triangular-lattice taps of one tile, each
@@ -374,9 +375,10 @@ if ( uWetness > 0.001 ) {
 
   float camDist = length( vWorld - cameraPosition );
   float detailFade = 1.0 - smoothstep( 14.0, 46.0, camDist );
-  float rippleAmt = detailFade * apexPuddle;
+  float rippleAmt = ( 1.0 - smoothstep( 6.0, 24.0, camDist ) )
+                  * uWetness * mix( 0.48, 1.0, apexPuddle );
   if ( rippleAmt > 0.01 ) {
-    vec2 rip = apexRainRipples( vWorld.xz * 3.1, uRainTime ) * 0.026 * rippleAmt;
+    vec2 rip = apexRainRipples( vWorld.xz * 1.65, uRainTime, rippleAmt ) * 0.06;
     apexNrmTexel.xy = clamp( apexNrmTexel.xy + rip, 0.0, 1.0 );
   }
   // Distant unresolved rain dimples gently broaden the specular lobe.
@@ -397,10 +399,22 @@ normal = normalize( tbn * mapN );
 export const ASPHALT_FRAG_AO = `
 float ambientOcclusion = mix( ( apexAO - 1.0 ) * aoMapIntensity + 1.0, 1.0, apexPuddle * 0.35 );
 reflectedLight.indirectDiffuse *= ambientOcclusion;
+
+// Use the geometric grade so asphalt grain cannot flicker the glare limit.
+vec3 roadNormal = normalize( transpose( mat3( viewMatrix ) ) * nonPerturbedNormal );
+float slopeFade = smoothstep( 0.018, 0.075, length( roadNormal.xz ) );
 #if defined( USE_ENVMAP ) && defined( STANDARD )
   float dotNV = saturate( dot( geometryNormal, geometryViewDir ) );
   reflectedLight.indirectSpecular *= computeSpecularOcclusion( dotNV, ambientOcclusion, material.roughness );
 #endif
+// Roll off combined sky and direct glare relative to the lit road surface.
+vec3 roadDiffuse = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+vec3 roadSpecular = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
+float specLimit = 0.5 * max( dot( roadDiffuse, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.001 );
+float specPeak = max( roadSpecular.r, max( roadSpecular.g, roadSpecular.b ) );
+float specScale = mix( 1.0, specLimit / ( specLimit + specPeak ), slopeFade );
+reflectedLight.directSpecular *= specScale;
+reflectedLight.indirectSpecular *= specScale;
 `
 
 // Planar reflection of cars, barriers, grandstands and sky smeared vertically
@@ -408,7 +422,10 @@ reflectedLight.indirectDiffuse *= ambientOcclusion;
 export const ASPHALT_FRAG_REFLECTION = `
 if ( uWetness > 0.001 && uReflStrength > 0.001 ) {
   vec4 reflClip = uReflMatrix * vec4( vWorld, 1.0 );
-  if ( reflClip.w > 0.05 ) {
+  // The reflection camera mirrors a horizontal plane. Fade its contribution
+  // where the road tilts away from that plane.
+  float planeAlignment = 1.0 - slopeFade;
+  if ( reflClip.w > 0.05 && planeAlignment > 0.002 ) {
     vec2 reflUV = reflClip.xy / reflClip.w * 0.5 + 0.5;
     vec2 nrmSlope = ( apexNrmTexel.xy - 0.5 );
     float distToCam = length( vWorld - cameraPosition );
@@ -442,15 +459,16 @@ if ( uWetness > 0.001 && uReflStrength > 0.001 ) {
       reflCol = reflCol / ( vec3( 1.0 ) + reflCol * 0.85 ) * 0.78;
 
       vec3 viewDir = normalize( cameraPosition - vWorld );
-      float ndv = clamp( viewDir.y, 0.0, 1.0 );
+      float ndv = clamp( dot( roadNormal, viewDir ), 0.0, 1.0 );
       float skim = clamp( 1.0 - ndv + nrmSlope.y * 0.14, 0.0, 1.0 );
       float skim2 = skim * skim;
       float fresnel = 0.0204 + 0.9796 * skim2 * skim2 * skim;
       float filmCoat = mix( 0.38, 0.88, apexPuddle ) * uWetness;
-      float reflMask = clamp( fresnel * filmCoat * edgeMask * distFade * uReflStrength, 0.0, 0.56 );
+      float reflMask = clamp( fresnel * filmCoat * edgeMask * distFade * uReflStrength * planeAlignment, 0.0, 0.56 );
       outgoingLight = mix( outgoingLight, reflCol, reflMask );
     }
   }
 }
+outgoingLight += vec3( 0.78, 0.9, 1.0 ) * apexSplash;
 #include <opaque_fragment>
 `

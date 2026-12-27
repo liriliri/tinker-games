@@ -925,7 +925,7 @@ export class Lighting {
         return
       }
       l.position.copy(s)
-      l.intensity = 4500 * level
+      l.intensity = 2900 * level
     })
   }
 
