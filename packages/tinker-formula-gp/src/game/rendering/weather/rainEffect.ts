@@ -9,8 +9,8 @@ import rainStreaksFrag from '../shaders/rain/rainStreaks.frag?raw'
 import tyreSprayVert from '../shaders/rain/tyreSpray.vert?raw'
 import tyreSprayFrag from '../shaders/rain/tyreSpray.frag?raw'
 
-const RAIN_NEAR_COUNT = 2400
-const RAIN_FAR_COUNT = 16800
+const RAIN_NEAR_COUNT = 720
+const RAIN_FAR_COUNT = 4800
 const RAIN_TOTAL = RAIN_NEAR_COUNT + RAIN_FAR_COUNT
 
 const SPRAY_MAX = 1600
@@ -19,10 +19,6 @@ const SPRAY_FLOATS = 12
 interface RainUniforms {
   uWetness: { value: number }
   uRainTime: { value: number }
-  uReflStrength: { value: number }
-  uReflFade: { value: THREE.Vector2 }
-  uReflMatrix: { value: THREE.Matrix4 }
-  uReflection: { value: THREE.Texture }
 }
 
 interface SavedSurfaceMat {
@@ -31,8 +27,7 @@ interface SavedSurfaceMat {
   envMapIntensity: number
   color: THREE.Color
   normalScale: THREE.Vector2
-  rainUniforms?: RainUniforms
-  prevReflection?: THREE.Texture
+  rainUniforms: RainUniforms
 }
 
 const _camDelta = new THREE.Vector3()
@@ -42,9 +37,6 @@ const _forward = new THREE.Vector3()
 const _right = new THREE.Vector3()
 const _up = new THREE.Vector3(0, 1, 0)
 const _spawnPos = new THREE.Vector3()
-const _reflTarget = new THREE.Vector3()
-const _reflMatrix = new THREE.Matrix4()
-const _rtSize = new THREE.Vector2()
 
 /** 256x256 seamless soft-mist noise texture for tyre spray plumes. */
 function createSprayNoiseTexture(): THREE.DataTexture {
@@ -128,7 +120,7 @@ function buildRainStreaks() {
     uEyeSpeed: { value: new THREE.Vector3() },
     uPixel: { value: new THREE.Vector2(1280, 720) },
     uGroundY: { value: 0 },
-    uDensity: { value: 1.5 },
+    uDensity: { value: 0.95 },
   }
 
   const mat = new THREE.ShaderMaterial({
@@ -201,9 +193,6 @@ export class RainEffect implements WeatherEffect {
   private readonly group = new THREE.Group()
   private readonly rng = makeRng(51973)
   private readonly savedMats: SavedSurfaceMat[] = []
-  private readonly asphaltMeshes: THREE.Object3D[] = []
-  private readonly reflCamera = new THREE.PerspectiveCamera()
-  private reflTarget: THREE.WebGLRenderTarget | null = null
   private surfacePatched = false
   private camInitialized = false
   private time = 0
@@ -228,17 +217,13 @@ export class RainEffect implements WeatherEffect {
       if (!(obj instanceof THREE.Mesh)) return
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
       for (const m of mats) {
-        if (
-          !(m instanceof THREE.MeshStandardMaterial) ||
-          m.customProgramCacheKey?.() !== 'apex-track-asphalt'
-        ) {
-          continue
-        }
-        this.asphaltMeshes.push(obj)
+        if (!(m instanceof THREE.MeshStandardMaterial)) continue
+        // Other effects extend the shader cache key. The shared uniforms are
+        // the road material's contract for wetness and planar reflections.
+        const rainUniforms = m.userData.rainUniforms as RainUniforms | undefined
+        if (!rainUniforms) continue
         if (seen.has(m)) continue
         seen.add(m)
-        const rainUniforms = m.userData.rainUniforms as RainUniforms | undefined
-        const prevReflection = rainUniforms?.uReflection.value
         this.savedMats.push({
           mat: m,
           roughness: m.roughness,
@@ -246,16 +231,9 @@ export class RainEffect implements WeatherEffect {
           color: m.color.clone(),
           normalScale: m.normalScale.clone(),
           rainUniforms,
-          prevReflection,
         })
-        if (rainUniforms) {
-          rainUniforms.uWetness.value = 1.0
-          rainUniforms.uRainTime.value = this.time
-          rainUniforms.uReflStrength.value = 1.0
-          if (this.reflTarget) {
-            rainUniforms.uReflection.value = this.reflTarget.texture
-          }
-        }
+        rainUniforms.uWetness.value = 1.0
+        rainUniforms.uRainTime.value = this.time
         m.envMapIntensity = 0.92
         m.needsUpdate = true
       }
@@ -345,10 +323,8 @@ export class RainEffect implements WeatherEffect {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.1)
     this.time += safeDt
     this.patchWetSurface()
-    for (const saved of this.savedMats) {
-      if (saved.rainUniforms) {
-        saved.rainUniforms.uRainTime.value = this.time
-      }
+    for (const { rainUniforms } of this.savedMats) {
+      rainUniforms.uRainTime.value = this.time
     }
 
     const cam = ctx.camera
@@ -379,7 +355,10 @@ export class RainEffect implements WeatherEffect {
       this.time * su.uWind.value.z,
     )
     su.uEyeSpeed.value.copy(_camVel)
-    su.uGroundY.value = Math.min(cam.position.y - 1.2, (ctx.getCars?.()[0]?.vehicle.position.y ?? cam.position.y - 2))
+    su.uGroundY.value = Math.min(
+      cam.position.y - 1.2,
+      ctx.getCars?.()[0]?.vehicle.position.y ?? cam.position.y - 2,
+    )
     su.uPixel.value.set(
       Math.max(1, window.innerWidth),
       Math.max(1, window.innerHeight),
@@ -403,7 +382,9 @@ export class RainEffect implements WeatherEffect {
         let written = 0
         for (let i = 0; i < cars.length; i++) {
           const car = cars[i]
-          const distSq = car.model.group.position.distanceToSquared(cam.position)
+          const distSq = car.model.group.position.distanceToSquared(
+            cam.position,
+          )
           if (reduced && distSq > 60 * 60) continue
           const before = this.sprayCursor
           this.emitCarSpray(car, distSq)
@@ -417,7 +398,10 @@ export class RainEffect implements WeatherEffect {
             attr.addUpdateRange(0, SPRAY_MAX * SPRAY_FLOATS)
           } else {
             const first = Math.min(written, SPRAY_MAX - startCursor)
-            attr.addUpdateRange(startCursor * SPRAY_FLOATS, first * SPRAY_FLOATS)
+            attr.addUpdateRange(
+              startCursor * SPRAY_FLOATS,
+              first * SPRAY_FLOATS,
+            )
             if (written > first) {
               attr.addUpdateRange(0, (written - first) * SPRAY_FLOATS)
             }
@@ -431,7 +415,7 @@ export class RainEffect implements WeatherEffect {
   }
 
   beforeRender(
-    renderer: THREE.WebGLRenderer,
+    _renderer: THREE.WebGLRenderer,
     _dt: number,
     ctx: WeatherEffectContext,
   ): void {
@@ -443,113 +427,11 @@ export class RainEffect implements WeatherEffect {
     }
     this.lights?.update(cars)
     this.patchWetSurface()
-    if (!this.savedMats.length) return
-    const cam = ctx.camera
-    const planeY = cars[0]?.vehicle.position.y ?? 0
-    if (cam.position.y <= planeY + 0.05 || !ctx.lighting.shadowsReady) {
-      for (const { rainUniforms } of this.savedMats) {
-        if (rainUniforms) rainUniforms.uReflStrength.value = 0
-      }
-      return
-    }
-
-    const reduced = ctx.reducedRainEffects?.() === true
-    const size = renderer.getSize(_rtSize)
-    const rtW = reduced
-      ? Math.max(1, Math.min(384, Math.round(216 * cam.aspect)))
-      : Math.min(640, Math.max(256, Math.round(size.x * 0.5)))
-    const rtH = reduced
-      ? Math.max(1, Math.min(216, Math.round(rtW / cam.aspect)))
-      : Math.min(360, Math.max(144, Math.round(size.y * 0.5)))
-    if (
-      !this.reflTarget ||
-      this.reflTarget.width !== rtW ||
-      this.reflTarget.height !== rtH
-    ) {
-      this.reflTarget?.dispose()
-      this.reflTarget = new THREE.WebGLRenderTarget(rtW, rtH, {
-        type: THREE.HalfFloatType,
-        depthBuffer: true,
-        generateMipmaps: true,
-        minFilter: THREE.LinearMipmapLinearFilter,
-        magFilter: THREE.LinearFilter,
-      })
-      for (const saved of this.savedMats) {
-        if (saved.rainUniforms) {
-          saved.rainUniforms.uReflection.value = this.reflTarget.texture
-        }
-      }
-    }
-
-    cam.getWorldDirection(_forward)
-
-    const rCam = this.reflCamera
-    // Match the main camera's lens, including zoom and projection offsets.
-    rCam.near = cam.near
-    rCam.far = cam.far
-    rCam.projectionMatrix.copy(cam.projectionMatrix)
-    rCam.projectionMatrixInverse.copy(cam.projectionMatrixInverse)
-
-    rCam.position.set(
-      cam.position.x,
-      2 * planeY - cam.position.y,
-      cam.position.z,
-    )
-    _reflTarget
-      .copy(cam.position)
-      .addScaledVector(_forward, 50)
-    _reflTarget.y = 2 * planeY - _reflTarget.y
-    rCam.up.set(0, 1, 0)
-    rCam.lookAt(_reflTarget)
-    rCam.updateMatrixWorld(true)
-
-    _reflMatrix.multiplyMatrices(
-      rCam.projectionMatrix,
-      rCam.matrixWorldInverse,
-    )
-    for (const saved of this.savedMats) {
-      if (saved.rainUniforms) {
-        saved.rainUniforms.uReflMatrix.value.copy(_reflMatrix)
-        saved.rainUniforms.uReflFade.value.set(reduced ? 34 : 90, reduced ? 80 : 240)
-        saved.rainUniforms.uReflStrength.value = THREE.MathUtils.smoothstep(
-          cam.position.y - planeY,
-          0.05,
-          0.3,
-        )
-      }
-    }
-
-    // Lamp effects are authored for direct viewing. Their HDR cards can
-    // turn into large white patches when sampled through the wet-road mips.
-    const hidden: THREE.Object3D[] = [this.group, ...this.asphaltMeshes]
-    for (const name of ['Towers-floodlightPanel', 'Towers-floodlightHalo']) {
-      const lamp = ctx.scene.getObjectByName(name)
-      if (lamp) hidden.push(lamp)
-    }
-    const previousVisibility = hidden.map((object) => object.visible)
-    const prevTarget = renderer.getRenderTarget()
-    const prevShadows = renderer.shadowMap.autoUpdate
-    try {
-      for (const object of hidden) object.visible = false
-      renderer.shadowMap.autoUpdate = false
-      renderer.setRenderTarget(this.reflTarget)
-      if (!renderer.autoClear) renderer.clear()
-      if (ctx.renderReflection) ctx.renderReflection(rCam)
-      else renderer.render(ctx.scene, rCam)
-    } finally {
-      renderer.setRenderTarget(prevTarget)
-      renderer.shadowMap.autoUpdate = prevShadows
-      hidden.forEach((object, i) => {
-        object.visible = previousVisibility[i]
-      })
-    }
   }
 
   dispose(): void {
     this.lights?.dispose()
     this.bodySplashes.dispose()
-    this.reflTarget?.dispose()
-    this.reflTarget = null
     this.group.removeFromParent()
     this.streaks.geo.dispose()
     this.streaks.mat.dispose()
@@ -558,13 +440,7 @@ export class RainEffect implements WeatherEffect {
     this.spray.tex.dispose()
 
     for (const saved of this.savedMats) {
-      if (saved.rainUniforms) {
-        saved.rainUniforms.uWetness.value = 0
-        saved.rainUniforms.uReflStrength.value = 0
-        if (saved.prevReflection) {
-          saved.rainUniforms.uReflection.value = saved.prevReflection
-        }
-      }
+      saved.rainUniforms.uWetness.value = 0
       saved.mat.roughness = saved.roughness
       saved.mat.envMapIntensity = saved.envMapIntensity
       saved.mat.color.copy(saved.color)
@@ -572,6 +448,5 @@ export class RainEffect implements WeatherEffect {
       saved.mat.needsUpdate = true
     }
     this.savedMats.length = 0
-    this.asphaltMeshes.length = 0
   }
 }

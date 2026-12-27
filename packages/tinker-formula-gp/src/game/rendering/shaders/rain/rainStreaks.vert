@@ -13,7 +13,7 @@ void main() {
   vec3 span = nearLayer ? vec3(4.3, 3.67, 4.55) : vec3(28.0, 22.0, 28.0);
   vec3 mid = nearLayer ? mix(cameraPosition, uCentre, 0.19) : uCentre;
   float mass = aSeed.w * aSeed.w;
-  float terminal = 5.65 + 3.86 * aSeed.w;
+  float terminal = 4.4 + 4.8 * aSeed.w;
   vec3 carry = vec3(uDrift.x, uDrift.y * terminal, uDrift.z);
   vec3 local = fract(aSeed.xyz + (carry - mid) / span + 0.5) - 0.5;
   vec3 world = mid + span * local;
@@ -43,11 +43,9 @@ void main() {
   vec3 fall = mat3(viewMatrix) * vec3(uWind.x, -terminal, uWind.z);
   vec3 sweep = mat3(viewMatrix) * uEyeSpeed;
   float farFocus = smoothstep(2.2, 8.8, depth);
-  float shutter = mix(
-    0.006 + 0.0105 * mass,
-    (0.0055 + 0.0108 * mass) * (0.76 + 0.38 * farFocus),
-    rush
-  );
+  float exposureTime = mix(0.003, 0.010, mass);
+  float shutter = exposureTime * mix(1.0, 0.75, rush) *
+    (0.83 + 0.34 * fract(aSeed.x * 67.91));
   float sweepLimit = terminal * mix(1.08, 0.5, farFocus);
   float tracking =
     sweepLimit * inversesqrt(sweepLimit * sweepLimit + dot(sweep, sweep));
@@ -57,7 +55,7 @@ void main() {
   // Energy-conserving angular shutter limit (matches f1-rain-race car-material.js).
   vec2 arc = (travel.xy + eye.xy * (travel.z / depth)) / depth;
   float arcLimit =
-    0.01 + 0.014 * mass + 0.004 * (1.0 - smoothstep(2.6, 7.8, depth));
+    0.006 + 0.011 * mass + 0.003 * (1.0 - smoothstep(2.6, 7.8, depth));
   float response = inversesqrt(1.0 + dot(arc, arc) / (arcLimit * arcLimit));
   travel *= response;
 
@@ -73,7 +71,7 @@ void main() {
     0.11,
     2.0
   );
-  float halfW = max(1.05, 0.88 + radius);
+  float halfW = max(1.15, 0.95 + radius);
   vec4 clip = mix(a, b, 0.5 + position.y);
   clip.xy += position.x * 2.0 * 2.0 * halfW * edge * clip.w / uPixel;
 

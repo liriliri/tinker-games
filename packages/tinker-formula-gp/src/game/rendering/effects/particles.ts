@@ -469,10 +469,6 @@ export class Particles {
   /** Wire up renderer-dependent features; without this, soft depth fade and
    * heat refraction are lost. The depth source is GTAOPass's `depthTexture`,
    * which hides `isPoints` and is opaque-only and stale. */
-  get roadReflectionExclusions(): THREE.Object3D[] {
-    return [this.spark.points, ...this._glow.slots]
-  }
-
   attachRenderer(
     renderer: THREE.WebGLRenderer,
     camera: THREE.PerspectiveCamera,

@@ -1,3 +1,5 @@
+import roadPuddles from './roadPuddles.glsl?raw'
+
 /**
  * The asphalt shader patches, lifted out of the material factory so the
  * circuit file stays about geometry rather than about a thousand lines of GLSL.
@@ -23,10 +25,6 @@ uniform vec3 uMeanAlbedo;
 uniform vec2 uRepave;
 uniform float uWetness;
 uniform float uRainTime;
-uniform float uReflStrength;
-uniform vec2 uReflFade;
-uniform mat4 uReflMatrix;
-uniform sampler2D uReflection;
 varying vec4 vWear;
 varying vec3 vWorld;
 vec3 apexNrmTexel = vec3( 0.5, 0.5, 1.0 );
@@ -46,6 +44,8 @@ float apexNoise( vec2 p ) {
   // The lattice is linear-filtered, so one lookup interpolates all four corners.
   return textureLod( uNoiseLattice, ( i + f + 0.5 ) * uNoiseLatticeTexel, 0.0 ).r;
 }
+${roadPuddles}
+
 float apexFbm( vec2 p ) {
   return apexNoise( p ) * 0.55 + apexNoise( p * 2.17 + 4.7 ) * 0.28
        + apexNoise( p * 4.73 + 11.3 ) * 0.17;
@@ -364,7 +364,7 @@ if ( uWetness > 0.001 ) {
                + apexNoise( vec2( latM * 1.15, sM * 0.095 ) + 13.7 ) * 0.35;
   float film = clamp( streak * 0.72 + edgeDrain * 0.38 + ( det.b - 0.5 ) * 0.16 - lCore * 0.24, 0.0, 1.0 );
   float dampness = uWetness * mix( 0.42, 1.0, smoothstep( 0.19, 0.69, film ) );
-  apexPuddle = uWetness * smoothstep( 0.57, 0.82, film );
+  apexPuddle = uWetness * roadPuddleCoverage( vec2( latM, sM ) );
 
   // A shallow film darkens aggregate; pooled water mutes its normal relief.
   sampledDiffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.65, 0.69, 0.73 ), dampness );
@@ -417,60 +417,7 @@ reflectedLight.directSpecular *= specScale;
 reflectedLight.indirectSpecular *= specScale;
 `
 
-// Planar reflection of cars, barriers, grandstands and sky smeared vertically
-// along the wet asphalt (inspired by f1-rain-race asphalt.js).
-export const ASPHALT_FRAG_REFLECTION = `
-if ( uWetness > 0.001 && uReflStrength > 0.001 ) {
-  vec4 reflClip = uReflMatrix * vec4( vWorld, 1.0 );
-  // The reflection camera mirrors a horizontal plane. Fade its contribution
-  // where the road tilts away from that plane.
-  float planeAlignment = 1.0 - slopeFade;
-  if ( reflClip.w > 0.05 && planeAlignment > 0.002 ) {
-    vec2 reflUV = reflClip.xy / reflClip.w * 0.5 + 0.5;
-    vec2 nrmSlope = ( apexNrmTexel.xy - 0.5 );
-    float distToCam = length( vWorld - cameraPosition );
-    float calmWater = smoothstep( 0.08, 0.65, apexPuddle );
-    // Standing water follows the reflection plane. Asphalt microdetail only
-    // distorts the thinner film, where a coherent silhouette is less likely.
-    reflUV += nrmSlope * vec2( 0.007, 0.015 ) * mix( 1.0, 0.16, calmWater );
-
-    float border = min( min( reflUV.x, 1.0 - reflUV.x ), min( reflUV.y, 1.0 - reflUV.y ) );
-    float edgeMask = smoothstep( 0.0, 0.045, border );
-    vec2 reflectionSize = vec2( textureSize( uReflection, 0 ) );
-    float distFade = 1.0 - smoothstep( uReflFade.x, uReflFade.y, distToCam );
-    if ( edgeMask > 0.002 && distFade > 0.002 ) {
-      // Use the original reflection where water is smooth, and soften only
-      // the thin film and the far field. Offsets are in reflection texels.
-      float sharp = calmWater * smoothstep( 0.15, 0.85, distFade );
-      float mip = mix( 1.45, 0.0, sharp );
-      vec3 reflCol = textureLod( uReflection, reflUV, mip ).rgb;
-      if ( sharp < 0.96 ) {
-        vec2 off = vec2( 0.15, 1.15 ) / reflectionSize;
-        vec3 soft = textureLod( uReflection, reflUV - off, mip ).rgb
-                  + textureLod( uReflection, reflUV + off, mip ).rgb;
-        reflCol = mix( reflCol, soft * 0.5, 0.45 * ( 1.0 - sharp ) );
-      }
-      // Guard against NaN/Inf from the HalfFloat mip chain (which bloom expands into black blotches).
-      if ( !( reflCol.r >= 0.0 && reflCol.g >= 0.0 && reflCol.b >= 0.0 ) ) {
-        reflCol = vec3( 0.0 );
-      }
-      reflCol = clamp( reflCol, vec3( 0.0 ), vec3( 12.0 ) );
-      // Soft-roll HDR spikes so bright sky breaks or painted lines don't blow out on wet tarmac.
-      reflCol = reflCol / ( vec3( 1.0 ) + reflCol * 0.85 ) * 0.78;
-
-      vec3 viewDir = normalize( cameraPosition - vWorld );
-      float ndv = clamp( dot( roadNormal, viewDir ), 0.0, 1.0 );
-      float skim = clamp( 1.0 - ndv + nrmSlope.y * 0.14, 0.0, 1.0 );
-      float skim2 = skim * skim;
-      float fresnel = 0.0204 + 0.9796 * skim2 * skim2 * skim;
-      // Give near puddles clearer contrast without boosting the whole wet road.
-      float nearPuddle = calmWater * ( 1.0 - smoothstep( 12.0, 34.0, distToCam ) );
-      float filmCoat = ( mix( 0.45, 0.95, apexPuddle ) + 0.17 * nearPuddle ) * uWetness;
-      float reflMask = clamp( fresnel * filmCoat * edgeMask * distFade * uReflStrength * planeAlignment, 0.0, mix( 0.56, 0.66, nearPuddle ) );
-      outgoingLight = mix( outgoingLight, reflCol, reflMask );
-    }
-  }
-}
+export const ASPHALT_FRAG_SPLASH = `
 outgoingLight += vec3( 0.78, 0.9, 1.0 ) * apexSplash;
 #include <opaque_fragment>
 `

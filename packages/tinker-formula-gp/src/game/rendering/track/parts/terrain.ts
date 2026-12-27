@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { GRANDSTAND_WIDTH } from 'tinker-share/models/environments/trackside/grandstandModule'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
+import shoulderJoinGLSL from '../../shaders/track/shoulderJoin.glsl?raw'
 import { trackAsphalt } from '../../textures/surfaceOptions'
 import { gravel } from 'tinker-share/textures/terrain/gravel'
 import { turf } from 'tinker-share/textures/terrain/turf'
@@ -13,6 +14,7 @@ import {
   ridged,
 } from 'tinker-share/lib/textures/noise'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
+import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import {
@@ -54,7 +56,7 @@ const _surfaceHits: THREE.Intersection[] = []
 
 /** The baked turf albedo carries 80% of the final colour, so this trim is
  * what actually sets the grass brightness. */
-const TURF_ALBEDO_TRIM = 0xc2c2c2
+const TURF_ALBEDO_TRIM = 0xb7b8b4
 
 export const FIELD_PITCH = 158
 // Linear multipliers compensate for the green turf map beneath the vertex tint.
@@ -74,6 +76,31 @@ export interface TerrainGrid {
 
 function turfMaps() {
   return assets.maps('env/turfMaps', () => turf.create({ anisotropy: 8 }))
+}
+
+// Keep the diffuse response to sky and floodlights while suppressing the
+// polished-looking specular lobe on soil, stone and short grass.
+function matteTurf(material: THREE.MeshStandardMaterial) {
+  chainCompile(material, 'matte-turf-detail', (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float turfDetailFade = 1.0 - smoothstep(16.0, 65.0, length(vTurfW - cameraPosition));
+        if (turfDetailFade > 0.001) {
+          vec3 tuftTex = texture2D(map, vMapUv * 2.35 + vec2(0.29, 0.47)).rgb;
+          float tuftDetail = dot(tuftTex, vec3(0.26, 0.62, 0.12));
+          diffuseColor.rgb *= mix(1.0, clamp(0.78 + 2.4 * tuftDetail, 0.78, 1.22), turfDetailFade * 0.85);
+        }`,
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        reflectedLight.directSpecular *= 0.28;
+        reflectedLight.indirectSpecular *= 0.32;`,
+      )
+  })
+  return material
 }
 
 export function terrainCell(axis: number[], value: number): number {
@@ -934,33 +961,35 @@ export const terrainPart = {
     const g = ribbonGeometry(pos, uv, col, idx)
 
     const mat = assets.material('env/grass', () =>
-      turfGrade.apply(
-        new THREE.MeshStandardMaterial({
-          ...turfMaps(),
-          color: TURF_ALBEDO_TRIM,
-          vertexColors: true,
-          roughness: 1,
-          metalness: 0,
-          envMapIntensity: 0.5,
-          dithering: true,
-        }),
-        {
-          key: 'field',
-          albedoRetention: 0.8,
-          shadow: 0x1f251d,
-          mid: 0x374032,
-          dry: 0x5c5e4b,
-          dirt: 0x655840,
-          macroA: 0.0125,
-          macroB: 0.0016,
-          stripeMetres: 2.6,
-          stripeAmount: 0.048,
-          stripeWorld: true,
-          stripeAngle: 0.62,
-          parcelMetres: FIELD_PITCH,
-          parcelAmount: 0.85,
-          fine: 0.065,
-        },
+      matteTurf(
+        turfGrade.apply(
+          new THREE.MeshStandardMaterial({
+            ...turfMaps(),
+            color: TURF_ALBEDO_TRIM,
+            vertexColors: true,
+            roughness: 1,
+            metalness: 0,
+            envMapIntensity: 0.5,
+            dithering: true,
+          }),
+          {
+            key: 'field',
+            albedoRetention: 0.8,
+            shadow: 0x1f251d,
+            mid: 0x374032,
+            dry: 0x5c5e4b,
+            dirt: 0x655840,
+            macroA: 0.0125,
+            macroB: 0.0016,
+            stripeMetres: 2.6,
+            stripeAmount: 0.048,
+            stripeWorld: true,
+            stripeAngle: 0.62,
+            parcelMetres: FIELD_PITCH,
+            parcelAmount: 0.85,
+            fine: 0.09,
+          },
+        ),
       ),
     )
     mat.normalScale.set(0.85, 0.85)
@@ -979,6 +1008,7 @@ export const terrainPart = {
       col = [],
       blend = [],
       edge = [],
+      surfaceEdges = [],
       idx: number[] = []
     let base = 0
 
@@ -1012,14 +1042,8 @@ export const terrainPart = {
           pos.push(_v.x, _v.y, _v.z)
           uv.push(lat / 4, (r * c.step) / 4)
 
-          /**
-           * Commit to one material: `gAmt` is low-pass filtered ten times along
-           * the arc, so a gravel corner fades in over ~100 m. Mixing asphalt and
-           * gravel at pixel scale turns two uncorrelated high-frequency noises
-           * into visible pixel dirt.
-           */
-          // Soften the vertex-level gravel ramp so the fragment-level noise can
-          // carve an organic, non-linear boundary instead of a straight wedge.
+          // Keep the broad gravel footprint separate from the surface edge.
+          // The shader resolves the actual stone boundary in metres.
           const gravelHere = gAmt * smoothstep(0.22, 0.62, tt)
           const paintHere =
             Math.abs(pAmt) *
@@ -1027,12 +1051,13 @@ export const terrainPart = {
             (1 - gravelHere)
           const scuff =
             (1 - smoothstep(0.2, 1.3, tt * w)) * (0.55 + 0.45 * macro)
-          blend.push(gravelHere, paintHere, pAmt < 0 ? 1 : 0, scuff)
+          blend.push(gAmt, paintHere, pAmt < 0 ? 1 : 0, scuff)
           /**
            * Astroturf: a 0.5-1 m synthetic green strip immediately outboard of
            * the kerb, owned by this ribbon because it covers the first metre out.
            */
           const edgeM = tt * w
+          surfaceEdges.push(edgeM, w - edgeM)
           const astro =
             clamp(cAstro, 0, 1) *
             (1 - smoothstep(0.55, 1.05, edgeM)) *
@@ -1051,6 +1076,10 @@ export const terrainPart = {
     const g = ribbonGeometry(pos, uv, col, idx)
     g.setAttribute('aBlend', new THREE.Float32BufferAttribute(blend, 4))
     g.setAttribute('aEdge', new THREE.Float32BufferAttribute(edge, 1))
+    g.setAttribute(
+      'aSurfaceEdges',
+      new THREE.Float32BufferAttribute(surfaceEdges, 2),
+    )
 
     const asphaltMaps = tiledMaps('env/runoffMaps', () =>
       asphalt.create(trackAsphalt.runoff),
@@ -1073,6 +1102,10 @@ export const terrainPart = {
       m.onBeforeCompile = (shader) => {
         shader.uniforms.uGravelMap = { value: gravelMaps.map }
         shader.uniforms.uGravelNrm = { value: gravelMaps.normalMap }
+        shader.uniforms.uRunoffTurfMap = { value: turfMaps().map }
+        shader.uniforms.uRunoffTurfTrim = {
+          value: new THREE.Color(TURF_ALBEDO_TRIM),
+        }
         // Run-off paint: dust, tyre rubber and two winters of UV, so the green is
         // muted rather than a bright display colour.
         shader.uniforms.uPaintA = { value: new THREE.Color(0x4a6b40) }
@@ -1081,11 +1114,11 @@ export const terrainPart = {
         shader.vertexShader = shader.vertexShader
           .replace(
             '#include <common>',
-            '#include <common>\nattribute vec4 aBlend;\nattribute float aEdge;\nvarying vec4 vBlend;\nvarying float vEdge;',
+            '#include <common>\nattribute vec4 aBlend;\nattribute float aEdge;\nattribute vec2 aSurfaceEdges;\nvarying vec4 vBlend;\nvarying float vEdge;\nvarying vec2 vSurfaceEdges;',
           )
           .replace(
             '#include <begin_vertex>',
-            '#include <begin_vertex>\n\tvBlend = aBlend;\n\tvEdge = aEdge;',
+            '#include <begin_vertex>\n\tvBlend = aBlend;\n\tvEdge = aEdge;\n\tvSurfaceEdges = aSurfaceEdges;',
           )
         shader.fragmentShader = shader.fragmentShader
           .replace(
@@ -1093,20 +1126,46 @@ export const terrainPart = {
             `#include <common>
 uniform sampler2D uGravelMap;
 uniform sampler2D uGravelNrm;
+uniform sampler2D uRunoffTurfMap;
+uniform vec3 uRunoffTurfTrim;
 uniform vec3 uPaintA;
 uniform vec3 uPaintB;
 uniform vec3 uAstro;
 varying vec4 vBlend;
-varying float vEdge;`,
+varying float vEdge;
+varying vec2 vSurfaceEdges;
+${shoulderJoinGLSL}`,
           )
           .replace(
             '#include <map_fragment>',
             `#include <map_fragment>
+float runoffGravel = 0.0;
+float runoffTurf = 0.0;
+vec2 gravelUv = vMapUv * ${K};
+vec2 runoffTurfUv = vMapUv * (4.0 / 3.0);
+float gravelRelief = 0.0;
+float runoffFringe = 0.0;
+vec3 runoffFringeColor = vec3(0.0);
 {
   float gShape = texture2D( uGravelMap, vMapUv * 0.055 ).r * 0.65
                + texture2D( uGravelMap, vMapUv * 0.16 ).g * 0.35;
-  float gv = smoothstep( 0.30, 0.70, vBlend.x + ( gShape - 0.5 ) * 0.28 );
-  vec3 gcol = texture2D( uGravelMap, vMapUv * ${K} ).rgb;
+  gShape = clamp(gShape * 1.85, 0.0, 1.0);
+  vec4 gravelSurface = texture2D(uGravelMap, gravelUv);
+  vec3 gcol = gravelSurface.rgb;
+  gravelRelief = gravelSurface.a;
+  float runoffWidth = vSurfaceEdges.x + vSurfaceEdges.y;
+  float boundary = runoffWidth * (0.43 + (1.0 - vBlend.x) * 1.28);
+  boundary += (gShape - 0.5) * 0.26
+            + (shoulderVariation(vMapUv.y * 2.4 + 14.2) - 0.5) * 0.14;
+  float gravelDistance = vSurfaceEdges.x - boundary;
+  float aa = min(fwidth(gravelDistance) * 0.55, 0.15);
+  float stoneHeight = gravelRelief - 0.54;
+  float body = smoothstep(-0.055 - aa, 0.055 + aa, gravelDistance + stoneHeight * 0.16);
+  float scatter = smoothstep(0.73, 0.91, gravelRelief)
+                * (1.0 - smoothstep(0.07, 0.32, -gravelDistance))
+                * mix(0.28, 0.82, gShape);
+  float gv = max(body, scatter);
+  runoffGravel = gv;
   gcol *= 0.90 + 0.34 * texture2D( uGravelMap, vMapUv * 0.29 ).g;
   // Gravel needs structure below the tile's mip range: ~25 m tonal blotches
   // plus drag ruts along lateral (u), hence the 30:1 anisotropic scale.
@@ -1122,6 +1181,7 @@ varying float vEdge;`,
   vec3 paint = mix( uPaintA, uPaintB, vBlend.z );
   float luma = dot( diffuseColor.rgb, vec3( 0.333 ) );
   diffuseColor.rgb = mix( diffuseColor.rgb, paint * ( 0.62 + 1.9 * luma ), pv );
+  gcol *= mix(0.75, 1.15, gravelRelief);
   diffuseColor.rgb = mix( diffuseColor.rgb, gcol, gv );
     diffuseColor.rgb = mix( diffuseColor.rgb,
     diffuseColor.rgb * vec3( 0.90, 0.82, 0.70 ) + vec3( 0.030, 0.024, 0.014 ),
@@ -1132,13 +1192,45 @@ varying float vEdge;`,
     float luma = dot( diffuseColor.rgb, vec3( 0.333 ) );
     diffuseColor.rgb = mix( diffuseColor.rgb, uAstro * pile * ( 0.55 + 1.5 * luma ), av * 0.90 );
   }
+  runoffFringe = 1.0 - smoothstep(0.025, 0.105, vSurfaceEdges.y);
+  if (runoffFringe > 0.001) {
+    vec3 grass = texture2D(uRunoffTurfMap, runoffTurfUv).rgb * uRunoffTurfTrim;
+    vec4 edge = grassFringe(vMapUv * 4.0, -vSurfaceEdges.y, gravelSurface, grass);
+    runoffTurf = edge.a * runoffFringe;
+    runoffFringeColor = edge.rgb;
+  }
 }`,
           )
           .replace(
-            'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
-            `vec3 mapN = mix( texture2D( normalMap, vNormalMapUv ).xyz,
-                             texture2D( uGravelNrm, vNormalMapUv * ${K} ).xyz,
-                             smoothstep( 0.22, 0.72, vBlend.x ) ) * 2.0 - 1.0;`,
+            '#include <normal_fragment_maps>',
+            THREE.ShaderChunk.normal_fragment_maps.replace(
+              'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
+              `vec3 mapN = mix( texture2D(normalMap, vNormalMapUv).xyz,
+                                texture2D(uGravelNrm, gravelUv).xyz, runoffGravel ) * 2.0 - 1.0;
+               if (runoffTurf > 0.001)
+                 mapN.xy *= 1.0 - runoffTurf * 0.55;
+               mapN.xy *= 1.0 - join.a * 0.45;`,
+            ),
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            vec4 join = shoulderJoin(vMapUv * 4.0, vSurfaceEdges.x);
+            diffuseColor.rgb = mix(diffuseColor.rgb, runoffFringeColor, runoffFringe);
+            diffuseColor.rgb = mix(diffuseColor.rgb, join.rgb, join.a);`,
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+            roughnessFactor = mix(roughnessFactor, mix(0.99, 0.91, gravelRelief), runoffGravel);
+            roughnessFactor = mix(roughnessFactor, 0.98, max(runoffFringe, join.a));`,
+          )
+          .replace(
+            '#include <lights_fragment_end>',
+            `#include <lights_fragment_end>
+            float matteGround = max(runoffGravel, max(runoffFringe, join.a));
+            reflectedLight.directSpecular *= mix(1.0, 0.28, matteGround);
+            reflectedLight.indirectSpecular *= mix(1.0, 0.32, matteGround);`,
           )
       }
       m.customProgramCacheKey = () => 'env-runoff'
@@ -1163,6 +1255,7 @@ varying float vEdge;`,
     const pos: number[] = []
     const uv: number[] = []
     const col: number[] = []
+    const vergeDistance: number[] = []
     const idx: number[] = []
     let base = 0
 
@@ -1218,7 +1311,8 @@ varying float vEdge;`,
             _v.y = lerp(_v.y, Math.min(_v.y, ground - 0.03), blend)
           }
           pos.push(_v.x, _v.y, _v.z)
-          uv.push(lat / 3, sm.s / 3)
+          uv.push(lat / 3, (r * c.step) / 3)
+          vergeDistance.push(distance - inner)
           const dirt = 1 - smoothstep(0.0, 0.18, t)
           const shadowed = smoothstep(0.62, 1.0, t)
           // Matched to the open field's vertex-colour mean (~0.86); sitting ~13 %
@@ -1253,6 +1347,7 @@ varying float vEdge;`,
             y = pos[k * 3 + 1],
             z = pos[k * 3 + 2]
           pos.push(x, y, z, x, y, z)
+          vergeDistance.push(vergeDistance[k], vergeDistance[k])
           uv.push(uv[2 * k], uv[2 * k + 1], uv[2 * k], uv[2 * k + 1])
           for (let v = 0; v < 2; v++)
             col.push(col[3 * k], col[3 * k + 1], col[3 * k + 2])
@@ -1282,39 +1377,89 @@ varying float vEdge;`,
     }
 
     const g = ribbonGeometry(pos, uv, col, idx)
-
-    const mat = assets.material('env/verge', () =>
-      turfGrade.apply(
-        new THREE.MeshStandardMaterial({
-          ...turfMaps(),
-          color: TURF_ALBEDO_TRIM,
-          vertexColors: true,
-          roughness: 1,
-          metalness: 0,
-          envMapIntensity: 0.5,
-          polygonOffset: true,
-          polygonOffsetFactor: 1,
-          polygonOffsetUnits: 1,
-          dithering: true,
-        }),
-        {
-          key: 'verge',
-          albedoRetention: 0.8,
-          shadow: 0x1e251d,
-          mid: 0x364032,
-          dry: 0x5a5e4a,
-          dirt: 0x655840,
-          // The mown stripes are the track a ride-on mower leaves behind.
-          stripeMetres: 2.9,
-          stripeAxis: 1,
-          stripeAmount: 0.15,
-          uvPerMetre: 1 / 3,
-          macroA: 0.021,
-          macroB: 0.0028,
-          fine: 0.075,
-        },
-      ),
+    g.setAttribute(
+      'aVergeDistance',
+      new THREE.Float32BufferAttribute(vergeDistance, 1),
     )
+
+    const mat = assets.material('env/verge', () => {
+      const material = matteTurf(
+        turfGrade.apply(
+          new THREE.MeshStandardMaterial({
+            ...turfMaps(),
+            color: TURF_ALBEDO_TRIM,
+            vertexColors: true,
+            roughness: 1,
+            metalness: 0,
+            envMapIntensity: 0.5,
+            polygonOffset: true,
+            polygonOffsetFactor: 1,
+            polygonOffsetUnits: 1,
+            dithering: true,
+          }),
+          {
+            key: 'verge',
+            albedoRetention: 0.8,
+            shadow: 0x1e251d,
+            mid: 0x364032,
+            dry: 0x5a5e4a,
+            dirt: 0x655840,
+            // The mown stripes are the track a ride-on mower leaves behind.
+            stripeMetres: 2.9,
+            stripeAxis: 1,
+            stripeAmount: 0.075,
+            uvPerMetre: 1 / 3,
+            macroA: 0.021,
+            macroB: 0.0028,
+            fine: 0.12,
+          },
+        ),
+      )
+      const gravelMaps = tiledMaps('env/gravelMaps', () => gravel.create({}))
+      chainCompile(material, 'verge-height-blend', (shader) => {
+        shader.uniforms.uVergeGravel = { value: gravelMaps.map }
+        shader.uniforms.uVergeTurfTrim = {
+          value: new THREE.Color(TURF_ALBEDO_TRIM),
+        }
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            '#include <common>\nattribute float aVergeDistance;\nvarying float vVergeDistance;',
+          )
+          .replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\nvVergeDistance = aVergeDistance;',
+          )
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            varying float vVergeDistance;
+            uniform sampler2D uVergeGravel;
+            uniform vec3 uVergeTurfTrim;
+            ${shoulderJoinGLSL}`,
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+            float fringeAmount = 1.0 - smoothstep(0.025, 0.105, vVergeDistance);
+            float fringeGrass = 1.0;
+            if (fringeAmount > 0.001) {
+              vec4 stones = texture2D(uVergeGravel, vMapUv * 2.0);
+              vec3 grass = texture2D(map, vMapUv).rgb * uVergeTurfTrim;
+              vec4 edge = grassFringe(vMapUv * 3.0, vVergeDistance, stones, grass);
+              fringeGrass = edge.a;
+              diffuseColor.rgb = mix(diffuseColor.rgb, edge.rgb, fringeAmount);
+            }`,
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            `#include <normal_fragment_maps>
+            normal = normalize(mix(normal, nonPerturbedNormal, fringeAmount * (1.0 - fringeGrass) * 0.65));`,
+          )
+      })
+      return material
+    })
     mat.normalScale.set(1.4, 1.4)
     const mesh = new THREE.Mesh(g, mat)
     mesh.name = 'Verge'

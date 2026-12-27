@@ -3,6 +3,7 @@
  */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
+import shoulderJoinGLSL from '../rendering/shaders/track/shoulderJoin.glsl?raw'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { surfaceOptions, trackAsphalt } from '../rendering/textures/surfaceOptions'
 import { paintedLine } from 'tinker-share/textures/road/paintedLine'
@@ -18,20 +19,12 @@ import {
   ASPHALT_FRAG_MAIN,
   ASPHALT_FRAG_MAP,
   ASPHALT_FRAG_NORMAL,
-  ASPHALT_FRAG_REFLECTION,
+  ASPHALT_FRAG_SPLASH,
   ASPHALT_FRAG_ROUGH,
   ASPHALT_VERT_BEGIN,
   ASPHALT_VERT_HEAD,
 } from '../rendering/shaders/track/asphalt'
 
-let _dummyReflection: THREE.DataTexture | null = null
-function dummyReflectionTexture(): THREE.DataTexture {
-  if (_dummyReflection) return _dummyReflection
-  const tex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
-  tex.needsUpdate = true
-  _dummyReflection = tex
-  return tex
-}
 import {
   DETAIL_WORLD_SIZE,
   asphaltDetail,
@@ -86,10 +79,6 @@ export const circuitSurfacePart = {
       const rainUniforms = {
         uWetness: { value: 0 },
         uRainTime: { value: 0 },
-        uReflStrength: { value: 0 },
-        uReflFade: { value: new THREE.Vector2(90, 240) },
-        uReflMatrix: { value: new THREE.Matrix4() },
-        uReflection: { value: dummyReflectionTexture() as THREE.Texture },
       }
       mat.userData.rainUniforms = rainUniforms
 
@@ -98,12 +87,9 @@ export const circuitSurfacePart = {
         shader.uniforms.uNoiseLattice = { value: noise }
         shader.uniforms.uNoiseLatticeTexel = { value: 1 / noise.image.width }
         shader.uniforms.uDetailScale = { value: 1 / DETAIL_WORLD_SIZE }
+        shader.uniforms.uShoulderEdge = { value: this.halfWidth + 1.15 }
         shader.uniforms.uWetness = rainUniforms.uWetness
         shader.uniforms.uRainTime = rainUniforms.uRainTime
-        shader.uniforms.uReflStrength = rainUniforms.uReflStrength
-        shader.uniforms.uReflFade = rainUniforms.uReflFade
-        shader.uniforms.uReflMatrix = rainUniforms.uReflMatrix
-        shader.uniforms.uReflection = rainUniforms.uReflection
         // Hue drift lives in the macro `age` block, so keep this tint a nudge or it fights it.
         shader.uniforms.uTint = { value: new THREE.Color(0.965, 1.0, 1.045) }
         // Tile-average albedo in linear space: the centre the hex-tiling blend restores variance around.
@@ -123,17 +109,35 @@ export const circuitSurfacePart = {
 
         shader.fragmentShader = shader.fragmentShader
           .replace('void main() {', ASPHALT_FRAG_MAIN)
+          .replace(
+            '#include <common>',
+            `#include <common>
+uniform float uShoulderEdge;
+${shoulderJoinGLSL}`,
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            vec4 join = shoulderJoin(vec2(latM, sM), max(0.0, uShoulderEdge - abs(latM)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, join.rgb, join.a);`,
+          )
           // Two rotated, differently scaled samples of the asphalt tile,
           // cross-faded by world-space noise to break the 4 m chequerboard periodicity.
           .replace('#include <map_fragment>', ASPHALT_FRAG_MAP)
-          .replace('#include <roughnessmap_fragment>', ASPHALT_FRAG_ROUGH)
-          .replace('#include <normal_fragment_maps>', ASPHALT_FRAG_NORMAL)
+          .replace(
+            '#include <roughnessmap_fragment>',
+            ASPHALT_FRAG_ROUGH + '\nroughnessFactor = mix(roughnessFactor, 0.94, join.a);',
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            ASPHALT_FRAG_NORMAL + '\nnormal = normalize(mix(normal, nonPerturbedNormal, join.a * 0.45));',
+          )
           // `aoMap` shares the ORM texture but three samples it in its own chunk
           // with plain `texture2D` — no LOD bias or stochastic tiling — so its
           // 0.66-contrast voids at the 13 mm chip pitch beat into a diamond
           // lattice; route it through the same hex-tiled, LOD-biased tap.
           .replace('#include <aomap_fragment>', ASPHALT_FRAG_AO)
-          .replace('#include <opaque_fragment>', ASPHALT_FRAG_REFLECTION)
+          .replace('#include <opaque_fragment>', ASPHALT_FRAG_SPLASH)
       }
       mat.customProgramCacheKey = () => 'apex-track-asphalt'
       return mat

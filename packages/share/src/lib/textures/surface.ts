@@ -166,6 +166,7 @@ export function bakeSurfacePixels(
   normalStrength: number,
   worldSize: number,
   fn: (u: number, v: number, out: SurfaceSample) => void,
+  heightInAlbedoAlpha = false,
 ): SurfacePixels {
   const albedo = new Uint8Array(size * size * 4)
   const orm = new Uint8Array(size * size * 4)
@@ -196,7 +197,7 @@ export function bakeSurfacePixels(
       albedo[i] = toByte(out.r)
       albedo[i + 1] = toByte(out.g)
       albedo[i + 2] = toByte(out.b)
-      albedo[i + 3] = 255
+      albedo[i + 3] = heightInAlbedoAlpha ? toByte(out.h) : 255
       orm[i] = toByte(out.ao)
       orm[i + 1] = toByte(out.rough)
       orm[i + 2] = toByte(out.metal)

@@ -8,6 +8,9 @@ import * as THREE from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js'
+import roadReflectionFrag from './shaders/postfx/roadReflection.frag?raw'
+import roadReflectionTemporalFrag from './shaders/postfx/roadReflectionTemporal.frag?raw'
+import roadReflectionCompositeFrag from './shaders/postfx/roadReflectionComposite.frag?raw'
 import { clamp } from 'tinker-share/lib/math'
 import {
   BLOOM_DOWN_FRAG,
@@ -40,6 +43,8 @@ function halton(index: number, base: number): number {
   }
   return r
 }
+const ROAD_MARKINGS = new Set(['TrackLines', 'StartLine', 'GridBoxes'])
+
 const JITTER: [number, number][] = []
 for (let i = 1; i <= 8; i++)
   JITTER.push([halton(i, 2) - 0.5, halton(i, 3) - 0.5])
@@ -275,8 +280,20 @@ export class PostFX {
   compositeMat!: THREE.ShaderMaterial
   finishMat!: THREE.ShaderMaterial
   fxaaMat!: THREE.ShaderMaterial
+  private roadReflectionRT!: THREE.WebGLRenderTarget
+  private roadReflectionMat!: THREE.ShaderMaterial
+  private roadReflectionTemporalMat!: THREE.ShaderMaterial
+  private roadReflectionHistory!: [
+    THREE.WebGLRenderTarget,
+    THREE.WebGLRenderTarget,
+  ]
+  private roadReflectionHistoryIndex = 0
+  private roadReflectionHistoryValid = false
+  private readonly previousReflectionJitter = new THREE.Vector2()
+  private roadReflectionCompositeMat!: THREE.ShaderMaterial
   private contactOnly = false
   private useFxaa = false
+  private readonly wetRoadMask = { value: false }
   rainGrade = false
   overcastGrade = false
   _enabled!: Record<PostFXEnableKey, boolean>
@@ -468,6 +485,24 @@ export class PostFX {
       depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType),
     })
 
+    const reflectionWidth = halfTargetSize(w)
+    const reflectionHeight = halfTargetSize(h)
+    this.roadReflectionRT = new THREE.WebGLRenderTarget(
+      reflectionWidth,
+      reflectionHeight,
+      {
+        count: 2,
+        type: THREE.HalfFloatType,
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        depthBuffer: false,
+      },
+    )
+    this.roadReflectionRT.textures[1].format = THREE.RGFormat
+    this.roadReflectionHistory = [
+      this._hdrTarget(reflectionWidth, reflectionHeight),
+      this._hdrTarget(reflectionWidth, reflectionHeight),
+    ]
     this.hdrA = this._hdrTarget(w, h)
     this.hdrB = this._hdrTarget(w, h)
     this.history = [this._hdrTarget(w, h), this._hdrTarget(w, h)]
@@ -558,6 +593,36 @@ export class PostFX {
         depthWrite: false,
         ...extra,
       })
+
+    const reflectionInputs = {
+      tScene: { value: this.sceneRT.texture },
+      tDepth: { value: this.depthTexture },
+      tNormal: { value: this.normalTexture },
+      uClip: { value: new THREE.Vector2() },
+    }
+    this.roadReflectionMat = mat(
+      roadReflectionFrag,
+      {
+        ...reflectionInputs,
+        tVelocity: { value: this.velocityTexture },
+        uProjection: { value: new THREE.Matrix4() },
+        uInverseProjection: { value: new THREE.Matrix4() },
+      },
+      { glslVersion: THREE.GLSL3 },
+    )
+    this.roadReflectionTemporalMat = mat(roadReflectionTemporalFrag, {
+      ...reflectionInputs,
+      tCurrent: { value: this.roadReflectionRT.texture },
+      tHistory: { value: null },
+      tVelocity: { value: this.velocityTexture },
+      tHitMotion: { value: this.roadReflectionRT.textures[1] },
+      uJitterDelta: { value: new THREE.Vector2() },
+      uHistoryValid: { value: false },
+    })
+    this.roadReflectionCompositeMat = mat(roadReflectionCompositeFrag, {
+      ...reflectionInputs,
+      tReflection: { value: this.roadReflectionRT.texture },
+    })
 
     this.resolveMat = mat(
       RESOLVE_FRAG,
@@ -1004,6 +1069,7 @@ export class PostFX {
   /** Drop the temporal history (camera cuts, teleports, shot changes). */
   resetHistory(): void {
     this.historyValid = false
+    this.roadReflectionHistoryValid = false
   }
 
   setSize(width: number, height: number): void {
@@ -1021,6 +1087,7 @@ export class PostFX {
     this.aoPass.setGBuffer(this.depthTexture, this.normalTexture)
     for (const material of [
       this.resolveMat,
+      this.roadReflectionMat,
       this.cocMat,
       this.dofCompMat,
       this.motionMat,
@@ -1034,6 +1101,10 @@ export class PostFX {
       THREE.UnsignedIntType,
     )
     this.compositeMat.uniforms.tDepth.value = this.sceneRT.depthTexture
+    this.roadReflectionRT.setSize(halfTargetSize(w), halfTargetSize(h))
+    for (const target of this.roadReflectionHistory)
+      target.setSize(halfTargetSize(w), halfTargetSize(h))
+    this.roadReflectionHistoryValid = false
     this.hdrA.setSize(w, h)
     this.hdrB.setSize(w, h)
     this.history[0].setSize(w, h)
@@ -1080,8 +1151,9 @@ export class PostFX {
     const maskable = source as AlphaMaskedMaterial
     const maskTex = maskable.alphaMap || maskable.map
     const masked = source.alphaTest > 0 && !!maskTex
+    const road = !!source.userData.rainUniforms
     const key = isStatic
-      ? `static:${source.side}:${masked ? `${maskTex!.uuid}:${source.alphaTest}` : 'solid'}`
+      ? `static:${source.side}:${masked ? `${maskTex!.uuid}:${source.alphaTest}` : 'solid'}:${road ? 'road' : 'other'}`
       : mesh.uuid
     let m = this._gbMaterials.get(key)
     if (m) return m
@@ -1095,6 +1167,7 @@ export class PostFX {
               },
             }),
         uCurrViewProj: this._sharedGB.uCurrViewProj,
+        ...(road ? { uWetRoad: this.wetRoadMask } : {}),
         uPrevViewProj: this._sharedGB.uPrevViewProj,
         ...(masked
           ? {
@@ -1106,6 +1179,7 @@ export class PostFX {
       defines: {
         ...(isStatic ? { STATIC_WORLD: '' } : {}),
         ...(masked ? { USE_MASK: '' } : {}),
+        ...(road ? { REFLECTIVE_ROAD: '' } : {}),
       },
       vertexShader: GBUFFER_VERT,
       fragmentShader: GBUFFER_FRAG,
@@ -1131,6 +1205,7 @@ export class PostFX {
     swapped.length = 0
     hidden.length = 0
 
+    this.wetRoadMask.value = this.rainGrade
     this.scene.traverseVisible((o) => {
       const ro = o as RenderableObject
       if (!ro.isMesh && !ro.isInstancedMesh) {
@@ -1146,6 +1221,9 @@ export class PostFX {
         !src ||
         Array.isArray(src) ||
         src.transparent === true ||
+        // Markings sit on the same plane as the asphalt. In rain the puddle
+        // mask should continue under the paint instead of ending at its edge.
+        (this.rainGrade && ROAD_MARKINGS.has(o.name)) ||
         o.renderOrder < -100 ||
         o.userData.excludeFromGBuffer
       ) {
@@ -1223,11 +1301,12 @@ export class PostFX {
       taaOn ||
       this.aoPass.enabled ||
       this.resolveMat.defines.USE_CONTACT !== undefined
-    const needsGBuffer = resolveOn || !!this._dofActive || mbOn
+    const needsGBuffer =
+      resolveOn || !!this._dofActive || mbOn || this.rainGrade
 
     // Camera cuts must not drag a stale history across the frame.
     if (this._prevCamPos.distanceToSquared(cam.position) > 36)
-      this.historyValid = false
+      this.resetHistory()
     this._prevCamPos.copy(cam.position)
 
     // --- projection jitter (TAA) -------------------------------------------
@@ -1327,10 +1406,42 @@ export class PostFX {
 
     // --- 4. resolve (AO modulation + TAA) ----------------------------------
     let src = this.sceneRT
+    if (this.rainGrade) {
+      profile?.stage('Wet-road reflections')
+      const u = this.roadReflectionMat.uniforms
+      u.uClip.value.set(cam.near, cam.far)
+      u.uProjection.value.copy(cam.projectionMatrix)
+      u.uInverseProjection.value.copy(cam.projectionMatrixInverse)
+      this._blit(this.roadReflectionMat, this.roadReflectionRT)
+
+      const matrix = cam.projectionMatrix.elements
+      const jitterX = (matrix[8] - this._unjitteredProj.elements[8]) * 0.5
+      const jitterY = (matrix[9] - this._unjitteredProj.elements[9]) * 0.5
+      const read = this.roadReflectionHistoryIndex
+      const write = this.roadReflectionHistory[read ^ 1]
+      const temporal = this.roadReflectionTemporalMat.uniforms
+      temporal.uHistoryValid.value = this.roadReflectionHistoryValid
+      temporal.tHistory.value = this.roadReflectionHistoryValid
+        ? this.roadReflectionHistory[read].texture
+        : this.roadReflectionRT.texture
+      temporal.uJitterDelta.value.set(
+        jitterX - this.previousReflectionJitter.x,
+        jitterY - this.previousReflectionJitter.y,
+      )
+      this._blit(this.roadReflectionTemporalMat, write)
+      this.previousReflectionJitter.set(jitterX, jitterY)
+      this.roadReflectionHistoryIndex ^= 1
+      this.roadReflectionHistoryValid = true
+      this.roadReflectionCompositeMat.uniforms.tReflection.value = write.texture
+      this._blit(this.roadReflectionCompositeMat, this.hdrA)
+      src = this.hdrA
+    } else {
+      this.roadReflectionHistoryValid = false
+    }
     if (resolveOn) {
       profile?.stage('Resolve (TAA & contact AO)')
       const histWrite = this.history[this.historyIndex ^ 1]
-      this.resolveMat.uniforms.tCurrent.value = this.sceneRT.texture
+      this.resolveMat.uniforms.tCurrent.value = src.texture
       this.resolveMat.uniforms.tHistory.value =
         this.history[this.historyIndex].texture
       this.resolveMat.uniforms.uBlend.value =
@@ -1484,12 +1595,17 @@ export class PostFX {
     this.compositeMat.dispose()
     this.finishMat.dispose()
     this.fxaaMat.dispose()
+    this.roadReflectionMat.dispose()
+    this.roadReflectionTemporalMat.dispose()
+    this.roadReflectionCompositeMat.dispose()
 
     for (const m of this._gbMaterials.values()) m.dispose()
     this._gbMaterials.clear()
     const targets: THREE.WebGLRenderTarget[] = [
       this.gbuffer,
       this.sceneRT,
+      this.roadReflectionRT,
+      ...this.roadReflectionHistory,
       this.hdrA,
       this.hdrB,
       ...this.history,

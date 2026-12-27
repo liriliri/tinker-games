@@ -9,6 +9,7 @@ import {
 import quadVert from './quad.vert?raw'
 import gbufferVert from './gbuffer.vert?raw'
 import gbufferFrag from './gbuffer.frag?raw'
+import roadPuddles from '../track/roadPuddles.glsl?raw'
 import resolveFrag from './resolve.frag?raw'
 import cocFrag from './coc.frag?raw'
 import bokehFrag from './bokeh.frag?raw'
@@ -31,11 +32,12 @@ const chunks = {
   LUMA_GLSL: lumaGLSL,
   COC_GLSL: cocGLSL,
   LENS_RAIN_GLSL: lensRainGLSL,
+  ROAD_PUDDLES_GLSL: roadPuddles,
 }
 
 export const QUAD_VERT = quadVert
 export const GBUFFER_VERT = gbufferVert
-export const GBUFFER_FRAG = gbufferFrag
+export const GBUFFER_FRAG = composeShader(gbufferFrag, chunks)
 export const RESOLVE_FRAG = composeShader(resolveFrag, chunks)
 export const COC_FRAG = composeShader(cocFrag, chunks)
 export const BOKEH_FRAG = bokehFrag

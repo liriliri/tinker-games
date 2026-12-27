@@ -93,14 +93,6 @@ const MOUNTAIN_BY_WEATHER: Record<WeatherId, { haze: number; overcast: number }>
   rain: { haze: 1.85, overcast: 0.96 },
 }
 
-const REFLECTION_GROUND_MESHES = new Set([
-  'Terrain',
-  'RunOff',
-  'Verge',
-  'ServiceRoad',
-  'PitSurface',
-])
-
 const CAR_CUBE_KEYS = [
   'paint',
   'paintSecondary',
@@ -327,7 +319,6 @@ export class Engine {
       {
         getCars: () => this.field?.activeCars ?? [],
         getCircuit: () => this.circuit,
-        renderReflection: (camera) => this.renderReflection(camera, true),
         reducedRainEffects: () => this.quality === 'ultra',
       },
     )
@@ -1012,16 +1003,7 @@ export class Engine {
     this.stats.castersGated = gated
   }
 
-  private renderReflection(
-    camera: THREE.PerspectiveCamera,
-    wetRoad = false,
-  ): void {
-    // Spark light already lands on the road in the main view. Reflecting it
-    // again spreads the additive glow across the reflection mip chain.
-    const hidden = wetRoad
-      ? this.particles.roadReflectionExclusions.filter((object) => object.visible)
-      : []
-    const limitedRoad = wetRoad && this.quality === 'ultra'
+  private renderReflection(camera: THREE.PerspectiveCamera): void {
     const reduced: {
       mesh: THREE.Mesh
       geometry: THREE.BufferGeometry
@@ -1033,19 +1015,10 @@ export class Engine {
     // Use the existing scenery LODs at the projected size in the reflected image.
     const scale = ((target?.height ?? mainHeight) / mainHeight) * zoom
     try {
-      for (const object of hidden) object.visible = false
       for (const { mesh, lod, sphere } of this._worldChunks) {
         if (!mesh.visible) continue
         const distance =
           sphere.center.distanceTo(camera.position) - sphere.radius
-        if (
-          limitedRoad &&
-          (distance > 96 || REFLECTION_GROUND_MESHES.has(mesh.name))
-        ) {
-          hidden.push(mesh)
-          mesh.visible = false
-          continue
-        }
         if (!lod) continue
         let level = lod.level
         while (
@@ -1065,7 +1038,6 @@ export class Engine {
         mesh.geometry = geometry
         mesh.material = material
       }
-      for (const object of hidden) object.visible = true
     }
   }
 

@@ -11,13 +11,24 @@ uniform sampler2D tMask;
 uniform float uAlphaTest;
 #endif
 
+#ifdef REFLECTIVE_ROAD
+uniform bool uWetRoad;
+/*__ROAD_PUDDLES_GLSL__*/
+#endif
+
 void main() {
   #ifdef USE_MASK
   if (texture(tMask, vMaskUv).a < uAlphaTest) discard;
   #endif
   vec3 n = normalize(vViewNormal);
   if (!gl_FrontFacing) n = -n;
-  gNormal = vec4(n * 0.5 + 0.5, 1.0);
+  #ifdef REFLECTIVE_ROAD
+  float puddle = uWetRoad ? roadPuddleCoverage(vMaskUv * 4.0) : 0.0;
+  // Keep road pixels separable from scene hits, even outside the puddles.
+  gNormal = vec4(n * 0.5 + 0.5, 0.75 + puddle * 0.25);
+  #else
+  gNormal = vec4(n * 0.5 + 0.5, 0.5);
+  #endif
 
   vec2 curr = vCurrClip.xy / max(vCurrClip.w, 1e-6);
   vec2 prev = vPrevClip.xy / max(vPrevClip.w, 1e-6);
