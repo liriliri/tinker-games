@@ -1,3 +1,4 @@
+import type { GpuProfile } from 'tinker-share/lib/debug'
 import { createGradeLut } from './textures/surfaceOptions'
 import { assets } from 'tinker-share/lib/models/assets'
 import type { QualityTier } from './quality'
@@ -423,16 +424,20 @@ export class PostFX {
     })
   }
 
-  _buildTargets(): void {
-    const w = this.width,
-      h = this.height
-
+  _gbufferDepth(w: number, h: number): THREE.DepthTexture {
     const depth = new THREE.DepthTexture(w, h)
     depth.format = THREE.DepthStencilFormat
     depth.type = THREE.UnsignedInt248Type
     depth.minFilter = THREE.NearestFilter
     depth.magFilter = THREE.NearestFilter
-    this.depthTexture = depth
+    return depth
+  }
+
+  _buildTargets(): void {
+    const w = this.width,
+      h = this.height
+
+    this.depthTexture = this._gbufferDepth(w, h)
 
     // MRT: 0 = packed view normal, 1 = screen-space velocity (uv units).
     this.gbuffer = new THREE.WebGLRenderTarget(w, h, {
@@ -441,7 +446,7 @@ export class PostFX {
       colorSpace: THREE.NoColorSpace,
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
-      depthTexture: depth,
+      depthTexture: this.depthTexture,
       stencilBuffer: true,
     })
     this.normalTexture = this.gbuffer.textures[0]
@@ -501,7 +506,13 @@ export class PostFX {
     this._swapped = []
     this._hidden = []
 
-    this.aoPass = new GTAOPass(this.scene, this.camera, w, h)
+    // Keep depth and normals at scene resolution for contact AO and TAA.
+    this.aoPass = new GTAOPass(
+      this.scene,
+      this.camera,
+      halfTargetSize(w),
+      halfTargetSize(h),
+    )
     this.aoPass.output = GTAOPass.OUTPUT.Off
     this.aoPass.setGBuffer(this.depthTexture, this.normalTexture)
     this.aoPass.updateGtaoMaterial({
@@ -518,7 +529,7 @@ export class PostFX {
       lumaPhi: 10,
       depthPhi: 2,
       normalPhi: 3,
-      radius: 6,
+      radius: 3,
       samples: 8,
     })
 
@@ -977,8 +988,26 @@ export class PostFX {
     this.width = w
     this.height = h
 
+    // Fresh depth attachments keep resized framebuffers complete in WebGL.
     this.gbuffer.setSize(w, h)
+    this.depthTexture = this._gbufferDepth(w, h)
+    this.gbuffer.depthTexture = this.depthTexture
+    this.aoPass.setGBuffer(this.depthTexture, this.normalTexture)
+    for (const material of [
+      this.resolveMat,
+      this.cocMat,
+      this.dofCompMat,
+      this.motionMat,
+    ]) {
+      material.uniforms.tDepth.value = this.depthTexture
+    }
     this.sceneRT.setSize(w, h)
+    this.sceneRT.depthTexture = new THREE.DepthTexture(
+      w,
+      h,
+      THREE.UnsignedIntType,
+    )
+    this.compositeMat.uniforms.tDepth.value = this.sceneRT.depthTexture
     this.hdrA.setSize(w, h)
     this.hdrB.setSize(w, h)
     this.history[0].setSize(w, h)
@@ -995,7 +1024,7 @@ export class PostFX {
     }
     this.ldrA.setSize(w, h)
     this.ldrB.setSize(w, h)
-    this.aoPass.setSize(w, h)
+    this.aoPass.setSize(halfTargetSize(w), halfTargetSize(h))
     this.smaaPass.setSize(w, h)
 
     const texel = new THREE.Vector2(1 / w, 1 / h)
@@ -1142,7 +1171,7 @@ export class PostFX {
     )
   }
 
-  render(dt: number): void {
+  render(dt: number, profile?: GpuProfile): void {
     this.time += dt
     this.frameIndex++
 
@@ -1213,16 +1242,44 @@ export class PostFX {
     // Rotate the 8-tap spiral every frame so TAA integrates it into a smooth term.
     this.resolveMat.uniforms.uDither.value = (this.frameIndex % 6) * 0.61803399
 
-    // --- 1. geometry prepass ------------------------------------------------
-    this._renderGBuffer()
+    // Both scene passes use the same transforms. Three otherwise walks the
+    // full hierarchy again even for objects with frozen world matrices.
+    const autoUpdateWorld = this.scene.matrixWorldAutoUpdate
+    if (autoUpdateWorld) this.scene.updateMatrixWorld()
+    this.scene.matrixWorldAutoUpdate = false
+    try {
+      // Geometry prepass.
+      profile?.stage('G-buffer')
+      this._renderGBuffer()
 
-    // --- 2. scene colour ----------------------------------------------------
-    r.setRenderTarget(this.sceneRT)
-    r.clear(true, true, true)
-    r.render(this.scene, cam)
+      // HDR scene colour.
+      profile?.stage('Scene setup')
+      r.setRenderTarget(this.sceneRT)
+      r.clear(true, true, true)
+      if (profile) {
+        const shadows = r.shadowMap
+        const renderShadows = shadows.render
+        shadows.render = (...args) => {
+          shadows.render = renderShadows
+          profile.stage('Shadows')
+          renderShadows.apply(shadows, args)
+          profile.stage('Scene colour')
+        }
+        try {
+          r.render(this.scene, cam)
+        } finally {
+          shadows.render = renderShadows
+        }
+      } else {
+        r.render(this.scene, cam)
+      }
+    } finally {
+      this.scene.matrixWorldAutoUpdate = autoUpdateWorld
+    }
 
     // --- 3. ambient occlusion ----------------------------------------------
     if (this.aoPass.enabled) {
+      profile?.stage('GTAO')
       const aoRender = this.aoPass.render as unknown as (
         this: GTAOPass,
         renderer: THREE.WebGLRenderer,
@@ -1234,6 +1291,7 @@ export class PostFX {
     }
 
     // --- 4. resolve (AO modulation + TAA) ----------------------------------
+    profile?.stage('Resolve (TAA & contact AO)')
     const histRead = this.history[this.historyIndex]
     const histWrite = this.history[this.historyIndex ^ 1]
     this.resolveMat.uniforms.tCurrent.value = this.sceneRT.texture
@@ -1247,6 +1305,7 @@ export class PostFX {
 
     // --- 5. depth of field --------------------------------------------------
     if (this._dofActive) {
+      profile?.stage('Depth of field')
       this.cocMat.uniforms.tDiffuse.value = src.texture
       this._blit(this.cocMat, this.cocRT)
       this._blit(this.bokehMat, this.bokehRT)
@@ -1259,6 +1318,7 @@ export class PostFX {
     // --- 6. motion blur -----------------------------------------------------
     const mbOn = s.motionBlur.enabled && this._enabled.motionBlur
     if (mbOn) {
+      profile?.stage('Motion blur')
       this.tileMat.uniforms.uDir.value.set(1, 0)
       this.tileMat.uniforms.uSteps.value = this.tile
       this.tileMat.uniforms.tVelocity.value = this.velocityTexture
@@ -1281,6 +1341,7 @@ export class PostFX {
     const exposure = r.toneMappingExposure * s.exposureTrim
 
     if (s.bloom.enabled && this._enabled.bloom) {
+      profile?.stage('Bloom')
       this.bloomPreMat.uniforms.tDiffuse.value = src.texture
       this.bloomPreMat.uniforms.uExposure.value = exposure
       this.bloomPreMat.uniforms.uTexel.value.set(1 / w, 1 / h)
@@ -1308,6 +1369,7 @@ export class PostFX {
     }
 
     // --- 8. composite -------------------------------------------------------
+    profile?.stage('Composite')
     this.compositeMat.uniforms.tDiffuse.value = src.texture
     this.compositeMat.uniforms.uExposure.value = exposure
     this.compositeMat.uniforms.uSaturation.value = s.saturation
@@ -1320,6 +1382,7 @@ export class PostFX {
     // --- 9/10. SMAA + finish ------------------------------------------------
     let ldr = this.ldrA
     if (this.smaaPass.enabled) {
+      profile?.stage('SMAA')
       this.smaaPass.renderToScreen = false
       const smaaRender = this.smaaPass.render as unknown as (
         this: SMAAPass,
@@ -1330,6 +1393,7 @@ export class PostFX {
       smaaRender.call(this.smaaPass, r, this.ldrB, this.ldrA)
       ldr = this.ldrB
     }
+    profile?.stage('Finish')
     this.finishMat.uniforms.tDiffuse.value = ldr.texture
     this.finishMat.uniforms.uVignette.value = this._enabled.look
       ? s.vignette * (this.rainGrade ? 0.45 : 1)

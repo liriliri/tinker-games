@@ -1,5 +1,5 @@
 import { initLanguage, locale, registerI18n } from 'tinker-share/lib/i18n'
-import { installDiagnostics } from 'tinker-share/lib/debug'
+import { DiagnosticsPanel, GpuProfile } from 'tinker-share/lib/debug'
 import type { Engine } from './game/game'
 import type { FrontEndConfig } from './game/types'
 import enUS from './i18n/en-US.json'
@@ -52,8 +52,23 @@ async function init() {
     }
     game = engine
     window.FORMULA_ENGINE = game
-    const removeDiagnostics = installDiagnostics({
-      container: root,
+    const gpuProfile = new GpuProfile(engine.renderer, {
+      trackGroup: 'Formula GP GPU',
+      filenamePrefix: 'formula-gp-gpu',
+    })
+    engine.gpuProfile = gpuProfile
+    const diagnostics = new DiagnosticsPanel(root, {
+      enabled: true,
+      controls: [
+        {
+          type: 'toggle',
+          label: 'GPU profiling',
+          getValue: () => gpuProfile.enabled,
+          setValue: (enabled) => gpuProfile.setEnabled(enabled),
+          disabled: !gpuProfile.supported,
+          text: gpuProfile.supported ? undefined : () => 'unavailable',
+        },
+      ],
       renderer: engine.renderer,
       fps: () => engine.fps,
       rows: () => [
@@ -61,16 +76,15 @@ async function init() {
         ['render', `${engine.stats.renderMs.toFixed(2)} ms`],
         ['camera', engine.rig.mode],
       ],
-      style: {
-        position: 'absolute',
-        zIndex: '20',
-        color: '#9fe8ff',
-        background: 'rgba(5,8,14,.7)',
+    })
+    engine.lifetime.signal.addEventListener(
+      'abort',
+      () => {
+        gpuProfile.dispose()
+        diagnostics.destroy()
       },
-    })
-    engine.lifetime.signal.addEventListener('abort', removeDiagnostics, {
-      once: true,
-    })
+      { once: true },
+    )
   }
 
   try {

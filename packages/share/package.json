@@ -13,7 +13,7 @@
     "./shaders/*": "./src/shaders/*.ts",
     "./lib/audio/*": "./src/lib/audio/*.ts",
     "./lib/bounds": "./src/lib/bounds.ts",
-    "./lib/debug": "./src/lib/debug.ts",
+    "./lib/debug": "./src/lib/debug/index.ts",
     "./lib/device": "./src/lib/device.ts",
     "./lib/gamepad": "./src/lib/gamepad.ts",
     "./lib/i18n": "./src/lib/i18n.ts",

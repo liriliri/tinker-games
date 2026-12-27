@@ -1,0 +1,59 @@
+.tinker-diagnostics {
+  position: fixed;
+  left: 8px;
+  bottom: 8px;
+  z-index: 30;
+  grid-template-columns: max-content max-content;
+  column-gap: 12px;
+  padding: 7px 9px;
+  border: 1px solid #ffffff26;
+  border-radius: 5px;
+  color: #dce7f0;
+  background: #101821ed;
+  color-scheme: dark;
+  font:
+    500 11px/1.5 ui-monospace,
+    Menlo,
+    monospace;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.tinker-diagnostics
+  :is(.diagnostics-rows, .diagnostics-toolbar, .diagnostics-row) {
+  display: contents;
+}
+
+.tinker-diagnostics .diagnostics-toolbar :is(button, select) {
+  justify-self: start;
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: #a8eaff;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.tinker-diagnostics
+  .diagnostics-toolbar
+  :is(button, select):not(:disabled):hover {
+  text-decoration: underline;
+}
+
+.tinker-diagnostics .diagnostics-toolbar button[aria-pressed='true'] {
+  color: #a4e8ad;
+}
+
+.tinker-diagnostics .diagnostics-toolbar :is(button, select):focus-visible {
+  outline: 1px solid currentcolor;
+  outline-offset: 2px;
+}
+
+.tinker-diagnostics .diagnostics-toolbar :is(button, select):disabled {
+  color: inherit;
+  cursor: default;
+  opacity: 0.55;
+}

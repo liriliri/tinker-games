@@ -22,7 +22,7 @@ uniform float uPreserve; // low-frequency restore, ACROSS the streak only
 varying vec2 vUv;
 /*__DEPTH_GLSL__*/
 
-#define TAPS 32
+#define TAPS 20
 const float SOFT_Z = 0.6; // metres of depth "thickness" for the comparison
 
 float coneWeight(float dist, float len) {
@@ -137,8 +137,7 @@ void main() {
   vec2 vAlt = mix(vn, vc, spin);
   float lenAlt = length(vAlt * uResolution);
 
-  // Per-pixel dither turns the hard steps of an evenly spaced 32-tap gather into
-  // grain the temporal filter removes; a per-frame constant would leave ghost lines.
+  // Vary sample positions across pixels to avoid coherent bands on long streaks.
   float jitter =
     ign(gl_FragCoord.xy + vec2(uJitter * 37.0, uJitter * 17.0)) - 0.5;
 
@@ -147,9 +146,9 @@ void main() {
   vec3 sum = centre * (1.0 / max(lenC, 1.0));
   float wsum = 1.0 / max(lenC, 1.0);
 
-  // Tap count follows streak length: ghost banding appears when spacing exceeds
-  // ~1 px, so long streaks get all 32 taps and short ones as few as 8.
-  int taps = int(clamp(max(lenN, lenC) * 1.1, 8.0, float(TAPS)));
+  // Short streaks need fewer samples. Keep the count even to balance the two axes.
+  int taps =
+    2 * int(clamp(ceil(max(lenAlt, lenC) * 0.5), 2.0, float(TAPS / 2)));
   float invT = 1.0 / float(taps + 1);
 
   for (int i = 0; i < TAPS; i++) {

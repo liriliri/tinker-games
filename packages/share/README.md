@@ -261,22 +261,26 @@ export const bindRenderScale = scale.bind
 
 ## Diagnostics
 
-From `tinker-share/lib/debug`. `installDiagnostics` puts a small readout on
-the screen and holds it open while TAB is down. The frame rate and the draw
-counts come from the renderer, so a game only hands its renderer over and
-adds the rows that are its own; the shared runtime owns the key, the element,
-the row layout and the timer.
+Use `DiagnosticsPanel` from `tinker-share/lib/debug` to show frame rate and
+renderer draw counts. Press Tab to show or hide the panel. Games can supply
+extra rows and controls. The panel is available in development by default.
 
 ```ts
-const dispose = installDiagnostics({
-  container: root,
+import { DiagnosticsPanel } from 'tinker-share/lib/debug'
+
+const diagnostics = new DiagnosticsPanel(root, {
   renderer,
   rows: () => [['physics', `${stats.physicsMs.toFixed(2)} ms`]],
-  style: { color: '#9fe8ff', background: 'rgba(5,8,14,.7)' },
 })
 ```
 
-The returned function takes the panel down again and clears the timer.
+Register toggles and selects with `controls` or add them later with
+`diagnostics.addControl()`. Call `diagnostics.destroy()` when tearing down
+the game.
+
+`GpuProfile` from the same module measures WebGL2 rendering stages and exports
+a JSON summary when sampling stops. Each game supplies the DevTools track
+group, filename prefix, and stage names.
 
 ## Model, material and shader preview
 

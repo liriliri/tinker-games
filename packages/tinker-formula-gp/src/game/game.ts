@@ -1,3 +1,4 @@
+import type { GpuProfile } from 'tinker-share/lib/debug'
 import { addBodyRain } from './rendering/weather/bodyRain'
 import { carPaintId } from './rules'
 import { DrivingGuide } from './rendering/track/drivingGuide'
@@ -91,8 +92,6 @@ const MOUNTAIN_BY_WEATHER: Record<WeatherId, { haze: number; overcast: number }>
   rain: { haze: 1.85, overcast: 0.96 },
 }
 
-/** Front/side-first CubeCamera update order for time-sliced local car reflections. */
-const CAR_CUBE_FACE_ORDER = [4, 0, 5, 1, 2, 3] as const
 const CAR_CUBE_KEYS = [
   'paint',
   'paintSecondary',
@@ -137,6 +136,7 @@ export class Engine {
   stats: EngineStats
 
   renderer!: THREE.WebGLRenderer
+  gpuProfile?: GpuProfile
   scene!: THREE.Scene
   camera!: THREE.PerspectiveCamera
   fog: THREE.FogExp2 | null
@@ -176,8 +176,6 @@ export class Engine {
   private readonly mirrorCamera = new THREE.PerspectiveCamera(18, 6, 0.4, 1500)
   private carCubeRT?: THREE.WebGLCubeRenderTarget
   private carCubeCam?: THREE.CubeCamera
-  private carCubeFace = 0
-  private carCubeSettled = 0
   private carCubeLastS = -999
   private carCubeWeather = ''
   private carCubeModel?: CarModel
@@ -628,7 +626,11 @@ export class Engine {
     this.lighting.cascadeLights.forEach((light, i) => {
       const size = sizes[i]
       light.shadow.mapSize.set(size, size)
-      light.shadow.map?.setSize(size, size)
+      const map = light.shadow.map
+      if (map && (map.width !== size || map.height !== size)) {
+        map.dispose()
+        light.shadow.map = null
+      }
       light.shadow.needsUpdate = true
     })
     this.postfx.setQuality(name)
@@ -992,8 +994,16 @@ export class Engine {
       this.carCubeCam = new THREE.CubeCamera(0.46, 700, this.carCubeRT)
     }
 
-    if (this.carCubeModel !== model) {
-      this.carCubeModel = model
+    const modelChanged = this.carCubeModel !== model
+    const trackS = this.player.vehicle.trackS
+    const jumped = Math.abs(trackS - this.carCubeLastS) > 90
+    const weatherId = this.weather.id
+    this.carCubeLastS = trackS
+    // MeshStandardMaterial samples the cached PMREM. Rendering individual faces
+    // without invalidating that cache never updates the visible reflection.
+    if (!modelChanged && !jumped && this.carCubeWeather === weatherId) return
+
+    if (modelChanged) {
       const tex = this.carCubeRT.texture
       for (const key of CAR_CUBE_KEYS) {
         const mat = model.materials[key]
@@ -1002,20 +1012,7 @@ export class Engine {
           mat.needsUpdate = true
         }
       }
-      this.carCubeSettled = 0
     }
-
-    const s = this.player.vehicle.trackS
-    const weatherId = this.weather.id
-    const teleported =
-      !this.carCubeSettled || Math.abs(s - this.carCubeLastS) > 90
-    const weatherChanged = this.carCubeWeather !== weatherId
-    const still =
-      !teleported &&
-      !weatherChanged &&
-      Math.abs(s - this.carCubeLastS) < 0.05 &&
-      this.carCubeSettled >= 6
-    if (still) return
 
     const cubeCam = this.carCubeCam
     const carGroup = model.group
@@ -1029,28 +1026,13 @@ export class Engine {
     try {
       carGroup.visible = false
       renderer.shadowMap.autoUpdate = false
-      if (teleported) {
-        cubeCam.update(renderer, this.scene)
-        this.carCubeFace = 0
-        this.carCubeSettled = 6
-      } else {
-        cubeCam.updateMatrixWorld(true)
-        const face = CAR_CUBE_FACE_ORDER[this.carCubeFace]
-        this.carCubeFace = (this.carCubeFace + 1) % 6
-        renderer.setRenderTarget(this.carCubeRT, face)
-        renderer.render(
-          this.scene,
-          cubeCam.children[face] as THREE.PerspectiveCamera,
-        )
-        this.carCubeSettled = Math.min(6, this.carCubeSettled + 1)
-      }
+      cubeCam.update(renderer, this.scene)
     } finally {
       renderer.setRenderTarget(prevTarget)
       renderer.shadowMap.autoUpdate = prevShadows
       carGroup.visible = prevCarVis
     }
-    if (weatherChanged) this.carCubeSettled = 1
-    this.carCubeLastS = s
+    this.carCubeModel = model
     this.carCubeWeather = weatherId
   }
 
@@ -1065,11 +1047,19 @@ export class Engine {
       flow.y = this.weather.isWet ? clamp(speed / 75, 0, 1) : -1
       if (this.weather.isWet) flow.x += dt * (0.75 + flow.y * 0.95)
     }
-    this.updateMirrors()
-    this.updateCarEnvProbe()
-    this.weather.beforeRender(this.renderer, dt)
-    this.postfx.setLensRain(this.rig.mode === 'cockpit', this._target.speed)
-    this.postfx.render(dt)
+    const profile = this.gpuProfile?.enabled ? this.gpuProfile : undefined
+    profile?.beginFrame()
+    try {
+      const sample = profile?.sampling ? profile : undefined
+      sample?.stage('Reflections & mirrors')
+      this.updateMirrors()
+      this.updateCarEnvProbe()
+      this.weather.beforeRender(this.renderer, dt)
+      this.postfx.setLensRain(this.rig.mode === 'cockpit', this._target.speed)
+      this.postfx.render(dt, sample)
+    } finally {
+      profile?.endFrame()
+    }
     this.stats.drawCalls = this.renderer.info.render.calls
     this.stats.triangles = this.renderer.info.render.triangles
     this.stats.renderMs = performance.now() - t0

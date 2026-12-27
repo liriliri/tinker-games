@@ -21,6 +21,37 @@ varying vec2 vUv;
 /*__DEPTH_GLSL__*/
 /*__LUMA_GLSL__*/
 
+#ifdef USE_AO
+// Reject half-resolution samples across depth discontinuities before interpolation.
+float sampleAO(vec2 uv, float depth) {
+  vec2 size = vec2(textureSize(tAO, 0));
+  vec2 pos = uv * size - 0.5;
+  vec2 base = floor(pos);
+  vec2 f = fract(pos);
+  float total = 0.0;
+  float weightSum = 0.0;
+  for (int y = 0; y < 2; y++) {
+    for (int x = 0; x < 2; x++) {
+      vec2 offset = vec2(float(x), float(y));
+      vec2 tap = (clamp(base + offset, vec2(0.0), size - 1.0) + 0.5) / size;
+      vec2 bilinear = mix(1.0 - f, f, offset);
+      float delta = abs(linearDepth(tap) - depth);
+      float weight =
+        bilinear.x *
+        bilinear.y *
+        (1.0 - smoothstep(0.015, max(0.06, 0.025 * depth), delta));
+      total += texture(tAO, tap).r * weight;
+      weightSum += weight;
+    }
+  }
+  return mix(
+    1.0,
+    total / max(weightSum, 1e-4),
+    smoothstep(0.0, 0.08, weightSum)
+  );
+}
+#endif
+
 vec3 viewPos(vec2 uv, float z) {
   return vec3((uv * 2.0 - 1.0) * uProjXY * z, -z);
 }
@@ -106,12 +137,12 @@ void main() {
 
   // Fold AO into the neighbourhood too so variance clipping accumulates AO.
   float aoT = 1.0;
-  #ifdef USE_AO
-  aoT = texture(tAO, vUv).r;
-  #endif
   float rawC = rawDepth(vUv);
-  #ifdef USE_CONTACT
   float zAO = rawToLinearDepth(rawC);
+  #ifdef USE_AO
+  if (rawC < 0.999999) aoT = sampleAO(vUv, zAO);
+  #endif
+  #ifdef USE_CONTACT
   if (zAO < uContactFar) aoT = min(aoT, contactAO(vUv, zAO, uDither));
   #endif
 
