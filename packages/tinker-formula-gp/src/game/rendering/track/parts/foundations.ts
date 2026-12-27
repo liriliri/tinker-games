@@ -46,7 +46,7 @@ export function surveyPlot(
       if (top - low > maxRise) return
     }
   }
-  return { top: top + 0.04, bottom: bottom - 0.3 }
+  return { top: top + 0.04, bottom: bottom - 0.3, surface: top }
 }
 
 export class Foundations {

@@ -13,5 +13,4 @@ export default {
   pylon: { ...signage, id: 'camera-pylon', name: 'Camera Pylon' },
   marshalCabin: { ...signage, id: 'marshal-cabin', name: 'Marshal Cabin' },
   marquee: { ...signage, id: 'sponsor-marquee', name: 'Sponsor Marquee' },
-  spareTyres: { ...signage, id: 'spare-tyres', name: 'Spare Tyres' },
 } satisfies Record<string, ModelInfo>

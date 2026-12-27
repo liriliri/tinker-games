@@ -24,9 +24,9 @@ export const QUALITY = {
   ultra: {
     labelKey: 'qualityUltra',
     sceneryScale: 0.65,
-    ratio: 1.5,
-    pixels: 2560 * 1440,
-    shadows: [2048, 1024, 512, 512],
+    ratio: 1.75,
+    pixels: 3200 * 1800,
+    shadows: [4096, 2048, 512, 256],
   },
 }
 export type QualityTier = keyof typeof QUALITY

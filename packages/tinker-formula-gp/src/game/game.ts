@@ -25,6 +25,7 @@ import { assets, type CarModel } from 'tinker-share/models/vehicles/formula1'
 import { Input } from '../lib/input'
 import { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
 import { installAerialPerspective } from 'tinker-share/shaders/environment/aerialFog'
+import { StaticShadows } from './rendering/staticShadows'
 import { Lighting } from './rendering/lighting'
 import { SkyPanorama } from 'tinker-share/shaders/environment/panorama/skyPanorama'
 import { MountainPanorama } from 'tinker-share/shaders/environment/panorama/mountainPanorama'
@@ -180,6 +181,7 @@ export class Engine {
   private frameTimeSum = 0
   private frameCount = 0
   private selectedLivery = 0
+  private staticShadows?: StaticShadows
   private mirrorTarget?: THREE.WebGLRenderTarget
   private readonly mirrorCamera = new THREE.PerspectiveCamera(18, 6, 0.4, 1500)
   private carCubeRT?: THREE.WebGLCubeRenderTarget
@@ -386,6 +388,17 @@ export class Engine {
         console.info('[formula] chunked: ' + r.log.join(' '))
     }
 
+    const staticAO = new URLSearchParams(location.search).get('staticao')
+    if (staticAO !== '0') {
+      this.staticShadows = new StaticShadows(
+        this.renderer,
+        [this.circuit.group, envGroup],
+        this.environment.dryWeatherSpectators,
+        staticAO === 'debug',
+        this.quality === 'ultra',
+      )
+    }
+
     this.environment.dryWeatherSpectators.visible = !this.weather.isWet
 
     // Freeze static circuit and scenery transforms so Three.js skips recursive matrix updates every frame.
@@ -474,6 +487,14 @@ export class Engine {
     else this.session.beginSession('race', { formation: false })
     applyDebugFlags(this)
 
+    this.staticShadows?.attach(this.scene)
+    if (this.staticShadows) {
+      for (const { mesh, lod } of this._worldChunks) {
+        if (!lod?.materials || Array.isArray(mesh.material)) continue
+        for (const material of lod.materials.flat())
+          this.staticShadows.attachMaterial(material, mesh.material)
+      }
+    }
     this._bindEvents()
     // Sync renderer, camera, postFX and HUD if the window was resized while loading.
     this.resize()
@@ -539,6 +560,7 @@ export class Engine {
       car.model = model
       this.attachBodyRain(car)
       this.scene.add(model.group)
+      this.staticShadows?.attach(model.group)
       if (car.ai) {
         car.ai = this.field.createAi(car.vehicle, entry, i, grid.length)
       }
@@ -600,6 +622,9 @@ export class Engine {
   }
 
   private quality: QualityTier = DEFAULT_QUALITY
+  private ultraResolutionScale = 1
+  private ultraResolutionTime = 0
+  private ultraResolutionFrames = 0
 
   get qualityTier(): QualityTier {
     return this.quality
@@ -607,18 +632,24 @@ export class Engine {
 
   private renderRatio(width: number, height: number) {
     const { ratio, pixels } = QUALITY[this.quality]
-    return Math.min(
+    const ratioLimit = Math.min(
       window.devicePixelRatio || 1,
       this.opts.maxPixelRatio ?? 2,
       ratio,
       Math.sqrt(pixels / (width * height)),
     )
+    return this.quality === 'ultra'
+      ? ratioLimit * this.ultraResolutionScale
+      : ratioLimit
   }
 
   setWeather(weather: WeatherId): void {
     this.weather.apply(weather, true)
     if (this.environment)
       this.environment.dryWeatherSpectators.visible = !this.weather.isWet
+    this.lighting._rescueKey()
+    this.staticShadows?.bake(this.lighting.keyDirection)
+    this.syncStaticShadows()
     this.sky.time = Math.random() * 18000
     this.sky.update(0)
     if (this.skyPanorama?.mesh.visible) this.skyPanorama.bake(this.renderer)
@@ -635,7 +666,16 @@ export class Engine {
   }
 
   setQuality(name: QualityTier): void {
+    if (name !== this.quality) {
+      this.ultraResolutionScale = 1
+      this.ultraResolutionTime = 0
+      this.ultraResolutionFrames = 0
+    }
     this.quality = name
+    if (this.staticShadows?.setPrecision(name === 'ultra')) {
+      this.staticShadows.bake(this.lighting.keyDirection)
+      this.syncStaticShadows()
+    }
     const sizes = QUALITY[name].shadows
     this.lighting.mapSizes = sizes
     this.lighting.setReducedDetail(name === 'ultra')
@@ -652,6 +692,21 @@ export class Engine {
     this.postfx.setQuality(name)
     this.resize()
     this.postfx.resetHistory()
+  }
+
+  private adjustUltraResolution(dt: number): void {
+    if (this.quality !== 'ultra' || this.ultraResolutionScale <= 0.75) return
+    this.ultraResolutionTime += dt
+    this.ultraResolutionFrames++
+    if (this.ultraResolutionTime < 3) return
+
+    const fps = this.ultraResolutionFrames / this.ultraResolutionTime
+    this.ultraResolutionTime = 0
+    this.ultraResolutionFrames = 0
+    // Leave room for normal frame pacing variation on a 60 Hz display.
+    if (fps >= 58.5) return
+    this.ultraResolutionScale = Math.max(0.75, this.ultraResolutionScale - 0.1)
+    this.resize()
   }
 
   resize(): void {
@@ -792,8 +847,6 @@ export class Engine {
     )
     this.field.syncModelParts(alpha)
 
-    this._updateWorldLod()
-
     // A hard cut (restage or rig.snap) teleports the camera while TAA history and motion blur still describe the old view; detect it from camera displacement.
     const camMove = _camVel
       .subVectors(this.camera.position, this._prevCamPos)
@@ -810,6 +863,8 @@ export class Engine {
     }
 
     this.lighting.update(dt, player.position)
+    this.syncStaticShadows()
+    this._updateWorldLod()
     if (!this.frozen) this.weather.update(dt)
 
     // The aerial fog shader uses density times aerialStrength as extinction.
@@ -905,6 +960,14 @@ export class Engine {
     return false
   }
 
+  private syncStaticShadows(): void {
+    const changed = this.staticShadows?.setLighting(
+      this.lighting.keyDirection,
+      this.lighting.shadowIntensity,
+    )
+    if (changed) this.lighting.invalidateShadows()
+  }
+
   _updateWorldLod(): void {
     const chunks = this._worldChunks
     if (!chunks || !chunks.length) return
@@ -937,6 +1000,7 @@ export class Engine {
         updateSceneryLevel(c.mesh, c.lod, distance / (scale * distanceScale))
       if (!c.shadow) continue
       const on =
+        !this.staticShadows?.replacesCaster(c.mesh) &&
         distance <
         Math.min(
           SHADOW_CAST_RANGE,
@@ -958,7 +1022,11 @@ export class Engine {
       ? this.particles.roadReflectionExclusions.filter((object) => object.visible)
       : []
     const limitedRoad = wetRoad && this.quality === 'ultra'
-    const reduced: { mesh: THREE.Mesh; geometry: THREE.BufferGeometry }[] = []
+    const reduced: {
+      mesh: THREE.Mesh
+      geometry: THREE.BufferGeometry
+      material: THREE.Material | THREE.Material[]
+    }[] = []
     const target = this.renderer.getRenderTarget()
     const mainHeight = this.renderer.domElement.height
     const zoom = Math.max(1, 55 / this.camera.fov)
@@ -987,12 +1055,16 @@ export class Engine {
           level++
         }
         if (level === lod.level) continue
-        reduced.push({ mesh, geometry: mesh.geometry })
+        reduced.push({ mesh, geometry: mesh.geometry, material: mesh.material })
         mesh.geometry = lod.geometries[level]
+        if (lod.materials) mesh.material = lod.materials[level]
       }
       this.renderer.render(this.scene, camera)
     } finally {
-      for (const { mesh, geometry } of reduced) mesh.geometry = geometry
+      for (const { mesh, geometry, material } of reduced) {
+        mesh.geometry = geometry
+        mesh.material = material
+      }
       for (const object of hidden) object.visible = true
     }
   }
@@ -1151,6 +1223,8 @@ export class Engine {
   start(): void {
     if (this.running || this.lifetime.signal.aborted) return
     this.running = true
+    this.ultraResolutionTime = 0
+    this.ultraResolutionFrames = 0
     if (this.audio.ctx) void this.audio.resume()
     this.lastTime = performance.now()
     const loop = (now: number): void => {
@@ -1159,6 +1233,7 @@ export class Engine {
       // rAF's `now` and `performance.now()` at start() can disagree by a frame after a resume, producing a negative dt.
       let dt = (now - this.lastTime) / 1000
       this.lastTime = now
+      if (dt > 0 && dt < 0.25 && !document.hidden) this.adjustUltraResolution(dt)
       if (!(dt > 0)) dt = FIXED_DT
       if (dt > 0.25) dt = 0.25
 
@@ -1205,6 +1280,13 @@ export class Engine {
 
   /** Await pending PMREM work and force shader compilation. */
   async settle(step?: (message: string) => Promise<void>): Promise<void> {
+    if (this.staticShadows) {
+      await step?.('bakingStaticShadows')
+      this.lifetime.signal.throwIfAborted()
+      this.lighting._rescueKey()
+      this.staticShadows.bake(this.lighting.keyDirection)
+      this.syncStaticShadows()
+    }
     await step?.('loadingShaders')
     this.lighting.refreshEnvironment()
     // Warm-up passes render the near models.
@@ -1238,6 +1320,7 @@ export class Engine {
     this.drivingGuide.dispose()
     this.audio.dispose()
     this.field.dispose()
+    this.staticShadows?.dispose()
     this.environment?.dispose()
     this.postfx.dispose()
     this.weather.dispose()

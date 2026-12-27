@@ -36,6 +36,19 @@ export function treeFoliage(leafKind: BroadleafSpecies) {
   )
 }
 
+export function solidTreeFoliage() {
+  return assets.material('env/broadleaf/solid-foliage', () =>
+    aerialPerspective(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        roughness: 0.94,
+      }),
+      { key: 'solid-tree-leaves' },
+    ),
+  )
+}
+
 export function addTrees(
   group: THREE.Group,
   trees: TreeInstance[],

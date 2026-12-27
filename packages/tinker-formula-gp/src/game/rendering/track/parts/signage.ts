@@ -28,7 +28,8 @@ import {
   marqueeGeometry,
   marqueeMaterial,
 } from 'tinker-share/models/environments/signage/marquee'
-import { spareTyresGeometry } from 'tinker-share/models/environments/signage/spareTyres'
+import { pitStackGeometry } from 'tinker-share/models/environments/pitlane/pitStack'
+import { pitKitMaterial } from 'tinker-share/models/environments/pitlane/share/materials'
 import {
   furnitureMaterial,
   towerMaterial,
@@ -56,7 +57,7 @@ import {
   distanceSign,
 } from '../environment/signTextures'
 import type { Environment } from '../environment'
-import { Foundations } from './foundations'
+import { Foundations, surveyPlot } from './foundations'
 
 // Keep fixed structures upright even where the road climbs or descends.
 function levelFacing(right: THREE.Vector3, side: number) {
@@ -402,7 +403,7 @@ export const signagePart = {
 
     const marquee = assets.geometry('env/marquee/high', marqueeGeometry)
 
-    const stack = assets.geometry('env/sparetyres', spareTyresGeometry)
+    const stack = assets.geometry('env/pitstack', pitStackGeometry)
 
     const mat = assets.material('env/furniture', furnitureMaterial)
 
@@ -414,9 +415,11 @@ export const signagePart = {
     const SITES = 72
     cabin.computeBoundingBox()
     marquee.computeBoundingBox()
+    stack.computeBoundingBox()
     const footprints = {
       cabin: cabin.boundingBox!,
       marquee: marquee.boundingBox!,
+      stack: stack.boundingBox!,
     }
     const foundations = new Foundations()
     const position = new THREE.Vector3()
@@ -448,19 +451,22 @@ export const signagePart = {
         if (!this.isSiteClear(position.x, position.z, margins[kind] * sc))
           return
         _q.copy(q).multiply(_qb.setFromAxisAngle(UP, extraYaw))
-        if (kind === 'stack') {
-          position.y = this._vergeY(i, side, side * (b + out)) + 0.02
-        } else {
-          const { min, max } = footprints[kind]
-          const pad = {
-            width: (max.x - min.x) * sc + 0.24,
-            depth: (max.z - min.z) * sc + 0.24,
-            x: ((min.x + max.x) * sc) / 2,
-            z: ((min.z + max.z) * sc) / 2,
-          }
-          if (!foundations.place(this, position, _q, pad, 4)) return
-          position.y -= min.y * sc
+        const { min, max } = footprints[kind]
+        const pad = {
+          width: (max.x - min.x) * sc + 0.24,
+          depth: (max.z - min.z) * sc + 0.24,
+          x: ((min.x + max.x) * sc) / 2,
+          z: ((min.z + max.z) * sc) / 2,
         }
+        if (kind === 'stack') {
+          // Keep the pile upright and skip terrain that slopes across its base.
+          const site = surveyPlot(this, position, _q, pad, margins.stack, 0.035)
+          if (!site) return
+          position.y = site.surface - 0.02
+        } else if (!foundations.place(this, position, _q, pad, 4)) {
+          return
+        }
+        position.y -= min.y * sc
         _m.compose(position, _q, _v2.set(sc, sc, sc))
         sets[kind].push(_m.clone())
       }
@@ -492,7 +498,7 @@ export const signagePart = {
     for (const [name, geo, material = mat] of [
       ['cabin', cabin],
       ['marquee', marquee, assets.material('env/marqueeMat', marqueeMaterial)],
-      ['stack', stack],
+      ['stack', stack, assets.material('env/pitkit', pitKitMaterial)],
     ] as const) {
       const list = sets[name]
       if (!list.length) continue

@@ -372,6 +372,7 @@ export const pitlanePart = {
     const wallChord = new THREE.Vector3()
     const localZ = new THREE.Vector3(0, 0, 1)
     const lat = -(hw + 1.6)
+    wall.name = 'PitWall'
     wall.castShadow = wall.receiveShadow = true
     for (let i = 0; i < wallCount; i++) {
       const sm = c.sampleAt(sStart + i * wallModuleWidth)

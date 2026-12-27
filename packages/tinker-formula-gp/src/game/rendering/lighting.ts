@@ -128,7 +128,15 @@ function installCascadeShadows() {
     }
   }
 
-  THREE.ShaderChunk.lights_fragment_begin = frag
+  // Fade the live map before it is combined with the world-space static cache.
+  // View depth keeps both sides of a cascade boundary at the same strength.
+  THREE.ShaderChunk.lights_fragment_begin = frag.replaceAll(
+    SHADOW_CALL,
+    SHADOW_CALL.replace(
+      'directionalLightShadow.shadowIntensity,',
+      'directionalLightShadow.shadowIntensity * (1.0 - smoothstep(42.0, 150.0, vViewPosition.z)),',
+    ),
+  )
 
   for (const name of Object.keys(THREE.ShaderLib)) {
     const lib = THREE.ShaderLib[name]
@@ -308,7 +316,6 @@ export class Lighting {
   _cascadeFrame = 0
   private towerLightLimit = 4
   private shadowIntervals: readonly number[] = [1, 1, 1, 2]
-  private shadowPhases: readonly number[] = [0, 0, 0, 0]
   ev100?: number
   keyAmbientRatio?: number
 
@@ -993,7 +1000,7 @@ export class Lighting {
       const light = this.cascadeLights[i]
       // Keep each cached shadow map locked to the frustum that produced it.
       const stride = this.shadowIntervals[i]
-      if (frame >= 4 && frame % stride !== this.shadowPhases[i]) continue
+      if (frame >= 4 && frame % stride !== 0) continue
       if (!light.shadow.autoUpdate) light.shadow.needsUpdate = true
       let radius
       if (this._camera) {
@@ -1110,9 +1117,9 @@ export class Lighting {
 
   setReducedDetail(reduced: boolean): void {
     this.towerLightLimit = reduced ? 1 : 4
-    // Spread the cached updates so at most one distant cascade refreshes at a time.
-    this.shadowIntervals = reduced ? [1, 2, 4, 8] : [1, 1, 1, 2]
-    this.shadowPhases = reduced ? [0, 1, 2, 4] : [0, 0, 0, 0]
+    // Ultra uses small distant maps and refreshes them each frame, so fast
+    // moving cars and overlapping cascades agree on the shadow position.
+    this.shadowIntervals = reduced ? [1, 1, 1, 1] : [1, 1, 1, 2]
     this.cascadeLights.forEach((light, i) => {
       light.shadow.autoUpdate = i < 2 && this.shadowIntervals[i] === 1
     })

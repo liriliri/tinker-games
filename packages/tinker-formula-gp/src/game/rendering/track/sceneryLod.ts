@@ -6,7 +6,7 @@ import { marqueeGeometry } from 'tinker-share/models/environments/signage/marque
 import { marshalCabinGeometry } from 'tinker-share/models/environments/signage/marshalCabin'
 import { marshalPostGeometry } from 'tinker-share/models/environments/signage/marshalPost'
 import { recoveryCraneGeometry } from 'tinker-share/models/environments/trackside/recoveryCrane'
-import { treeLevels } from './environment/trees'
+import { solidTreeFoliage, treeLevels } from './environment/trees'
 import { figureGeometry } from 'tinker-share/models/characters/people'
 
 // Cell width, detail and shadow distances are in track metres.
@@ -28,7 +28,7 @@ const rules: Record<string, SceneryRule> = {
   StandModules: {
     cell: 120,
     shadow: 320,
-    detail: 180,
+    detail: 300,
     compact: () => grandstandModuleGeometry(true),
   },
   Spectators: { cell: 180, shadow: 0, range: 620 },
@@ -109,7 +109,17 @@ function figureCell(
   return geo
 }
 
-export function sceneryLevels(mesh: THREE.Mesh, rule?: SceneryRule) {
+export interface SceneryLevels {
+  distances: number[]
+  geometries: THREE.BufferGeometry[]
+  materials?: (THREE.Material | THREE.Material[])[]
+  level: number
+}
+
+export function sceneryLevels(
+  mesh: THREE.Mesh,
+  rule?: SceneryRule,
+): SceneryLevels | undefined {
   if (mesh.name.endsWith('-low')) return
   if (
     rule === rules.TreeTrunks ||
@@ -117,7 +127,11 @@ export function sceneryLevels(mesh: THREE.Mesh, rule?: SceneryRule) {
     rule === rules.Understory
   ) {
     return {
-      distances: rule === rules.Understory ? [90, 220] : [170, 420],
+      distances: rule === rules.Understory ? [105, 260] : [235, 470],
+      materials:
+        rule === rules.Canopy
+          ? [solidTreeFoliage(), mesh.material, mesh.material]
+          : undefined,
       geometries: treeLevels(mesh.name),
       level: 1,
     }
@@ -149,8 +163,6 @@ export function sceneryLevels(mesh: THREE.Mesh, rule?: SceneryRule) {
   }
 }
 
-export type SceneryLevels = NonNullable<ReturnType<typeof sceneryLevels>>
-
 // Cross multiple thresholds on camera cuts. Keep a dead band around each boundary.
 export function updateSceneryLevel(
   mesh: THREE.Mesh,
@@ -164,4 +176,5 @@ export function updateSceneryLevel(
   if (level === lod.level) return
   lod.level = level
   mesh.geometry = geometries[level]
+  if (lod.materials) mesh.material = lod.materials[level]
 }

@@ -159,10 +159,78 @@ function growTree(profile: TreeProfile) {
   return { limbs, crown }
 }
 
+/** Folded leaf shapes distributed through the crown instead of large cards. */
+function solidCanopy(crown: CrownCluster[], kind: LeafKind) {
+  const positions: number[] = []
+  const colors: number[] = []
+  const indices: number[] = []
+  const random = makeRng(kind === 'oak' ? 977 : 1579)
+  const base = new THREE.Color(kind === 'oak' ? 0x526935 : 0x627c3f)
+  const tip = new THREE.Color(kind === 'oak' ? 0x82994c : 0x92a855)
+  const color = new THREE.Color()
+  const origin = new THREE.Vector3()
+  const vertex = new THREE.Vector3()
+  const rotation = new THREE.Euler()
+  for (const { center, size, angle, shade } of crown) {
+    for (let i = 0; i < 36; i++) {
+      const azimuth = angle + i * GOLDEN_ANGLE + random() * 0.45
+      const y = ((i + 0.5) / 36) * 2 - 1
+      const radius = size * (0.12 + 0.4 * Math.cbrt(random()))
+      const horizontal = Math.sqrt(1 - y * y) * radius
+      origin
+        .set(
+          Math.cos(azimuth) * horizontal,
+          y * radius * 0.77,
+          Math.sin(azimuth) * horizontal,
+        )
+        .add(center)
+      const length = size * (0.22 + random() * 0.24)
+      const width = length * (kind === 'oak' ? 0.32 : 0.24)
+      rotation.set(
+        -0.5 + random() * 1.1,
+        azimuth,
+        (random() - 0.5) * 0.8,
+        'YXZ',
+      )
+      color
+        .copy(base)
+        .lerp(tip, random() * 0.8)
+        .multiplyScalar(shade * (0.78 + (y + 1) * 0.18))
+      const start = positions.length / 3
+      for (const [x, h, z] of [
+        [0, 0, -0.52],
+        [-1, 0, -0.04],
+        [0, 0.17, 0.02],
+        [1, 0, -0.04],
+        [0, -0.07, 0.48],
+      ]) {
+        vertex
+          .set(x * width, h * length, z * length)
+          .applyEuler(rotation)
+          .add(origin)
+        positions.push(vertex.x, vertex.y, vertex.z)
+        colors.push(color.r, color.g, color.b)
+      }
+      for (const i of [0, 1, 2, 0, 2, 3, 1, 4, 2, 2, 4, 3])
+        indices.push(start + i)
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(positions, 3),
+  )
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
 function bakeTree(
   limbs: Limb[],
   crown: CrownCluster[],
   detail: 'close' | 'near' | 'far',
+  solidLeaves?: LeafKind,
 ) {
   const far = detail === 'far'
   const close = detail === 'close'
@@ -192,7 +260,7 @@ function bakeTree(
   })
   const cards: THREE.BufferGeometry[] = []
   const colors: number[] = []
-  for (const { center, size, angle, shade } of crown) {
+  for (const { center, size, angle, shade } of solidLeaves ? [] : crown) {
     if (close) {
       // Spread curved sprays around the twig tip. The upper sprays catch
       // light from above, while the low outer leaves droop over the branch.
@@ -244,8 +312,11 @@ function bakeTree(
       }
     }
   }
-  const leaves = mergeGeometries(cards)
-  leaves.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  const leaves = solidLeaves
+    ? solidCanopy(crown, solidLeaves)
+    : mergeGeometries(cards)
+  if (!solidLeaves)
+    leaves.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
   const wood = mergeGeometries(branches)
   for (const geometry of [...branches, ...cards]) geometry.dispose()
   return { branches: wood, leaves }
@@ -289,11 +360,19 @@ interface TreeSpeciesOptions {
   leaves: LeafKind
   barkColor: string
   barkNormal: string
+  solidClose?: boolean
 }
 
 export function createTreeSpecies(
   info: ModelInfo,
-  { profile, height = 10, leaves, barkColor, barkNormal }: TreeSpeciesOptions,
+  {
+    profile,
+    height = 10,
+    leaves,
+    barkColor,
+    barkNormal,
+    solidClose,
+  }: TreeSpeciesOptions,
 ) {
   const leafMap = () => leafTexture(leaves)
   const barkMap = () => treeTexture(barkColor, THREE.SRGBColorSpace, true)
@@ -337,7 +416,12 @@ export function createTreeSpecies(
           near,
           get close() {
             if (!close) {
-              close = bakeTree(limbs, crown, 'close')
+              close = bakeTree(
+                limbs,
+                crown,
+                'close',
+                solidClose ? leaves : undefined,
+              )
               scaleTree(close, scale)
             }
             return close

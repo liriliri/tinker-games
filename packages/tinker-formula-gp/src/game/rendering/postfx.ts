@@ -59,7 +59,7 @@ const QUALITY_TIERS: Record<QualityTier, QualityTierConfig> = {
   ultra: {
     aoSamples: 0,
     bloomLevels: 4,
-    taa: false,
+    taa: true,
     fxaa: true,
     smaa: false,
     motionBlur: false,
@@ -275,6 +275,7 @@ export class PostFX {
   compositeMat!: THREE.ShaderMaterial
   finishMat!: THREE.ShaderMaterial
   fxaaMat!: THREE.ShaderMaterial
+  private contactOnly = false
   private useFxaa = false
   rainGrade = false
   overcastGrade = false
@@ -801,6 +802,7 @@ export class PostFX {
     this._enabled.smaa = t.smaa
     this._enabled.motionBlur = t.motionBlur
     this._enabled.ao = t.aoSamples > 0
+    this.contactOnly = name === 'ultra'
     this.applySettings()
     return this
   }
@@ -855,7 +857,7 @@ export class PostFX {
     }
 
     const ct = s.ao.contact ?? {}
-    const ctOn = ct.enabled !== false && this._enabled.ao
+    const ctOn = ct.enabled !== false && (this._enabled.ao || this.contactOnly)
     const ru = this.resolveMat.uniforms
     ru.uContactRadius.value = Math.max(0.05, ct.radius ?? 0.3)
     ru.uContactStrength.value = Math.max(0, ct.strength ?? 1.15)
@@ -1429,7 +1431,7 @@ export class PostFX {
       ldr = this.ldrB
     }
     this.finishMat.uniforms.uTime.value = this.time
-    if (this.useFxaa) {
+    if (this.useFxaa && !taaOn) {
       profile?.stage('FXAA')
       this.fxaaMat.uniforms.tDiffuse.value = ldr.texture
       this._blit(this.fxaaMat, prevTarget)

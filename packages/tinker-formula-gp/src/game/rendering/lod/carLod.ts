@@ -4,7 +4,8 @@ import type { OpponentCar } from '../../car/opponents'
 
 // Screen-size tiers are measured in CSS pixels so they work across viewports.
 const CAR_LOD_PX = [280, 160, 60]
-const LOW_CAR_TIER = 2
+// Keep the detailed silhouette after the secondary parts have dropped out.
+const LOW_CAR_PX = 100
 /** Deadband on the tier boundaries — a car sitting on one must not flicker. */
 const CAR_LOD_HYST = 1.15
 /** Half the car's diagonal; the sphere the pixel size is measured from. */
@@ -81,6 +82,8 @@ export class CarLOD {
       if (n.startsWith('body:')) {
         const bucket = n.slice(5)
         addCaster(child, BODY_SHADOW_LOD[bucket] ?? 3)
+      } else if (n === 'distantCar') {
+        addCaster(child, 3)
       }
     }
 
@@ -151,28 +154,28 @@ export class CarLOD {
       group.visible = true
 
       let tier = 0
+      let showLow = false
+      const far = model.far
       if (enabled) {
         const dist = Math.max(1e-3, group.position.distanceTo(camera.position))
         const px = (2 * CAR_LOD_RADIUS * pxPerM * modelScale) / dist
-        const cur = (model as CarModel & { __lodTier?: number }).__lodTier ?? 0
-        tier =
-          px >= CAR_LOD_PX[0]
-            ? 0
-            : px >= CAR_LOD_PX[1]
-              ? 1
-              : px >= CAR_LOD_PX[2]
-                ? 2
-                : 3
-        if (tier > cur && px > CAR_LOD_PX[cur] / CAR_LOD_HYST) tier = cur
-        else if (tier < cur && px < CAR_LOD_PX[tier] * CAR_LOD_HYST) tier = cur
+        tier = (model as CarModel & { __lodTier?: number }).__lodTier ?? 0
+        // Walk the thresholds so large screen-size changes can skip tiers.
+        while (tier < CAR_LOD_PX.length && px < CAR_LOD_PX[tier] / CAR_LOD_HYST)
+          tier++
+        while (tier > 0 && px >= CAR_LOD_PX[tier - 1] * CAR_LOD_HYST) tier--
+        if (far) {
+          const threshold = model.near.visible
+            ? LOW_CAR_PX / CAR_LOD_HYST
+            : LOW_CAR_PX * CAR_LOD_HYST
+          showLow = px < threshold
+        }
       }
       ;(model as CarModel & { __lodTier?: number }).__lodTier = tier
       this.tiers[tier]++
-      const far = model.far
-      const showLow = far !== undefined && tier >= LOW_CAR_TIER
       model.near.visible = !showLow
       if (far) far.group.visible = showLow
-      const table = this._table(showLow ? far : model)
+      const table = this._table(showLow && far ? far : model)
       const showCloseParts =
         tier === 0 || (model.detail === 'high' && modelScale === 1)
       for (const part of table.closeParts) part.visible = showCloseParts

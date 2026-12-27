@@ -30,11 +30,13 @@ const species = {
     ...bark,
     profile: profiles.oak,
     leaves: 'oak',
+    solidClose: true,
   }),
   ash: createTreeSpecies(models.ashTree, {
     ...bark,
     profile: profiles.ash,
     leaves: 'ash',
+    solidClose: true,
   }),
 }
 
