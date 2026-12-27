@@ -47,6 +47,10 @@ import { laneLength, pitStart, pitSurfaceY } from './pitlane'
 const drivingSample = emptySample()
 const terrainSample = emptySample()
 const _siteProbe = new THREE.Vector3()
+const _surfaceRay = new THREE.Raycaster()
+const _surfaceRayOrigin = new THREE.Vector3()
+const _surfaceRayDown = new THREE.Vector3(0, -1, 0)
+const _surfaceHits: THREE.Intersection[] = []
 
 /** The baked turf albedo carries 80% of the final colour, so this trim is
  * what actually sets the grass brightness. */
@@ -597,6 +601,27 @@ export const terrainPart = {
     if (this.terrain) return sampleTerrainHeight(this.terrain, x, z)
     return this._analyticHeight(this._sampleField(x, z), x, z)
   },
+  /** Highest visible ground surface at (x, z), accounting for verge and service road above the carved terrain grid. */
+  surfaceHeightAt(
+    this: Environment,
+    x: number,
+    z: number,
+    refY?: number,
+  ): number {
+    let y = this.terrainHeightAt(x, z)
+    if (!this._surfaceMeshes.length) return y
+    const top = refY !== undefined ? refY + 5 : y + 5
+    _surfaceRay.set(_surfaceRayOrigin.set(x, top, z), _surfaceRayDown)
+    _surfaceRay.near = 0
+    _surfaceRay.far = refY !== undefined ? 20 : 12
+    _surfaceHits.length = 0
+    _surfaceRay.intersectObjects(this._surfaceMeshes, false, _surfaceHits)
+    for (let i = 0; i < _surfaceHits.length; i++) {
+      const hy = _surfaceHits[i].point.y
+      if (hy > y) y = hy
+    }
+    return y
+  },
   terrainSlopeAt(this: Environment, x: number, z: number, span = 2): number {
     const dx =
       this.terrainHeightAt(x + span, z) - this.terrainHeightAt(x - span, z)
@@ -792,6 +817,39 @@ export const terrainPart = {
     }
     for (let k = 0; k < nx * nz; k++) {
       if (smoothMask[k]) pos[k * 3 + 1] = yCur[k]
+    }
+    // Keep coarse terrain triangles from poking up through sloped or banked
+    // run-off / gravel traps (the ribbon sits 0.45 m above _analyticHeight at
+    // vertices, but a 9 m chord can crest higher on a steep corner).
+    const hw = c.halfWidth
+    for (let sIdx = 0; sIdx < n; sIdx++) {
+      const sm = c.samples[sIdx]
+      for (const side of [-1, 1]) {
+        const w = this.corr.runoff[this._ci(sIdx, side)]
+        const steps = Math.max(2, Math.ceil(w / 4))
+        for (let st = 0; st <= steps; st++) {
+          const lat = side * (hw + 1.15 + (w * st) / steps)
+          const px = sm.position.x + sm.right.x * lat
+          const pz = sm.position.z + sm.right.z * lat
+          const roY = this._edgeY(sm, lat)
+          const cap = roY - 0.12
+          const gi = terrainCell(ax, px)
+          const gj = terrainCell(az, pz)
+          for (let dj = 0; dj <= 1; dj++) {
+            const jj = gj + dj
+            if (jj < 0 || jj >= nz) continue
+            for (let di = 0; di <= 1; di++) {
+              const ii = gi + di
+              if (ii < 0 || ii >= nx) continue
+              const k = jj * nx + ii
+              if (yCur[k] > cap && yCur[k] < roY + 2.5) {
+                yCur[k] = cap
+                pos[k * 3 + 1] = cap
+              }
+            }
+          }
+        }
+      }
     }
     // Tint the final surface, including the smoothed embankments.
     for (let j = 0; j < nz; j++) {

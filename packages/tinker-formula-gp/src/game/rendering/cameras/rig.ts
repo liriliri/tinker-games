@@ -190,6 +190,7 @@ class SolverState {
   head: Spring3
   prevYaw: number
   prevCarPosition: THREE.Vector3
+  carMoved: boolean
 
   constructor(fov: number) {
     this.ready = false
@@ -202,6 +203,7 @@ class SolverState {
     this.head = new Spring3()
     this.prevYaw = 0
     this.prevCarPosition = new THREE.Vector3()
+    this.carMoved = false
   }
 }
 
@@ -759,11 +761,19 @@ export class CameraRig {
     _pos.y += clamp(-this._carPitch, -0.35, 0.35) * back * 0.16
 
     // Residual spring: soft vertically (heave over kerbs), stiff horizontally.
-    if (first) st.body.set(_pos)
-    else {
+    if (first) {
+      st.body.set(_pos)
+      st.carMoved = false
+    } else {
       // Feed forward the car's motion. Changes in the mount and sampled
       // road height should pass through the spring.
       _tmp2.copy(t.position).sub(st.prevCarPosition).divideScalar(dt)
+      // Seed spring velocity on the first moving frame after a snap so
+      // starting mid-motion (e.g. formation lap) never pulls the camera back.
+      if (!st.carMoved && _tmp2.lengthSq() > 1e-4) {
+        st.body.v.copy(_tmp2)
+        st.carMoved = true
+      }
       st.body.step(_pos, 260, 46, dt, _tmp2)
     }
     st.prevCarPosition.copy(t.position)

@@ -207,7 +207,7 @@ export const signagePart = {
           .applyQuaternion(q)
           .add(_v)
         if (!this.isSiteClear(off.x, off.z, 0.8, 0.25)) continue
-        off.y = this.terrainHeightAt(off.x, off.z)
+        off.y = this.surfaceHeightAt(off.x, off.z, sm.position.y)
         this._person(
           off,
           q,

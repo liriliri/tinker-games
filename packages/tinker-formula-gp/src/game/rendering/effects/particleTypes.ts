@@ -35,6 +35,8 @@ export interface DustOptions {
   lifetime?: number
   rise?: number
   density?: number
+  tangent?: { readonly x: number; readonly z: number }
+  stride?: number
 }
 
 export interface SparksOptions {

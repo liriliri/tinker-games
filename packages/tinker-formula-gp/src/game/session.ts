@@ -3,7 +3,7 @@ import { t, tf } from 'tinker-share/lib/i18n'
 import * as THREE from 'three'
 import type { CarDot } from '../ui/hud/types'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
-import { clamp, lerp } from 'tinker-share/lib/math'
+import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import type {
   BeginSessionOptions,
   ClassificationRow,
@@ -599,8 +599,8 @@ export class RaceSession {
     const LEAD_PACE = 40 // m/s, a proper warm-up pace
     const total = f.total
     const remaining = total - f.dist
-    const ramp = Math.min(1, 0.55 + f.t / 3.0)
-    const slow = clamp(remaining / 65, 0.1, 1)
+    const ramp = lerp(0.55, 1, smoothstep(0, 3.0, f.t))
+    const slow = lerp(0.1, 1, smoothstep(0, 65, remaining))
     const leadSpeed = LEAD_PACE * ramp * slow
     f.dist = Math.min(total, f.dist + leadSpeed * dt)
     if (f.dist >= total) {
@@ -613,7 +613,7 @@ export class RaceSession {
     }
     const toGrid = total - f.dist
     const pole = c.gridSlot(0).s
-    const spread = clamp(toGrid / 180, 0, 1)
+    const spread = smoothstep(0, 180, toGrid)
 
     this.gridOrder.forEach((carIndex, slotIndex) => {
       const car = this.cars[carIndex]
@@ -627,8 +627,8 @@ export class RaceSession {
         Math.sin(f.t * 1.7 + slotIndex * 0.9) *
         1.5 *
         clamp(remaining / total, 0, 1) *
-        Math.min(1, f.t)
-      const blend = clamp((remaining - 20) / 140, 0, 1)
+        smoothstep(0, 1, f.t)
+      const blend = smoothstep(20, 160, remaining)
       const lat = lerp(slot.lateral, c.racingLineOffset(s) + weave, blend)
       this._kinematic(car, s, lat, dt)
       st.lastS = car.vehicle.trackS

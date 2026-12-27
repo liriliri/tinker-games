@@ -357,7 +357,7 @@ export class Particles {
       turbScale: 0.5,
       wind: 0.7,
       growDecay: 1.4,
-      defines: ['LIT', 'SOFT'],
+      defines: ['LIT', 'SOFT', 'ERODE'],
       renderOrder: 20,
     })
 
@@ -612,11 +612,22 @@ export class Particles {
     // Excursions throw dust upward; a clean-lap film stays low instead of
     // climbing ~1.3 m into mid-air.
     const rise = o.rise ?? 1.0
+    const stride = o.stride ?? 0
+    let tx = 0,
+      tz = 0
+    if (o.tangent && stride > 0) {
+      const m = Math.hypot(o.tangent.x, o.tangent.z) || 1
+      tx = o.tangent.x / m
+      tz = o.tangent.z / m
+    }
     for (let i = 0; i < n; i++) {
+      // Spread puffs back along the wheel's frame step so high-speed dust
+      // forms a continuous plume instead of discrete clumps every ~1.5 m.
+      const back = stride > 0 ? this.rng() * stride : 0
       _sp.set(
-        this._j(pos.x, 0.42),
+        this._j(pos.x - tx * back, 0.24),
         pos.y + this.rng() * 0.12,
-        this._j(pos.z, 0.42),
+        this._j(pos.z - tz * back, 0.24),
       )
       _sv.set(
         this._j(vel.x, 3.6),
@@ -914,14 +925,16 @@ export class Particles {
           this.emitDust(
             _p,
             _v,
-            speed * (0.0135 + 0.026 * scrub) * lod * dt * 60,
+            speed * (0.026 + 0.032 * scrub) * lod * dt * 60,
             {
               surface: 'track',
-              density: 0.13 + 0.13 * scrub,
-              grow: 0.34,
-              lifetime: 0.55,
-              size: 0.08,
-              rise: 0.2 + 0.3 * scrub,
+              density: 0.085 + 0.1 * scrub,
+              grow: 0.42,
+              lifetime: 0.62,
+              size: 0.1,
+              rise: 0.18 + 0.28 * scrub,
+              tangent: _fwd,
+              stride: speed * dt,
             },
           )
         }
@@ -934,6 +947,8 @@ export class Particles {
           surface,
           density,
           rise,
+          tangent: _fwd,
+          stride: speed * dt,
         })
         if (surface === 'gravel' || surface === 'grass') {
           this.emitDebris(_p, _v, speed * 0.1 * lod * dt * 60, {

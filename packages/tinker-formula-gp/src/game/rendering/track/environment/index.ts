@@ -58,6 +58,7 @@ export class Environment {
   pitTo!: number
   _field!: BaseField
   terrain?: TerrainGrid
+  _surfaceMeshes: THREE.Mesh[]
   _stands?: StandPlacement[]
   _people: PersonPlacement[]
   _time: number
@@ -73,6 +74,7 @@ export class Environment {
     this.grandstands = []
     this.animated = []
     this._people = []
+    this._surfaceMeshes = []
     this._time = 0
   }
 
@@ -86,8 +88,11 @@ export class Environment {
     this.terrain = terrain
     this.group.add(terrain.mesh)
     this.group.add(this._buildRunOff())
-    this.group.add(this._buildVerge())
-    this.group.add(this._buildServiceRoad())
+    const verge = this._buildVerge()
+    const serviceRoad = this._buildServiceRoad()
+    this._surfaceMeshes = [verge, serviceRoad]
+    this.group.add(verge)
+    this.group.add(serviceRoad)
     this.group.add(this._buildRunOffPaint())
     await step('loadingTrackside')
     this.group.add(this._buildTrackside())
@@ -144,6 +149,7 @@ interface EnvironmentParts {
   _relief(x: number, z: number): number
   _analyticHeight(f: { y: number; d: number }, x: number, z: number): number
   terrainHeightAt(x: number, z: number): number
+  surfaceHeightAt(x: number, z: number, refY?: number): number
   terrainSlopeAt(x: number, z: number, span?: number): number
   isSiteClear(x: number, z: number, margin: number, maxSlope?: number): boolean
   sampleDrivingGround(

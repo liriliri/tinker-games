@@ -18,6 +18,7 @@ import {
   grandstandScreenMaterial,
 } from 'tinker-share/models/environments/trackside/grandstandScreen'
 import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
+import { clamp, smoothstep } from 'tinker-share/lib/math'
 import {
   crowd,
   CROWD_COLS,
@@ -388,41 +389,147 @@ export const standsPart = {
       0xd93829, 0x2c5aa0, 0x2f7d4a, 0xe8b923, 0x6b4c9a, 0xd8dade, 0x4b5563,
       0xc2652a, 0x3b6e8c, 0x8f3a4a,
     ]
-    const perZone = this.detail === 'low' ? 10 : 20
-    const vergeFlags: FlagPlacement[] = []
-    for (const f of [0.09, 0.19, 0.24, 0.35, 0.44, 0.52, 0.6, 0.7, 0.78, 0.9]) {
-      const s0 = f * c.length
-      for (let k = 0; k < perZone; k++) {
-        const s = c.wrapS(s0 + (rng() - 0.5) * 160)
-        const i = c.sampleIndex(s)
-        const sm = c.samples[i]
-        const side =
-          Math.abs(sm.curvature) > 0.001 ? -Math.sign(sm.curvature) : 1
-        if (this.corr.skip[this._ci(i, side)]) continue
-        const lat =
-          side * (this.corr.barrier[this._ci(i, side)] + 2.6 + rng() * 9)
-        _v.copy(sm.position).addScaledVector(sm.right, lat)
-        _v.addScaledVector(sm.tangent, (rng() - 0.5) * c.step)
-        if (!this.isSiteClear(_v.x, _v.z, 1.5, 0.25)) continue
-        _v.y = this.terrainHeightAt(_v.x, _v.z) + 0.01
-        const q = this._faceTrack(sm, side, new THREE.Quaternion())
-        const pose = tracksidePoses[Math.floor(rng() * tracksidePoses.length)]
-        const kit = tracksideKits[Math.floor(rng() * tracksideKits.length)]
-        const style = Math.floor(looks() * FIGURE_STYLES.length)
-        const dryOnly = attendance() < 0.6
-        this._person(
-          _v,
-          q,
-          kit,
-          pose,
-          (rng() - 0.5) * 0.65,
-          1,
+    const targetCount = this.detail === 'low' ? 220 : 480
+    const anchorCount = this.detail === 'low' ? 16 : 30
+
+    // Score candidate viewing spots along both sides of the circuit: outside of
+    // corners and elevated verges draw denser crowds than flat straights.
+    type Spot = { s: number; side: number; score: number }
+    const spots: Spot[] = []
+    let totalScore = 0
+    for (let s = 0; s < c.length; s += 16) {
+      const i = c.sampleIndex(s)
+      const sm = c.samples[i]
+      const absK = Math.abs(sm.curvature)
+      const corner = smoothstep(0.0012, 0.0075, absK)
+      for (const side of [-1, 1]) {
+        const ix = this._ci(i, side)
+        if (this.corr.skip[ix]) continue
+        const outside = Math.sign(sm.curvature) !== side && absK > 0.0012
+        const lat = side * (this.corr.barrier[ix] + 3.2)
+        const px = sm.position.x + sm.right.x * lat
+        const pz = sm.position.z + sm.right.z * lat
+        if (!this.isSiteClear(px, pz, 1.2, 0.28)) continue
+        const elev = clamp(
+          (this.terrainHeightAt(px, pz) - sm.position.y + 0.6) / 3.0,
           0,
-          style,
-          dryOnly,
+          1,
         )
-        if (rng() < 0.08)
-          vergeFlags.push({ p: _v.clone(), q, cell: k % 4, dryOnly })
+        const view = corner * (outside ? 1.0 : 0.4)
+        const score = 0.08 + view * 1.4 + elev * 0.25
+        spots.push({ s, side, score })
+        totalScore += score
+      }
+    }
+
+    // Pick weighted cluster anchors with soft spacing along the same side.
+    const anchors: Spot[] = []
+    for (let attempt = 0; attempt < anchorCount * 6 && anchors.length < anchorCount && spots.length; attempt++) {
+      let pick = rng() * totalScore
+      let chosen = spots[spots.length - 1]
+      for (const sp of spots) {
+        pick -= sp.score
+        if (pick <= 0) {
+          chosen = sp
+          break
+        }
+      }
+      const tooClose = anchors.some((a) => {
+        if (a.side !== chosen.side) return false
+        const ds = Math.abs(a.s - chosen.s)
+        return Math.min(ds, c.length - ds) < 42
+      })
+      if (tooClose) continue
+      anchors.push(chosen)
+    }
+
+    // Spatial hash for personal-space checks so clustered spectators stand
+    // shoulder-to-shoulder without overlapping.
+    const cellSize = 1.6
+    const placed = new Map<string, number[]>()
+    const cellKey = (cx: number, cz: number) => `${cx},${cz}`
+    const canOccupy = (x: number, z: number, minDist: number): boolean => {
+      const cx = Math.floor(x / cellSize)
+      const cz = Math.floor(z / cellSize)
+      const minD2 = minDist * minDist
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const bucket = placed.get(cellKey(cx + dx, cz + dz))
+          if (!bucket) continue
+          for (let j = 0; j < bucket.length; j += 2) {
+            const ox = x - bucket[j]
+            const oz = z - bucket[j + 1]
+            if (ox * ox + oz * oz < minD2) return false
+          }
+        }
+      }
+      return true
+    }
+    const markOccupied = (x: number, z: number): void => {
+      const key = cellKey(Math.floor(x / cellSize), Math.floor(z / cellSize))
+      let bucket = placed.get(key)
+      if (!bucket) placed.set(key, (bucket = []))
+      bucket.push(x, z)
+    }
+
+    // Quasi-Gaussian offset centered at 0 in [-0.5, 0.5] for natural falloff.
+    const bell = () => (rng() + rng() + rng()) / 3 - 0.5
+    let count = 0
+    const anchorWeight = anchors.reduce((sum, a) => sum + a.score, 0) || 1
+    for (const anchor of anchors) {
+      if (count >= targetCount) break
+      const quota = Math.max(
+        4,
+        Math.round((targetCount * anchor.score) / anchorWeight),
+      )
+      const span = 26 + rng() * 28
+      let placedHere = 0
+      let tries = 0
+      while (placedHere < quota && tries < quota * 6 && count < targetCount) {
+        // Spawn small social groups (2–5 people) that share approximate depth and facing.
+        const groupSize = Math.min(
+          quota - placedHere,
+          2 + Math.floor(rng() * 4),
+        )
+        const groupS = c.wrapS(anchor.s + bell() * span)
+        const groupDepth = 1.9 + Math.pow(rng(), 1.85) * 8.5
+        const groupYaw = (rng() - 0.5) * 0.4
+        for (let g = 0; g < groupSize && tries < quota * 6 && count < targetCount; g++) {
+          tries++
+          const s = c.wrapS(groupS + (rng() - 0.5) * 2.8)
+          const i = c.sampleIndex(s)
+          const sm = c.samples[i]
+          const ix = this._ci(i, anchor.side)
+          if (this.corr.skip[ix]) continue
+          const depth = clamp(groupDepth + (rng() - 0.5) * 1.4, 1.8, 11.5)
+          const lat = anchor.side * (this.corr.barrier[ix] + depth)
+          _v.copy(sm.position).addScaledVector(sm.right, lat)
+          _v.addScaledVector(sm.tangent, (rng() - 0.5) * c.step)
+          // Denser shoulder-to-shoulder at the barrier rail, looser behind.
+          const minDist = depth < 4.5 ? 0.85 : 1.05
+          if (!canOccupy(_v.x, _v.z, minDist)) continue
+          if (!this.isSiteClear(_v.x, _v.z, 1.0, 0.28)) continue
+          _v.y = this.surfaceHeightAt(_v.x, _v.z, sm.position.y) + 0.01
+          markOccupied(_v.x, _v.z)
+          const q = this._faceTrack(sm, anchor.side, new THREE.Quaternion())
+          const pose = tracksidePoses[Math.floor(rng() * tracksidePoses.length)]
+          const kit = tracksideKits[Math.floor(rng() * tracksideKits.length)]
+          const style = Math.floor(looks() * FIGURE_STYLES.length)
+          const dryOnly = attendance() < 0.6
+          this._person(
+            _v,
+            q,
+            kit,
+            pose,
+            groupYaw + (rng() - 0.5) * 0.35,
+            1,
+            0,
+            style,
+            dryOnly,
+          )
+          placedHere++
+          count++
+        }
       }
     }
 
@@ -481,7 +588,7 @@ export const standsPart = {
       parent.add(inst)
     }
 
-    const flagged = [...seats.filter((s) => s.flag), ...vergeFlags]
+    const flagged = seats.filter((s) => s.flag)
     for (const dryOnly of [false, true]) {
       const parent = dryOnly ? this.dryWeatherSpectators : group
       const batch = flagged.filter((flag) => flag.dryOnly === dryOnly)

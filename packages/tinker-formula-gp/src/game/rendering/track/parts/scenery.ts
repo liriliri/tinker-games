@@ -89,7 +89,7 @@ export const sceneryPart = {
       height: number,
       back = false,
     ) => {
-      const width = height * lerp(0.84, 1.23, treeRng())
+      const width = height * lerp(0.72, 1.32, treeRng())
       if (!clear(x, z, width * (shrub ? 1.25 : 4.5))) return
       const y = this.terrainHeightAt(x, z)
       if (slopeAt(x, z, y) > 0.46) return
@@ -149,13 +149,16 @@ export const sceneryPart = {
         if (treeRng() > dens) continue
         const r = R_MIN + (1 - dens) ** 1.5 * (R_MAX - R_MIN)
         if (!grid.fits(x, z, r)) continue
-        const t = clamp(
-          0.2 + ((out - NEAR) / 140) * 0.55 + treeRng() * 0.35,
-          0,
-          1,
-        )
+        // Combine distance taper with wide per-tree variation (plus occasional
+        // taller canopy trees and younger shorter ones) so the treeline isn't flat.
+        const distRise = clamp((out - NEAR) / 140, 0, 1) * 0.42
+        const rH = treeRng()
+        const height =
+          lerp(0.62, 1.95, rH * rH * 0.65 + rH * 0.35) +
+          distRise +
+          (treeRng() < 0.14 ? lerp(0.25, 0.55, treeRng()) : 0)
         const before = trees.length
-        plant(x, z, false, lerp(0.85, 1.9, t), out > 50)
+        plant(x, z, false, height, out > 50)
         if (trees.length === before) continue
         grid.add(x, z, r)
         // Understory: dense woods get shrubs and thickets under the crowns.
@@ -321,7 +324,7 @@ export const sceneryPart = {
         if (this._sampleField(x, z).d < 205 || this._inStructure(x, z)) continue
         const y = this.terrainHeightAt(x, z)
         if (y > valleyY + 68) continue
-        const h = size * lerp(0.58, 1.22, rng()) * (1 - (0.23 * j) / density)
+        const h = size * lerp(0.5, 1.45, rng()) * (1 - (0.23 * j) / density)
         const w = size * lerp(0.85, 1.3, rng())
         _q.setFromAxisAngle(UP, rng() * Math.PI * 2)
         _m.compose(

@@ -1072,7 +1072,9 @@ export class Engine {
       this.stats.fps =
         Math.min(this.frameCount, times.length) / this.frameTimeSum
 
+      const prevAcc = this.accumulator
       this.accumulator = Math.min(this.accumulator + dt, 5 * FIXED_DT)
+      const simDt = this.accumulator - prevAcc
       let steps = 0
       while (this.accumulator >= FIXED_DT && steps < 5) {
         if (!this.frozen) this.step(FIXED_DT)
@@ -1083,7 +1085,10 @@ export class Engine {
         !this.frozen &&
         this.session.phase !== 'grid' &&
         this.session.phase !== 'countdown'
-      this.updateVisuals(dt, interpolate ? this.accumulator / FIXED_DT : 1)
+      this.updateVisuals(
+        simDt > 0 ? simDt : dt,
+        interpolate ? this.accumulator / FIXED_DT : 1,
+      )
       this.render(dt)
       this.frame++
     }

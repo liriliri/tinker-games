@@ -59,8 +59,8 @@ const TYRE_INSET = 0.56
 const TYRE_ROW_SPACING = 0.74
 const _railNext = new THREE.Vector3()
 
-const TYRE_DETAIL_DISTANCE = 18
-const TYRE_LOD_CHUNK_LENGTH = 96
+const TYRE_DETAIL_DISTANCE = 90
+const TYRE_LOD_CHUNK_LENGTH = 24
 
 function addTyreLod(
   parent: THREE.Group,
@@ -716,16 +716,19 @@ export const tracksidePart = {
             _m.compose(_v, _q, _one)
             stacks.push(_m.clone())
           }
+          // Adjacent belt segments (0.84 m wide) overlap at ~0.67-0.76 m spacing;
+          // alternate a tiny depth/height offset so they never z-fight up close.
+          const parity = belts.length & 1
           placeBarrierModule(
             this,
             i,
             side,
             along,
-            TYRE_INSET + TYRE_ROW_SPACING,
+            TYRE_INSET + TYRE_ROW_SPACING + parity * 0.006,
           )
           // The belt mesh sits on local -Z. Turn it toward the racing surface.
           _q.multiply(_qb.setFromAxisAngle(UP, Math.PI))
-          _m.compose(_v, _q, _one)
+          _m.compose(_v, _q, _v2.set(1, 1 + parity * 0.004, 1 + parity * 0.02))
           belts.push(_m.clone())
           _col.setHex(
             BELT[Math.floor(i / 5) % BELT.length],
