@@ -2,172 +2,43 @@
 
 import * as THREE from 'three'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
-import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
+import {
+  type TrackSample,
+  type VehicleCircuit,
+  type VehicleCircuitSample,
+  type VehicleConfig,
+  type VehicleControls,
+  type VehicleGroundProbe,
+  type VehicleGroundSample,
+  type VehicleOptions,
+  type VehicleResetOptions,
+  type VehicleSurface,
+  type VehicleTelemetry,
+  type VehicleWake,
+  type WheelSurface,
+} from './vehicleTypes'
+import {
+  BUMP_BANDS,
+  brakeFriction,
+  bumpAt,
+  calibrateMF,
+  fuelFlowKgPerHour,
+  gearRpm,
+  kerbHeight,
+  mechanicalTorque,
+  mf,
+  type MfCalibration,
+} from './vehicleModel'
 
-interface PacejkaConfig {
-  B: number
-  C: number
-  E: number
-}
-
-interface AssistsConfig {
-  traction: number
-  abs: number
-  stability: number
-}
-
-interface VehicleConfig {
-  // ---- mass and geometry ----
-  mass: number
-  unsprungPerCorner: number
-  inertiaYaw: number
-  inertiaPitch: number
-  inertiaRoll: number
-  wheelbase: number
-  frontAxle: number
-  rearAxle: number
-  cgBehind: number
-  trackFront: number
-  trackRear: number
-  cgHeight: number
-  rollCentreFront: number
-  rollCentreRear: number
-  antiDive: number
-  antiSquat: number
-  wheelRadius: number
-  wheelInertia: number
-
-  // ---- aerodynamics ----
-  rho: number
-  clA: number
-  cdA: number
-  aeroBalance: number
-  rideHeightFront: number
-  rideHeightRear: number
-  groundEffectGain: number
-  groundEffectScale: number
-  floorStallHeight: number
-  rakeBalanceGain: number
-  drsDragDrop: number
-  drsDownforceDrop: number
-  drsBalanceShift: number
-  yawDamping: number
-  dirtyAirDownforce: number
-  dirtyAirBalance: number
-  slipstreamDrag: number
-
-  // ---- suspension ----
-  springFront: number
-  springRear: number
-  bumpFront: number
-  reboundFront: number
-  bumpRear: number
-  reboundRear: number
-  arbFront: number
-  arbRear: number
-  bumpStopGap: number
-  bumpStopRate: number
-  droopLimit: number
-  tyreRateFront: number
-  tyreRateRear: number
-  tyreDamping: number
-
-  // ---- tyres ----
-  muFront: number
-  muRear: number
-  muLongBonus: number
-  loadRefFront: number
-  loadRefRear: number
-  loadExponent: number
-  peakSlipRatio: number
-  peakSlipAngle: number
-  pacejka: PacejkaConfig
-  relaxLong: number
-  relaxLat: number
-  toeFront: number
-  toeRear: number
-  ackermann: number
-  camberGain: number
-  tyreOptTemp: number
-  tyreTempWindow: number
-  tyreColdGrip: number
-  tyrePressureCold: number
-  tyrePressureOpt: number
-  muBase: number
-
-  // ---- powertrain ceiling ----
-  maxTorque: number
-
-  // ---- powertrain ----
-  redline: number
-  idleRpm: number
-  shiftRpm: number
-  fuelLhv: number
-  thermalEfficiency: number
-  engineFrictionBase: number
-  engineFrictionRpm: number
-  engineBrake: number
-  gearRatios: number[]
-  finalDrive: number
-  driveEfficiency: number
-  shiftTime: number
-  turboLag: number
-  turboAntiLag: number
-
-  // ---- ERS ----
-  ersPowerW: number
-  ersCapacityJ: number
-  ersDeployPerLapJ: number
-  ersHarvestKPerLapJ: number
-  ersHarvestPowerW: number
-  mguHHarvestW: number
-
-  // ---- differential ----
-  diffPreload: number
-  diffPowerRamp: number
-  diffCoastRamp: number
-  diffViscous: number
-
-  // ---- brakes ----
-  brakeTorqueFront: number
-  brakeTorqueRear: number
-  brakeBias: number
-  brakeOptTemp: number
-  brakeColdTemp: number
-  brakeFadeTemp: number
-  brakeColdFactor: number
-
-  // ---- steering ----
-  maxSteerAngle: number
-  steerSpeedFalloff: number
-
-  // ---- surfaces ----
-  kerbWidth: number
-  kerbGrip: number
-  runoffGrip: number
-  gravelGrip: number
-  grassGrip: number
-  roadRoughness: number
-
-  // ---- what the AI is allowed to BELIEVE about this car ----
-  aeroEffectiveProfile: number
-  gripEffectiveProfile: number
-
-  // ---- assists (default: medium) ----
-  assists: AssistsConfig
-}
-
-type VehicleConfigInput = Partial<Omit<VehicleConfig, 'assists'>> & {
-  assists?: Partial<AssistsConfig>
-}
-
-interface VehicleControls {
-  steer: number
-  throttle: number
-  brake: number
-  drs: boolean
-  ers: boolean
-}
+export type {
+  TrackOffset,
+  VehicleCircuit,
+  VehicleCircuitSample,
+  VehicleGroundProbe,
+  VehicleGroundSample,
+  VehicleResetOptions,
+  VehicleSurface,
+} from './vehicleTypes'
 
 const NEUTRAL_CONTROLS: VehicleControls = {
   steer: 0,
@@ -175,113 +46,6 @@ const NEUTRAL_CONTROLS: VehicleControls = {
   brake: 0,
   drs: false,
   ers: false,
-}
-
-interface VehicleWake {
-  dirty: number
-  tow: number
-}
-
-export interface VehicleCircuitSample {
-  tangent: THREE.Vector3
-  banking: number
-  curvature: number
-}
-
-export interface VehicleGroundSample {
-  height: number
-  grass: number
-  gravel: number
-}
-
-export type VehicleSurface = 'track' | 'kerb' | 'runoff' | 'gravel' | 'grass'
-
-export type VehicleGroundProbe = (
-  s: number,
-  lateral: number,
-  out: VehicleGroundSample,
-) => void
-
-export interface TrackOffset {
-  s: number
-  lateral: number
-}
-
-export interface VehicleCircuit {
-  readonly length: number
-  readonly halfWidth: number
-  sampleAt(s: number, out?: VehicleCircuitSample): VehicleCircuitSample
-  pointAt(
-    s: number,
-    lateral: number,
-    lift?: number,
-    out?: THREE.Vector3,
-  ): THREE.Vector3
-  wrapS(s: number): number
-  nearest(position: THREE.Vector3, hintS?: number): TrackOffset
-}
-
-interface VehicleOptions {
-  player?: boolean
-  circuit?: VehicleCircuit | null
-  config?: VehicleConfigInput
-  groundProbe?: VehicleGroundProbe
-}
-
-export interface VehicleResetOptions {
-  preserveHeat?: boolean
-  s?: number
-  lateral?: number
-  speed?: number
-}
-
-interface VehicleTelemetry {
-  speed: number
-  speedKph: number
-  rpm: number
-  rpmNorm: number
-  gear: number
-  throttle: number
-  brake: number
-  steer: number
-  drs: boolean
-  drsBlend: number
-  drsAvailable: boolean
-  ers: number
-  ersDeployedLap: number
-  ersPower: number
-  boost: number
-  gLat: number
-  gLong: number
-  gVert: number
-  wheelSpin: number[]
-  wheelOmega: number[]
-  suspension: number[]
-  slipRatio: number[]
-  slipAngle: number[]
-  tyreTemp: number[]
-  tyreCarcass: number[]
-  tyrePressure: number[]
-  wheelLoad: number[]
-  brakeTemp: number[]
-  lockup: number[]
-  onTrack: boolean
-  airborne: boolean
-  kerb: number
-  trackS: number
-  trackLateral: number
-  rideHeightFront: number
-  rideHeightRear: number
-  rake: number
-  downforce: number
-  drag: number
-  aeroBalance: number
-  dirtyAir: number
-  slipstream: number
-  understeer: number
-  tcCut: number
-  absActive: number
-  brakeBias: number
 }
 
 const G = 9.81
@@ -436,146 +200,6 @@ const DEFAULT_CONFIG: VehicleConfig = {
 
   // ---- assists (default: medium) ----
   assists: { traction: 0.5, abs: 0.5, stability: 0.35 },
-}
-
-interface MfCalibration {
-  B: number
-  C: number
-  E: number
-  peakX: number
-  inv: number
-}
-
-function rawMF(x: number, B: number, C: number, E: number): number {
-  const Bx = B * x
-  return Math.sin(C * Math.atan(Bx - E * (Bx - Math.atan(Bx))))
-}
-
-function calibrateMF({ B, C, E }: PacejkaConfig): MfCalibration {
-  let peakX = 0.1,
-    peakY = 0
-  for (let i = 1; i <= 400; i++) {
-    const x = i * 0.005
-    const y = rawMF(x, B, C, E)
-    if (y > peakY) {
-      peakY = y
-      peakX = x
-    }
-  }
-  return { B, C, E, peakX, inv: 1 / peakY }
-}
-
-function mf(rho: number, k: MfCalibration): number {
-  return rawMF(rho * k.peakX, k.B, k.C, k.E) * k.inv
-}
-
-// Deterministic road profile for straight-line shimmer; allocation-free at 240 Hz.
-
-const BUMP_NODES = 512 // along the lap, ~ every 9 m on a 4.5 km circuit
-const BUMP_BANDS = 8 // across the track
-const BUMP_TABLE: Float32Array = (() => {
-  const rng = makeRng(hashSeed('physics/road-profile'))
-  const t = new Float32Array(BUMP_NODES * BUMP_BANDS)
-  for (let i = 0; i < t.length; i++) t[i] = rng() * 2 - 1
-  return t
-})()
-
-const wrapIndex = (i: number, n: number): number => ((i % n) + n) % n
-
-function gearRpm(wheelOmega: number, ratio: number): number {
-  return (Math.abs(wheelOmega * ratio) * 60) / (2 * Math.PI)
-}
-
-function bumpAt(sNorm: number, band: number): number {
-  const x = sNorm * BUMP_NODES
-  const i0 = wrapIndex(Math.floor(x), BUMP_NODES)
-  const i1 = (i0 + 1) % BUMP_NODES
-  const f = x - Math.floor(x)
-  const b0 = wrapIndex(Math.floor(band), BUMP_BANDS)
-  const b1 = (b0 + 1) % BUMP_BANDS
-  const g = band - Math.floor(band)
-  const a = lerp(
-    BUMP_TABLE[i0 * BUMP_BANDS + b0],
-    BUMP_TABLE[i1 * BUMP_BANDS + b0],
-    f,
-  )
-  const b = lerp(
-    BUMP_TABLE[i0 * BUMP_BANDS + b1],
-    BUMP_TABLE[i1 * BUMP_BANDS + b1],
-    f,
-  )
-  return lerp(a, b, g)
-}
-
-// Kerb cross-section, matching the ribbon profile built by track/circuit.js.
-const KERB_PROFILE: readonly (readonly [number, number])[] = [
-  [0.0, 0.005],
-  [0.35, 0.075],
-  [0.86, 0.105],
-  [1.15, 0.055],
-  [1.5, -0.05],
-]
-
-function kerbHeight(t: number): number {
-  if (t <= 0) return 0
-  for (let i = 1; i < KERB_PROFILE.length; i++) {
-    const [x1, y1] = KERB_PROFILE[i]
-    if (t <= x1) {
-      const [x0, y0] = KERB_PROFILE[i - 1]
-      return lerp(y0, y1, (t - x0) / (x1 - x0))
-    }
-  }
-  return -0.05
-}
-
-function mechanicalTorque(rpm: number): number {
-  const n = rpm / 1000
-  if (n < 4) return 260 + n * 40
-  if (n < 6) return 420 + (n - 4) * 70
-  if (n < 8) return 560 + (n - 6) * 15
-  if (n < 10.5) return 590 + (n - 8) * 6
-  if (n < 13) return 605 - (n - 10.5) * 16
-  return 565 - (n - 13) * 45
-}
-
-function fuelFlowKgPerHour(rpm: number): number {
-  return rpm > 10500 ? 100 : 0.009 * rpm + 5.5
-}
-
-function brakeFriction(temp: number, cfg: VehicleConfig): number {
-  if (temp < cfg.brakeColdTemp) {
-    return lerp(
-      cfg.brakeColdFactor,
-      1,
-      clamp(temp / cfg.brakeColdTemp, 0, 1) ** 2,
-    )
-  }
-  if (temp < cfg.brakeOptTemp) return 1
-  return lerp(
-    1,
-    0.62,
-    clamp(
-      (temp - cfg.brakeOptTemp) / (cfg.brakeFadeTemp - cfg.brakeOptTemp),
-      0,
-      1,
-    ),
-  )
-}
-
-interface TrackSample extends VehicleCircuitSample {
-  position: THREE.Vector3
-  right: THREE.Vector3
-  up: THREE.Vector3
-  s: number
-  racing: number
-}
-
-interface WheelSurface {
-  h: number
-  grip: number
-  drag: number
-  kerb: number
-  kind: VehicleSurface
 }
 
 const _F = new THREE.Vector3()
