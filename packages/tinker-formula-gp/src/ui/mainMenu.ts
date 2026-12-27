@@ -1,5 +1,5 @@
 import { t } from 'tinker-share/lib/i18n'
-import type { Circuit } from '../game/rendering/track/circuit'
+import type { Circuit } from '../game/circuit'
 import type { FrontEndConfig } from '../game/types'
 import { MenuPanel, renderMenuItem, type MenuActions } from './menuPanel'
 

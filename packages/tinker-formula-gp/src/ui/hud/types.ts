@@ -1,5 +1,5 @@
 /** HUD data contracts: circuit slice, telemetry, standings and panel options. */
-import type { StandingSnapshot } from '../game/types'
+import type { StandingSnapshot } from '../../game/types'
 
 interface Vec2XZ {
   x: number
@@ -41,7 +41,7 @@ export interface Telemetry {
   fuelLapsMargin?: number
 }
 
-export type RaceSnapshot = Partial<import('../game/types').RaceSnapshot>
+export type RaceSnapshot = Partial<import('../../game/types').RaceSnapshot>
 
 export interface CarDot {
   position: number

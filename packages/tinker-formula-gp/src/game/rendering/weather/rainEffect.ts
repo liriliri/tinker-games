@@ -1,13 +1,13 @@
 import * as THREE from 'three'
 import { makeRng } from 'tinker-share/lib/textures/noise'
-import type { OpponentCar } from '../car/opponents'
-import type { WeatherEffect, WeatherEffectContext } from './weather'
+import type { OpponentCar } from '../../car/opponents'
+import type { WeatherEffect, WeatherEffectContext } from '.'
 import { RainLights } from './rainLights'
 import { BodySplashes } from './bodySplashes'
-import rainStreaksVert from './shaders/rainStreaks.vert?raw'
-import rainStreaksFrag from './shaders/rainStreaks.frag?raw'
-import tyreSprayVert from './shaders/tyreSpray.vert?raw'
-import tyreSprayFrag from './shaders/tyreSpray.frag?raw'
+import rainStreaksVert from '../shaders/rain/rainStreaks.vert?raw'
+import rainStreaksFrag from '../shaders/rain/rainStreaks.frag?raw'
+import tyreSprayVert from '../shaders/rain/tyreSpray.vert?raw'
+import tyreSprayFrag from '../shaders/rain/tyreSpray.frag?raw'
 
 const RAIN_NEAR_COUNT = 2400
 const RAIN_FAR_COUNT = 16800

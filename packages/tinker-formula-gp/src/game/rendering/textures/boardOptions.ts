@@ -1,4 +1,4 @@
-import { TRACK_WIDTH } from '../track/circuit/layout'
+import { TRACK_WIDTH } from '../../circuit/layout'
 import type { BoardTexturesOptions } from '../track/environment/common'
 
 export const trackBoardKeys = [

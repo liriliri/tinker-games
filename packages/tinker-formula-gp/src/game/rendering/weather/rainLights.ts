@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import type { OpponentCar } from '../car/opponents'
-import rainLightsVert from './shaders/rainLights.vert?raw'
-import rainLightsFrag from './shaders/rainLights.frag?raw'
+import type { OpponentCar } from '../../car/opponents'
+import rainLightsVert from '../shaders/rain/rainLights.vert?raw'
+import rainLightsFrag from '../shaders/rain/rainLights.frag?raw'
 
 // The lamp centres follow the three LED arrays on the rear crash structure and wing.
 const lamps = [

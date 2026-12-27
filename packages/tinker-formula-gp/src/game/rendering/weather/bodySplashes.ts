@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { makeRng } from 'tinker-share/lib/textures/noise'
-import bodySplashesVert from './shaders/bodySplashes.vert?raw'
-import bodySplashesFrag from './shaders/bodySplashes.frag?raw'
+import bodySplashesVert from '../shaders/rain/bodySplashes.vert?raw'
+import bodySplashesFrag from '../shaders/rain/bodySplashes.frag?raw'
 
 const strikes = 280
 const particles = 5

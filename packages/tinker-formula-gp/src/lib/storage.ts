@@ -6,7 +6,7 @@ import { DEFAULT_WEATHER_ID, isWeatherId } from '../game/rendering/weather'
 import {
   DEFAULT_TRACK_ID,
   TRACKS,
-} from '../game/rendering/track/circuit/tracks'
+} from '../game/circuit/tracks'
 import {
   CAR_PALETTES,
   DIFFICULTIES,

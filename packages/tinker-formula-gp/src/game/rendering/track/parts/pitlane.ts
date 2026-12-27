@@ -48,7 +48,7 @@ import {
   _v2,
   _v3,
 } from '../environment/common'
-import { UP } from '../circuit/layout'
+import { UP } from '../../../circuit/layout'
 import { appendGridIndices, ribbonGeometry, stripGeometry } from '../geometry'
 import { tiledMaps } from '../materials'
 

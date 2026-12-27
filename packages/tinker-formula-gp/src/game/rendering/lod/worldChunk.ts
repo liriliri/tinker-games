@@ -3,7 +3,7 @@ import {
   sceneryRule,
   sceneryLevels,
   type SceneryLevels,
-} from './track/sceneryLod'
+} from '../track/sceneryLod'
 import { SHADOW_CAST_RANGE } from './carLod'
 
 // An InstancedMesh has one bounding sphere, so instancing a set across the circuit makes it uncullable: split, don't merge.

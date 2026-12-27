@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { CarModel, WheelSet } from 'tinker-share/models/vehicles/formula1'
-import type { OpponentCar } from '../car/opponents'
+import type { OpponentCar } from '../../car/opponents'
 
 // Screen-size tiers are measured in CSS pixels so they work across viewports.
 const CAR_LOD_PX = [280, 160, 60]

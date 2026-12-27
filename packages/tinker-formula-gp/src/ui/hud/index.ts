@@ -1,8 +1,8 @@
 import isFinite from 'licia/isFinite'
 import isStr from 'licia/isStr'
 import { t } from 'tinker-share/lib/i18n'
-import { formatDelta, formatLapTime } from '../game/rules'
-import { boundsOfXZ } from '../lib/bounds'
+import { formatDelta, formatLapTime } from '../../game/rules'
+import { boundsOfXZ } from '../../lib/bounds'
 import { clamp } from 'tinker-share/lib/math'
 /** The heads-up display: instruments, timing tower and the minimap. */
 import {
@@ -17,7 +17,7 @@ import {
   PANEL_R,
   approach,
   isFiniteNumber,
-} from './hudTheme'
+} from './theme'
 import type {
   CarDot,
   Circuit,
@@ -39,7 +39,7 @@ import type {
   ToastInput,
   TowerRowItem,
   TraceSink,
-} from './hudTypes'
+} from './types'
 
 export class HUD {
   circuit: Circuit | undefined

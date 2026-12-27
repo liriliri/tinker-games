@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import RIBBON_VERT from '../shaders/smokeRibbon.vert?raw'
-import RIBBON_FRAG from '../shaders/smokeRibbon.frag?raw'
+import RIBBON_VERT from '../shaders/particles/smokeRibbon.vert?raw'
+import RIBBON_FRAG from '../shaders/particles/smokeRibbon.frag?raw'
 
 const MAX_TRAILS = 16
 const MAX_NODES = 24

@@ -32,10 +32,10 @@ import {
   _m2,
   _v,
 } from '../environment/common'
-import { UP, VERGE, crossSlope, vergeDroop } from '../circuit/layout'
+import { UP, VERGE, crossSlope, vergeDroop } from '../../../circuit/layout'
 import { appendGridIndices, ribbonGeometry, stripGeometry } from '../geometry'
 import { tiledMaps } from '../materials'
-import { emptySample } from '../circuit/sample'
+import { emptySample } from '../../../circuit/sample'
 import { boundsOfXZ } from '../../../../lib/bounds'
 
 import { turfGrade } from 'tinker-share/shaders/surfaces/turfGrade'

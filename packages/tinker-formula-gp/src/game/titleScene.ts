@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { fullGrid, randomEntryIndex, withLivery } from './car/teams'
 import { prewarmTitleTextures } from './rendering/textures/prewarmTextures'
-import { Circuit } from './rendering/track/circuit'
+import { Circuit } from './circuit'
 
 const lightPalettes = [
   ['65 110 249', '255 72 100', '#263858'],

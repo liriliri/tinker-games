@@ -1,9 +1,9 @@
-import { addBodyRain } from './rendering/bodyRain'
+import { addBodyRain } from './rendering/weather/bodyRain'
 import { carPaintId } from './rules'
 import type { FrontEndConfig } from './types'
 import { updateSceneryLevel } from './rendering/track/sceneryLod'
-import { CarLOD, SHADOW_CAST_RANGE } from './rendering/carLod'
-import { CHUNK_PAD, chunkWorld, type WorldChunk } from './rendering/worldChunk'
+import { CarLOD, SHADOW_CAST_RANGE } from './rendering/lod/carLod'
+import { CHUNK_PAD, chunkWorld, type WorldChunk } from './rendering/lod/worldChunk'
 import { DEFAULT_QUALITY, QUALITY, type QualityTier } from './rendering/quality'
 import { applyDebugFlags } from '../lib/debug'
 /** Engine core: owns the renderer, scene and fixed-timestep sim loop. `debug.ts`'s obcaudit patch must be installed on `THREE.Material.prototype` before any material is built. */
@@ -15,15 +15,15 @@ import { Input } from '../lib/input'
 import { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
 import { installAerialPerspective } from 'tinker-share/shaders/environment/aerialFog'
 import { Lighting } from './rendering/lighting'
-import { SkyPanorama } from './rendering/skyPanorama'
-import { MountainPanorama } from './rendering/mountainPanorama'
+import { SkyPanorama } from './rendering/sky/skyPanorama'
+import { MountainPanorama } from './rendering/sky/mountainPanorama'
 import {
   DEFAULT_WEATHER_ID,
   WeatherController,
   type WeatherId,
 } from './rendering/weather'
 import { PostFX } from './rendering/postfx'
-import { Circuit } from './rendering/track/circuit'
+import { Circuit } from './circuit'
 import {
   prewarmTextures,
   prewarmPlayerLivery,
@@ -42,7 +42,7 @@ import type { FollowTarget } from './rendering/cameras/types'
 
 import type { HUD } from '../ui/hud'
 import type { GameUI } from '../ui/gameUI'
-import type { CarDot } from '../ui/hudTypes'
+import type { CarDot } from '../ui/hud/types'
 
 import { Particles } from './rendering/effects/particles'
 

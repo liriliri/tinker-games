@@ -23,7 +23,7 @@ import {
   type WaveSet,
   type WindowWithWebkitAudio,
   type WorldLike,
-} from './audio/types'
+} from './types'
 import {
   IDLE_REF_RPM,
   driveCurve,
@@ -34,9 +34,9 @@ import {
   makeOscillatorPair,
   pulseWave,
   softClipCurve,
-} from './audio/dsp'
-import { segmentHitsBox, worldBox } from './audio/occlusion'
-import { CarVoice } from './audio/carVoice'
+} from './dsp'
+import { segmentHitsBox, worldBox } from './occlusion'
+import { CarVoice } from './carVoice'
 
 const SPEED_OF_SOUND = 343
 

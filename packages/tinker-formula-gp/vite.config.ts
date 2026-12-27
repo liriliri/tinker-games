@@ -18,7 +18,7 @@ export default defineConfig({
             { name: 'shared', test: /\/share\/src\// },
             {
               name: 'track',
-              test: /\/tinker-formula-gp\/src\/game\/rendering\/track\/|\/rendering\/textures\/(boardOptions|surfaceOptions|vegetationOptions)\.ts$/,
+              test: /\/tinker-formula-gp\/src\/game\/(rendering\/track|circuit)\/|\/rendering\/textures\/(boardOptions|surfaceOptions|vegetationOptions)\.ts$/,
             },
           ],
         },

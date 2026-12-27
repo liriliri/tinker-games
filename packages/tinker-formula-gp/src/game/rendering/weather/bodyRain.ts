@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import bodyRain from './shaders/bodyRain.glsl?raw'
+import bodyRain from '../shaders/rain/bodyRain.glsl?raw'
 
 // Keep the car's ground probe and livery shader patches in the same program.
 export function addBodyRain(

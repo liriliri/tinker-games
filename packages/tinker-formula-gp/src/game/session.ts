@@ -1,7 +1,7 @@
 import { t, tf } from 'tinker-share/lib/i18n'
 /** Race control — the authoritative session state for one session. */
 import * as THREE from 'three'
-import type { CarDot } from '../ui/hudTypes'
+import type { CarDot } from '../ui/hud/types'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
 import { clamp, lerp } from 'tinker-share/lib/math'
 import type {

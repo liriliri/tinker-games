@@ -44,7 +44,7 @@ import {
   _v,
   _v2,
 } from '../environment/common'
-import { UP } from '../circuit/layout'
+import { UP } from '../../../circuit/layout'
 import { appendGridIndices, ribbonGeometry } from '../geometry'
 
 import { boardMaterial, fenceTexture } from '../environment/textures'

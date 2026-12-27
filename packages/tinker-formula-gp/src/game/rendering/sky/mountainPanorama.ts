@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 import type { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
 import { mountainRing } from 'tinker-share/shaders/environment/mountainRing'
-import type { WeatherId } from './weather'
-import mountainPanoramaBakeVert from './shaders/mountainPanoramaBake.vert?raw'
-import panoramaDisplayVert from './shaders/panoramaDisplay.vert?raw'
-import mountainPanoramaDisplayFrag from './shaders/mountainPanoramaDisplay.frag?raw'
+import type { WeatherId } from '../weather'
+import mountainPanoramaBakeVert from '../shaders/sky/mountainPanoramaBake.vert?raw'
+import panoramaDisplayVert from '../shaders/sky/panoramaDisplay.vert?raw'
+import mountainPanoramaDisplayFrag from '../shaders/sky/mountainPanoramaDisplay.frag?raw'
 
 const PANO_WIDTH = 8192
 const PANO_HEIGHT = 512

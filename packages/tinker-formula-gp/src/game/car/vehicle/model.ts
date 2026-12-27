@@ -1,6 +1,6 @@
 import { clamp, lerp } from 'tinker-share/lib/math'
 import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
-import type { PacejkaConfig, VehicleConfig } from './vehicleTypes'
+import type { PacejkaConfig, VehicleConfig } from './types'
 
 export interface MfCalibration {
   B: number

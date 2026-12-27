@@ -16,7 +16,7 @@ import {
   type VehicleTelemetry,
   type VehicleWake,
   type WheelSurface,
-} from './vehicleTypes'
+} from './types'
 import {
   BUMP_BANDS,
   brakeFriction,
@@ -28,7 +28,7 @@ import {
   mechanicalTorque,
   mf,
   type MfCalibration,
-} from './vehicleModel'
+} from './model'
 
 export type {
   TrackOffset,
@@ -38,7 +38,7 @@ export type {
   VehicleGroundSample,
   VehicleResetOptions,
   VehicleSurface,
-} from './vehicleTypes'
+} from './types'
 
 const NEUTRAL_CONTROLS: VehicleControls = {
   steer: 0,
