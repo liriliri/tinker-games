@@ -73,9 +73,9 @@ export function bumpAt(sNorm: number, band: number): number {
 // Kerb cross-section, matching the ribbon profile built by track/circuit.js.
 const KERB_PROFILE: readonly (readonly [number, number])[] = [
   [0.0, 0.005],
-  [0.35, 0.075],
-  [0.86, 0.105],
-  [1.15, 0.055],
+  [0.35, 0.038],
+  [0.86, 0.05],
+  [1.15, 0.028],
   [1.5, -0.05],
 ]
 

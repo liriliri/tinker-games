@@ -8,6 +8,7 @@ export interface DifficultyDef {
   labelKey: string
   ai: number
   fuel: number
+  launchThrottle?: number
 }
 
 export type SessionType = 'race' | 'timeTrial'
@@ -122,6 +123,8 @@ interface AiPersona {
   paceScale: number
   brakeConfidence: number
   _baseSkill?: number
+  _basePaceScale?: number
+  launchThrottle?: number
   _racePace?: number | null
 }
 

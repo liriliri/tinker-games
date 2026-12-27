@@ -57,6 +57,9 @@ const PIT_FENCE_TAPER = 70
 const TECPRO_INSET = 0.56
 const TYRE_INSET = 0.56
 const TYRE_ROW_SPACING = 0.74
+const TYRE_BELT_CLEARANCE = 0.06
+const TYRE_FRONT_INSET = TYRE_INSET + TYRE_ROW_SPACING
+const TYRE_FRONT_STAGGER = 0.38
 const _railNext = new THREE.Vector3()
 
 const TYRE_DETAIL_DISTANCE = 90
@@ -160,7 +163,7 @@ function placeBarrierModule(
 
 function barrierFaceOffset(type: number): number {
   // The collision edge already has 18 cm of padding.
-  if (type === TYRES) return TYRE_INSET + TYRE_ROW_SPACING + 0.25
+  if (type === TYRES) return TYRE_FRONT_INSET + TYRE_BELT_CLEARANCE + 0.25
   if (type === TECPRO) return TECPRO_INSET + 0.11
   return 0
 }
@@ -710,21 +713,21 @@ export const tracksidePart = {
               this,
               i,
               side,
-              along + (row ? 0.38 : 0),
+              along + row * TYRE_FRONT_STAGGER,
               TYRE_INSET + row * TYRE_ROW_SPACING,
             )
             _m.compose(_v, _q, _one)
             stacks.push(_m.clone())
           }
-          // Adjacent belt segments (0.84 m wide) overlap at ~0.67-0.76 m spacing;
-          // alternate a tiny depth/height offset so they never z-fight up close.
+          // Match the front stack's arc position so its belt follows the same
+          // segment through changes in barrier angle and height.
           const parity = belts.length & 1
           placeBarrierModule(
             this,
             i,
             side,
-            along,
-            TYRE_INSET + TYRE_ROW_SPACING + parity * 0.006,
+            along + TYRE_FRONT_STAGGER,
+            TYRE_FRONT_INSET + TYRE_BELT_CLEARANCE + parity * 0.006,
           )
           // The belt mesh sits on local -Z. Turn it toward the racing surface.
           _q.multiply(_qb.setFromAxisAngle(UP, Math.PI))

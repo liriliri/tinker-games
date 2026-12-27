@@ -1,4 +1,7 @@
-import { surfaceOptions, trackKerbs } from '../rendering/textures/surfaceOptions'
+import {
+  surfaceOptions,
+  trackKerbs,
+} from '../rendering/textures/surfaceOptions'
 /** Painted, sausage, negative and astroturf kerbs along the track edge. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
@@ -25,7 +28,7 @@ export const circuitKerbsPart = {
    * Painted, sausage, negative and astroturf kerbs, one merged mesh each, on the
    * racing edge given by `sample.width`.
    * Kerbs are precast ~0.9 m units with red and white in vertex colour, 150 mm
-   * serrations, a per-unit settle and a near-vertical outboard wall rather than an apron.
+   * shallow grooves, subtle per-unit settling and an outboard face.
    */
 
   _buildKerbs(this: Circuit): THREE.Group {
@@ -151,22 +154,15 @@ export const circuitKerbsPart = {
       astro.base += (steps + 1) * 3
     }
 
-    // Serrations are geometry, not a normal map: a map cannot self-shadow or
-    // break the silhouette and vanishes on a 5 cm kerb unless the sun is side-on.
-    // Every strip gets its own pair of rows because `computeVertexNormals` would
-    // average the sides of a crest straight up; extra rows cost vertices, not triangles.
-    // Asymmetric sawtooth: 32 deg steep flank, 14 deg run-out, 46 deg between
-    // facet normals, so the two faces never shade alike.
-    // Cost: ~16 rows/m x 7 columns over ~1.8 km is ~410 k vertices and ~350 k
-    // triangles in one merged static mesh.
+    // Shallow grooves and joints break up the paint without stepping the kerb.
     const RIB = 0.15 // serration pitch, metres (FIA casting)
     const RIBS_PER_UNIT = 6
     const UNIT = RIB * RIBS_PER_UNIT // 0.90 m precast unit
     const JOINT = 0.026 // expansion joint between two units
     const PITCH = UNIT + JOINT
-    const GROOVE = 0.026 // serration depth, metres
+    const GROOVE = 0.005 // serration depth, metres
     const RIB_STEEP = 0.28 // fraction of the pitch the steep flank uses
-    const JOINT_DROP = 0.028 // expansion-joint recess, metres
+    const JOINT_DROP = 0.006 // expansion-joint recess, metres
     const TAPER = 4.0 // metres over which a run grows/dies
     // Groove depth per profile column: the inner lip and outer haunch stay put to
     // avoid slivers against neighbours, while cutting the climb notches the outer
@@ -207,7 +203,7 @@ export const circuitKerbsPart = {
         const d0 = k * PITCH
         const col = (k & 1) === 0 ? RED : WHITE
         // Settle: hand-laid units are never flush.
-        const settle = 1 + (rng() - 0.5) * 0.1
+        const settle = 1 + (rng() - 0.5) * 0.035
         // Weathering: bleach each unit differently or the red/white alternation reads as printed.
         const bleach = 0.86 + rng() * 0.2
         for (let j = 0; j < RIBS_PER_UNIT; j++) {
@@ -226,8 +222,8 @@ export const circuitKerbsPart = {
             drop: GROOVE,
             m: settle,
             col,
-            shade: bleach * 0.82,
-            dirt: 0.62,
+            shade: bleach * 0.95,
+            dirt: 0.24,
           })
         }
         rows.push({
@@ -370,7 +366,7 @@ export const circuitKerbsPart = {
         const rib = 0.5 - 0.5 * Math.cos(((len * t) / RIB_M) * Math.PI * 2)
         for (const p of prof) {
           const lat = side * (sm.width + p.lat)
-          const cut = 0.014 * rib * Math.min(1, p.dh * 1.6) * rise
+          const cut = 0.004 * rib * Math.min(1, p.dh * 1.6) * rise
           tmp.copy(sm.position).addScaledVector(sm.right, lat)
           tmp.y +=
             this._crossSlope(sm, lat) + 0.004 + height * p.dh * rise - cut
@@ -395,7 +391,7 @@ export const circuitKerbsPart = {
       // onto the next corner into a 300 m candy stripe down both sides.
       const fast = corner.radius >= 190
       const kw = slow ? 1.18 : 0.98
-      const kh = slow ? 0.068 : 0.052
+      const kh = slow ? 0.05 : 0.043
 
       // Apex kerb: a window centred on the apex (~34 m before, ~40 m after),
       // like real 40-60 m apex kerbs regardless of corner length.
@@ -437,25 +433,14 @@ export const circuitKerbsPart = {
           this.wrapS(corner.sIn + 4),
           -inside,
           0.92,
-          0.05,
+          0.043,
         )
       }
 
-      // Sausage humps are 4.2 m on a 2 m sample step, so build them from
-      // interpolated samples; `ribbon` bails under five samples and would emit nothing.
       if (corner.sausage) {
-        // Place cleanly outboard of the exit kerb's outer skirt (`exitKw + 0.155`).
-        const exitKw = kw * 0.92
-        const base = exitKw + 0.25
-        for (let hI = 0; hI < 4; hI++) {
-          humpRun(
-            this.wrapS(corner.sApex + 18 + hI * 6.4),
-            4.2,
-            -inside,
-            base,
-            0.155,
-          )
-        }
+        // A single low, tapered block sits beyond the painted exit kerb.
+        const base = kw * 0.92 + 0.25
+        humpRun(this.wrapS(corner.sApex + 12), 8, -inside, base, 0.09)
       }
     }
 
@@ -551,10 +536,6 @@ export const circuitKerbsPart = {
       return mat
     })
 
-    // Shadow budget: self-shadowing puts a hard bar in every trough for a 26 mm
-    // serration on a 150 mm pitch whenever the sun is below ~35 deg to the kerb
-    // axis; without it ribs lit only by facet normals flatten into a painted ribbon.
-    // This costs one extra static draw into a cascade that already gates by chunk.
     for (const m of [
       finish(painted, kerbMat, 'KerbsPainted', true),
       finish(sausage, sausageMat, 'KerbsSausage', true),

@@ -44,8 +44,9 @@ export const LIVERY_LABELS = ['liveryWorks', 'liveryHeritage', 'liverySpecial']
 export const DIFFICULTIES: Record<string, DifficultyDef> = {
   rookie: {
     labelKey: 'difficultyRookie',
-    ai: 0.86,
+    ai: 0.76,
     fuel: 0.7,
+    launchThrottle: 0.65,
   },
   amateur: {
     labelKey: 'difficultyAmateur',

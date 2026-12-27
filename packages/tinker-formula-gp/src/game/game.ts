@@ -1,5 +1,6 @@
 import { addBodyRain } from './rendering/weather/bodyRain'
 import { carPaintId } from './rules'
+import { DrivingGuide } from './rendering/track/drivingGuide'
 import type { FrontEndConfig } from './types'
 import {
   sceneryLevels,
@@ -161,6 +162,7 @@ export class Engine {
   hud!: HUD
   particles!: Particles
   audio!: EngineAudio
+  private drivingGuide!: DrivingGuide
   session!: RaceSession
 
   /** Screen-size car LOD. `?lod=0` disables it for A/B measurement. */
@@ -399,6 +401,12 @@ export class Engine {
       playerIndex: 0,
     })
     this.player = this.field.player
+    this.drivingGuide = new DrivingGuide(
+      this.circuit,
+      this.field.line,
+      this.field.profile,
+    )
+    this.scene.add(this.drivingGuide)
     for (const car of this.field.cars) this.attachBodyRain(car)
 
     await this.ui.loadingStep('loadingSystems')
@@ -702,6 +710,21 @@ export class Engine {
       alpha,
     )
     const diff = this.session.difficulty
+    this.drivingGuide.visible =
+      !rear &&
+      this.session.sessionType === 'race' &&
+      this.session.phase !== 'finished' &&
+      (diff === 'rookie' || diff === 'amateur')
+    if (this.drivingGuide.visible) {
+      const model = this.player.model.group
+      const sample = this.circuit.sampleAt(player.trackS)
+      const visualOffset = _tmp.subVectors(model.position, player.position)
+      this.drivingGuide.update(
+        player.trackS + visualOffset.dot(sample.tangent),
+        this._target.speed,
+        this.weather.isWet,
+      )
+    }
     if (diff !== this._prevDifficulty) {
       // Entering auto watch defaults to the auto-director view.
       this._autoCam = diff === 'auto'
@@ -1145,6 +1168,7 @@ export class Engine {
     this.hud.dispose()
     if (!opts?.keepUI) this.ui.destroy()
     this.particles.dispose()
+    this.drivingGuide.dispose()
     this.audio.dispose()
     this.field.dispose()
     this.environment?.dispose()

@@ -556,9 +556,9 @@ export class CameraRig {
     const speedN = clamp(speed / this.topSpeed, 0, 1)
     // Fade road vibration with speed even if suspension still twitches or
     // telemetry still flags off-track.
-    const suspension = this._suspRate * 0.85 * smoothstep(0.5, 2, speed)
+    const suspension = this._suspRate * 0.65 * smoothstep(0.5, 2, speed)
     const offTrack =
-      t.telemetry?.onTrack === false ? 0.55 * smoothstep(0.5, 8, speed) : 0
+      t.telemetry?.onTrack === false ? 0.32 * smoothstep(0.5, 8, speed) : 0
     const excite = suspension + offTrack + speedN * speedN * 0.16
     this.roadShake = lerp(
       this.roadShake,
@@ -722,14 +722,16 @@ export class CameraRig {
     st.prevYaw = carYaw
     const k = 34 - speedN * 10 // looser at speed gives more sweep
     if (first) st.yaw.set(carYaw, yawRate)
-    else st.yaw.step(carYaw, k, dt, yawRate * 0.85, 0.92)
+    else st.yaw.step(carYaw, k, dt, yawRate * 0.7, 1)
     // Swing limit: on this long lens, 11 deg of sweep is a third of the frame.
-    const swing = C.swing
+    const lowSpeedFollow = smoothstep(5, 19, speed)
+    const swing = C.swing * lerp(0.55, 1, lowSpeedFollow)
     st.yaw.x = carYaw + clamp(wrapAngle(st.yaw.x - carYaw), -swing, swing)
 
     const aheadD = 26 + speedN * 46
     const kA = this._curvatureAhead(t, aheadD * 0.62)
-    const lead = clamp(-kA * aheadD * 0.55, -0.3, 0.3)
+    const lead =
+      clamp(-kA * aheadD * 0.55, -0.3, 0.3) * lerp(0.4, 1, lowSpeedFollow)
     if (first) st.aux.set(lead)
     else st.aux.step(lead, 9, dt, 0, 1)
 

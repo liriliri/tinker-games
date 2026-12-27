@@ -56,8 +56,8 @@ const LOW_SPEED_CONTACT_DAMPING = 0.3 // per m/s of tread slip
 function perWheel(front: number, rear: number): number[] {
   return [front, front, rear, rear]
 }
-const PLAYER_STEER_LATERAL_ACCEL = 17 // m/s², reference for the steering envelope
-const PLAYER_STEER_UNDERSTEER = 0.0004 // s²/m, allowance for tyre slip
+const PLAYER_STEER_LATERAL_ACCEL = 27 // m/s², reference for the steering envelope
+const PLAYER_STEER_UNDERSTEER = 0.001 // s²/m, allowance for tyre slip
 
 const DEFAULT_CONFIG: VehicleConfig = {
   // ---- mass and geometry ----
@@ -357,7 +357,7 @@ export class Vehicle {
     this.circuit = circuit
     this.cfg = { ...DEFAULT_CONFIG, ...config } as VehicleConfig
     this.cfg.assists = player
-      ? { traction: 0, abs: 0, stability: 0 }
+      ? { traction: 0.55, abs: 0.5, stability: 0.45 }
       : { ...DEFAULT_CONFIG.assists, ...config.assists }
     this._deriveGeometry()
 
@@ -425,6 +425,7 @@ export class Vehicle {
     this.v = 0
     this.trackS = this.circuit!.wrapS(s)
     this._lastS = this.trackS
+    this._tcCut = 0
     this.trackLateral = lateral
     this.setControls(NEUTRAL_CONTROLS)
     this.brakeHeld = false
@@ -526,8 +527,8 @@ export class Vehicle {
       1,
       frontGrip,
     )
-    const slowCorner = (1 - smoothstep(10, 28, roadSpeed)) * pavedGrip
-    const corneringRate = lerp(0.72, 1.15, slowCorner)
+    const slowCorner = (1 - smoothstep(12, 34, roadSpeed)) * pavedGrip
+    const corneringRate = lerp(1.05, 1.25, slowCorner)
     const lateralAccel = Math.min(
       PLAYER_STEER_LATERAL_ACCEL,
       roadSpeed * corneringRate,
@@ -540,10 +541,11 @@ export class Vehicle {
             PLAYER_STEER_UNDERSTEER),
       ),
     )
-    const brakeReduction = lerp(0.25, 0.08, slowCorner)
+    const brakeReduction = lerp(0.16, 0.05, slowCorner)
     const target =
-      controls.steer * playerLock * (1 - brakeReduction * controls.brake)
-    const rate = 0.35 + playerLock * 2 + slowCorner * 0.3
+      controls.steer * playerLock * (1 - brakeReduction * controls.brake ** 2)
+    const lowSpeedResponse = lerp(0.72, 1, smoothstep(5, 19, roadSpeed))
+    const rate = (0.75 + playerLock * 2.4 + slowCorner * 0.3) * lowSpeedResponse
     const angle = previous + clamp(target - previous, -rate * dt, rate * dt)
     this.setControls(controls)
     this.controls.steer = angle / lock
@@ -717,9 +719,7 @@ export class Vehicle {
         !ground?.grass &&
         !ground?.gravel
       ) {
-        const rib = Math.sin(s * 12.6) * 0.5 + Math.sin(s * 25.1) * 0.25
-        h +=
-          (kerbHeight(t) + rib * 0.01 * clamp(t / 0.4, 0, 1)) * this._kerbFade
+        h += kerbHeight(t) * this._kerbFade
         grip = cfg.kerbGrip
         drag = 55
         kerb = clamp(t / cfg.kerbWidth, 0, 1)
@@ -877,7 +877,7 @@ export class Vehicle {
             (mu * Fz) / Math.max(1, Math.hypot(longForce, lateralForce))
           const sliding = clamp((Math.abs(kappa) - 0.2) / 0.8, 0, 1)
           fx = longForce * budget * cfg.muLongBonus
-          fy = -lateralForce * budget * (1 - 0.75 * sliding)
+          fy = -lateralForce * budget * (1 - 0.55 * sliding)
         } else if (rho > 1e-6) {
           const share = mf(rho, this._mfLong)
           const wx = nx / rho,
@@ -1341,7 +1341,8 @@ export class Vehicle {
       )
       const target = cfg.peakSlipRatio * lerp(1.55, 1.08, tc)
       const over = clamp((slip - target) / (cfg.peakSlipRatio * 0.9), 0, 1)
-      this._tcCut = lerp(this._tcCut, over, 1 - Math.exp(-h * lerp(22, 60, tc)))
+      const response = this.player && over < this._tcCut ? 12 : lerp(22, 60, tc)
+      this._tcCut = lerp(this._tcCut, over, 1 - Math.exp(-h * response))
     } else this._tcCut = 0
 
     const crank = ice * (1 - this._tcCut * 0.97)
@@ -1547,6 +1548,12 @@ export class Vehicle {
 
     const k = cfg.assists.stability
     if (k <= 0) return 0
+    if (this.player) {
+      // Dampen rotation during a slide without steering the car toward a target yaw.
+      const slip = Math.atan2(Math.abs(this.v), Math.max(this.u, 1))
+      const slide = smoothstep(0.045, 0.18, slip)
+      return clamp(-this.yawRate * k * 5200 * slide, -2400, 2400)
+    }
     const dead = 0.035
     const e = Math.sign(err) * Math.max(0, Math.abs(err) - dead)
     return clamp(e * k * 12000 * clamp(this.speed / 26, 0, 1), -3200, 3200)

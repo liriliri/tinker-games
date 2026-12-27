@@ -66,7 +66,6 @@ export class EngineAudio {
 
   _rng: Rng
   _boost: number
-  _lastGear: number
   _popTimer: number
   _grainTimer: number
   _onKerb: boolean
@@ -222,7 +221,6 @@ export class EngineAudio {
 
     this._rng = rngFor('audio/runtime')
     this._boost = 0
-    this._lastGear = 1
     this._popTimer = 0
     this._grainTimer = 0
     this._onKerb = false
@@ -881,30 +879,6 @@ export class EngineAudio {
     o.stop(t + decay + 0.02)
   }
 
-  playShift(dir = 1, rpmNorm = 0.8): void {
-    if (!this._built) return
-    if (dir > 0) {
-      this._thump({
-        freq: 240 + rpmNorm * 200,
-        gain: 0.22,
-        decay: 0.045,
-        type: 'square',
-      })
-      this._burst({
-        freq: 2600 + rpmNorm * 1800,
-        Q: 2.2,
-        gain: 0.16,
-        decay: 0.075,
-      })
-      this._burst({ freq: 620, Q: 1.1, gain: 0.1, decay: 0.05, at: 0.012 })
-    } else {
-      this._thump({ freq: 180, gain: 0.2, decay: 0.05, type: 'square' })
-      this._burst({ freq: 340, Q: 1.2, gain: 0.3, decay: 0.16 })
-      this._burst({ freq: 1500, Q: 5, gain: 0.2, decay: 0.09, at: 0.045 })
-      this._burst({ freq: 900, Q: 3, gain: 0.14, decay: 0.06, at: 0.1 })
-    }
-  }
-
   playKerb(intensity = 1): void {
     const i = clamp(intensity, 0, 1)
     this._thump({ freq: 62, gain: 0.3 * i, decay: 0.11 })
@@ -1161,12 +1135,6 @@ export class EngineAudio {
       }
     }
 
-    // --- gear changes ------------------------------------------------------
-    const gear = v.gear ?? 1
-    if (gear !== this._lastGear) {
-      this.playShift(gear > this._lastGear ? 1 : -1, rpmN)
-      this._lastGear = gear
-    }
     const drs = !!v.drsActive
     if (drs !== this._lastDrs) {
       this._thump({

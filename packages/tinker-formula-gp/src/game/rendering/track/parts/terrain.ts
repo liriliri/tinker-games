@@ -1118,11 +1118,11 @@ varying float vEdge;`,
   gcol *= mix( 1.0, 0.58, smoothstep( 0.62, 0.90, gDrag ) );
   gcol = mix( gcol, vec3( dot( gcol, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.42 )
        * vec3( 1.035, 1.000, 0.960 );
-  diffuseColor.rgb = mix( diffuseColor.rgb, gcol, gv );
-  float pv = vBlend.y * ( 1.0 - gv ) * 0.88;
+  float pv = vBlend.y * ( 1.0 - smoothstep( 0.0, 0.3, gv ) ) * 0.88;
   vec3 paint = mix( uPaintA, uPaintB, vBlend.z );
   float luma = dot( diffuseColor.rgb, vec3( 0.333 ) );
-    diffuseColor.rgb = mix( diffuseColor.rgb, paint * ( 0.62 + 1.9 * luma ), pv );
+  diffuseColor.rgb = mix( diffuseColor.rgb, paint * ( 0.62 + 1.9 * luma ), pv );
+  diffuseColor.rgb = mix( diffuseColor.rgb, gcol, gv );
     diffuseColor.rgb = mix( diffuseColor.rgb,
     diffuseColor.rgb * vec3( 0.90, 0.82, 0.70 ) + vec3( 0.030, 0.024, 0.014 ),
     clamp( vBlend.w, 0.0, 1.0 ) * 0.85 );
@@ -1407,6 +1407,12 @@ varying float vEdge;`,
     group.name = 'RunOffPaint'
     const hw = c.halfWidth
     const rng = makeRng(hashSeed('runoff-paint'))
+    const rows = 10
+    const length = 26
+    const inner = hw + 4.5
+    const outer = inner + 6.5
+    const requiredRunoff = outer - (hw + 1.15)
+    const halfSpan = Math.ceil(length / (2 * c.step))
 
     const spots: { i: number; side: number }[] = []
     for (let i = 0; i < n; i += 3) {
@@ -1414,8 +1420,20 @@ varying float vEdge;`,
       const ahead = Math.abs(c.samples[(i + 30) % n].curvature)
       if (k < 0.0032 || ahead > k * 0.75) continue
       const side = c.samples[i].curvature > 0 ? 1 : -1
-      const ix = this._ci(i, side)
-      if (this.corr.skip[ix] || this.corr.runoff[ix] < 9.5) continue
+      // Validate the full wordmark footprint, including the material transition.
+      let paved = true
+      for (let sample = i - halfSpan; sample <= i + halfSpan; sample++) {
+        const ix = this._ci((sample + n) % n, side)
+        if (
+          this.corr.skip[ix] ||
+          this.corr.runoff[ix] < requiredRunoff ||
+          this.corr.gravel[ix] > 0.1
+        ) {
+          paved = false
+          break
+        }
+      }
+      if (!paved) continue
       if (spots.length && Math.abs(i - spots[spots.length - 1].i) < 45) continue
       spots.push({ i, side })
     }
@@ -1428,16 +1446,12 @@ varying float vEdge;`,
       if (!bucket)
         byTex.set(key, (bucket = { sp, pos: [], uv: [], idx: [], base: 0 }))
 
-      const ROWS = 10
-      const LEN = 26 // metres of wordmark along s
-      const step = LEN / (ROWS - 1)
-      const inner = hw + 4.5,
-        outer = hw + 4.5 + 6.5
+      const step = length / (rows - 1)
       const b0 = bucket.base
-      for (let r = 0; r < ROWS; r++) {
-        const s = c.wrapS(spot.i * c.step - LEN * 0.5 + r * step)
+      for (let r = 0; r < rows; r++) {
+        const s = c.wrapS(spot.i * c.step - length * 0.5 + r * step)
         const sm = c.sampleAt(s)
-        const t = r / (ROWS - 1)
+        const t = r / (rows - 1)
         for (let k = 0; k < 2; k++) {
           const lat = spot.side * (k ? outer : inner)
           _v.copy(sm.position).addScaledVector(sm.right, lat)
@@ -1447,8 +1461,8 @@ varying float vEdge;`,
           bucket.uv.push(spot.side > 0 ? t : 1 - t, k ? 0 : 1)
         }
       }
-      appendGridIndices(bucket.idx, ROWS, 2, b0, spot.side < 0)
-      bucket.base += ROWS * 2
+      appendGridIndices(bucket.idx, rows, 2, b0, spot.side < 0)
+      bucket.base += rows * 2
     }
 
     for (const [key, b] of byTex) {

@@ -21,6 +21,7 @@ import { smoothLoop } from 'tinker-share/lib/smoothLoop'
 import { HULL, circleHit, type BarrierContacts } from './contact'
 
 const CAR_HALF_WIDTH = 1.0
+const PASS_PREDICTION_TIMES = [0, 0.5, 1] as const
 const EDGE_MARGIN = 0.1 // F1 cars genuinely put a wheel on the paint
 
 interface AICircuitSample extends VehicleCircuitSample {
@@ -54,6 +55,7 @@ interface Persona {
   reaction: number
   brakeConfidence: number
   paceScale: number
+  launchThrottle?: number
 }
 
 interface Mistake {
@@ -78,8 +80,6 @@ interface RaceContext {
   behindLat: number
   behindSpeed: number
   aheadSpeedLimit: number
-  /** Lateral offset we must apply to avoid contact, metres. */
-  avoidLateral: number
   minLateral: number
   maxLateral: number
   tow: number
@@ -318,8 +318,9 @@ function buildSpeedProfile(
   return speeds
 }
 
-function makePersona(rng: Rng, gridIndex: number, count: number): Persona {
-  const rank = count > 1 ? gridIndex / (count - 1) : 0
+function makePersona(rng: Rng, driverRank: number, count: number): Persona {
+  const rank = count > 1 ? driverRank / (count - 1) : 0
+  const tierPace = rank < 0.3 ? 0.998 : rank < 0.7 ? 0.973 : 0.948
   const j = () => rng() - 0.5
   const skill = clamp(0.985 - rank * 0.055 + j() * 0.03, 0.895, 0.998)
   return {
@@ -330,7 +331,7 @@ function makePersona(rng: Rng, gridIndex: number, count: number): Persona {
     defence: clamp(0.25 + rng() * 0.7, 0.05, 0.98),
     reaction: 0.16 + (1 - skill) * 1.6 + rng() * 0.16,
     brakeConfidence: clamp(0.795 + skill * 0.155 + j() * 0.035, 0.74, 0.965),
-    paceScale: clamp(0.988 - rank * 0.02 + j() * 0.006, 0.94, 1.0),
+    paceScale: clamp(tierPace - rank * 0.008 + j() * 0.01, 0.93, 1.0),
   }
 }
 
@@ -338,7 +339,7 @@ const _v = new THREE.Vector3()
 const _t = new THREE.Vector3()
 
 /** Linearly interpolate a looped profile sampled every `step` metres. */
-function sampleProfile(
+export function sampleProfile(
   arr: ArrayLike<number>,
   s: number,
   step: number,
@@ -391,6 +392,7 @@ interface AIDriverOptions {
   seed?: number
   name?: string
   gridIndex?: number
+  driverRank?: number
   fieldSize?: number
 }
 
@@ -446,6 +448,7 @@ export class AIDriver {
     seed = 1,
     name = 'AI',
     gridIndex = 0,
+    driverRank = gridIndex,
     fieldSize = 20,
   }: AIDriverOptions) {
     this.vehicle = vehicle
@@ -455,7 +458,7 @@ export class AIDriver {
     this.gridIndex = gridIndex
 
     this.rng = makeRng(hashSeed(`ai:${name}:${seed}`))
-    this.persona = makePersona(this.rng, gridIndex, fieldSize)
+    this.persona = makePersona(this.rng, driverRank, fieldSize)
     if (skill !== undefined) {
       this.persona.skill = skill
       this.persona.brakeConfidence = clamp(0.8 + skill * 0.155, 0.74, 0.965)
@@ -567,9 +570,9 @@ export class AIDriver {
         this.lineAt(s + lookahead)
       limit = hw + 6
     } else {
-      tactical += ctx.avoidLateral
-      tactical += this._overtakeOffset(dt, ctx, s)
-      tactical += this._defendOffset(dt, ctx, s)
+      const defence = this._defendOffset(dt, ctx, s)
+      tactical = this._overtakeOffset(dt, ctx, s, lookahead, rivals)
+      if (!this.attackSide) tactical += defence
       if (this.blueFlag) tactical += -Math.sign(this.lineAt(s + 40) || 1) * 2.6
       if (this.mistake?.type === 'wide')
         tactical += this.mistake.side * 3.0 * this.mistake.strength
@@ -687,6 +690,11 @@ export class AIDriver {
     const rearSlip = (veh.slipRatio[2] + veh.slipRatio[3]) * 0.5
     if (rearSlip > 0.16) throttle *= clamp(1 - (rearSlip - 0.16) * 2.2, 0.25, 1)
 
+    if (this.launchTimer > 0 && this.raceTime < 2) {
+      const launchBlend = THREE.MathUtils.smoothstep(this.raceTime, 0, 2)
+      throttle = Math.min(throttle, lerp(p.launchThrottle ?? 1, 1, launchBlend))
+    }
+
     if (brake > 0.04) throttle = 0
     if (!veh.onTrack && this.mode !== 'recover') throttle *= 0.6
 
@@ -715,7 +723,6 @@ export class AIDriver {
       behindLat: 0,
       behindSpeed: 0,
       aheadSpeedLimit: Infinity,
-      avoidLateral: 0,
       minLateral: -Infinity,
       maxLateral: Infinity,
       tow: 0,
@@ -725,7 +732,6 @@ export class AIDriver {
     if (!rivals) return ctx
 
     const L = circuit.length
-    let sidePush = 0
 
     for (let i = 0; i < rivals.length; i++) {
       const car = rivals[i]
@@ -767,8 +773,9 @@ export class AIDriver {
 
       // Check every car in our lane, even if a closer rival is alongside.
       const lateral = Math.abs(dLat)
-      if (ds > 0 && ds < 30 && lateral < 2 * CAR_HALF_WIDTH) {
-        const room = ds - 6.4
+      if (ds > 0 && lateral < 2 * CAR_HALF_WIDTH) {
+        const closing = Math.max(0, speed - r.speed)
+        const room = ds - 6.4 - closing * 0.45
         const limit =
           room > 0
             ? Math.sqrt(r.speed * r.speed + 2 * 10 * room)
@@ -789,22 +796,6 @@ export class AIDriver {
       }
     }
 
-    if (ctx.ahead && ctx.aheadGap < 24) {
-      const dLat = ctx.aheadLat - myLat
-      if (Math.abs(dLat) < 2.6 && ctx.aheadGap > 5.6) {
-        const urgency = clamp((24 - ctx.aheadGap) / 24, 0, 1)
-        const kAhead = circuit.curvatureAt(s + 55)
-        const preferred =
-          Math.abs(kAhead) > 0.0022
-            ? Math.sign(kAhead)
-            : ctx.aheadLat > 0
-              ? -1
-              : 1
-        sidePush += preferred * urgency * 2.4
-      }
-    }
-
-    ctx.avoidLateral = clamp(sidePush, -4.5, 4.5)
     ctx.pressure = ctx.behind ? clamp(1 - ctx.behindGap / 30, 0, 1) : 0
     return ctx
   }
@@ -817,44 +808,84 @@ export class AIDriver {
     return clamp(this.vehicle.trackLateral, -limit, limit)
   }
 
-  _overtakeOffset(dt: number, ctx: RaceContext, s: number): number {
+  _overtakeOffset(
+    dt: number,
+    ctx: RaceContext,
+    s: number,
+    lookahead: number,
+    rivals?: readonly Rival[] | null,
+  ): number {
     const p = this.persona
-    if (!ctx.ahead || ctx.aheadGap > 34) {
-      this.attackTimer = Math.max(0, this.attackTimer - dt * 1.5)
-      if (this.attackTimer <= 0) this.attackSide = 0
-      return this.attackSide * this.attackTimer * 2.2
-    }
-
     const speed = this.vehicle.speed
     const closing = speed - ctx.aheadSpeed
-    const paceEdge = closing > -1.0 || this.towStrength > 0.35
-    if (!paceEdge) {
-      this.attackTimer = Math.max(0, this.attackTimer - dt)
-      return this.attackSide * this.attackTimer * 2.2
+    const canAttack =
+      ctx.ahead &&
+      ctx.aheadGap <= 34 &&
+      !this.blueFlag &&
+      (closing > 0.5 || this.towStrength > 0.35 || this.attackSide !== 0)
+    const line = this.lineAt(s + lookahead)
+    const width = 2.7 + p.aggression * 0.5
+
+    if (canAttack) {
+      const curvature = this.circuit.curvatureAt(
+        s + clamp(speed * 1.6, 40, 140),
+      )
+      const inside = Math.abs(curvature) > 0.0025 ? Math.sign(curvature) : 0
+      const left = ctx.aheadLat - width
+      const right = ctx.aheadLat + width
+      if (!this.attackSide) {
+        const leftClear = this._passLaneClear(left, s, speed, rivals)
+        const rightClear = this._passLaneClear(right, s, speed, rivals)
+        if (leftClear && rightClear) {
+          const insideBonus = 1.5 * p.aggression
+          const leftCost =
+            Math.abs(left - line) - (inside === -1 ? insideBonus : 0)
+          const rightCost =
+            Math.abs(right - line) - (inside === 1 ? insideBonus : 0)
+          this.attackSide = leftCost <= rightCost ? -1 : 1
+        } else if (leftClear || rightClear) {
+          this.attackSide = leftClear ? -1 : 1
+        }
+      }
+
+      const target = ctx.aheadLat + this.attackSide * width
+      if (this.attackSide && this._passLaneClear(target, s, speed, rivals)) {
+        this.attackTimer = Math.min(
+          1,
+          this.attackTimer + dt * (1.2 + p.racecraft * 0.8),
+        )
+        return (target - line) * this.attackTimer
+      }
     }
 
-    this.attackTimer = Math.min(1, this.attackTimer + dt * 1.8)
+    this.attackTimer = Math.max(0, this.attackTimer - dt * 1.5)
+    if (this.attackTimer === 0) this.attackSide = 0
+    return 0
+  }
 
-    if (this.attackSide === 0) {
-      // Inside for the next corner if there is one worth taking, otherwise the open side.
-      const kAhead = this.circuit.curvatureAt(s + clamp(speed * 1.6, 40, 140))
-      const inside = Math.abs(kAhead) > 0.0025 ? Math.sign(kAhead) : 0
-      const open = ctx.aheadLat > 0 ? -1 : 1
-      this.attackSide =
-        inside && this.rng() < 0.35 + p.aggression * 0.55 ? inside : open
+  _passLaneClear(
+    target: number,
+    s: number,
+    speed: number,
+    rivals?: readonly Rival[] | null,
+  ): boolean {
+    if (Math.abs(target) > this.lineLimit) return false
+    const myLat = this.vehicle.trackLateral
+    for (const car of rivals ?? []) {
+      const rival = 'vehicle' in car ? car.vehicle : car
+      if (rival === this.vehicle) continue
+      const gap = wrapDelta(s, rival.trackS, this.circuit.length)
+      const relativeSpeed = rival.speed - speed
+      // Check the move into the lane as well as the space at its destination.
+      for (const t of PASS_PREDICTION_TIMES) {
+        const predictedGap = gap + relativeSpeed * t
+        if (Math.abs(predictedGap) >= 6.4) continue
+        const lateral = lerp(myLat, target, Math.min(1, t * 2))
+        if (Math.abs(rival.trackLateral - lateral) < 2 * CAR_HALF_WIDTH + 0.35)
+          return false
+      }
     }
-
-    const diving =
-      ctx.aheadGap < 16 &&
-      p.aggression > 0.55 &&
-      this.targetSpeedAt(s + 70) < speed * 0.82
-    const width = (diving ? 3.3 : 2.7) + p.aggression * 0.5
-    const desired = ctx.aheadLat + this.attackSide * width
-    return (
-      (desired - this.lineAt(s + 12)) *
-      this.attackTimer *
-      clamp(0.55 + p.racecraft * 0.6, 0, 1.2)
-    )
+    return true
   }
 
   _defendOffset(dt: number, ctx: RaceContext, s: number): number {
@@ -930,7 +961,12 @@ export class AIDriver {
   _launch(dt: number, ctx: RaceContext): void {
     const veh = this.vehicle
     this.launchTimer += dt
-    const go = this.persona.reaction + this.launchJump + this.gridIndex * 0.012
+    const launchThrottle = this.persona.launchThrottle ?? 1
+    const go =
+      this.persona.reaction +
+      this.launchJump +
+      this.gridIndex * 0.012 +
+      (1 - launchThrottle)
 
     const s = veh.trackS
     const target = this._clearLane(
@@ -962,7 +998,8 @@ export class AIDriver {
       return
     }
     const t = this.launchTimer - go
-    const throttle = clamp(0.62 + t * (1.4 + this.persona.skill), 0, 1)
+    const throttle =
+      clamp(0.62 + t * (1.4 + this.persona.skill), 0, 1) * launchThrottle
     this._throttle = throttle
     veh.setControls({ steer, throttle, brake: 0 })
   }
@@ -1067,6 +1104,7 @@ export class OpponentField {
       seed: entry.index,
       name: entry.driver.code,
       gridIndex: index,
+      driverRank: entry.index,
       fieldSize,
     })
   }
@@ -1095,6 +1133,7 @@ export class OpponentField {
         seed: c.entry.index,
         name: c.entry.driver.code,
         gridIndex: this.playerIndex,
+        driverRank: c.entry.index,
         fieldSize: this.cars.length,
       })
     } else if (!enabled && c.ai) {

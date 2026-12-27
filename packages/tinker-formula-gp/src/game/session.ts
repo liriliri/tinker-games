@@ -533,7 +533,11 @@ export class RaceSession {
           1.0,
         )
         c.ai.persona.skill = s
-        c.ai.persona.paceScale = clamp(0.938 + s * 0.062, 0.9, 1.0)
+        c.ai.persona.launchThrottle = d.launchThrottle ?? 1
+        // Apply a separate pace handicap so the difficulty is felt in target speeds.
+        const paceHandicap = 1 - (1 - d.ai) * 0.65
+        c.ai.persona._basePaceScale ??= c.ai.persona.paceScale
+        c.ai.persona.paceScale = c.ai.persona._basePaceScale * paceHandicap
         c.ai.persona.brakeConfidence = clamp(0.8 + s * 0.155, 0.72, 0.965)
       }
     }

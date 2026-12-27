@@ -39,9 +39,11 @@ const KEYMAP: Readonly<Record<string, readonly string[] | undefined>> = {
 }
 
 // Time in seconds for a keyboard axis to travel from zero to full input.
-const STEER_IN_SLOW = 0.27
-const STEER_IN_FAST = 0.58
-const STEER_CENTER = 0.16
+const STEER_IN_SLOW = 0.16
+const STEER_IN_LOW_SPEED = 0.32
+const STEER_IN_FAST = 0.3
+const STEER_CENTER = 0.11
+const STEER_CENTER_LOW_SPEED = 0.08
 const THROTTLE_PRESS = 0.22
 const THROTTLE_RELEASE = 0.11
 const BRAKE_PRESS = 0.15
@@ -158,7 +160,7 @@ export class Input {
     const a = Math.abs(v)
     if (a < dz) return 0
     const n = (a - dz) / (1 - dz)
-    return s * n * n * 0.65 + s * n * 0.35 // mild expo around centre
+    return s * lerp(n, n * n, 0.4)
   }
 
   update(dt: number, speed: number): ControlState {
@@ -182,10 +184,15 @@ export class Input {
         Number(this.isDown('right') || this._pressed('right')) -
         Number(this.isDown('left') || this._pressed('left'))
       const returning = want === 0 || want * this.keySteer < 0
+      const lowSpeed = 1 - smoothstep(5, 19, speed)
       const speedBlend = smoothstep(16, 56, speed)
       const steerTime = returning
-        ? STEER_CENTER
-        : lerp(STEER_IN_SLOW, STEER_IN_FAST, speedBlend)
+        ? lerp(STEER_CENTER, STEER_CENTER_LOW_SPEED, lowSpeed)
+        : lerp(
+            lerp(STEER_IN_SLOW, STEER_IN_FAST, speedBlend),
+            STEER_IN_LOW_SPEED,
+            lowSpeed,
+          )
       this.keySteer = approach(
         this.keySteer,
         returning ? 0 : want,
@@ -195,7 +202,11 @@ export class Input {
       const magnitude = Math.abs(this.keySteer)
       s.steer =
         Math.sign(this.keySteer) *
-        lerp(magnitude, smoothstep(0, 1, magnitude), 0.55)
+        lerp(
+          lerp(magnitude, smoothstep(0, 1, magnitude), 0.25),
+          magnitude ** 1.8,
+          lowSpeed,
+        )
       const tTarget = this.isDown('throttle') ? 1 : 0
       s.brakeHeld = this.isDown('brake')
       const bTarget = s.brakeHeld ? 1 : 0
