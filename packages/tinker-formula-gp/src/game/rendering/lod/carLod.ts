@@ -125,6 +125,7 @@ export class CarLOD {
     camera: THREE.PerspectiveCamera,
     heightPx: number,
     enabled = true,
+    detailScale = 1,
   ): void {
     this.tiers[0] = this.tiers[1] = this.tiers[2] = this.tiers[3] = 0
     this.offscreen = 0
@@ -140,6 +141,7 @@ export class CarLOD {
     for (const car of cars) {
       const model = car.model
       const group = model.group
+      const modelScale = model.far ? detailScale : 1
       this._sphere.center.copy(group.position)
       if (enabled && !this._frustum.intersectsSphere(this._sphere)) {
         group.visible = false
@@ -151,7 +153,7 @@ export class CarLOD {
       let tier = 0
       if (enabled) {
         const dist = Math.max(1e-3, group.position.distanceTo(camera.position))
-        const px = (2 * CAR_LOD_RADIUS * pxPerM) / dist
+        const px = (2 * CAR_LOD_RADIUS * pxPerM * modelScale) / dist
         const cur = (model as CarModel & { __lodTier?: number }).__lodTier ?? 0
         tier =
           px >= CAR_LOD_PX[0]
@@ -171,7 +173,8 @@ export class CarLOD {
       model.near.visible = !showLow
       if (far) far.group.visible = showLow
       const table = this._table(showLow ? far : model)
-      const showCloseParts = model.detail === 'high' || tier === 0
+      const showCloseParts =
+        tier === 0 || (model.detail === 'high' && modelScale === 1)
       for (const part of table.closeParts) part.visible = showCloseParts
       const pickup = table.set ? table.set.pickup > 0.02 : false
       for (const m of table.marbles) m.visible = tier === 0 && pickup

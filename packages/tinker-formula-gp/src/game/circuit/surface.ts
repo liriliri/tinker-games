@@ -45,6 +45,22 @@ import {
 } from 'tinker-share/textures/decals/gridBox'
 import type { RibbonBuffer, Sample } from './types'
 import type { Circuit } from '.'
+function asphaltNoiseLattice(): THREE.DataTexture {
+  const size = 512
+  const pixels = new Uint8Array(size * size)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const value = Math.sin(x * 127.1 + y * 311.7) * 43758.5453
+      pixels[y * size + x] = Math.round((value - Math.floor(value)) * 255)
+    }
+  }
+  const texture = new THREE.DataTexture(pixels, size, size, THREE.RedFormat)
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  texture.minFilter = texture.magFilter = THREE.LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+
 export const circuitSurfacePart = {
   _trackMaterial(this: Circuit): THREE.MeshStandardMaterial {
     return assets.material('track/asphalt', () => {
@@ -55,6 +71,7 @@ export const circuitSurfacePart = {
         asphalt.create(trackAsphalt.race),
       )
       const detail = assets.texture('track/detail', asphaltDetail.create)
+      const noise = assets.texture('track/noiseLattice', asphaltNoiseLattice)
 
       const mat = new THREE.MeshStandardMaterial({
         ...mapsToMaterial(maps),
@@ -70,6 +87,7 @@ export const circuitSurfacePart = {
         uWetness: { value: 0 },
         uRainTime: { value: 0 },
         uReflStrength: { value: 0 },
+        uReflFade: { value: new THREE.Vector2(90, 240) },
         uReflMatrix: { value: new THREE.Matrix4() },
         uReflection: { value: dummyReflectionTexture() as THREE.Texture },
       }
@@ -77,10 +95,13 @@ export const circuitSurfacePart = {
 
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uDetail = { value: detail }
+        shader.uniforms.uNoiseLattice = { value: noise }
+        shader.uniforms.uNoiseLatticeTexel = { value: 1 / noise.image.width }
         shader.uniforms.uDetailScale = { value: 1 / DETAIL_WORLD_SIZE }
         shader.uniforms.uWetness = rainUniforms.uWetness
         shader.uniforms.uRainTime = rainUniforms.uRainTime
         shader.uniforms.uReflStrength = rainUniforms.uReflStrength
+        shader.uniforms.uReflFade = rainUniforms.uReflFade
         shader.uniforms.uReflMatrix = rainUniforms.uReflMatrix
         shader.uniforms.uReflection = rainUniforms.uReflection
         // Hue drift lives in the macro `age` block, so keep this tint a nudge or it fights it.

@@ -59,6 +59,13 @@ function installCascadeShadows() {
     'float linearDepth = ( vViewPosition.z ) / CSM_SHADOW_FAR;',
   )
 
+  // Rain uses several short-range floodlights. Outside their radius the
+  // incoming light is already zero, so the material BRDF has no contribution.
+  frag = frag.replace(
+    /(#if \( NUM_POINT_LIGHTS > 0 \)[\s\S]*?)(RE_Direct\( directLight[^;]*;)/,
+    '$1if ( directLight.visible ) $2',
+  )
+
   if (CSM_DEBUG) {
     if (frag.indexOf(SHADOW_CALL) < 0)
       console.warn('lighting: CSM debug patch missed the shadow call')
@@ -299,6 +306,9 @@ export class Lighting {
   _shadowSideSeen?: WeakSet<THREE.Material>
   _focusMissAge?: number
   _cascadeFrame = 0
+  private towerLightLimit = 4
+  private shadowIntervals: readonly number[] = [1, 1, 1, 2]
+  private shadowPhases: readonly number[] = [0, 0, 0, 0]
   ev100?: number
   keyAmbientRatio?: number
 
@@ -331,7 +341,7 @@ export class Lighting {
       l.shadow.bias = -0.00008
       l.shadow.normalBias = 0.02
       // Three 0.185 folds PCFSoft into PCF; `radius` is the kernel spread in texels, so values above ~1.6 blur contact into bruise.
-      l.shadow.radius = [1.3, 1.2, 1.1, 1.0][i]
+      l.shadow.radius = [1.05, 1.2, 1.1, 1.0][i]
       // Near cascades update every frame; far cascades stagger in _fitCascades().
       l.shadow.autoUpdate = i < 2
       l.target.position.set(0, 0, 0)
@@ -528,7 +538,10 @@ export class Lighting {
     // The IBL carries the sky, so by day the unoccludable hemisphere fill is only a halved bounce trim; at night it stands in for stadium spill.
     this.fill.intensity = (0.055 + 0.05 * i) * this.fillBoost + night * 0.55
 
-    for (const l of this.floodlights) l.intensity = night * 1.35
+    for (const l of this.floodlights) {
+      l.intensity = night * 1.35
+      l.visible = l.intensity > 0
+    }
     for (const l of this.floodlights) l.color.copy(FLOODLIGHT_COLOUR)
 
     this._envDirty = true
@@ -907,10 +920,11 @@ export class Lighting {
         this._towerLights.push(l)
       }
     }
-    for (const l of this._towerLights) {
-      if (on && !l.parent) this.scene.add(l)
-      else if (!on && l.parent) this.scene.remove(l)
-    }
+    this._towerLights.forEach((light, i) => {
+      const active = on && i < this.towerLightLimit
+      if (active && !light.parent) this.scene.add(light)
+      else if (!active && light.parent) this.scene.remove(light)
+    })
     if (!on) return
     const spots = [...this._towerSpots]
       .sort(
@@ -977,15 +991,10 @@ export class Lighting {
 
     for (let i = 0; i < CASCADES; i++) {
       const light = this.cascadeLights[i]
-      // Keep distant cascade frustums locked to their cached shadow map on skipped frames.
-      if (i >= 2) {
-        // Cars cross these cascades at 60-90 m/s: a cached map shows their
-        // shadow stepping at 15-30 Hz, which reads as flicker.
-        const stride = i === 2 ? 1 : 2
-        const phase = 0
-        if (frame >= 4 && frame % stride !== phase) continue
-        light.shadow.needsUpdate = true
-      }
+      // Keep each cached shadow map locked to the frustum that produced it.
+      const stride = this.shadowIntervals[i]
+      if (frame >= 4 && frame % stride !== this.shadowPhases[i]) continue
+      if (!light.shadow.autoUpdate) light.shadow.needsUpdate = true
       let radius
       if (this._camera) {
         radius = this._sliceSphere(
@@ -1029,9 +1038,11 @@ export class Lighting {
       }
 
       // Normal offset follows texel size to suppress acne, capped at MAX_NORMAL_BIAS so contact shadows do not slide off; depth bias handles the rest.
+      // Keep the near cascade closer to the tyre footprint on the tarmac.
+      const normalOffset = i === 0 ? texel * 0.8 : texel
       light.shadow.normalBias = Math.min(
         MAX_NORMAL_BIAS,
-        Math.max(0.006, texel),
+        Math.max(0.006, normalOffset),
       )
       // Compute depth bias as a world offset, then convert to this cascade's normalised [0,1] depth; the same literal would mean 3 cm in one cascade and 50 cm in another.
       const worldBias = (light.shadow.radius + 0.5) * texel * slope + 0.006
@@ -1089,6 +1100,23 @@ export class Lighting {
     aerialUniforms.params[2] = this.aerialSunGlow * Math.max(0, d.y + 0.12)
     // Read-back for the harness: proves the shared uniform array this file writes is the one the materials sample.
     this.aerialApplied = aerialUniforms.params[0]
+  }
+
+  get shadowsReady(): boolean {
+    return this.cascadeLights.every(
+      (light) => !light.castShadow || light.shadow.map !== null,
+    )
+  }
+
+  setReducedDetail(reduced: boolean): void {
+    this.towerLightLimit = reduced ? 1 : 4
+    // Spread the cached updates so at most one distant cascade refreshes at a time.
+    this.shadowIntervals = reduced ? [1, 2, 4, 8] : [1, 1, 1, 2]
+    this.shadowPhases = reduced ? [0, 1, 2, 4] : [0, 0, 0, 0]
+    this.cascadeLights.forEach((light, i) => {
+      light.shadow.autoUpdate = i < 2 && this.shadowIntervals[i] === 1
+    })
+    this.invalidateShadows()
   }
 
   /** Force all shadow cascades to re-render cleanly (e.g. after a weather switch). */

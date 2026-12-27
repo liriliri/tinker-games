@@ -1081,12 +1081,28 @@ export class OpponentField {
 
   createModel(entry: GridEntry, index: number, livery = 0): CarModel {
     const paint = index === this.playerIndex ? withLivery(entry, livery) : entry
-    return entry.team.model.createCar(
+    const model = entry.team.model.createCar(
       paint,
       index === this.playerIndex ? 'high' : this.detail,
       entry.seat,
       index !== this.playerIndex,
     )
+    if (index === this.playerIndex) {
+      model.wheels?.setTyreSegments(72)
+      for (const tyre of model.wheels?.tyreMaterials ?? []) {
+        tyre.normalScale.multiplyScalar(1.12)
+        tyre.sheenColor.setHex(0x24262a)
+      }
+
+      // Keep the livery's painted finish while broadening its sharpest glints.
+      const { paint: body, paintSecondary: trim } = model.materials
+      body.clearcoat = 0.88
+      body.clearcoatNormalScale.multiplyScalar(0.72)
+      body.specularIntensity = 0.88
+      trim.clearcoat = 0.82
+      trim.clearcoatRoughness = 0.085
+    }
+    return model
   }
 
   createAi(

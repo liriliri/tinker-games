@@ -117,7 +117,7 @@ class SparkGlow {
   }
 
   /** Assign the queued showers to slots. Call once per frame, after emission. */
-  commit(fogDensity: number): void {
+  commit(fogDensity: number, wet: boolean): void {
     const n = this._n
     const cand = this._cand
     // Partial selection sort — n is at most 12.
@@ -137,8 +137,9 @@ class SparkGlow {
       const c = cand[s]
       mesh.position.set(c.x, c.y, c.z)
       mesh.rotation.set(0, c.yaw, 0)
+      mesh.scale.set(wet ? 0.62 : 1, 1, wet ? 0.72 : 1)
       mesh.updateMatrix()
-      mesh.material.uniforms.uIntensity.value = c.w
+      mesh.material.uniforms.uIntensity.value = c.w * (wet ? 0.32 : 1)
       mesh.material.uniforms.uFogDensity.value = fogDensity
       mesh.visible = true
     }
@@ -468,6 +469,10 @@ export class Particles {
   /** Wire up renderer-dependent features; without this, soft depth fade and
    * heat refraction are lost. The depth source is GTAOPass's `depthTexture`,
    * which hides `isPoints` and is opaque-only and stale. */
+  get roadReflectionExclusions(): THREE.Object3D[] {
+    return [this.spark.points, ...this._glow.slots]
+  }
+
   attachRenderer(
     renderer: THREE.WebGLRenderer,
     camera: THREE.PerspectiveCamera,
@@ -1285,7 +1290,7 @@ export class Particles {
     this._trackCamera(dt)
     this._ambient(dt)
     this._syncLighting()
-    this._glow.commit(fogDensityOf(this.scene.fog))
+    this._glow.commit(fogDensityOf(this.scene.fog), this.wet)
 
     const cam = this.camera ? this.camera.position : _cam.set(0, 0, 0)
     const fog = this.scene.fog

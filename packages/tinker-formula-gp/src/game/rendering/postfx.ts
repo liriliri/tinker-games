@@ -18,6 +18,7 @@ import {
   COMPOSITE_FRAG,
   DOF_COMPOSITE_FRAG,
   FINISH_FRAG,
+  FXAA_FRAG,
   GBUFFER_FRAG,
   GBUFFER_VERT,
   MOTION_BLUR_FRAG,
@@ -50,17 +51,19 @@ interface QualityTierConfig {
   smaa: boolean
   motionBlur: boolean
   farDof: boolean
+  fxaa?: boolean
 }
 
 /** Each tier fully overrides every cost-bearing knob. */
 const QUALITY_TIERS: Record<QualityTier, QualityTierConfig> = {
   ultra: {
-    aoSamples: 11,
-    bloomLevels: 6,
-    taa: true,
-    smaa: true,
-    motionBlur: true,
-    farDof: true,
+    aoSamples: 0,
+    bloomLevels: 4,
+    taa: false,
+    fxaa: true,
+    smaa: false,
+    motionBlur: false,
+    farDof: false,
   },
   high: {
     aoSamples: 10,
@@ -271,6 +274,8 @@ export class PostFX {
   dirt!: THREE.DataTexture
   compositeMat!: THREE.ShaderMaterial
   finishMat!: THREE.ShaderMaterial
+  fxaaMat!: THREE.ShaderMaterial
+  private useFxaa = false
   rainGrade = false
   overcastGrade = false
   _enabled!: Record<PostFXEnableKey, boolean>
@@ -377,7 +382,7 @@ export class PostFX {
       sharpen: 0.55,
       flare: 0.23,
       lutMix: 1.0,
-      saturation: 1.05,
+      saturation: 1.0,
       exposureTrim: 1.0,
       smaa: true,
       // ASC CDL on scene-referred linear before the tone map: the negative
@@ -388,7 +393,7 @@ export class PostFX {
         offset: [-0.0035, -0.003, -0.0018],
         power: [1.01, 1.0, 1.0],
       },
-      highlightRolloff: 0.35,
+      highlightRolloff: 0.43,
     }
 
     this._buildTargets()
@@ -425,9 +430,7 @@ export class PostFX {
   }
 
   _gbufferDepth(w: number, h: number): THREE.DepthTexture {
-    const depth = new THREE.DepthTexture(w, h)
-    depth.format = THREE.DepthStencilFormat
-    depth.type = THREE.UnsignedInt248Type
+    const depth = new THREE.DepthTexture(w, h, THREE.UnsignedIntType)
     depth.minFilter = THREE.NearestFilter
     depth.magFilter = THREE.NearestFilter
     return depth
@@ -447,10 +450,12 @@ export class PostFX {
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
       depthTexture: this.depthTexture,
-      stencilBuffer: true,
     })
+    // Packed normals are bounded; velocity still needs signed half-float precision.
     this.normalTexture = this.gbuffer.textures[0]
+    this.normalTexture.type = THREE.UnsignedByteType
     this.velocityTexture = this.gbuffer.textures[1]
+    this.velocityTexture.format = THREE.RGFormat
 
     this.sceneRT = new THREE.WebGLRenderTarget(w, h, {
       type: THREE.HalfFloatType,
@@ -534,6 +539,8 @@ export class PostFX {
     })
 
     this.smaaPass = new SMAAPass()
+    // The edge shader discards non-edges, which otherwise retain the previous frame.
+    this.smaaPass.clear = true
     this.smaaPass.setSize(w, h)
     this.smaaPass.enabled = true
 
@@ -705,6 +712,7 @@ export class PostFX {
       uLutMix: { value: 1 },
       uSaturation: { value: 1 },
       uRainGrade: { value: false },
+      uRainSoftFocus: { value: true },
       uOvercastGrade: { value: false },
       uSlope: { value: new THREE.Vector3(1, 1, 1) },
       uOffset: { value: new THREE.Vector3(0, 0, 0) },
@@ -712,6 +720,22 @@ export class PostFX {
       uHighlightRolloff: { value: 0.35 },
     })
 
+    const lensUniforms = {
+      uTime: { value: 0 },
+      uAspect: { value: w / h },
+      uLensRain: { value: 0 },
+      uWetVisor: { value: false },
+      uLensAirflow: { value: 0 },
+    }
+    this.fxaaMat = mat(
+      FXAA_FRAG,
+      {
+        tDiffuse: { value: null },
+        resolution: { value: new THREE.Vector2(1 / w, 1 / h) },
+        ...lensUniforms,
+      },
+      { defines: { LIGHT_LENS_RAIN: '' } },
+    )
     this.finishMat = mat(FINISH_FRAG, {
       tDiffuse: { value: null },
       uTexel: { value: new THREE.Vector2(1 / w, 1 / h) },
@@ -719,11 +743,7 @@ export class PostFX {
       uVignette: { value: 0.3 },
       uGrain: { value: 0.03 },
       uGrainScale: { value: 1 },
-      uTime: { value: 0 },
-      uAspect: { value: w / h },
-      uLensRain: { value: 0 },
-      uWetVisor: { value: false },
-      uLensAirflow: { value: 0 },
+      ...lensUniforms,
     })
 
     // Gate for `enable()` and engine debug flags: both this toggle and the matching `settings.*.enabled` must be on.
@@ -756,7 +776,7 @@ export class PostFX {
     else if (name === 'taa') this.settings.taa.enabled = !!on
     else if (name === 'motionBlur') this.settings.motionBlur.enabled = !!on
     else if (name === 'smaa') this.settings.smaa = !!on
-    if (name === 'taa' && !on) this.historyValid = false
+    if (name === 'taa') this.historyValid = false
     this.applySettings()
     return this
   }
@@ -775,6 +795,8 @@ export class PostFX {
     if (this.settings.dof.farField)
       this.settings.dof.farField.enabled = t.farDof !== false
     this.bloomLevels = Math.min(this.bloomRT.length, t.bloomLevels)
+    this.useFxaa = t.fxaa === true
+    this._enabled.dof = !this.useFxaa
     this._enabled.taa = t.taa
     this._enabled.smaa = t.smaa
     this._enabled.motionBlur = t.motionBlur
@@ -870,10 +892,12 @@ export class PostFX {
     this.resolveMat.uniforms.uClampScale.value = s.taa.clampScale
 
     const c = this.compositeMat.uniforms
-    c.uAberration.value = this._enabled.preGrade ? s.aberration : 0
-    c.uDistortion.value = this._enabled.preGrade ? s.distortion : 0
-    c.uFlare.value = this._enabled.look ? s.flare : 0
+    const lensDistortion = this._enabled.preGrade && !this.useFxaa
+    c.uAberration.value = lensDistortion ? s.aberration : 0
+    c.uDistortion.value = lensDistortion ? s.distortion : 0
+    c.uFlare.value = this._enabled.look && !this.useFxaa ? s.flare : 0
     c.uLutMix.value = this._enabled.look ? s.lutMix : 0
+    c.uRainSoftFocus.value = !this.useFxaa
     c.uHighlightRolloff.value = s.highlightRolloff
     c.uSlope.value.fromArray(s.cdl.slope)
     c.uOffset.value.fromArray(s.cdl.offset)
@@ -1038,6 +1062,7 @@ export class PostFX {
     this.motionMat.uniforms.uTexel.value.copy(texel)
     this.bloomPreMat.uniforms.uTexel.value.copy(texel)
     this.finishMat.uniforms.uTexel.value.copy(texel)
+    this.fxaaMat.uniforms.resolution.value.copy(texel)
     this.historyValid = false
     this.applySettings()
   }
@@ -1138,7 +1163,7 @@ export class PostFX {
     const prevAlpha = r.getClearAlpha()
     r.setClearColor(0x000000, 0)
     r.setRenderTarget(this.gbuffer)
-    r.clear(true, true, true)
+    r.clear(true, true, false)
     r.render(this.scene, this.camera)
     r.shadowMap.autoUpdate = prevAuto
     r.setClearColor(prevClear, prevAlpha)
@@ -1191,6 +1216,12 @@ export class PostFX {
     cam.updateMatrixWorld()
     cam.matrixWorldInverse.copy(cam.matrixWorld).invert()
     this._updateDof()
+    const mbOn = s.motionBlur.enabled && this._enabled.motionBlur
+    const resolveOn =
+      taaOn ||
+      this.aoPass.enabled ||
+      this.resolveMat.defines.USE_CONTACT !== undefined
+    const needsGBuffer = resolveOn || !!this._dofActive || mbOn
 
     // Camera cuts must not drag a stale history across the frame.
     if (this._prevCamPos.distanceToSquared(cam.position) > 36)
@@ -1249,13 +1280,15 @@ export class PostFX {
     this.scene.matrixWorldAutoUpdate = false
     try {
       // Geometry prepass.
-      profile?.stage('G-buffer')
-      this._renderGBuffer()
+      if (needsGBuffer) {
+        profile?.stage('G-buffer')
+        this._renderGBuffer()
+      }
 
       // HDR scene colour.
       profile?.stage('Scene setup')
       r.setRenderTarget(this.sceneRT)
-      r.clear(true, true, true)
+      r.clear(true, true, false)
       if (profile) {
         const shadows = r.shadowMap
         const renderShadows = shadows.render
@@ -1291,17 +1324,20 @@ export class PostFX {
     }
 
     // --- 4. resolve (AO modulation + TAA) ----------------------------------
-    profile?.stage('Resolve (TAA & contact AO)')
-    const histRead = this.history[this.historyIndex]
-    const histWrite = this.history[this.historyIndex ^ 1]
-    this.resolveMat.uniforms.tCurrent.value = this.sceneRT.texture
-    this.resolveMat.uniforms.tHistory.value = histRead.texture
-    this.resolveMat.uniforms.uBlend.value =
-      taaOn && this.historyValid ? s.taa.blend : 0
-    this._blit(this.resolveMat, histWrite)
-    this.historyIndex ^= 1
-    this.historyValid = true
-    let src = histWrite
+    let src = this.sceneRT
+    if (resolveOn) {
+      profile?.stage('Resolve (TAA & contact AO)')
+      const histWrite = this.history[this.historyIndex ^ 1]
+      this.resolveMat.uniforms.tCurrent.value = this.sceneRT.texture
+      this.resolveMat.uniforms.tHistory.value =
+        this.history[this.historyIndex].texture
+      this.resolveMat.uniforms.uBlend.value =
+        taaOn && this.historyValid ? s.taa.blend : 0
+      this._blit(this.resolveMat, histWrite)
+      this.historyIndex ^= 1
+      src = histWrite
+    }
+    this.historyValid = needsGBuffer
 
     // --- 5. depth of field --------------------------------------------------
     if (this._dofActive) {
@@ -1316,7 +1352,6 @@ export class PostFX {
     }
 
     // --- 6. motion blur -----------------------------------------------------
-    const mbOn = s.motionBlur.enabled && this._enabled.motionBlur
     if (mbOn) {
       profile?.stage('Motion blur')
       this.tileMat.uniforms.uDir.value.set(1, 0)
@@ -1364,7 +1399,7 @@ export class PostFX {
           1 / from.width,
           1 / from.height,
         )
-        this._blit(this.bloomUpMat, this.bloomRT[i - 1], false)
+        this._blit(this.bloomUpMat, this.bloomRT[i - 1])
       }
     }
 
@@ -1393,18 +1428,24 @@ export class PostFX {
       smaaRender.call(this.smaaPass, r, this.ldrB, this.ldrA)
       ldr = this.ldrB
     }
-    profile?.stage('Finish')
-    this.finishMat.uniforms.tDiffuse.value = ldr.texture
-    this.finishMat.uniforms.uVignette.value = this._enabled.look
-      ? s.vignette * (this.rainGrade ? 0.45 : 1)
-      : 0
     this.finishMat.uniforms.uTime.value = this.time
-    this.finishMat.uniforms.uGrainScale.value = THREE.MathUtils.clamp(
-      0.85 / Math.max(r.toneMappingExposure * s.exposureTrim, 0.05),
-      0.5,
-      2.0,
-    )
-    this._blit(this.finishMat, prevTarget ?? null)
+    if (this.useFxaa) {
+      profile?.stage('FXAA')
+      this.fxaaMat.uniforms.tDiffuse.value = ldr.texture
+      this._blit(this.fxaaMat, prevTarget)
+    } else {
+      profile?.stage('Finish')
+      this.finishMat.uniforms.tDiffuse.value = ldr.texture
+      this.finishMat.uniforms.uVignette.value = this._enabled.look
+        ? s.vignette * (this.rainGrade ? 0.45 : 1)
+        : 0
+      this.finishMat.uniforms.uGrainScale.value = THREE.MathUtils.clamp(
+        0.85 / Math.max(r.toneMappingExposure * s.exposureTrim, 0.05),
+        0.5,
+        2.0,
+      )
+      this._blit(this.finishMat, prevTarget ?? null)
+    }
 
     // --- restore ------------------------------------------------------------
     if (taaOn) {
@@ -1419,11 +1460,9 @@ export class PostFX {
   _blit(
     material: THREE.ShaderMaterial,
     target: THREE.WebGLRenderTarget | null,
-    clear = true,
   ): void {
     const r = this.renderer
     r.setRenderTarget(target)
-    if (clear) r.clear(true, false, false)
     this.quad.material = material
     this.quad.render(r)
   }
@@ -1442,6 +1481,7 @@ export class PostFX {
     this.bloomUpMat.dispose()
     this.compositeMat.dispose()
     this.finishMat.dispose()
+    this.fxaaMat.dispose()
 
     for (const m of this._gbMaterials.values()) m.dispose()
     this._gbMaterials.clear()

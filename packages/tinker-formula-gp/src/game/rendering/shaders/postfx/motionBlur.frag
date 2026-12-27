@@ -58,9 +58,10 @@ vec3 planeFit(vec2 uv, float zC) {
   );
 }
 
-float maxPxAt(float z) {
-  float k = mix(uNearFactor, uFarFactor, smoothstep(uGradeNear, uGradeFar, z));
-  return uMaxPixelsFrac * uResolution.y * k;
+float maxPxAt(float depthGrade) {
+  return uMaxPixelsFrac *
+  uResolution.y *
+  mix(uNearFactor, uFarFactor, depthGrade);
 }
 
 vec2 clampVel(vec2 v, float maxPx) {
@@ -71,11 +72,12 @@ vec2 clampVel(vec2 v, float maxPx) {
 }
 
 // Screen-space radial zoom with its own ceiling, graded by depth.
-vec2 radialAt(vec2 uv, float z) {
+vec2 radialAt(vec2 uv, float depthGrade) {
+  if (uRadial == 0.0) return vec2(0.0);
   vec2 toC = uv - uRadialCentre;
   vec2 r = toC * uRadial * smoothstep(0.05, 0.9, length(toC));
   // Forward-translation optical flow falls off as 1/z, so grade the zoom by depth.
-  float k = mix(1.0, uRadialFarFactor, smoothstep(uGradeNear, uGradeFar, z));
+  float k = mix(1.0, uRadialFarFactor, depthGrade);
   return clampVel(r, uRadialMaxFrac * uResolution.y * k);
 }
 
@@ -99,7 +101,8 @@ void main() {
     gl_FragColor = vec4(centre, 1.0);
     return;
   }
-  float maxC = maxPxAt(zC) * (1.0 - 0.96 * egoC);
+  float gradeC = smoothstep(uGradeNear, uGradeFar, zC);
+  float maxC = maxPxAt(gradeC) * (1.0 - 0.96 * egoC);
 
   vec2 rawC = velC * uScale;
   vec2 rawN = texture(tNeighbour, vUv).xy * uScale;
@@ -118,7 +121,7 @@ void main() {
     (1.0 - smoothstep(0.45, 0.92, agree));
   maxC = mix(maxC, min(maxC, uSpinMaxPx), spin);
 
-  vec2 rad = radialAt(vUv, zC) * (1.0 - egoC);
+  vec2 rad = radialAt(vUv, gradeC) * (1.0 - egoC);
   vec2 vn = clampVel(rawN, maxC) + rad;
   float lenN = length(vn * uResolution);
 
@@ -159,10 +162,6 @@ void main() {
     float vLen = useAlt ? lenAlt : lenC;
     vec2 suv = vUv + v * t * 0.5;
     float zS = linearDepth(suv);
-    vec2 vS =
-      clampVel(texture(tVelocity, suv).xy * uScale, maxPxAt(zS)) +
-      radialAt(suv, zS);
-    float lenS = length(vS * uResolution);
     float dist = abs(t) * 0.5 * vLen;
 
     // Predicted depth of our own surface at this tap.
@@ -173,6 +172,13 @@ void main() {
     // same: tap lies on our surface; ahead: tap is a separate object in front of it.
     float same = 1.0 - smoothstep(uDepthGuard, uDepthGuard * 2.4, abs(rel));
     float ahead = smoothstep(uDepthGuard * 1.6, uDepthGuard * 4.0, -rel);
+
+    if (max(same, ahead) == 0.0) continue;
+    float gradeS = smoothstep(uGradeNear, uGradeFar, zS);
+    vec2 vS =
+      clampVel(texture(tVelocity, suv).xy * uScale, maxPxAt(gradeS)) +
+      radialAt(suv, gradeS);
+    float lenS = length(vS * uResolution);
 
     // McGuire 2012 depth-gated gather weights.
     float behind = softDepth(zC, zS) * same;
@@ -189,6 +195,18 @@ void main() {
   }
   vec3 blurred = sum / max(wsum, 1e-4);
 
+  // Rotating surfaces restore more: tread bands and sidewall arcs run across the
+  // circumferential streak.
+  float keep =
+    mix(uPreserve, min(uPreserve * 2.1, 0.5), spin) *
+    (1.0 - egoC) *
+    smoothstep(2.0, 9.0, lenC);
+
+  if (keep <= 0.0) {
+    gl_FragColor = vec4(blurred, 1.0);
+    return;
+  }
+
   // Fold back along-streak low-pass to restore across-streak detail.
   vec2 dPx = vc * uResolution;
   float dLen = length(dPx);
@@ -199,12 +217,6 @@ void main() {
       texture(tDiffuse, vUv + stepUv * 4.0).rgb +
       texture(tDiffuse, vUv - stepUv * 4.0).rgb) *
     0.25;
-  // Rotating surfaces restore more: tread bands and sidewall arcs run across the
-  // circumferential streak.
-  float keep =
-    mix(uPreserve, min(uPreserve * 2.1, 0.5), spin) *
-    (1.0 - egoC) *
-    smoothstep(2.0, 9.0, lenC);
 
   gl_FragColor = vec4(mix(blurred, lowF, keep), 1.0);
 }

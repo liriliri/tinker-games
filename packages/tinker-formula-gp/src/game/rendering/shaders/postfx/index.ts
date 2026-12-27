@@ -1,3 +1,4 @@
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js'
 /** Post stack shader sources and the shared GLSL chunks they build on. */
 import { composeShader } from 'tinker-share/shaders/composeShader'
 import {
@@ -20,6 +21,7 @@ import bloomDownFrag from './bloomDown.frag?raw'
 import bloomUpFrag from './bloomUp.frag?raw'
 import compositeFrag from './composite.frag?raw'
 import finishFrag from './finish.frag?raw'
+import lensRainGLSL from './lensRain.glsl?raw'
 /** Circle-of-confusion model shared by the CoC prepass and composite: `uFarCoC` keeps far-field defocus on even with the thin lens off, while `uNearGuard` protects the cockpit halo (~0.3 m from the lens). */
 import cocGLSL from './coc.glsl?raw'
 
@@ -28,6 +30,7 @@ const chunks = {
   ACES_GLSL: acesGLSL,
   LUMA_GLSL: lumaGLSL,
   COC_GLSL: cocGLSL,
+  LENS_RAIN_GLSL: lensRainGLSL,
 }
 
 export const QUAD_VERT = quadVert
@@ -45,3 +48,13 @@ export const BLOOM_DOWN_FRAG = bloomDownFrag
 export const BLOOM_UP_FRAG = bloomUpFrag
 export const COMPOSITE_FRAG = composeShader(compositeFrag, chunks)
 export const FINISH_FRAG = composeShader(finishFrag, chunks)
+
+export const FXAA_FRAG = composeShader(
+  FXAAShader.fragmentShader
+    .replace('void main()', '/*__LENS_RAIN_GLSL__*/\nvoid main()')
+    .replace(
+      'gl_FragColor = ApplyFXAA( tDiffuse, resolution.xy, vUv );',
+      'vec4 color = ApplyFXAA( tDiffuse, resolution.xy, vUv );\n gl_FragColor = vec4(applyLensRain(color.rgb), color.a);',
+    ),
+  chunks,
+)

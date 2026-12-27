@@ -33,7 +33,7 @@ const rules: Record<string, SceneryRule> = {
   },
   Spectators: { cell: 180, shadow: 0, range: 620 },
   People: {
-    cell: 96,
+    cell: 32,
     shadow: 75,
     range: 350,
     detail: 90,
@@ -63,7 +63,7 @@ const rules: Record<string, SceneryRule> = {
     compact: () => recoveryCraneGeometry({ detail: 'low' }),
   },
   Towers: { cell: 420, shadow: 230 },
-  Hedgerows: { cell: 500, shadow: 0, range: 780 },
+  Hedgerows: { cell: 192, shadow: 0, range: 780 },
   'Furniture-marquee': {
     cell: 96,
     shadow: 140,

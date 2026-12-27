@@ -55,6 +55,12 @@ async function init() {
     const gpuProfile = new GpuProfile(engine.renderer, {
       trackGroup: 'Formula GP GPU',
       filenamePrefix: 'formula-gp-gpu',
+      context: () => ({
+        quality: engine.qualityTier,
+        weather: engine.weather.id,
+        camera: engine.rig.mode,
+        fps: Number(engine.fps.toFixed(1)),
+      }),
     })
     engine.gpuProfile = gpuProfile
     const diagnostics = new DiagnosticsPanel(root, {

@@ -23,10 +23,10 @@ export const QUALITY = {
   },
   ultra: {
     labelKey: 'qualityUltra',
-    sceneryScale: 1.5,
+    sceneryScale: 0.65,
     ratio: 1.5,
     pixels: 2560 * 1440,
-    shadows: [4096, 2048, 2048, 1024],
+    shadows: [2048, 1024, 512, 512],
   },
 }
 export type QualityTier = keyof typeof QUALITY

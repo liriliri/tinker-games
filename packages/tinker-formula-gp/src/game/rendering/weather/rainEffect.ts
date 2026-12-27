@@ -20,6 +20,7 @@ interface RainUniforms {
   uWetness: { value: number }
   uRainTime: { value: number }
   uReflStrength: { value: number }
+  uReflFade: { value: THREE.Vector2 }
   uReflMatrix: { value: THREE.Matrix4 }
   uReflection: { value: THREE.Texture }
 }
@@ -363,6 +364,11 @@ export class RainEffect implements WeatherEffect {
       _camVel.copy(_camDelta).divideScalar(safeDt)
     }
 
+    const reduced = ctx.reducedRainEffects?.() === true
+    this.streaks.geo.instanceCount = reduced
+      ? RAIN_NEAR_COUNT + RAIN_FAR_COUNT / 6
+      : RAIN_TOTAL
+
     // Center the rain volume slightly ahead of the camera so streaks fill the forward view.
     cam.getWorldDirection(_forward)
     const su = this.streaks.uniforms
@@ -398,6 +404,7 @@ export class RainEffect implements WeatherEffect {
         for (let i = 0; i < cars.length; i++) {
           const car = cars[i]
           const distSq = car.model.group.position.distanceToSquared(cam.position)
+          if (reduced && distSq > 60 * 60) continue
           const before = this.sprayCursor
           this.emitCarSpray(car, distSq)
           written += (this.sprayCursor - before + SPRAY_MAX) % SPRAY_MAX
@@ -437,11 +444,23 @@ export class RainEffect implements WeatherEffect {
     this.lights?.update(cars)
     this.patchWetSurface()
     if (!this.savedMats.length) return
-
     const cam = ctx.camera
+    const planeY = cars[0]?.vehicle.position.y ?? 0
+    if (cam.position.y <= planeY + 0.05 || !ctx.lighting.shadowsReady) {
+      for (const { rainUniforms } of this.savedMats) {
+        if (rainUniforms) rainUniforms.uReflStrength.value = 0
+      }
+      return
+    }
+
+    const reduced = ctx.reducedRainEffects?.() === true
     const size = renderer.getSize(_rtSize)
-    const rtW = Math.min(640, Math.max(256, Math.round(size.x * 0.5)))
-    const rtH = Math.min(360, Math.max(144, Math.round(size.y * 0.5)))
+    const rtW = reduced
+      ? Math.max(1, Math.min(384, Math.round(216 * cam.aspect)))
+      : Math.min(640, Math.max(256, Math.round(size.x * 0.5)))
+    const rtH = reduced
+      ? Math.max(1, Math.min(216, Math.round(rtW / cam.aspect)))
+      : Math.min(360, Math.max(144, Math.round(size.y * 0.5)))
     if (
       !this.reflTarget ||
       this.reflTarget.width !== rtW ||
@@ -462,15 +481,7 @@ export class RainEffect implements WeatherEffect {
       }
     }
 
-    // Mirror the camera across the horizontal road plane at the player car's height.
-    const carY = ctx.getCars?.()[0]?.vehicle.position.y ?? 0
-    const planeY = carY
-    if (cam.position.y <= planeY + 0.05) {
-      for (const { rainUniforms } of this.savedMats) {
-        if (rainUniforms) rainUniforms.uReflStrength.value = 0
-      }
-      return
-    }
+    cam.getWorldDirection(_forward)
 
     const rCam = this.reflCamera
     // Match the main camera's lens, including zoom and projection offsets.
@@ -484,7 +495,6 @@ export class RainEffect implements WeatherEffect {
       2 * planeY - cam.position.y,
       cam.position.z,
     )
-    cam.getWorldDirection(_forward)
     _reflTarget
       .copy(cam.position)
       .addScaledVector(_forward, 50)
@@ -500,6 +510,7 @@ export class RainEffect implements WeatherEffect {
     for (const saved of this.savedMats) {
       if (saved.rainUniforms) {
         saved.rainUniforms.uReflMatrix.value.copy(_reflMatrix)
+        saved.rainUniforms.uReflFade.value.set(reduced ? 34 : 90, reduced ? 80 : 240)
         saved.rainUniforms.uReflStrength.value = THREE.MathUtils.smoothstep(
           cam.position.y - planeY,
           0.05,
@@ -522,8 +533,9 @@ export class RainEffect implements WeatherEffect {
       for (const object of hidden) object.visible = false
       renderer.shadowMap.autoUpdate = false
       renderer.setRenderTarget(this.reflTarget)
-      renderer.clear()
-      renderer.render(ctx.scene, rCam)
+      if (!renderer.autoClear) renderer.clear()
+      if (ctx.renderReflection) ctx.renderReflection(rCam)
+      else renderer.render(ctx.scene, rCam)
     } finally {
       renderer.setRenderTarget(prevTarget)
       renderer.shadowMap.autoUpdate = prevShadows

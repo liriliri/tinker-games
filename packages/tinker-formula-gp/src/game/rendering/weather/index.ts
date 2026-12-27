@@ -75,6 +75,8 @@ export interface WeatherEffectContext {
   weather: WeatherDef
   getCars?: () => readonly OpponentCar[]
   getCircuit?: () => Circuit | undefined
+  reducedRainEffects?: () => boolean
+  renderReflection?: (camera: THREE.PerspectiveCamera) => void
 }
 
 export interface WeatherEffect {
@@ -253,6 +255,8 @@ registerWeatherEffect('rain', (ctx) => new RainEffect(ctx))
 export interface WeatherControllerHooks {
   getCars?: () => readonly OpponentCar[]
   getCircuit?: () => Circuit | undefined
+  reducedRainEffects?: () => boolean
+  renderReflection?: (camera: THREE.PerspectiveCamera) => void
 }
 
 export class WeatherController {
@@ -384,6 +388,8 @@ export class WeatherController {
       weather,
       getCars: this.hooks.getCars,
       getCircuit: this.hooks.getCircuit,
+      renderReflection: this.hooks.renderReflection,
+      reducedRainEffects: this.hooks.reducedRainEffects,
     }
   }
 

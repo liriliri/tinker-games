@@ -22,11 +22,12 @@ const LOW_PROFILE_RINGS = [0, 3, 6, 10, 18, 22, 25, 28]
 export function buildTyreGeometry(
   halfWidth: number,
   detail: DetailLevel,
+  segments = TYRE_SEGMENTS[detail],
 ): THREE.BufferGeometry {
   const low = detail === 'low'
   const rings = low ? LOW_PROFILE_RINGS.map((i) => PROFILE[i]) : PROFILE
   const pts = rings.map(([r, a]) => new THREE.Vector2(r, a * halfWidth))
-  const g = new THREE.LatheGeometry(pts, TYRE_SEGMENTS[detail])
+  const g = new THREE.LatheGeometry(pts, segments)
 
   if (low) {
     const uv = g.attributes.uv

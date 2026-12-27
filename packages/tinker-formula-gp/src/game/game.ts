@@ -92,6 +92,14 @@ const MOUNTAIN_BY_WEATHER: Record<WeatherId, { haze: number; overcast: number }>
   rain: { haze: 1.85, overcast: 0.96 },
 }
 
+const REFLECTION_GROUND_MESHES = new Set([
+  'Terrain',
+  'RunOff',
+  'Verge',
+  'ServiceRoad',
+  'PitSurface',
+])
+
 const CAR_CUBE_KEYS = [
   'paint',
   'paintSecondary',
@@ -307,6 +315,7 @@ export class Engine {
       mapSizes: QUALITY[this.quality].shadows,
     })
     this.lighting.setCamera(this.camera) // cascaded shadows are fitted to the view frustum
+    this.lighting.setReducedDetail(this.quality === 'ultra')
     this.weather = new WeatherController(
       this.scene,
       this.camera,
@@ -316,6 +325,8 @@ export class Engine {
       {
         getCars: () => this.field?.activeCars ?? [],
         getCircuit: () => this.circuit,
+        renderReflection: (camera) => this.renderReflection(camera, true),
+        reducedRainEffects: () => this.quality === 'ultra',
       },
     )
     this.weather.apply(config?.weather ?? DEFAULT_WEATHER_ID, true)
@@ -590,6 +601,10 @@ export class Engine {
 
   private quality: QualityTier = DEFAULT_QUALITY
 
+  get qualityTier(): QualityTier {
+    return this.quality
+  }
+
   private renderRatio(width: number, height: number) {
     const { ratio, pixels } = QUALITY[this.quality]
     return Math.min(
@@ -623,6 +638,7 @@ export class Engine {
     this.quality = name
     const sizes = QUALITY[name].shadows
     this.lighting.mapSizes = sizes
+    this.lighting.setReducedDetail(name === 'ultra')
     this.lighting.cascadeLights.forEach((light, i) => {
       const size = sizes[i]
       light.shadow.mapSize.set(size, size)
@@ -772,13 +788,11 @@ export class Engine {
       this.camera,
       this.renderer.domElement.height / this.renderer.getPixelRatio(),
       this.lodEnabled,
+      this.quality === 'ultra' ? 0.45 : 1,
     )
     this.field.syncModelParts(alpha)
 
     this._updateWorldLod()
-
-    this.lighting.update(dt, player.position)
-    if (!this.frozen) this.weather.update(dt)
 
     // A hard cut (restage or rig.snap) teleports the camera while TAA history and motion blur still describe the old view; detect it from camera displacement.
     const camMove = _camVel
@@ -789,10 +803,14 @@ export class Engine {
     this._camCut = false
     if (cut) {
       this.postfx.resetHistory()
+      if (this.quality === 'ultra') this.lighting.invalidateShadows()
       _camVel.set(0, 0, 0)
     } else {
       _camVel.divideScalar(Math.max(dt, 1e-4))
     }
+
+    this.lighting.update(dt, player.position)
+    if (!this.frozen) this.weather.update(dt)
 
     // The aerial fog shader uses density times aerialStrength as extinction.
     const sunUp = clamp(this.sky.sunDirection.y, 0, 1)
@@ -893,6 +911,7 @@ export class Engine {
     const p = this.camera.position
     const shadowScale = QUALITY[this.quality].sceneryScale
     const scale = Math.max(1, 55 / this.camera.fov) * shadowScale
+    const reduceWetDistance = this.quality === 'ultra' && this.weather.isWet
     let gated = 0
     for (let i = 0; i < chunks.length; i++) {
       const c = chunks[i]
@@ -907,18 +926,21 @@ export class Engine {
         c.mesh.visible = -center.z - c.sphere.radius < c.fadeDepth + CHUNK_PAD
         continue
       }
+      const distanceScale = reduceWetDistance
+        ? 1 - 0.25 * clamp((distance - 65) / 100, 0, 1)
+        : 1
       if (c.range !== Infinity) {
         c.mesh.visible =
-          distance < c.range * scale * (c.mesh.visible ? 1.05 : 0.95)
+          distance < c.range * scale * distanceScale * (c.mesh.visible ? 1.05 : 0.95)
       }
       if (c.lod && c.mesh.visible)
-        updateSceneryLevel(c.mesh, c.lod, distance / scale)
+        updateSceneryLevel(c.mesh, c.lod, distance / (scale * distanceScale))
       if (!c.shadow) continue
       const on =
         distance <
         Math.min(
           SHADOW_CAST_RANGE,
-          c.shadow * shadowScale * (c.mesh.castShadow ? 1.05 : 0.95),
+          c.shadow * shadowScale * distanceScale * (c.mesh.castShadow ? 1.05 : 0.95),
         )
       if (c.mesh.castShadow !== on) c.mesh.castShadow = on
       if (!on) gated++
@@ -926,10 +948,62 @@ export class Engine {
     this.stats.castersGated = gated
   }
 
+  private renderReflection(
+    camera: THREE.PerspectiveCamera,
+    wetRoad = false,
+  ): void {
+    // Spark light already lands on the road in the main view. Reflecting it
+    // again spreads the additive glow across the reflection mip chain.
+    const hidden = wetRoad
+      ? this.particles.roadReflectionExclusions.filter((object) => object.visible)
+      : []
+    const limitedRoad = wetRoad && this.quality === 'ultra'
+    const reduced: { mesh: THREE.Mesh; geometry: THREE.BufferGeometry }[] = []
+    const target = this.renderer.getRenderTarget()
+    const mainHeight = this.renderer.domElement.height
+    const zoom = Math.max(1, 55 / this.camera.fov)
+    // Use the existing scenery LODs at the projected size in the reflected image.
+    const scale = ((target?.height ?? mainHeight) / mainHeight) * zoom
+    try {
+      for (const object of hidden) object.visible = false
+      for (const { mesh, lod, sphere } of this._worldChunks) {
+        if (!mesh.visible) continue
+        const distance =
+          sphere.center.distanceTo(camera.position) - sphere.radius
+        if (
+          limitedRoad &&
+          (distance > 96 || REFLECTION_GROUND_MESHES.has(mesh.name))
+        ) {
+          hidden.push(mesh)
+          mesh.visible = false
+          continue
+        }
+        if (!lod) continue
+        let level = lod.level
+        while (
+          level < lod.distances.length &&
+          distance > lod.distances[level] * scale
+        ) {
+          level++
+        }
+        if (level === lod.level) continue
+        reduced.push({ mesh, geometry: mesh.geometry })
+        mesh.geometry = lod.geometries[level]
+      }
+      this.renderer.render(this.scene, camera)
+    } finally {
+      for (const { mesh, geometry } of reduced) mesh.geometry = geometry
+      for (const object of hidden) object.visible = true
+    }
+  }
+
   private updateMirrors(): void {
     const model = this.player.model
     const glass = model.materials.glass
-    const active = this.rig.mode === 'cockpit' && !this.rig.lookBack
+    const active =
+      this.rig.mode === 'cockpit' &&
+      !this.rig.lookBack &&
+      !(this.quality === 'ultra' && this.weather.isWet)
     if (!active) {
       if (glass.emissiveMap) {
         glass.emissiveMap = null
@@ -939,7 +1013,10 @@ export class Engine {
       }
       return
     }
-    if (glass.emissiveMap && this.frame % 2) return
+    // Auxiliary views reuse the main pass's shadow maps after a quality change.
+    if (!this.lighting.shadowsReady) return
+    const stride = this.quality === 'ultra' ? 4 : 2
+    if (glass.emissiveMap && this.frame % stride) return
 
     const target = (this.mirrorTarget ??= new THREE.WebGLRenderTarget(576, 96, {
       type: THREE.HalfFloatType,
@@ -965,7 +1042,7 @@ export class Engine {
       if (visor) visor.visible = false
       renderer.shadowMap.autoUpdate = false
       renderer.setRenderTarget(target)
-      renderer.render(this.scene, camera)
+      this.renderReflection(camera)
     } finally {
       renderer.setRenderTarget(previous)
       renderer.shadowMap.autoUpdate = shadows

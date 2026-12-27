@@ -15,6 +15,8 @@ vWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
 `
 export const ASPHALT_FRAG_MAIN = `
 uniform sampler2D uDetail;
+uniform sampler2D uNoiseLattice;
+uniform float uNoiseLatticeTexel;
 uniform float uDetailScale;
 uniform vec3 uTint;
 uniform vec3 uMeanAlbedo;
@@ -22,6 +24,7 @@ uniform vec2 uRepave;
 uniform float uWetness;
 uniform float uRainTime;
 uniform float uReflStrength;
+uniform vec2 uReflFade;
 uniform mat4 uReflMatrix;
 uniform sampler2D uReflection;
 varying vec4 vWear;
@@ -40,9 +43,8 @@ vec2 apexHash2( vec2 p ) {
 float apexNoise( vec2 p ) {
   vec2 i = floor( p ), f = fract( p );
   f = f * f * ( 3.0 - 2.0 * f );
-  float a = apexHash( i ), b = apexHash( i + vec2( 1.0, 0.0 ) );
-  float c = apexHash( i + vec2( 0.0, 1.0 ) ), d = apexHash( i + vec2( 1.0, 1.0 ) );
-  return mix( mix( a, b, f.x ), mix( c, d, f.x ), f.y );
+  // The lattice is linear-filtered, so one lookup interpolates all four corners.
+  return textureLod( uNoiseLattice, ( i + f + 0.5 ) * uNoiseLatticeTexel, 0.0 ).r;
 }
 float apexFbm( vec2 p ) {
   return apexNoise( p ) * 0.55 + apexNoise( p * 2.17 + 4.7 ) * 0.28
@@ -361,28 +363,26 @@ if ( uWetness > 0.001 ) {
   float streak = apexFbm( vec2( latM * 0.52, sM * 0.028 ) ) * 0.65
                + apexNoise( vec2( latM * 1.15, sM * 0.095 ) + 13.7 ) * 0.35;
   float film = clamp( streak * 0.72 + edgeDrain * 0.38 + ( det.b - 0.5 ) * 0.16 - lCore * 0.24, 0.0, 1.0 );
-  apexPuddle = smoothstep( 0.56, 0.84, film ) * uWetness;
+  float dampness = uWetness * mix( 0.42, 1.0, smoothstep( 0.19, 0.69, film ) );
+  apexPuddle = uWetness * smoothstep( 0.57, 0.82, film );
 
-  // Rich dark soaked asphalt; keep aggregate grain readable through the thin water film.
-  sampledDiffuseColor.rgb *= mix( 1.0, 0.68, uWetness );
-  sampledDiffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.94, 0.97, 1.02 ), uWetness );
-  float dampRough = clamp( 0.28 + ( apexRough - 0.35 ) * 0.45, 0.28, 0.56 );
-  // Keep a footprint-dependent roughness floor where pooled water reflects lamps.
-  float puddleRough = 0.22 + footprintRoughness * 0.6;
-  float wetRough = mix( dampRough, puddleRough, apexPuddle );
-  apexRough = mix( apexRough, wetRough, uWetness );
-  apexNrmTexel.xy = mix( apexNrmTexel.xy, vec2( 0.5 ), uWetness * 0.14 + apexPuddle * 0.42 );
+  // A shallow film darkens aggregate; pooled water mutes its normal relief.
+  sampledDiffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.65, 0.69, 0.73 ), dampness );
+  float dampRough = clamp( 0.41 + ( apexRough - 0.45 ) * 0.50, 0.32, 0.68 );
+  float puddleRough = 0.18 + footprintRoughness * 0.72;
+  apexRough = mix( mix( apexRough, dampRough, dampness ), puddleRough, apexPuddle );
+  apexNrmTexel.xy = mix( apexNrmTexel.xy, vec2( 0.5 ), dampness * 0.12 + apexPuddle * 0.48 );
 
   float camDist = length( vWorld - cameraPosition );
   float detailFade = 1.0 - smoothstep( 14.0, 46.0, camDist );
   float rippleAmt = ( 1.0 - smoothstep( 6.0, 24.0, camDist ) )
-                  * uWetness * mix( 0.48, 1.0, apexPuddle );
+                  * mix( dampness * 0.35, 1.0, apexPuddle );
   if ( rippleAmt > 0.01 ) {
     vec2 rip = apexRainRipples( vWorld.xz * 1.65, uRainTime, rippleAmt ) * 0.06;
     apexNrmTexel.xy = clamp( apexNrmTexel.xy + rip, 0.0, 1.0 );
   }
   // Distant unresolved rain dimples gently broaden the specular lobe.
-  apexRough = clamp( apexRough + ( 1.0 - detailFade ) * 0.07 * uWetness, 0.11, 0.78 );
+  apexRough = clamp( apexRough + ( 1.0 - detailFade ) * 0.07 * dampness, 0.11, 1.0 );
 }
 
 sampledDiffuseColor.rgb *= uTint;
@@ -429,27 +429,27 @@ if ( uWetness > 0.001 && uReflStrength > 0.001 ) {
     vec2 reflUV = reflClip.xy / reflClip.w * 0.5 + 0.5;
     vec2 nrmSlope = ( apexNrmTexel.xy - 0.5 );
     float distToCam = length( vWorld - cameraPosition );
-    float wetCalm = clamp( 1.0 - apexPuddle * 0.55, 0.25, 1.0 );
-    reflUV += nrmSlope * vec2( 0.022, 0.052 ) * wetCalm;
+    float calmWater = smoothstep( 0.08, 0.65, apexPuddle );
+    // Standing water follows the reflection plane. Asphalt microdetail only
+    // distorts the thinner film, where a coherent silhouette is less likely.
+    reflUV += nrmSlope * vec2( 0.007, 0.015 ) * mix( 1.0, 0.16, calmWater );
 
     float border = min( min( reflUV.x, 1.0 - reflUV.x ), min( reflUV.y, 1.0 - reflUV.y ) );
     float edgeMask = smoothstep( 0.0, 0.045, border );
-    float distFade = 1.0 - smoothstep( 90.0, 240.0, distToCam );
+    vec2 reflectionSize = vec2( textureSize( uReflection, 0 ) );
+    float distFade = 1.0 - smoothstep( uReflFade.x, uReflFade.y, distToCam );
     if ( edgeMask > 0.002 && distFade > 0.002 ) {
-      float blur = mix( 1.05, 0.55, apexPuddle );
-      float baseMip = mix( 2.2, 1.25, apexPuddle );
-      vec3 reflCol = vec3( 0.0 );
-      float wSum = 0.0;
-      for ( int i = -4; i <= 4; i ++ ) {
-        float fi = float( i );
-        float w = 5.0 - abs( fi );
-        // Anisotropic vertical smear along the tarmac toward the camera.
-        vec2 off = vec2( 0.0012 * fi, 0.011 * fi ) * blur;
-        vec2 sampleUV = clamp( reflUV + off, vec2( 0.002 ), vec2( 0.998 ) );
-        reflCol += textureLod( uReflection, sampleUV, baseMip + abs( fi ) * 0.32 * blur ).rgb * w;
-        wSum += w;
+      // Use the original reflection where water is smooth, and soften only
+      // the thin film and the far field. Offsets are in reflection texels.
+      float sharp = calmWater * smoothstep( 0.15, 0.85, distFade );
+      float mip = mix( 1.45, 0.0, sharp );
+      vec3 reflCol = textureLod( uReflection, reflUV, mip ).rgb;
+      if ( sharp < 0.96 ) {
+        vec2 off = vec2( 0.15, 1.15 ) / reflectionSize;
+        vec3 soft = textureLod( uReflection, reflUV - off, mip ).rgb
+                  + textureLod( uReflection, reflUV + off, mip ).rgb;
+        reflCol = mix( reflCol, soft * 0.5, 0.45 * ( 1.0 - sharp ) );
       }
-      reflCol /= wSum;
       // Guard against NaN/Inf from the HalfFloat mip chain (which bloom expands into black blotches).
       if ( !( reflCol.r >= 0.0 && reflCol.g >= 0.0 && reflCol.b >= 0.0 ) ) {
         reflCol = vec3( 0.0 );
@@ -463,8 +463,10 @@ if ( uWetness > 0.001 && uReflStrength > 0.001 ) {
       float skim = clamp( 1.0 - ndv + nrmSlope.y * 0.14, 0.0, 1.0 );
       float skim2 = skim * skim;
       float fresnel = 0.0204 + 0.9796 * skim2 * skim2 * skim;
-      float filmCoat = mix( 0.38, 0.88, apexPuddle ) * uWetness;
-      float reflMask = clamp( fresnel * filmCoat * edgeMask * distFade * uReflStrength * planeAlignment, 0.0, 0.56 );
+      // Give near puddles clearer contrast without boosting the whole wet road.
+      float nearPuddle = calmWater * ( 1.0 - smoothstep( 12.0, 34.0, distToCam ) );
+      float filmCoat = ( mix( 0.45, 0.95, apexPuddle ) + 0.17 * nearPuddle ) * uWetness;
+      float reflMask = clamp( fresnel * filmCoat * edgeMask * distFade * uReflStrength * planeAlignment, 0.0, mix( 0.56, 0.66, nearPuddle ) );
       outgoingLight = mix( outgoingLight, reflCol, reflMask );
     }
   }

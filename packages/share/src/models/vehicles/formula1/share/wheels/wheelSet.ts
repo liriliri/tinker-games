@@ -57,9 +57,18 @@ import {
   orientLink,
 } from './suspension'
 
-function tyreGeometry(halfWidth: number, side: number, detail: DetailLevel) {
-  const key = `wheels/tyre/${halfWidth}/slick/${detail}`
-  const base = assets.geometry(key, () => buildTyreGeometry(halfWidth, detail))
+function tyreGeometry(
+  halfWidth: number,
+  side: number,
+  detail: DetailLevel,
+  segments?: number,
+) {
+  const key = segments === undefined
+    ? `wheels/tyre/${halfWidth}/slick/${detail}`
+    : `wheels/tyre/${halfWidth}/slick/${detail}/segments-${segments}`
+  const base = assets.geometry(key, () =>
+    buildTyreGeometry(halfWidth, detail, segments),
+  )
   return side > 0 ? base : assets.geometry(`${key}/m`, () => mirrorU(base))
 }
 
@@ -503,6 +512,18 @@ export class WheelSet {
         ) * (i < 2 ? 1.0 : 0.82)
       applyHeat(this.discMaterials[i], t)
       if (this.ductMaterials[i]) applyHeat(this.ductMaterials[i], t, false)
+    }
+  }
+
+  setTyreSegments(segments: number): void {
+    const detail = this.opts.detail ?? 'high'
+    for (const wheel of this.wheels) {
+      wheel.tyre.geometry = tyreGeometry(
+        wheel.halfWidth,
+        wheel.side,
+        detail,
+        segments,
+      )
     }
   }
 
