@@ -1,5 +1,10 @@
 /** Post stack shader sources and the shared GLSL chunks they build on. */
 import { composeShader } from 'tinker-share/shaders/composeShader'
+import {
+  acesGLSL,
+  depthGLSL,
+  lumaGLSL,
+} from 'tinker-share/shaders/postprocessing/chunks'
 import quadVert from './quad.vert?raw'
 import gbufferVert from './gbuffer.vert?raw'
 import gbufferFrag from './gbuffer.frag?raw'
@@ -15,11 +20,6 @@ import bloomDownFrag from './bloomDown.frag?raw'
 import bloomUpFrag from './bloomUp.frag?raw'
 import compositeFrag from './composite.frag?raw'
 import finishFrag from './finish.frag?raw'
-/** Depth helpers shared by AO-aware passes. */
-import depthGLSL from './depth.glsl?raw'
-/** Stephen Hill's fitted ACES RRT/ODT keeps highlight hue and film-like desaturation, chosen over three's cheaper built-in Narkowicz curve. */
-import acesGLSL from './aces.glsl?raw'
-import lumaGLSL from './luma.glsl?raw'
 /** Circle-of-confusion model shared by the CoC prepass and composite: `uFarCoC` keeps far-field defocus on even with the thin lens off, while `uNearGuard` protects the cockpit halo (~0.3 m from the lens). */
 import cocGLSL from './coc.glsl?raw'
 

@@ -8,7 +8,7 @@ import {
   crossSlope,
   filletPolygon,
 } from './layout'
-import { smoothLoop } from '../../lib/smoothLoop'
+import { smoothLoop } from 'tinker-share/lib/smoothLoop'
 import type { FilletCorner, Sample } from './types'
 import type { Circuit } from '.'
 export const circuitPathPart = {

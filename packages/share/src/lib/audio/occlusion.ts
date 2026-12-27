@@ -1,4 +1,37 @@
-import type { Aabb, MeshLike } from './types'
+export interface Aabb {
+  x0: number
+  y0: number
+  z0: number
+  x1: number
+  y1: number
+  z1: number
+}
+
+interface Vec3Like {
+  x: number
+  y: number
+  z: number
+}
+
+interface Matrix4Like {
+  elements: ArrayLike<number>
+}
+
+interface BoundingBoxLike {
+  min: Vec3Like
+  max: Vec3Like
+}
+
+interface BufferGeometryLike {
+  boundingBox?: BoundingBoxLike | null
+  computeBoundingBox?: () => void
+}
+
+export interface OccluderMeshLike {
+  geometry?: BufferGeometryLike | null
+  matrixWorld: Matrix4Like
+  updateWorldMatrix?: (updateParents: boolean, updateChildren: boolean) => void
+}
 
 export function segmentHitsBox(
   px: number,
@@ -37,7 +70,7 @@ export function segmentHitsBox(
   return true
 }
 
-export function worldBox(mesh: MeshLike): Aabb | null {
+export function worldBox(mesh: OccluderMeshLike): Aabb | null {
   const g = mesh.geometry
   if (!g) return null
   if (!g.boundingBox) g.computeBoundingBox?.()

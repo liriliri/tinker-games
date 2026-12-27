@@ -35,7 +35,7 @@ import {
   pulseWave,
   softClipCurve,
 } from './dsp'
-import { segmentHitsBox, worldBox } from './occlusion'
+import { segmentHitsBox, worldBox } from 'tinker-share/lib/audio/occlusion'
 import { CarVoice } from './carVoice'
 
 const SPEED_OF_SOUND = 343

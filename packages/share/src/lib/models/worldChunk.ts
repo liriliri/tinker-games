@@ -1,24 +1,17 @@
 import * as THREE from 'three'
-import {
-  sceneryRule,
-  sceneryLevels,
-  type SceneryLevels,
-} from '../track/sceneryLod'
-import { SHADOW_CAST_RANGE } from './carLod'
 
-// An InstancedMesh has one bounding sphere, so instancing a set across the circuit makes it uncullable: split, don't merge.
+// An InstancedMesh has one bounding sphere, so instancing a set across a large map makes it uncullable: split, don't merge.
 
 /** Below this a mesh is already cheap enough that another draw call costs more. */
 const CHUNK_MIN_TRIS = 12000
 /** Target triangles per chunk: triangle savings flatten over a wide range while draw-call cost grows linearly with chunk count. */
 const CHUNK_TARGET_TRIS = 16000
 const CHUNK_MAX = 14
-/** Metres of bounding-sphere slack: vertex-shader displacement (crowd bob, grass, tree sway) pops an exact bound at the frustum edge. */
-// KNOWN COST: the CSM's last cascade box only fits its frustum slice, so far structures lose their self-shadow; a fifth cascade in lighting.js would fix it.
+/** Metres of bounding-sphere slack: vertex-shader displacement pops an exact bound at the frustum edge. */
 export const CHUNK_PAD = 6
 
-// Preserve gameplay objects, animated flags and invisible audio proxies.
-const CHUNK_PROTECT = /StartLight|Flag/i
+const DEFAULT_SHADOW_RANGE = 620
+const DEFAULT_PROTECT = /StartLight|Flag/i
 
 const _bsA = new THREE.Sphere()
 const _boxA = new THREE.Box3()
@@ -30,17 +23,36 @@ interface NumericArray {
   [index: number]: number
 }
 
-export interface WorldChunk {
+export interface WorldChunkRule {
+  cell?: number
+  range?: number
+  shadow?: number
+}
+
+export interface ChunkWorldOptions<
+  TLod = unknown,
+  TRule extends WorldChunkRule = WorldChunkRule,
+> {
+  shadowRange?: number
+  protect?: RegExp
+  ruleFor?: (mesh: THREE.InstancedMesh) => TRule | undefined
+  levelsFor?: (
+    mesh: THREE.Mesh | THREE.InstancedMesh,
+    rule: TRule | undefined,
+  ) => TLod | undefined
+}
+
+export interface WorldChunk<TLod = unknown> {
   mesh: THREE.Mesh | THREE.InstancedMesh
   sphere: THREE.Sphere
-  lod?: SceneryLevels
+  lod?: TLod
   range: number
   fadeDepth?: number
   shadow: number
 }
 
-export interface ChunkWorldResult {
-  chunks: WorldChunk[]
+export interface ChunkWorldResult<TLod = unknown> {
+  chunks: WorldChunk<TLod>[]
   replaced: number
   before: number
   after: number
@@ -204,6 +216,7 @@ function boundsFromIndex(
 /** Split one oversized mesh; null if it is not a safe or worthwhile candidate. */
 function chunkMesh(
   mesh: THREE.Mesh | THREE.InstancedMesh,
+  ruleFor?: (mesh: THREE.InstancedMesh) => WorldChunkRule | undefined,
 ): (THREE.Mesh | THREE.InstancedMesh)[] | null {
   const geo = mesh.geometry
   const mat = mesh.material
@@ -219,7 +232,7 @@ function chunkMesh(
 
   if (mesh instanceof THREE.InstancedMesh) {
     const n = mesh.count
-    const rule = sceneryRule(mesh)
+    const rule = ruleFor?.(mesh)
     if (!rule && (n < 16 || baseTris * n < CHUNK_MIN_TRIS)) return null
     const cx = new Float32Array(n),
       cz = new Float32Array(n)
@@ -304,8 +317,20 @@ function chunkMesh(
 }
 
 /** Re-chunk every oversized static mesh under `roots`, in place. Returns the static world meshes with world-space bounding spheres for the shadow gate. */
-export function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
-  const chunks: WorldChunk[] = []
+export function chunkWorld<
+  TLod = unknown,
+  TRule extends WorldChunkRule = WorldChunkRule,
+>(
+  roots: readonly THREE.Object3D[],
+  options: ChunkWorldOptions<TLod, TRule> = {},
+): ChunkWorldResult<TLod> {
+  const {
+    shadowRange = DEFAULT_SHADOW_RANGE,
+    protect = DEFAULT_PROTECT,
+    ruleFor,
+    levelsFor,
+  } = options
+  const chunks: WorldChunk<TLod>[] = []
   const log: string[] = []
   let replaced = 0,
     before = 0,
@@ -318,14 +343,14 @@ export function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
       if (!o.visible || !o.parent?.visible) return
       let cur: THREE.Object3D | null = o
       while (cur && cur !== root.parent) {
-        if (CHUNK_PROTECT.test(cur.name || '')) return
+        if (protect.test(cur.name || '')) return
         cur = cur.parent
       }
       jobs.push(o)
     })
     for (const o of jobs) {
       before++
-      const parts = chunkMesh(o)
+      const parts = chunkMesh(o, ruleFor)
       if (!parts) {
         after++
         continue
@@ -357,7 +382,7 @@ export function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
     root.updateMatrixWorld(true)
     root.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return
-      const rule = o instanceof THREE.InstancedMesh ? sceneryRule(o) : undefined
+      const rule = o instanceof THREE.InstancedMesh ? ruleFor?.(o) : undefined
       const fadeDepth = o.userData.fadeDepth as number | undefined
       if (!o.castShadow && !rule && !fadeDepth) return
       // Measure an InstancedMesh through its own `boundingSphere`, not the geometry's: the geometry's covers one instance at the local origin.
@@ -372,10 +397,10 @@ export function chunkWorld(roots: readonly THREE.Object3D[]): ChunkWorldResult {
       if (!local) return
       chunks.push({
         mesh: o,
-        lod: sceneryLevels(o, rule),
+        lod: levelsFor?.(o, rule),
         range: rule?.range ?? Infinity,
         fadeDepth,
-        shadow: o.castShadow ? (rule?.shadow ?? SHADOW_CAST_RANGE) : 0,
+        shadow: o.castShadow ? (rule?.shadow ?? shadowRange) : 0,
         sphere: _bsA.copy(local).clone().applyMatrix4(o.matrixWorld),
       })
     })

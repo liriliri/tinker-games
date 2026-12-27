@@ -1,9 +1,18 @@
 import { addBodyRain } from './rendering/weather/bodyRain'
 import { carPaintId } from './rules'
 import type { FrontEndConfig } from './types'
-import { updateSceneryLevel } from './rendering/track/sceneryLod'
+import {
+  sceneryLevels,
+  sceneryRule,
+  updateSceneryLevel,
+  type SceneryLevels,
+} from './rendering/track/sceneryLod'
 import { CarLOD, SHADOW_CAST_RANGE } from './rendering/lod/carLod'
-import { CHUNK_PAD, chunkWorld, type WorldChunk } from './rendering/lod/worldChunk'
+import {
+  CHUNK_PAD,
+  chunkWorld,
+  type WorldChunk,
+} from 'tinker-share/lib/models/worldChunk'
 import { DEFAULT_QUALITY, QUALITY, type QualityTier } from './rendering/quality'
 import { applyDebugFlags } from '../lib/debug'
 /** Engine core: owns the renderer, scene and fixed-timestep sim loop. `debug.ts`'s obcaudit patch must be installed on `THREE.Material.prototype` before any material is built. */
@@ -15,8 +24,8 @@ import { Input } from '../lib/input'
 import { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
 import { installAerialPerspective } from 'tinker-share/shaders/environment/aerialFog'
 import { Lighting } from './rendering/lighting'
-import { SkyPanorama } from './rendering/sky/skyPanorama'
-import { MountainPanorama } from './rendering/sky/mountainPanorama'
+import { SkyPanorama } from 'tinker-share/shaders/environment/panorama/skyPanorama'
+import { MountainPanorama } from 'tinker-share/shaders/environment/panorama/mountainPanorama'
 import {
   DEFAULT_WEATHER_ID,
   WeatherController,
@@ -74,6 +83,12 @@ const AUTO_CAM_MODES = [
   'front',
   'trackside',
 ] as const
+
+const MOUNTAIN_BY_WEATHER: Record<WeatherId, { haze: number; overcast: number }> = {
+  clear: { haze: 0.42, overcast: 0.0 },
+  overcast: { haze: 0.92, overcast: 0.52 },
+  rain: { haze: 1.85, overcast: 0.96 },
+}
 
 /** Front/side-first CubeCamera update order for time-sliced local car reflections. */
 const CAR_CUBE_FACE_ORDER = [4, 0, 5, 1, 2, 3] as const
@@ -175,7 +190,7 @@ export class Engine {
   _autoCamTimer = 0
   _prevDifficulty = ''
 
-  _worldChunks: WorldChunk[]
+  _worldChunks: WorldChunk<SceneryLevels>[]
   /** Latched by the first manual shift. */
   /** `?fogk=` extinction scale. */
   _fogK: number | undefined
@@ -304,12 +319,11 @@ export class Engine {
     )
     this.weather.apply(config?.weather ?? DEFAULT_WEATHER_ID, true)
     if (!useLiveSky) this.skyPanorama.bake(this.renderer)
-    this.mountainPanorama.bake(
-      this.renderer,
-      this.weather.id,
-      this.lighting.aerialBrightness,
-      Math.random() * 100,
-    )
+    this.mountainPanorama.bake(this.renderer, {
+      ...MOUNTAIN_BY_WEATHER[this.weather.id],
+      aerialBrightness: this.lighting.aerialBrightness,
+      seed: Math.random() * 100,
+    })
 
     this.fog = new THREE.FogExp2(0x9fb6cf, 0.00085)
     this.scene.fog = this.fog
@@ -345,7 +359,11 @@ export class Engine {
     this._worldChunks = []
     if (new URLSearchParams(location.search).get('chunk') !== '0') {
       await this.ui.loadingStep('loadingCulling')
-      const r = chunkWorld([this.circuit.group, envGroup])
+      const r = chunkWorld([this.circuit.group, envGroup], {
+        shadowRange: SHADOW_CAST_RANGE,
+        ruleFor: sceneryRule,
+        levelsFor: sceneryLevels,
+      })
       this._worldChunks = r.chunks
       this.stats.worldChunks = r.after
       console.info(
@@ -579,11 +597,10 @@ export class Engine {
     this.sky.time = Math.random() * 18000
     this.sky.update(0)
     if (this.skyPanorama?.mesh.visible) this.skyPanorama.bake(this.renderer)
-    this.mountainPanorama?.bake(
-      this.renderer,
-      this.weather.id,
-      this.lighting.aerialBrightness,
-    )
+    this.mountainPanorama?.bake(this.renderer, {
+      ...MOUNTAIN_BY_WEATHER[this.weather.id],
+      aerialBrightness: this.lighting.aerialBrightness,
+    })
     if (this.particles) this.particles.wet = this.weather.isWet
     if (this.postfx) this.postfx.rainGrade = this.weather.isWet
     this.postfx?.resetHistory()

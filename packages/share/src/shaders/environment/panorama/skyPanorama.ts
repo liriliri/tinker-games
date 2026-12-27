@@ -3,10 +3,10 @@ import {
   atmosphericSkyFragment,
   detailedSkyDefines,
   type Sky,
-} from 'tinker-share/shaders/environment/atmosphericSky'
-import skyPanoramaBakeVert from '../shaders/sky/skyPanoramaBake.vert?raw'
-import panoramaDisplayVert from '../shaders/sky/panoramaDisplay.vert?raw'
-import skyPanoramaDisplayFrag from '../shaders/sky/skyPanoramaDisplay.frag?raw'
+} from '../atmosphericSky'
+import skyPanoramaBakeVert from './skyPanoramaBake.vert?raw'
+import panoramaDisplayVert from './panoramaDisplay.vert?raw'
+import skyPanoramaDisplayFrag from './skyPanoramaDisplay.frag?raw'
 
 const PANO_WIDTH = 4096
 const PANO_HEIGHT = 1024

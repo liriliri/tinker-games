@@ -36,7 +36,7 @@ import { UP, VERGE, crossSlope, vergeDroop } from '../../../circuit/layout'
 import { appendGridIndices, ribbonGeometry, stripGeometry } from '../geometry'
 import { tiledMaps } from '../materials'
 import { emptySample } from '../../../circuit/sample'
-import { boundsOfXZ } from '../../../../lib/bounds'
+import { boundsOfXZ } from 'tinker-share/lib/bounds'
 
 import { turfGrade } from 'tinker-share/shaders/surfaces/turfGrade'
 import { SPONSORS, trackPaintTexture } from '../environment/textures'

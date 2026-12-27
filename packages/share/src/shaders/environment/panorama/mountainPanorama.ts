@@ -1,28 +1,22 @@
 import * as THREE from 'three'
-import type { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
-import { mountainRing } from 'tinker-share/shaders/environment/mountainRing'
-import type { WeatherId } from '../weather'
-import mountainPanoramaBakeVert from '../shaders/sky/mountainPanoramaBake.vert?raw'
-import panoramaDisplayVert from '../shaders/sky/panoramaDisplay.vert?raw'
-import mountainPanoramaDisplayFrag from '../shaders/sky/mountainPanoramaDisplay.frag?raw'
+import type { Sky } from '../atmosphericSky'
+import { mountainRing } from '../mountainRing'
+import mountainPanoramaBakeVert from './mountainPanoramaBake.vert?raw'
+import panoramaDisplayVert from './panoramaDisplay.vert?raw'
+import mountainPanoramaDisplayFrag from './mountainPanoramaDisplay.frag?raw'
+
+export interface MountainPanoramaBakeOptions {
+  haze?: number
+  overcast?: number
+  aerialBrightness?: number
+  seed?: number
+}
 
 const PANO_WIDTH = 8192
 const PANO_HEIGHT = 512
 const MIN_Y = -0.02
 const MAX_Y = 0.11
 const DEFAULT_ELEVATION_SCALE = 0.24
-
-const HAZE_BY_WEATHER: Record<WeatherId, number> = {
-  clear: 0.42,
-  overcast: 0.92,
-  rain: 1.85,
-}
-
-const OVERCAST_BY_WEATHER: Record<WeatherId, number> = {
-  clear: 0.0,
-  overcast: 0.52,
-  rain: 0.96,
-}
 
 /**
  * Bakes the raymarched IQ-style 3D `mountainRing` shader once on load /
@@ -109,15 +103,20 @@ export class MountainPanorama {
 
   bake(
     renderer: THREE.WebGLRenderer,
-    weatherId: WeatherId,
-    aerialBrightness = 1.0,
-    seed?: number,
+    {
+      haze = 0.72,
+      overcast = 0.0,
+      aerialBrightness = 1.0,
+      seed,
+    }: MountainPanoramaBakeOptions = {},
   ): void {
     this.uniforms.uSunDir.value.copy(this.sky.sunDirection)
     const k = this.sky.uniforms.uIntensity.value * aerialBrightness
-    this.uniforms.uHorizonColor.value.copy(this.sky.horizonRadiance).multiplyScalar(k)
-    this.uniforms.uHazeAmount.value = HAZE_BY_WEATHER[weatherId] ?? 0.72
-    this.uniforms.uOvercast.value = OVERCAST_BY_WEATHER[weatherId] ?? 0.0
+    this.uniforms.uHorizonColor.value
+      .copy(this.sky.horizonRadiance)
+      .multiplyScalar(k)
+    this.uniforms.uHazeAmount.value = haze
+    this.uniforms.uOvercast.value = overcast
     if (seed !== undefined) this.uniforms.uSeed.value = seed
 
     const prevTarget = renderer.getRenderTarget()

@@ -2,7 +2,7 @@ import isFinite from 'licia/isFinite'
 import isStr from 'licia/isStr'
 import { t } from 'tinker-share/lib/i18n'
 import { formatDelta, formatLapTime } from '../../game/rules'
-import { boundsOfXZ } from '../../lib/bounds'
+import { boundsOfXZ } from 'tinker-share/lib/bounds'
 import { clamp } from 'tinker-share/lib/math'
 /** The heads-up display: instruments, timing tower and the minimap. */
 import {

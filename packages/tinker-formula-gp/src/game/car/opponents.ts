@@ -16,7 +16,7 @@ import {
   type TrackOffset,
 } from './vehicle'
 import { wrapDelta } from '../rules'
-import { smoothLoop } from '../../lib/smoothLoop'
+import { smoothLoop } from 'tinker-share/lib/smoothLoop'
 
 import { HULL, circleHit, type BarrierContacts } from './contact'
 
