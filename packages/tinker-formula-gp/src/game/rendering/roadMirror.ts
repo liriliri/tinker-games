@@ -21,6 +21,7 @@ export class RoadMirror {
   private corner = new THREE.Vector4()
   private along = new THREE.Vector3()
   private across = new THREE.Vector3()
+  private eyeOffset = new THREE.Vector3()
   private sample = emptySample()
   private start = emptySample()
   private end = emptySample()
@@ -38,8 +39,16 @@ export class RoadMirror {
     height: number,
   ) {
     const { circuit, camera, plane, sample, along, across, clip, corner } = this
-    const { s, lateral } = circuit.nearest(eye.position)
+    let { s } = circuit.nearest(eye.position)
+    // Refine on the interpolated centreline so crossing a sample boundary
+    // does not move the mirror to a different road strip.
+    for (let i = 0; i < 2; i++) {
+      circuit.sampleAt(s, sample)
+      s += this.eyeOffset.subVectors(eye.position, sample.position).dot(sample.tangent)
+    }
     circuit.sampleAt(s, sample)
+    const lateral = this.eyeOffset.subVectors(eye.position, sample.position)
+      .dot(sample.right)
     const ahead = eye.getWorldDirection(along).dot(sample.tangent)
     const center = s + 5 * ahead
     const hw = circuit.halfWidth
@@ -49,8 +58,8 @@ export class RoadMirror {
       hw,
     )
     circuit.sampleAt(center, sample)
-    const start = circuit.sampleAt(center - 5, this.start)
-    const end = circuit.sampleAt(center + 5, this.end)
+    const start = circuit.sampleAt(center - 8, this.start)
+    const end = circuit.sampleAt(center + 8, this.end)
     // Fit the chord on the same lateral strip as the camera. Changes in
     // banking alter the longitudinal grade away from the centreline.
     for (const row of [start, sample, end]) {

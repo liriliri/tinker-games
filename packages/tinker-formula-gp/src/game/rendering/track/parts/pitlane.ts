@@ -415,13 +415,13 @@ export const pitlanePart = {
     const wallCount = Math.ceil(laneLength / wallModuleWidth)
     const wallStep = laneLength / wallCount
     const wall = new THREE.InstancedMesh(wallGeo, wallMat, wallCount)
-    // An instanced quad can only show the whole texture, so the ad panel is
-    // sliced into 8 u ranges instead.
-    const PW_PANELS = boardOptions['env/boardPitwall'].panels
+    const pitWallAds = boardOptions['env/boardPitwall']
+    const modulesPerSponsor = 5
     const pwAdMat = boardMaterial(
       'env/pitwallAd',
       'env/boardPitwall',
-      boardOptions['env/boardPitwall'],
+      pitWallAds,
+      { roughness: 0.96, metalness: 0, envMapIntensity: 0.15 },
     )
     const apos: number[] = [],
       auv: number[] = [],
@@ -459,8 +459,9 @@ export const pitlanePart = {
         0.27,
       )
 
-      const u0 = (i % PW_PANELS) / PW_PANELS,
-        u1 = u0 + 1 / PW_PANELS
+      const panel = Math.floor(i / modulesPerSponsor) % pitWallAds.panels
+      const u0 = panel / pitWallAds.panels,
+        u1 = (panel + 1) / pitWallAds.panels
       const b = apos.length / 3
       for (const [smj, u] of [
         [sm, u0],

@@ -348,9 +348,53 @@ export class WheelSet {
 
   _cornerLinks(c: Pick<CornerSpec, 'front' | 'side' | 'z'>): WheelLink[] {
     const zi = c.z
-    const inX = c.side * (c.front ? 0.215 : 0.245)
+    if (!c.front) {
+      const upperJoint = new THREE.Vector3(-c.side * 0.065, 0.132, 0)
+      const lowerJoint = new THREE.Vector3(-c.side * 0.065, -0.132, 0)
+      // The paired arms converge on the upright. Keep the aft lower
+      // pickup on the gearbox above the diffuser as the wheel droops.
+      return [
+        {
+          a: new THREE.Vector3(c.side * 0.14, 0.46, zi - 0.31),
+          b: upperJoint,
+          chord: 0.052,
+          thick: 0.017,
+        },
+        {
+          a: new THREE.Vector3(c.side * 0.065, 0.426, zi + 0.25),
+          b: upperJoint,
+          chord: 0.052,
+          thick: 0.017,
+        },
+        {
+          a: new THREE.Vector3(c.side * 0.14, 0.218, zi - 0.31),
+          b: lowerJoint,
+          chord: 0.058,
+          thick: 0.019,
+        },
+        {
+          a: new THREE.Vector3(c.side * 0.045, 0.32, zi + 0.26),
+          b: lowerJoint,
+          chord: 0.058,
+          thick: 0.019,
+        },
+        {
+          a: new THREE.Vector3(c.side * 0.078, 0.334, zi + 0.19),
+          b: new THREE.Vector3(-c.side * 0.065, -0.03, 0.09),
+          chord: 0.034,
+          thick: 0.012,
+        },
+        {
+          a: new THREE.Vector3(c.side * 0.125, 0.252, zi - 0.22),
+          b: new THREE.Vector3(-c.side * 0.14, 0.108, -0.018),
+          chord: 0.038,
+          thick: 0.013,
+        },
+      ]
+    }
+
+    const inX = c.side * 0.215
     const outX = -c.side * 0.075
-    const fore = c.front ? -1 : 1
     return [
       {
         a: new THREE.Vector3(inX * 0.8, 0.352, zi - 0.335),
@@ -377,25 +421,18 @@ export class WheelSet {
         thick: 0.024,
       },
       {
-        a: new THREE.Vector3(inX * 0.86, 0.205, zi + fore * 0.245),
-        b: new THREE.Vector3(outX - c.side * 0.01, -0.03, fore * 0.092),
+        a: new THREE.Vector3(inX * 0.86, 0.205, zi - 0.245),
+        b: new THREE.Vector3(outX - c.side * 0.01, -0.03, -0.092),
         chord: 0.048,
         thick: 0.015,
         steers: true,
       },
-      c.front
-        ? {
-            a: new THREE.Vector3(inX * 0.62, 0.43, zi + 0.235),
-            b: new THREE.Vector3(outX - c.side * 0.01, -0.128, 0.005),
-            chord: 0.052,
-            thick: 0.017,
-          }
-        : {
-            a: new THREE.Vector3(inX * 0.62, 0.13, zi - 0.29),
-            b: new THREE.Vector3(outX - c.side * 0.01, 0.12, 0.005),
-            chord: 0.052,
-            thick: 0.017,
-          },
+      {
+        a: new THREE.Vector3(inX * 0.62, 0.43, zi + 0.235),
+        b: new THREE.Vector3(outX - c.side * 0.01, -0.128, 0.005),
+        chord: 0.052,
+        thick: 0.017,
+      },
     ]
   }
 

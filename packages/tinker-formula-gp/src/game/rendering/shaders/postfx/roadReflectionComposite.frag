@@ -39,8 +39,8 @@ void main() {
   // pick up sky or signage as the silhouette moves over the pixel grid.
   // Feather the first two rows on the ground side of the contact.
   vec2 dy = vec2(0.0, 1.0 / float(textureSize(tNormal, 0).y));
-  float contact = step(0.506, texture2D(tNormal, vUv + dy).a)
-                + step(0.506, texture2D(tNormal, vUv + 2.0 * dy).a);
+  float contact = smoothstep(0.5, 0.52, texture2D(tNormal, vUv + dy).a)
+                + smoothstep(0.5, 0.52, texture2D(tNormal, vUv + 2.0 * dy).a);
   fade *= contact * 0.5;
   if (fade <= 0.001) return;
 
@@ -73,7 +73,9 @@ void main() {
   weights /= 1.0 + 8.0 * taps;
   float shift = dot(weights, taps) / dot(weights, vec4(1.0));
   vec2 farUv = ray.xy / ray.w * 0.5 + 0.5;
-  uv = mix(uv, farUv, shift);
+  // Keep planar placement stable at depth discontinuities. The normal-based
+  // offset still provides ripples where the reflected surface is coherent.
+  uv = mix(uv, farUv, shift * mix(0.75, 0.2, silhouette));
   vec2 edge = min(uv, 1.0 - uv);
   fade *= smoothstep(0.0, 0.035, min(edge.x, edge.y));
   float lod = mix(2.65, 0.48, pool) + smoothstep(12.0, 65.0, dist);

@@ -137,7 +137,6 @@ export class Engine {
   running: boolean
   frozen: boolean
   accumulator: number
-  simTime: number
   frame: number
   lastTime: number
   ready: boolean
@@ -221,7 +220,6 @@ export class Engine {
     this.running = false
     this.frozen = false
     this.accumulator = 0
-    this.simTime = 0
     this.frame = 0
     this.lastTime = 0
     this.ready = false
@@ -758,7 +756,6 @@ export class Engine {
       this.particles.driveFromCar(c, dt, this.circuit)
     this.particles.update(dt)
 
-    this.simTime += dt
     this.stats.simMs = performance.now() - t0
   }
 
@@ -1172,11 +1169,9 @@ export class Engine {
     const cockpit = this.rig.mode === 'cockpit' && !this.rig.lookBack
     for (const car of this.field.activeCars) {
       // All three arrays share one material per LOD. The spray halo reads
-      // this same visibility flag before rendering. Pause freezes simTime.
+      // this same visibility flag before rendering.
       const age = car.vehicle.rearWarningAge
-      const lit = this.weather.isWet
-        ? (this.simTime + car.index * 0.137) % 0.5 < 0.3
-        : age >= 0 && age % 0.4 < 0.2
+      const lit = this.weather.isWet || (age >= 0 && age % 0.4 < 0.2)
       car.model.materials.rainLight.visible = lit
       if (car.model.far) car.model.far.materials.rainLight.visible = lit
       const flow = this.rainFlows[car.index]

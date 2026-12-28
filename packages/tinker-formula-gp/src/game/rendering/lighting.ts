@@ -907,8 +907,8 @@ export class Lighting {
       : null
   }
 
-  // A few point lights hop between the towers nearest the focus; the range
-  // cut-off keeps the hand-over invisible because towers stand ~190 m apart.
+  // Keep nearby towers lit on both sides of the camera. Fade out a light
+  // before its slot is reassigned to another tower.
   _updateTowerLights(): void {
     const level = this.floodlightLevel
     const m = this._towerMats
@@ -933,20 +933,22 @@ export class Lighting {
       else if (!active && light.parent) this.scene.remove(light)
     })
     if (!on) return
-    const spots = [...this._towerSpots]
-      .sort(
-        (a, b) =>
-          a.distanceToSquared(this._focus) - b.distanceToSquared(this._focus),
-      )
-      .slice(0, this._towerLights.length)
-    this._towerLights.forEach((l, i) => {
-      const s = spots[i]
-      if (!s) {
-        l.intensity = 0
+    const spots = this._towerSpots
+      .map((position) => ({
+        position,
+        distance: position.distanceTo(this._focus),
+      }))
+      .sort((a, b) => a.distance - b.distance)
+    const nextDistance = spots[this.towerLightLimit]?.distance ?? Infinity
+    this._towerLights.forEach((light, i) => {
+      const spot = spots[i]
+      if (!spot || i >= this.towerLightLimit) {
+        light.intensity = 0
         return
       }
-      l.position.copy(s)
-      l.intensity = 2900 * level
+      light.position.copy(spot.position)
+      const fade = THREE.MathUtils.smoothstep(nextDistance - spot.distance, 0, 45)
+      light.intensity = 2900 * level * fade
     })
   }
 
@@ -1116,7 +1118,7 @@ export class Lighting {
   }
 
   setReducedDetail(reduced: boolean): void {
-    this.towerLightLimit = reduced ? 1 : 4
+    this.towerLightLimit = reduced ? 3 : 4
     // Ultra uses small distant maps and refreshes them each frame, so fast
     // moving cars and overlapping cascades agree on the shadow position.
     this.shadowIntervals = reduced ? [1, 1, 1, 1] : [1, 1, 1, 2]

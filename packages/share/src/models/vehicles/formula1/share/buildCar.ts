@@ -59,6 +59,7 @@ type ChassisBucketName =
   | 'accent'
   | 'carbon'
   | 'carbonMatte'
+  | 'cockpitPanel'
   | 'cockpitTrim'
   | 'cockpitWell'
   | 'darkMetal'
@@ -131,7 +132,7 @@ function buildChassisGeometry(
     add('carbonMatte', scoop.trim)
     if (cockpit.fittings) {
       const fittings = cockpit.fittings
-      add('carbonMatte', fittings.panels)
+      add('cockpitPanel', fittings.panels)
       add('darkMetal', fittings.metal)
       add('accent', fittings.caps)
       add('cockpitTrim', fittings.trim)
@@ -142,7 +143,7 @@ function buildChassisGeometry(
     }
 
     if (cockpit.trim) add('cockpitTrim', cockpit.trim)
-    if (cockpit.carbon) add('carbonMatte', cockpit.carbon)
+    if (cockpit.dash) add('cockpitPanel', cockpit.dash)
     if (!D.low) add('glass', buildMirrorGlass())
 
     // Keep the three rain lights in one draw call. Only the low-detail

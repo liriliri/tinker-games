@@ -10,8 +10,6 @@ import {
 } from '../steering/geometry'
 import type { BodySpec } from './body'
 import {
-  TOW_TILE,
-  WEAVE,
   bodySection,
   bodyUV,
   loftSolid,
@@ -20,7 +18,7 @@ import {
   stationAt,
 } from './geometry'
 
-// The painted shell, carbon lip and liner all use the same cut edge.
+// The painted shell, rubber lip and liner all use the same cut edge.
 export function buildCockpit(D: BodySpec) {
   const opening = [
     [-0.726, 0.109],
@@ -98,8 +96,8 @@ export function buildCockpit(D: BodySpec) {
   const well = mergeGeometries([liner, base])
   const positions = well.attributes.position
   const colors = new Float32Array(positions.count * 3)
-  const floorTone = new THREE.Color(0x050609)
-  const rimTone = new THREE.Color(0x242730)
+  const floorTone = new THREE.Color(0x464341)
+  const rimTone = new THREE.Color(0xb3b0aa)
   const tone = new THREE.Color()
   for (let i = 0; i < positions.count; i++) {
     const light = THREE.MathUtils.smoothstep(positions.getY(i), 0.35, 0.62)
@@ -111,11 +109,11 @@ export function buildCockpit(D: BodySpec) {
       shell: bodyUV(shell),
       well,
       trim: undefined,
-      carbon: undefined,
+      dash: undefined,
       fittings: undefined,
     }
   const rimPath = new THREE.CatmullRomCurve3(edge, true)
-  const radius = 0.015
+  const radius = 0.01
   const rim = new THREE.TubeGeometry(
     rimPath,
     D.extras ? 144 : 64,
@@ -123,16 +121,6 @@ export function buildCockpit(D: BodySpec) {
     D.extras ? 16 : 8,
     true,
   )
-  // Keep the tube's longitudinal and circumferential UVs. Snap both loops
-  // to whole tiles so the weave also meets across the closing seams.
-  const [tileU, tileV] = WEAVE.carbonMatte
-  const repeats = (length: number) =>
-    Math.max(1, Math.round(length / TOW_TILE)) * TOW_TILE
-  const uScale = repeats(rimPath.getLength()) / tileU
-  const vScale = repeats(2 * Math.PI * radius) / tileV
-  const uv = rim.attributes.uv
-  for (let i = 0; i < uv.count; i++)
-    uv.setXY(i, uv.getX(i) * uScale, uv.getY(i) * vScale)
   const backrest = plateGeometry(
     [
       [-0.232, 0.232],
@@ -177,8 +165,8 @@ export function buildCockpit(D: BodySpec) {
     fittings: D.extras
       ? buildCockpitFittings(rows.map((row) => row[right]))
       : undefined,
-    carbon: rim,
-    trim: mergeGeometries([backrest, headrest, ...pads, dash, column]),
+    dash: matteUV(dash),
+    trim: mergeGeometries([rim, backrest, headrest, ...pads, column]),
   }
 }
 

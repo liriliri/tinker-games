@@ -262,6 +262,32 @@ export function createCarMaterials(
     2.2,
   )
 
+  const cockpitPanel = envResponse(
+    new THREE.MeshPhysicalMaterial({
+      ...mapsToMaterial(
+        metalMaps('cockpit-panel', { roughBase: 0.68, anisotropy: 0 }, [4, 4]),
+      ),
+      color: 0x4a4845,
+      metalness: 0.55,
+      roughness: 1,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      specularIntensity: 0.5,
+    }),
+    0.65,
+    0.65,
+  )
+
+  const cockpitWell = envResponse(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x383633,
+      vertexColors: true,
+      roughness: 0.96,
+      specularIntensity: 0.25,
+    }),
+    0.75,
+    0.3,
+  )
+
   const cockpitTrim = envResponse(
     new THREE.MeshPhysicalMaterial({
       color: 0x262a33,
@@ -351,8 +377,9 @@ export function createCarMaterials(
     }),
     tyre,
     glass,
+    cockpitPanel,
     cockpitTrim,
-    cockpitWell: new THREE.MeshBasicMaterial({ vertexColors: true }),
+    cockpitWell,
     brakeDisc,
     brakeDuct,
     caliper,
