@@ -51,6 +51,30 @@ import {
 
 const drivingSample = emptySample()
 const terrainSample = emptySample()
+const rowSample = emptySample()
+
+function cornerRows(env: Environment, side: number): number[] {
+  const c = env.circuit
+  const n = c.samples.length
+  const rows: number[] = []
+  for (let i = 0; i < n; i++) {
+    const a = c.samples[i]
+    const b = c.samples[(i + 1) % n]
+    const ix = env._ci(i, side)
+    const outerLat = env.corr.barrier[ix] + env.corr.tail[ix]
+    const k = Math.max(Math.abs(a.curvature), Math.abs(b.curvature))
+    const outside = Math.sign(a.curvature + b.curvature) !== side
+    const arc = c.step * (outside ? 1 + k * outerLat : 1)
+    const turn = Math.acos(clamp(a.right.dot(b.right), -1, 1))
+    const segs =
+      turn < 0.02 && (!outside || arc <= 2.4)
+        ? 1
+        : clamp(Math.ceil(Math.max(arc / 1.4, turn / 0.03)), 1, 6)
+    for (let s = 0; s < segs; s++) rows.push(i + s / segs)
+  }
+  rows.push(n)
+  return rows
+}
 const _siteProbe = new THREE.Vector3()
 const _surfaceRay = new THREE.Raycaster()
 const _surfaceRayOrigin = new THREE.Vector3()
@@ -543,7 +567,11 @@ export const terrainPart = {
       return
     }
 
-    if (lateral < 0 && a <= hw + pitWidth(pitDepth(c.wrapS(s), c.length))) {
+    const depth =
+      lateral < 0 ? pitDepth(c.wrapS(s), c.length) : -pitTaper
+    const pit = depth > -pitTaper
+    const pavement = pit ? hw + pitWidth(depth) : 0
+    if (pit && a <= pavement) {
       out.height = pitSurfaceY(this, sm, lateral)
       return
     }
@@ -551,13 +579,19 @@ export const terrainPart = {
     const side = Math.sign(lateral)
     const row = sm.s / c.step
     const i = c.sampleIndex(s)
+    const next = (i + 1) % this.corr.n
     const from = this._ci(i, side)
-    const to = this._ci((i + 1) % this.corr.n, side)
+    const to = this._ci(next, side)
     const t = row - Math.floor(row)
-    const { runoff, barrier, tail, gravel } = this.corr
+    const { runoff, tail, gravel } = this.corr
     const width = lerp(runoff[from], runoff[to], t)
-    const inner = hw + 1.15 + width
-    const outer = lerp(barrier[from] + tail[from], barrier[to] + tail[to], t)
+    const inner = Math.max(hw + 1.15 + width, pavement)
+    const shelf = lerp(
+      this._outerBarrierWidth(i, side),
+      this._outerBarrierWidth(next, side),
+      t,
+    )
+    const outer = shelf + lerp(tail[from], tail[to], t)
     const gravelMask =
       lerp(gravel[from], gravel[to], t) *
       smoothstep(0.3, 0.52, (a - hw - 1.15) / width)
@@ -566,6 +600,15 @@ export const terrainPart = {
     if (a > inner) {
       const drop = clamp((a - inner) / Math.max(0.5, outer - inner), 0, 1)
       out.height -= 0.015 * out.grass + VERGE_DROP * drop ** 3
+    }
+    if (pit && a >= inner && a < shelf) {
+      const blend = smoothstep(inner - 1, inner, pavement)
+      const fade = 1 - (a - inner) / Math.max(0.5, shelf - inner)
+      out.height = lerp(
+        out.height,
+        pitSurfaceY(this, sm, lateral),
+        blend * clamp(fade, 0, 1),
+      )
     }
     if (a > outer - 3) {
       const x = sm.position.x + sm.right.x * lateral
@@ -1064,14 +1107,17 @@ export const terrainPart = {
     let base = 0
 
     for (const side of [-1, 1]) {
-      const rows = n + 1
-      for (let r = 0; r < rows; r++) {
-        const i = r % n
-        const sm = c.samples[i]
-        const ix = this._ci(i, side)
-        const w = this.corr.runoff[ix]
-        const gAmt = this.corr.gravel[ix]
-        const pAmt = this.corr.paint[ix]
+      const rowList = cornerRows(this, side)
+      for (const r of rowList) {
+        const i0 = Math.floor(r) % n
+        const i1 = (i0 + 1) % n
+        const f = r - Math.floor(r)
+        const sm = f === 0 ? c.samples[i0] : c.sampleAt(r * c.step, rowSample)
+        const ix0 = this._ci(i0, side)
+        const ix1 = this._ci(i1, side)
+        const w = lerp(this.corr.runoff[ix0], this.corr.runoff[ix1], f)
+        const gAmt = lerp(this.corr.gravel[ix0], this.corr.gravel[ix1], f)
+        const pAmt = lerp(this.corr.paint[ix0], this.corr.paint[ix1], f)
         const ak = Math.abs(sm.curvature)
         const outside = Math.sign(sm.curvature) !== side && ak > 0.0016
         const cAstro = outside
@@ -1120,8 +1166,8 @@ export const terrainPart = {
           col.push(shade * 1.02, shade, shade * 0.98)
         }
       }
-      appendGridIndices(idx, rows, COLS, base)
-      base += rows * COLS
+      appendGridIndices(idx, rowList.length, COLS, base)
+      base += rowList.length * COLS
     }
 
     const g = ribbonGeometry(pos, uv, col, idx)
@@ -1341,18 +1387,33 @@ vec3 runoffFringeColor = vec3(0.0);
     const idx: number[] = []
     let base = 0
 
+    const sideEdges: { side: number; edge: number; rows: number }[] = []
     for (const side of [-1, 1]) {
-      const rows = n + 1
-      for (let r = 0; r < rows; r++) {
-        const i = r % n
-        const sm = c.samples[i]
-        const ix = this._ci(i, side)
+      const rowList = cornerRows(this, side)
+      sideEdges.push({
+        side,
+        edge: side < 0 ? base : base + COLS - 1,
+        rows: rowList.length,
+      })
+      for (const r of rowList) {
+        const i0 = Math.floor(r) % n
+        const i1 = (i0 + 1) % n
+        const f = r - Math.floor(r)
+        const sm = f === 0 ? c.samples[i0] : c.sampleAt(r * c.step, rowSample)
+        const ix0 = this._ci(i0, side)
+        const ix1 = this._ci(i1, side)
+        const runoff = lerp(this.corr.runoff[ix0], this.corr.runoff[ix1], f)
+        const tail = lerp(this.corr.tail[ix0], this.corr.tail[ix1], f)
         const depth = side < 0 ? pitDepth(sm.s, c.length) : -pitTaper
         const pit = depth > -pitTaper
         const pavement = pit ? hw + pitWidth(depth) : 0
-        const inner = Math.max(hw + 1.15 + this.corr.runoff[ix], pavement)
-        const shelf = this._outerBarrierWidth(i, side)
-        const outer = shelf + this.corr.tail[ix]
+        const inner = Math.max(hw + 1.15 + runoff, pavement)
+        const shelf = lerp(
+          this._outerBarrierWidth(i0, side),
+          this._outerBarrierWidth(i1, side),
+          f,
+        )
+        const outer = shelf + tail
         // Mown in 41 m bands, so reflectance flips at that pitch, which broadcast
         // cameras pick up.
         const stripe = 0.985 + 0.03 * (Math.floor(sm.s / 41) % 2)
@@ -1372,7 +1433,7 @@ vec3 runoffFringeColor = vec3(0.0);
               (((sm.position.z * 0.028) % 1) + 1) % 1,
               { freq: 11, octaves: 2, seed: 823 },
             )
-        const frayScale = clamp((this.corr.tail[ix] - 2.0) / 6.0, 0, 1)
+        const frayScale = clamp((tail - 2.0) / 6.0, 0, 1)
         const end = outer - fray * frayScale
         for (let cix = 0; cix < COLS; cix++) {
           // Always put a vertex on the barrier, even when the tail is narrow.
@@ -1389,7 +1450,9 @@ vec3 runoffFringeColor = vec3(0.0);
           const lat = side * distance
           _v.copy(sm.position).addScaledVector(sm.right, lat)
           _v.y =
-            column === 0 ? this._edgeY(sm, lat) : this._vergeY(i, side, lat, t)
+            column === 0
+              ? this._edgeY(sm, lat)
+              : this._edgeY(sm, lat) - 0.015 - VERGE_DROP * t * t * t
           if (pit && column < 2) {
             const blend = smoothstep(inner - 1, inner, pavement)
             _v.y = lerp(
@@ -1422,8 +1485,8 @@ vec3 runoffFringeColor = vec3(0.0);
           )
         }
       }
-      appendGridIndices(idx, rows, COLS, base)
-      base += rows * COLS
+      appendGridIndices(idx, rowList.length, COLS, base)
+      base += rowList.length * COLS
     }
 
     // Between two verge vertices the terrain can dip across a triangle
@@ -1431,10 +1494,9 @@ vec3 runoffFringeColor = vec3(0.0);
     const grid = this.terrain
     if (grid) {
       const heights = grid.mesh.geometry.getAttribute('position')
-      for (const side of [-1, 1]) {
-        const edge = side < 0 ? 0 : (n + 1) * COLS + COLS - 1
+      for (const { side, edge, rows } of sideEdges) {
         const start = pos.length / 3
-        for (let i = 0; i <= n; i++) {
+        for (let i = 0; i < rows; i++) {
           const k = edge + i * COLS
           const x = pos[k * 3],
             y = pos[k * 3 + 1],
@@ -1465,7 +1527,7 @@ vec3 runoffFringeColor = vec3(0.0);
           uv[2 * v] =
             uv[2 * v - 2] + (side * (pos[3 * v - 2] - pos[3 * v + 1])) / 3
         }
-        appendGridIndices(idx, n + 1, 2, start, side < 0)
+        appendGridIndices(idx, rows, 2, start, side < 0)
       }
     }
 
@@ -1619,25 +1681,38 @@ vec3 runoffFringeColor = vec3(0.0);
 
     const g = ribbonGeometry(pos, uv, col, idx)
 
-    const maps = tiledMaps('env/serviceMaps', () =>
-      asphalt.create(trackAsphalt.service),
+    const maps = tiledMaps('env/runoffMaps', () =>
+      asphalt.create(trackAsphalt.runoff),
     )
-    const mat = assets.material(
-      'env/serviceRoad',
-      () =>
-        new THREE.MeshStandardMaterial({
-          ...mapsToMaterial(maps),
-          vertexColors: true,
-          color: 0xa8a49c,
-          roughness: 1,
-          metalness: 0,
-          envMapIntensity: 0.4,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
-          dithering: true,
-        }),
-    )
+    const mat = assets.material('env/serviceRoad', () => {
+      const m = new THREE.MeshStandardMaterial({
+        ...mapsToMaterial(maps),
+        vertexColors: true,
+        roughness: 1,
+        metalness: 0,
+        envMapIntensity: 0.45,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+        dithering: true,
+      })
+      m.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+            roughnessFactor = mix(roughnessFactor, 1.0, 0.85);`,
+          )
+          .replace(
+            '#include <lights_fragment_end>',
+            `#include <lights_fragment_end>
+            reflectedLight.directSpecular *= 0.12;
+            reflectedLight.indirectSpecular *= 0.16;`,
+          )
+      }
+      m.customProgramCacheKey = () => 'env-service-road'
+      return m
+    })
     const mesh = new THREE.Mesh(g, mat)
     mesh.name = 'ServiceRoad'
     mesh.receiveShadow = true

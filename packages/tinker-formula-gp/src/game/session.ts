@@ -366,9 +366,8 @@ export class RaceSession {
   private seedGrid(playerSlot: number | null): void {
     const ref = this._reference()
     const lap = ref?.lap ?? 68
-    const scatter = 0.2
+    const scatter = 0.6
     const PACE_SPREAD = 1.15
-    const rng = makeRng(hashSeed(`grid:quick:${this.cars.length}`))
     const paceOf = (index: number): number =>
       this.cars[index].ai?.persona?.paceScale ?? NaN
     const paces = this.cars
@@ -376,30 +375,23 @@ export class RaceSession {
       .filter(isFinite)
       .sort((a, b) => a - b)
     const median = paces.length ? paces[paces.length >> 1] : 1
-    // The player has no persona; their team-mate in the same car is the honest estimate, else the field median.
-    const mate = this.cars.findIndex(
-      (c, i) =>
-        i !== this.playerIndex &&
-        c.entry.team === this.cars[this.playerIndex]?.entry.team &&
-        isFinite(paceOf(i)),
-    )
-    const playerPace = mate >= 0 ? paceOf(mate) : median
 
     const rows = this.state.map((st) => {
-      const pace = isFinite(paceOf(st.index)) ? paceOf(st.index) : playerPace
+      const pace = isFinite(paceOf(st.index)) ? paceOf(st.index) : median
       const t =
         (1 / clamp(pace, 0.5, 1) - 1) * lap * PACE_SPREAD +
-        (rng() - 0.5) * 2 * scatter
+        (Math.random() - 0.5) * 2 * scatter
       return { index: st.index, t }
     })
     rows.sort((a, b) => a.t - b.t)
 
     let order = rows.map((r) => r.index)
-    if (playerSlot != null) {
-      const want = clamp(Math.round(playerSlot), 1, order.length) - 1
-      order = order.filter((i) => i !== this.playerIndex)
-      order.splice(want, 0, this.playerIndex)
-    }
+    const want =
+      playerSlot != null
+        ? clamp(Math.round(playerSlot), 1, order.length) - 1
+        : Math.floor(Math.random() * order.length)
+    order = order.filter((i) => i !== this.playerIndex)
+    order.splice(want, 0, this.playerIndex)
     this.gridOrder = order
   }
 
@@ -604,8 +596,8 @@ export class RaceSession {
     const total = f.total
     const remaining = total - f.dist
     const ramp = lerp(0.55, 1, smoothstep(0, 3.0, f.t))
-    const slow = lerp(0.1, 1, smoothstep(0, 65, remaining))
-    const leadSpeed = LEAD_PACE * ramp * slow
+    const slow = clamp(remaining / 100, 0, 1) ** 0.72
+    const leadSpeed = Math.max(0.35, LEAD_PACE * ramp * slow)
     f.dist = Math.min(total, f.dist + leadSpeed * dt)
     if (f.dist >= total) {
       this._placeOnGrid()

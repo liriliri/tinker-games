@@ -1304,13 +1304,26 @@ export class OpponentField {
         const bvz = -cb * B.u - sb * B.v
         const vn = (bvx - avx) * nx + (bvz - avz) * nz
         if (vn >= 0) continue
-        const impulse = -1.15 * vn * 0.5
+        const impulse = -1.08 * vn * 0.5
+        const drag = clamp(0.1 + -vn * 0.015, 0.1, 0.45)
         A.u += (sa * nx + ca * nz) * impulse
         A.v -= (ca * nx - sa * nz) * impulse
         B.u -= (sb * nx + cb * nz) * impulse
         B.v += (cb * nx - sb * nz) * impulse
-        A.yawRate -= armA * impulse * (nx * ca - nz * sa) * 0.16
-        B.yawRate += armB * impulse * (nx * cb - nz * sb) * 0.16
+        A.u *= 1 - drag
+        A.v *= 1 - drag
+        B.u *= 1 - drag
+        B.v *= 1 - drag
+        A.yawRate = clamp(
+          A.yawRate - armA * impulse * (nx * ca - nz * sa) * 0.06,
+          -2.2,
+          2.2,
+        )
+        B.yawRate = clamp(
+          B.yawRate + armB * impulse * (nx * cb - nz * sb) * 0.06,
+          -2.2,
+          2.2,
+        )
       }
     }
   }

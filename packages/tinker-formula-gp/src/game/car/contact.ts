@@ -108,14 +108,14 @@ export class BarrierContacts {
     const vz = -ca * car.u - sa * car.v
     const normalSpeed = vx * nx + vz * nz
     if (normalSpeed < 0) {
-      const drag = Math.min(0.32, -normalSpeed * 0.014)
+      const drag = clamp(0.18 + -normalSpeed * 0.025, 0.18, 0.65)
       const tx = vx - normalSpeed * nx
       const tz = vz - normalSpeed * nz
-      const nextX = tx * (1 - drag) - nx * normalSpeed * 0.12
-      const nextZ = tz * (1 - drag) - nz * normalSpeed * 0.12
+      const nextX = tx * (1 - drag) - nx * normalSpeed * 0.08
+      const nextZ = tz * (1 - drag) - nz * normalSpeed * 0.08
       car.u = -sa * nextX - ca * nextZ
       car.v = ca * nextX - sa * nextZ
-      car.yawRate *= 1 - drag
+      car.yawRate = clamp(car.yawRate * (1 - drag), -2.5, 2.5)
     }
     return true
   }

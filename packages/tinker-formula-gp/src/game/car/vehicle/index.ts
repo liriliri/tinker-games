@@ -744,10 +744,10 @@ export class Vehicle {
           cfg.runoffGrip * (1 - ground.grass - ground.gravel) +
           cfg.grassGrip * ground.grass +
           cfg.gravelGrip * ground.gravel
-        drag = 90 + 330 * ground.grass + 810 * ground.gravel
+        drag = 90 + 250 * ground.grass + 360 * ground.gravel
         h +=
           bumpAt((sNorm * 3.1) % 1, band) *
-          (0.01 + 0.018 * ground.grass + 0.025 * ground.gravel)
+          (0.008 + 0.006 * ground.grass + 0.006 * ground.gravel)
         kind =
           ground.grass + ground.gravel < 0.5
             ? 'runoff'
@@ -761,17 +761,17 @@ export class Vehicle {
           kind = 'runoff'
           grip = cfg.runoffGrip
           drag = 90
-          h += bumpAt((sNorm * 3.1) % 1, band) * 0.01
+          h += bumpAt((sNorm * 3.1) % 1, band) * 0.008
         } else if (off < 16) {
           kind = 'gravel'
           grip = cfg.gravelGrip
-          drag = 900
-          h += bumpAt((sNorm * 17.3) % 1, band) * 0.035
+          drag = 450
+          h += bumpAt((sNorm * 6.3) % 1, band) * 0.014
         } else {
           kind = 'grass'
           grip = cfg.grassGrip
-          drag = 420
-          h += bumpAt((sNorm * 11.7) % 1, band) * 0.028
+          drag = 340
+          h += bumpAt((sNorm * 6.3) % 1, band) * 0.014
         }
       }
     }
@@ -1372,7 +1372,9 @@ export class Vehicle {
       this._looseSurface(3),
     )
     const torqueLimit =
-      lerp(1300, 4000, speedFactor) * throttle * lerp(1, 0.4, rearLooseSurface)
+      lerp(1300, 4000, speedFactor) *
+      throttle *
+      lerp(1, 0.65, rearLooseSurface)
     return clamp(wheelTorque, -torqueLimit, torqueLimit)
   }
 
