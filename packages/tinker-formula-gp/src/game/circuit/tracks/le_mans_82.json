@@ -1,0 +1,254 @@
+{
+  "id": "le_mans_82",
+  "nameKey": "trackLeMans82",
+  "country": "France",
+  "category": "endurance",
+  "biome": "countryside",
+  "defaultTimeOfDay": "day",
+  "startCorner": 0,
+  "startBefore": 560,
+  "vertices": [
+    {
+      "name": "T1",
+      "x": 558,
+      "z": 43,
+      "y": 17.7,
+      "r": 452,
+      "width": 13.5,
+      "kerb": "apex"
+    },
+    {
+      "name": "T2",
+      "x": 783,
+      "z": 176,
+      "y": 29.3,
+      "r": 411,
+      "width": 12.2,
+      "kerb": "apex",
+      "bank": 2.3
+    },
+    {
+      "name": "T3",
+      "x": 1103,
+      "z": 774,
+      "y": 22.8,
+      "r": 73,
+      "width": 12.2,
+      "kerb": "standard",
+      "bank": 3.1
+    },
+    {
+      "name": "T4",
+      "x": 1223,
+      "z": 809,
+      "y": 25.6,
+      "r": 92,
+      "width": 12.2,
+      "kerb": "standard",
+      "bank": 3.1
+    },
+    {
+      "name": "T5",
+      "x": 1308,
+      "z": 932,
+      "y": 23.3,
+      "r": 385,
+      "width": 12.2,
+      "kerb": "none"
+    },
+    {
+      "name": "T6",
+      "x": 1363,
+      "z": 1128,
+      "y": 20.1,
+      "r": 64,
+      "width": 12.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T7",
+      "x": 1233,
+      "z": 1285,
+      "y": 12,
+      "r": 275,
+      "width": 14.8,
+      "kerb": "none"
+    },
+    {
+      "name": "T8",
+      "x": 815,
+      "z": 1521,
+      "y": 2.3,
+      "r": 507,
+      "width": 13.3,
+      "kerb": "none"
+    },
+    {
+      "name": "T9",
+      "x": -2804,
+      "z": 2577,
+      "y": 8.1,
+      "r": 356,
+      "width": 13.4,
+      "kerb": "none",
+      "bank": 2.3
+    },
+    {
+      "name": "T10",
+      "x": -4105,
+      "z": 2608,
+      "y": 13.2,
+      "r": 30,
+      "width": 12.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T11",
+      "x": -3881,
+      "z": 1868,
+      "y": 16.2,
+      "r": 520,
+      "width": 12.2,
+      "kerb": "none",
+      "bank": 2.8
+    },
+    {
+      "name": "T12",
+      "x": -3607,
+      "z": 1363,
+      "y": 14.3,
+      "r": 520,
+      "width": 12.2,
+      "kerb": "none",
+      "bank": 2.7
+    },
+    {
+      "name": "T13",
+      "x": -3254,
+      "z": 897,
+      "y": 7,
+      "r": 151,
+      "width": 12.2,
+      "kerb": "standard",
+      "bank": 2.7
+    },
+    {
+      "name": "T14",
+      "x": -3039,
+      "z": 809,
+      "y": 5.1,
+      "r": 36,
+      "width": 12.2,
+      "kerb": "standard",
+      "bank": 4.7,
+      "sausage": true
+    },
+    {
+      "name": "T15",
+      "x": -3131,
+      "z": 501,
+      "y": 4,
+      "r": 34,
+      "width": 12.2,
+      "kerb": "standard",
+      "bank": 2.5,
+      "sausage": true
+    },
+    {
+      "name": "T16",
+      "x": -2521,
+      "z": 366,
+      "y": 3.1,
+      "r": 369,
+      "width": 12.2,
+      "kerb": "none",
+      "bank": 2.3
+    },
+    {
+      "name": "T17",
+      "x": -1924,
+      "z": 68,
+      "y": 3.5,
+      "r": 148,
+      "width": 12.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T18",
+      "x": -1783,
+      "z": 94,
+      "y": 5.1,
+      "r": 204,
+      "width": 12.2,
+      "kerb": "apex"
+    },
+    {
+      "name": "T19",
+      "x": -1643,
+      "z": 216,
+      "y": 5.8,
+      "r": 95,
+      "width": 12.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T20",
+      "x": -1453,
+      "z": 210,
+      "y": 2.8,
+      "r": 114,
+      "width": 12.2,
+      "kerb": "standard",
+      "bank": 1.7
+    },
+    {
+      "name": "T21",
+      "x": -1269,
+      "z": 92,
+      "y": 2.1,
+      "r": 119,
+      "width": 12.2,
+      "kerb": "standard",
+      "bank": 2.3
+    },
+    {
+      "name": "T22",
+      "x": -1023,
+      "z": 209,
+      "y": 4,
+      "r": 187,
+      "width": 12.2,
+      "kerb": "apex",
+      "bank": 2.3
+    },
+    {
+      "name": "T23",
+      "x": -711,
+      "z": 190,
+      "y": 3.2,
+      "r": 251,
+      "width": 12.2,
+      "kerb": "none"
+    },
+    {
+      "name": "T24",
+      "x": -279,
+      "z": 82,
+      "y": 2.2,
+      "r": 88,
+      "width": 12.2,
+      "kerb": "none"
+    },
+    {
+      "name": "T25",
+      "x": -115,
+      "z": -3,
+      "y": 5.3,
+      "r": 57,
+      "width": 12.2,
+      "kerb": "standard"
+    }
+  ]
+}

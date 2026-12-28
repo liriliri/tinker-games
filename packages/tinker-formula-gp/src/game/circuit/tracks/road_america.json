@@ -2,6 +2,9 @@
   "id": "road_america",
   "nameKey": "trackRoadAmerica",
   "country": "United States",
+  "category": "classic",
+  "biome": "forest",
+  "defaultTimeOfDay": "day",
   "startCorner": 0,
   "startBefore": 483,
   "vertices": [

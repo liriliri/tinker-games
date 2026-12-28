@@ -2,6 +2,9 @@
   "id": "watkins_glen",
   "nameKey": "trackWatkinsGlen",
   "country": "United States",
+  "category": "classic",
+  "biome": "forest_autumn",
+  "defaultTimeOfDay": "day",
   "startCorner": 0,
   "startBefore": 497,
   "vertices": [

@@ -2,6 +2,9 @@
   "id": "chang",
   "nameKey": "trackChang",
   "country": "Thailand",
+  "category": "classic",
+  "biome": "tropical",
+  "defaultTimeOfDay": "day",
   "startCorner": 0,
   "startBefore": 563,
   "vertices": [

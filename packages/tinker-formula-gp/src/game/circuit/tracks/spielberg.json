@@ -2,6 +2,9 @@
   "id": "spielberg",
   "nameKey": "trackSpielberg",
   "country": "Austria",
+  "category": "classic",
+  "biome": "alpine",
+  "defaultTimeOfDay": "day",
   "startCorner": 0,
   "startBefore": 335,
   "vertices": [

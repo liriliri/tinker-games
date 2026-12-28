@@ -2,6 +2,9 @@
   "id": "istanbul_park",
   "nameKey": "trackIstanbulPark",
   "country": "Turkey",
+  "category": "classic",
+  "biome": "hills",
+  "defaultTimeOfDay": "day",
   "startCorner": 0,
   "startBefore": 437,
   "vertices": [

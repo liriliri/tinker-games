@@ -1,0 +1,251 @@
+{
+  "id": "qiddiya",
+  "nameKey": "trackQiddiya",
+  "country": "Saudi Arabia",
+  "category": "night",
+  "biome": "desert",
+  "defaultTimeOfDay": "night",
+  "startCorner": 0,
+  "startBefore": 741,
+  "vertices": [
+    {
+      "name": "T1",
+      "x": 741,
+      "z": -21,
+      "y": 55,
+      "r": 24,
+      "width": 15.2,
+      "kerb": "standard",
+      "bank": 6.2,
+      "sausage": true
+    },
+    {
+      "name": "T2",
+      "x": 681,
+      "z": -74,
+      "y": 47.4,
+      "r": 147,
+      "width": 15.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T3",
+      "x": 5,
+      "z": -253,
+      "y": 0.2,
+      "r": 95,
+      "width": 15.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T4",
+      "x": -33,
+      "z": -361,
+      "y": 1.4,
+      "r": 107,
+      "width": 15.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T5",
+      "x": 94,
+      "z": -573,
+      "y": 7.7,
+      "r": 40,
+      "width": 15.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T6",
+      "x": 54,
+      "z": -623,
+      "y": 9.3,
+      "r": 46,
+      "width": 15.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T7",
+      "x": -668,
+      "z": -479,
+      "y": 6.1,
+      "r": 64,
+      "width": 15.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T8",
+      "x": -759,
+      "z": -406,
+      "y": 4.2,
+      "r": 87,
+      "width": 15.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T9",
+      "x": -946,
+      "z": -407,
+      "y": 8.1,
+      "r": 95,
+      "width": 15.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T10",
+      "x": -976,
+      "z": -198,
+      "y": 12.5,
+      "r": 212,
+      "width": 14.7,
+      "kerb": "apex"
+    },
+    {
+      "name": "T11",
+      "x": -1639,
+      "z": 300,
+      "y": 6.7,
+      "r": 36,
+      "width": 15.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T12",
+      "x": -1468,
+      "z": 407,
+      "y": 0.1,
+      "r": 268,
+      "width": 12.5,
+      "kerb": "apex"
+    },
+    {
+      "name": "T13",
+      "x": -1352,
+      "z": 667,
+      "y": 4.3,
+      "r": 33,
+      "width": 15.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T14",
+      "x": -1188,
+      "z": 587,
+      "y": 6.7,
+      "r": 90,
+      "width": 13.7,
+      "kerb": "standard"
+    },
+    {
+      "name": "T15",
+      "x": -1044,
+      "z": 754,
+      "y": 10.2,
+      "r": 30,
+      "width": 14.5,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T16",
+      "x": -889,
+      "z": 610,
+      "y": 0.2,
+      "r": 80,
+      "width": 12.4,
+      "kerb": "standard",
+      "bank": 2.8
+    },
+    {
+      "name": "T17",
+      "x": -878,
+      "z": 544,
+      "y": 0.2,
+      "r": 35,
+      "width": 13.4,
+      "kerb": "standard",
+      "bank": 3,
+      "sausage": true
+    },
+    {
+      "name": "T18",
+      "x": -1136,
+      "z": 451,
+      "y": 2.7,
+      "r": 92,
+      "width": 14,
+      "kerb": "standard"
+    },
+    {
+      "name": "T19",
+      "x": -1168,
+      "z": 356,
+      "y": 0.3,
+      "r": 93,
+      "width": 14.9,
+      "kerb": "standard"
+    },
+    {
+      "name": "T20",
+      "x": -897,
+      "z": -71,
+      "y": 9,
+      "r": 520,
+      "width": 15.2,
+      "kerb": "none"
+    },
+    {
+      "name": "T21",
+      "x": -688,
+      "z": -271,
+      "y": 17,
+      "r": 503,
+      "width": 15.2,
+      "kerb": "none"
+    },
+    {
+      "name": "T22",
+      "x": -554,
+      "z": -344,
+      "y": 15.9,
+      "r": 47,
+      "width": 15.2,
+      "kerb": "standard",
+      "sausage": true
+    },
+    {
+      "name": "T23",
+      "x": -274,
+      "z": -195,
+      "y": 3.3,
+      "r": 32,
+      "width": 15.2,
+      "kerb": "standard",
+      "bank": 9.8,
+      "sausage": true
+    },
+    {
+      "name": "T24",
+      "x": -591,
+      "z": -102,
+      "y": 0.2,
+      "r": 129,
+      "width": 15.2,
+      "kerb": "standard"
+    },
+    {
+      "name": "T25",
+      "x": -650,
+      "z": -12,
+      "y": 0.2,
+      "r": 25,
+      "width": 15.2,
+      "kerb": "standard",
+      "sausage": true
+    }
+  ]
+}

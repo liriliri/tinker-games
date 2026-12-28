@@ -71,11 +71,35 @@ export interface GridSlot {
   tangent: THREE.Vector3
 }
 
+export type TrackCategory =
+  | 'classic'
+  | 'endurance'
+  | 'desert'
+  | 'night'
+  | 'airfield'
+  | 'oval_road'
+
+export type TrackBiome =
+  | 'alpine'
+  | 'hills'
+  | 'forest'
+  | 'forest_autumn'
+  | 'tropical'
+  | 'countryside'
+  | 'desert'
+  | 'airfield'
+  | 'coastal'
+
+export type TrackTimeOfDay = 'day' | 'night'
+
 export interface TrackDefinition {
   id: string
   nameKey: string
   country?: string
   street?: boolean
+  category?: TrackCategory
+  biome?: TrackBiome
+  defaultTimeOfDay?: TrackTimeOfDay
   startCorner: number
   startBefore: number
   vertices: readonly LayoutVertex[]
