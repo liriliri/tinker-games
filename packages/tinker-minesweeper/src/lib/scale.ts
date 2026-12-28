@@ -2,7 +2,7 @@ import { RELAYOUT_EVENT, createScale } from 'tinker-share/lib/scale'
 import {
   computeCellSize,
   computeGamePixelHeight,
-} from '../gameObjects/gridLayout'
+} from '../game/objects/gridLayout'
 import { FIELD_WIDTH, getReferenceGameHeight } from './layout'
 
 /**

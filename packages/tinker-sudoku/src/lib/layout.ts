@@ -6,7 +6,7 @@ import {
   GRID_PADDING,
   STATUS_BAR_HEIGHT,
 } from '../game/constants'
-import { computeGridPixelSize } from '../gameObjects/gridMetrics'
+import { computeGridPixelSize } from '../game/objects/gridMetrics'
 
 const CONTROLS_GAP = 8
 

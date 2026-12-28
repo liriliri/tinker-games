@@ -12,12 +12,30 @@ packages/
   tinker-xxx/
     src/
       main.ts       # Entry point
-      scenes/       # Phaser scenes (2D) or game/ (3D)
+      game/         # All game code
+        scenes/     # Phaser scenes (2D)
+        objects/    # Scene-level display components (2D)
+      ui/           # UI layer: reusable widgets (2D) or DOM UI (3D)
+      lib/          # Helper library: scale, storage, input, audio
+      i18n/         # Message tables
     index.html
     icon.png        # 200x200 px
     package.json
     vite.config.ts
 ```
+
+## Top-level directories
+
+Under `src/` only four roles exist:
+
+- `game/` — everything game-specific: rules, engine logic, scenes and display components
+- `ui/` — the UI layer: reusable widget factories (2D) or DOM UI (3D)
+- `lib/` — the helper library: scale, storage, input, audio
+- `i18n/` — the message tables (`en-US.json`, `zh-CN.json`)
+
+Phaser 2D games split `game/` into `game/scenes/` (Phaser scenes) and
+`game/objects/` (scene-level display components); Three.js games keep
+`game/` flat or add domain folders (`game/rendering/`, `game/levels/`, …).
 
 ## Adding a new game
 

@@ -39,7 +39,7 @@ Report each hit as `[Category] path:line — …`.
 
 ### 5. Repeated inline patterns
 - Copy-pasted Phaser / Three.js setup (cameras, lights, input binding, overlay UI) → extract
-- Same tween / draw / layout math inlined in multiple scenes or gameObjects → shared helper
+- Same tween / draw / layout math inlined in multiple scenes or game objects → shared helper
 - Repeated DOM event wiring in `src/ui/` → shared helper
 
 ### 6. Unused i18n keys

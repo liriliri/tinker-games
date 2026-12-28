@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { GameScene } from './scenes/GameScene'
+import { GameScene } from './game/scenes/GameScene'
 import { bindRenderScale } from './lib/scale'
 import { FIELD_WIDTH, GAME_HEIGHT } from './lib/layout'
 import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'

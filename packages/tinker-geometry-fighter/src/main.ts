@@ -2,8 +2,8 @@ import Phaser from 'phaser'
 import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'
 import enUS from './i18n/en-US.json'
 import zhCN from './i18n/zh-CN.json'
-import { BootScene } from './scenes/BootScene'
-import { GameScene } from './scenes/GameScene'
+import { BootScene } from './game/scenes/BootScene'
+import { GameScene } from './game/scenes/GameScene'
 
 registerI18n(
   { 'en-US': enUS, 'zh-CN': zhCN },

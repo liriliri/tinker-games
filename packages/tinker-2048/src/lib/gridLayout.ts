@@ -3,9 +3,9 @@ import {
   GAME_CONTAINER_Y,
   GRID_SIZE,
   GRID_SPACING,
-} from '../lib/layout'
+} from './layout'
 import type { Position } from '../game/Tile'
-import { s } from '../lib/scale'
+import { s } from './scale'
 
 export function computeTileSize() {
   const spacing = s(GRID_SPACING)

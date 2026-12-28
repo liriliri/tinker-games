@@ -23,14 +23,14 @@ Report each hit as `[Category] path:line — …`.
 - **PascalCase is required only** when a file exports a single class and that class is instantiated more than once — the file is then named after the class (`Block.ts`, `Brick.ts`, `Enemy.ts`)
 - Class identifiers always stay PascalCase, whatever the file is called (`game.ts` → `export class Game`)
 - Functions/vars: camelCase; constants: `UPPER_SNAKE`; types/interfaces: PascalCase
-- Scene keys: `export const SCENE_*` in the scene file that owns the key (e.g. `SCENE_GAME` in the game scene file). Other files import that constant. No `scenes/keys.ts`, and not a class static
+- Scene keys: `export const SCENE_*` in the scene file that owns the key (e.g. `SCENE_GAME` in the game scene file). Other files import that constant. No `game/scenes/keys.ts`, and not a class static
 
 ### 2. Layout
 - Required: `src/main.ts`, `index.html`, `icon.png` (200×200), `package.json`, `vite.config.ts`
-- Phaser 2D: `src/scenes/` (+ optional `src/gameObjects/`, `src/game/`)
-- Three.js / canvas 3D: `src/game/` (+ optional `src/ui/`)
-- Shared helpers: `src/lib/`; DOM/CSS UI helpers: `src/ui/`
+- All game code lives under `src/game/` — Phaser 2D adds `src/game/scenes/` (Phaser scenes) and `src/game/objects/` (scene-level display components); Three.js / canvas 3D keeps `game/` flat or adds domain folders (`src/game/rendering/`, …)
+- UI layer: `src/ui/` (widget factories for 2D, DOM/CSS UI for 3D); shared helpers: `src/lib/`; message tables: `src/i18n/`
 - Never `utils/` / `helpers/` folders
+- Legacy `src/scenes/` + `src/gameObjects/` remain in packages not yet migrated — report them as pending migration, not as the standard
 
 ### 3. Package
 - Root `description`: short English blurb of what the game does — **the only English description**
@@ -49,7 +49,7 @@ Report each hit as `[Category] path:line — …`.
 
 ### 5. TypeScript
 - No `any` — use proper / union types
-- Prefer types next to their domain (`game/`, `scenes/`, …); shared cross-cutting types → `src/types.ts` only when needed
+- Prefer types next to their domain (`game/`, `game/scenes/`, …); shared cross-cutting types → `src/types.ts` only when needed
 - Import types from the definition site — never re-export-only
 
 ### 6. i18n

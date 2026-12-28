@@ -8,13 +8,7 @@ import shuffle from 'licia/shuffle'
 type GameStatus = 'new' | 'started' | 'died' | 'won'
 
 export type CellState =
-  | 'cover'
-  | 'flag'
-  | 'unknown'
-  | 'open'
-  | 'mine'
-  | 'die'
-  | 'misflagged'
+  'cover' | 'flag' | 'unknown' | 'open' | 'mine' | 'die' | 'misflagged'
 
 export interface Position {
   row: number
