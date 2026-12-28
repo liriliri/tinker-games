@@ -46,6 +46,9 @@
     "./models/environments/tree/*": "./src/models/environments/tree/*.ts",
     "./models/environments/vegetation/*": "./src/models/environments/vegetation/*.ts"
   },
+  "dependencies": {
+    "meshoptimizer": "~1.1.1"
+  },
   "devDependencies": {
     "luna-color-picker": "^0.1.0",
     "luna-param-panel": "^0.1.0"
