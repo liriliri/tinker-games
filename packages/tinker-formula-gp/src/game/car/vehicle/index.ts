@@ -273,6 +273,9 @@ export class Vehicle {
   ers!: number
   ersLapDeployed = 0
   ersLapHarvested = 0
+  // Seconds since the rear warning began. Negative while inactive.
+  rearWarningAge = -1
+  private recoveringKineticEnergy = false
   drsAvailable = false
   drsActive = false
   drsBlend = 0
@@ -422,6 +425,7 @@ export class Vehicle {
     this.yaw = Math.atan2(-sm.tangent.x, -sm.tangent.z)
     this.yawRate = 0
     this.u = speed
+    this.rearWarningAge = -1
     this.v = 0
     this.trackS = this.circuit!.wrapS(s)
     this._lastS = this.trackS
@@ -611,10 +615,21 @@ export class Vehicle {
     const n = clamp(Math.round(dt * 240), 1, 8)
     const h = dt / n
 
+    const speedBefore = this.speed
+    this.recoveringKineticEnergy = false
     this._beginStep()
     this.sampleGround()
     for (let i = 0; i < n; i++) this._substep(h)
     this.syncTrackPose()
+
+    const slowing = speedBefore > 8 && speedBefore - this.speed >= 5 * dt
+    // Start on a lit pulse and allow two flashes even for a brief lift.
+    if (this.rearWarningAge >= 0) this.rearWarningAge += dt
+    if (this.recoveringKineticEnergy || slowing) {
+      if (this.rearWarningAge < 0) this.rearWarningAge = 0
+    } else if (this.rearWarningAge >= 0.65) {
+      this.rearWarningAge = -1
+    }
   }
 
   _beginStep(): void {
@@ -1452,6 +1467,7 @@ export class Vehicle {
           : harvestW) * h
       this.ers = Math.min(cfg.ersCapacityJ, this.ers + e)
       this.ersLapHarvested += e
+      if (e > 0) this.recoveringKineticEnergy = true
     }
     return out
   }

@@ -16,7 +16,7 @@ import {
 import { tyreStackPart } from 'tinker-share/models/environments/trackside/tyreStack'
 import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
-import { railMaps } from 'tinker-share/lib/models/surfaces'
+import { concreteMaps, railMaps } from 'tinker-share/lib/models/surfaces'
 
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import {
@@ -39,7 +39,6 @@ import {
   _m,
   _one,
   _q,
-  _q2,
   _qb,
   _v,
   _v2,
@@ -48,11 +47,10 @@ import { UP } from '../../../circuit/layout'
 import { appendGridIndices, ribbonGeometry } from '../geometry'
 
 import { boardMaterial, fenceTexture } from '../environment/textures'
-import { laneLength, pitStart } from './pitlane'
+import { laneLength, pitStart, pitTaper } from './pitlane'
 import type { Environment } from '../environment'
 
 const PIT_FENCE_SETBACK = 40 // distance beyond the racing surface, behind the garages
-const PIT_FENCE_TAPER = 70
 
 const TECPRO_INSET = 0.56
 const TYRE_INSET = 0.56
@@ -180,7 +178,9 @@ export const tracksidePart = {
       const ix = this._ci(i, side)
       // Pit wall sits along -(hw + 1.6) with a 0.27 m contact radius.
       if (this.corr.skip[ix]) return c.halfWidth + 1.33
-      return this.corr.barrier[ix] - barrierFaceOffset(this.corr.type[ix])
+      return (
+        this._outerBarrierWidth(i, side) - barrierFaceOffset(this.corr.type[ix])
+      )
     }
     return Math.min(inner(i0), inner(i1))
   },
@@ -188,13 +188,13 @@ export const tracksidePart = {
     const c = this.circuit
     const width = this.corr.barrier[this._ci(i, side)]
     if (side > 0) return width
-    const pitDistance = c.wrapS(c.samples[i].s - pitStart + PIT_FENCE_TAPER)
+    const pitDistance = c.wrapS(c.samples[i].s - pitStart + pitTaper)
     const pitShift =
-      smoothstep(0, PIT_FENCE_TAPER, pitDistance) *
+      smoothstep(0, pitTaper, pitDistance) *
       (1 -
         smoothstep(
-          laneLength + PIT_FENCE_TAPER,
-          laneLength + 2 * PIT_FENCE_TAPER,
+          laneLength + pitTaper,
+          laneLength + 2 * pitTaper,
           pitDistance,
         ))
     return lerp(width, c.halfWidth + PIT_FENCE_SETBACK, pitShift)
@@ -205,28 +205,27 @@ export const tracksidePart = {
     const group = new THREE.Group()
     group.name = 'Trackside'
 
-    const wall: number[][] = []
-    for (let k = 0; k < ARMCO_PROFILE.length; k++) {
-      const f =
-        (k / (ARMCO_PROFILE.length - 1)) * (CONCRETE_WALL_PROFILE.length - 1)
-      const a = CONCRETE_WALL_PROFILE[Math.floor(f)],
-        b =
-          CONCRETE_WALL_PROFILE[
-            Math.min(CONCRETE_WALL_PROFILE.length - 1, Math.ceil(f))
-          ]
-      const t = f - Math.floor(f)
-      wall.push([lerp(a[0], b[0], t), lerp(a[1], b[1], t)])
-    }
-
+    const wallMat = assets.material(
+      'env/barrierConcrete',
+      () =>
+        new THREE.MeshStandardMaterial({
+          ...mapsToMaterial(concreteMaps()),
+          color: 0xc6cbd0,
+          roughness: 1,
+          metalness: 0,
+          envMapIntensity: 0.55,
+          side: THREE.DoubleSide,
+        }),
+    )
     const railMat = assets.material('env/armco', () => {
       const m = new THREE.MeshStandardMaterial({
-        ...mapsToMaterial(railMaps()),
+        map: railMaps().map,
         vertexColors: true,
         // Galvanised W-beam, not chrome: it must not be the brightest thing in frame.
-        color: 0xb8bdc2,
-        roughness: 1,
-        metalness: 1,
-        envMapIntensity: 0.85,
+        color: 0xaab1b8,
+        roughness: 0.62,
+        metalness: 0.68,
+        envMapIntensity: 0.62,
         /**
          * Double sided: an elevated camera outside a corner sees the near-side
          * barrier from behind, where back-face culling would leave only the fence masts.
@@ -238,13 +237,15 @@ export const tracksidePart = {
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <map_fragment>',
           `
-            #include <map_fragment>
+            // Brush along the rail. Its cross-section already supplies the normals.
+            vec3 brushed = texture2D(map, vMapUv.yx * vec2(0.36, 0.24)).rgb;
+            diffuseColor.rgb *= mix(vec3(0.60), brushed, 0.18);
             float apexPanel = abs( fract( vMapUv.x / 6.4 ) - 0.5 ) * 2.0;
-            diffuseColor.rgb *= mix( 1.0, 0.34, smoothstep( 0.955, 1.0, apexPanel ) );
+            diffuseColor.rgb *= mix( 1.0, 0.59, smoothstep( 0.981, 1.0, apexPanel ) );
             float apexBolt = abs( fract( vMapUv.x * 1.25 ) - 0.5 ) * 2.0;
             float apexRow = abs( fract( vMapUv.y * 0.539 - 0.30 ) - 0.5 ) * 2.0;
             diffuseColor.rgb *= mix( 1.0, 0.74,
-              smoothstep( 0.86, 1.0, apexBolt ) * smoothstep( 0.80, 1.0, apexRow ) );
+              smoothstep( 0.92, 1.0, apexBolt ) * smoothstep( 0.94, 1.0, apexRow ) );
             // W-beam panels weather at different rates and the bottom 300 mm
             // stays soiled by runoff. vMapUv.y is metres * 3.2 from the ground;
             // vMapUv.x is metres * 1.6 along the run.
@@ -252,7 +253,7 @@ export const tracksidePart = {
             float apexAge = fract( sin( apexPnl * 12.9898 ) * 43758.5453 );
             diffuseColor.rgb *= 0.88 + 0.20 * apexAge;
             float apexSoil = 1.0 - smoothstep( 0.35, 1.35, vMapUv.y );
-            float apexStreak = 0.55 + 0.45 * fract( sin( floor( vMapUv.x * 3.1 ) * 78.233 ) * 43758.5453 );
+            float apexStreak = 0.62 + 0.15 * apexAge;
             diffuseColor.rgb = mix( diffuseColor.rgb,
               diffuseColor.rgb * vec3( 0.62, 0.58, 0.52 ), apexSoil * 0.80 * apexStreak );
             float apexRust = smoothstep( 0.90, 1.0, apexAge )
@@ -355,6 +356,8 @@ export const tracksidePart = {
     for (let ch = 0; ch < CHUNKS; ch++) {
       const i0 = ch * per
       const i1 = Math.min(n, i0 + per)
+      const concrete: MeshBucket = { pos: [], uv: [], idx: [], base: 0 }
+      if (i0 >= i1) break
       const rail: MeshBucket = { pos: [], uv: [], col: [], idx: [], base: 0 }
       const ads = hoardMaterials.map((): MeshBucket => ({
         pos: [],
@@ -414,7 +417,6 @@ export const tracksidePart = {
               if (withColour) {
                 // Corrugation AO must darken the valleys: a W-beam's troughs sit in their own shadow.
                 const tone =
-                  (row.type === WALL ? 1.24 : 1.0) *
                   (0.72 + 0.34 * clamp(o / 0.11, 0, 1)) *
                   (h < 0.24 ? 0.86 : 1.0)
                 target.col!.push(tone, tone, tone * 1.01)
@@ -439,20 +441,92 @@ export const tracksidePart = {
             0.18,
           )
         }
-        emit(
-          rail,
-          rows,
-          (row: TrackRibbonRow) => {
-            const src = row.type === WALL ? wall : ARMCO_PROFILE
-            return src.map((p, k) => [
-              p[0],
-              k === 0 ? -0.12 : p[1],
-              1.6,
-              p[1] * 3.2,
-            ])
-          },
+        // Split at the midpoint between different barrier types. Keep the
+        // full W profile right up to the square concrete terminal.
+        const wall = CONCRETE_WALL_PROFILE
+        const [back, top] = wall[wall.length - 1]
+        const [lip, lipHeight] = wall[wall.length - 2]
+        const steel: EmitColumn[] = ARMCO_PROFILE.map(([o, h], k) => [
+          o,
+          k === 0 ? -0.12 : h,
+          1.6,
+          h * 3.2,
           true,
-        )
+        ])
+        const face: EmitColumn[] = wall
+          .slice(0, -1)
+          .map(([o, h], k) => [o, k === 0 ? -0.12 : h, 0.5, h * 0.5, true])
+        const terminal: EmitColumn[] = face.map(([, h, u, v, abs]) => [
+          0,
+          h,
+          u,
+          v,
+          abs,
+        ])
+        const cap = (row: TrackRibbonRow) => {
+          const base = concrete.base
+          for (const o of [0, back]) {
+            for (const h of [-0.12, o === 0 ? lipHeight : top]) {
+              _v.copy(row.p).addScaledVector(row.r, side * o)
+              concrete.pos.push(_v.x, row.p.y + h, _v.z)
+              concrete.uv.push(o * 0.5, h * 0.5)
+            }
+          }
+          appendGridIndices(concrete.idx, 2, 2, base)
+          concrete.base += 4
+        }
+        let run = [rows[0]]
+        const ends = new Set<TrackRibbonRow>()
+        const flush = () => {
+          if (run[0].type !== WALL) {
+            emit(rail, run, () => steel, true)
+            return
+          }
+          emit(concrete, run, (row) => (ends.has(row) ? terminal : face), false)
+          // Duplicate the top corners for a crisp break in the normals.
+          emit(
+            concrete,
+            run,
+            (row) => [
+              [ends.has(row) ? 0 : lip, lipHeight, 0.5, 0, true],
+              [back, top, 0.5, 0.22, true],
+            ],
+            false,
+          )
+          emit(
+            concrete,
+            run,
+            () => [
+              [back, top, 0.5, top * 0.5, true],
+              [back, -0.12, 0.5, -0.06, true],
+            ],
+            false,
+          )
+        }
+        for (let j = 1; j < rows.length; j++) {
+          const a = rows[j - 1],
+            b = rows[j]
+          if ((a.type === WALL) !== (b.type === WALL)) {
+            const at = (t: number): TrackRibbonRow => ({
+              ...a,
+              p: a.p.clone().lerp(b.p, t),
+              r: a.r.clone().lerp(b.r, t).normalize(),
+              sa: lerp(a.sa, b.sa, t),
+            })
+            const joint = at(0.5)
+            const inset = Math.min(0.4, 0.3 / a.p.distanceTo(b.p))
+            ends.add(joint)
+            cap(joint)
+            if (a.type === WALL) run.push(at(0.5 - inset))
+            run.push(joint)
+            flush()
+            run = [{ ...joint, type: b.type }]
+            ends.add(run[0])
+            if (b.type === WALL) run.push(at(0.5 + inset))
+          }
+          run.push(b)
+        }
+        flush()
         // Keep the boards in front of the rail profile, with readable UVs on both sides.
         const uAd = (side > 0 ? -1 : 1) / HOARD_REPEAT
         const boardBottom = 0.16
@@ -486,17 +560,17 @@ export const tracksidePart = {
           fen,
           rows,
           () => [
-            [0.09, y0, uF, y0 / FENCE_TILE],
-            [0.09, 4.62, uF, 4.62 / FENCE_TILE],
-            [-0.62, 5.92, uF, 6.3 / FENCE_TILE],
+            [0.61, y0, uF, y0 / FENCE_TILE],
+            [0.61, 4.62, uF, 4.62 / FENCE_TILE],
+            [-0.01, 5.92, uF, 6.3 / FENCE_TILE],
           ],
           false,
         )
         // Each is a 45 mm chamfered ribbon standing 30 mm proud of the mesh.
         for (const [ho, hy] of [
-          [0.115, y0 + 0.05],
-          [0.115, 4.6],
-          [-0.6, 5.88],
+          [0.62, y0 + 0.05],
+          [0.62, 4.6],
+          [0.015, 5.88],
         ]) {
           emit(
             frail,
@@ -510,14 +584,12 @@ export const tracksidePart = {
           )
         }
 
-        for (const row of rows) {
+        for (const row of rows.slice(0, -1)) {
           const sArc = row.i * c.step
           if (sArc % FENCE_POST_SPACING < c.step) {
             const postPos = row.p.clone()
-            // Shift fence posts outboard behind concrete walls (0..0.44 m) and
-            // Armco barriers/posts (0.02..0.32 m, including gate posts and jitter)
-            // so the mast, base plate, and stay never intersect them.
-            postPos.addScaledVector(row.r, side * 0.5)
+            // Clear the wall and the back of the channel posts with the base plate.
+            postPos.addScaledVector(row.r, side * 0.65)
             posts.push({ p: postPos, sm: c.samples[row.i], side })
           }
           // Armco line posts on a 2 m pitch in one InstancedMesh; `gate` marks the
@@ -573,6 +645,7 @@ export const tracksidePart = {
         }
       }
       mk(rail, railMat, true, 'Barrier', true)
+      mk(concrete, wallMat, false, 'ConcreteBarrier', true)
       ads.forEach((ad, i) =>
         mk(ad, hoardMaterials[i], false, 'Hoarding', true, hoardBackMat),
       )
@@ -600,7 +673,6 @@ export const tracksidePart = {
     group.name = 'BarrierPosts'
     const line = list.filter((o) => !o.gate)
     const gates = list.filter((o) => o.gate)
-    const rng = makeRng(hashSeed('railpost'))
     const emit = (
       src: RailPostPlacement[],
       g: THREE.BufferGeometry,
@@ -613,11 +685,13 @@ export const tracksidePart = {
       for (let i = 0; i < src.length; i++) {
         const o = src[i]
         this._faceTrack(o.sm, o.side, _q)
-        _qb.copy(_q).multiply(_q2.setFromAxisAngle(UP, (rng() - 0.5) * 0.06))
-        _v.copy(o.p)
-          .addScaledVector(o.sm.right, o.side * (0.155 + (rng() - 0.5) * 0.035))
-          .addScaledVector(o.sm.tangent, (rng() - 0.5) * 0.14)
-        _m.compose(_v, _qb, _one)
+        // Clear both the 270 mm toe and the rear of the corrugations.
+        // Random lateral jitter used to push the spacer through the beam.
+        _v.copy(o.p).addScaledVector(
+          o.sm.right,
+          o.side * (o.gate ? 0.35 : 0.33),
+        )
+        _m.compose(_v, _q, _one)
         inst.setMatrixAt(i, _m)
       }
       inst.instanceMatrix.needsUpdate = true

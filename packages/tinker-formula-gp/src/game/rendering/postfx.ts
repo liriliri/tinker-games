@@ -7,9 +7,10 @@ import { lensDirt } from 'tinker-share/textures/masks/lensDirt'
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
-import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js'
-import roadReflectionFrag from './shaders/postfx/roadReflection.frag?raw'
-import roadReflectionTemporalFrag from './shaders/postfx/roadReflectionTemporal.frag?raw'
+import { SpatialAA, taaJitter } from 'tinker-share/lib/antiAliasing'
+import type { AntiAliasing } from './quality'
+import { RoadMirror } from './roadMirror'
+import type { Circuit } from '../circuit'
 import roadReflectionCompositeFrag from './shaders/postfx/roadReflectionComposite.frag?raw'
 import { clamp } from 'tinker-share/lib/math'
 import {
@@ -21,7 +22,6 @@ import {
   COMPOSITE_FRAG,
   DOF_COMPOSITE_FRAG,
   FINISH_FRAG,
-  FXAA_FRAG,
   GBUFFER_FRAG,
   GBUFFER_VERT,
   MOTION_BLUR_FRAG,
@@ -31,23 +31,7 @@ import {
   TILE_MAX_FRAG,
 } from './shaders/postfx'
 
-// Halton(2,3), the standard TAA jitter sequence.
-function halton(index: number, base: number): number {
-  let f = 1,
-    r = 0,
-    i = index
-  while (i > 0) {
-    f /= base
-    r += f * (i % base)
-    i = Math.floor(i / base)
-  }
-  return r
-}
 const ROAD_MARKINGS = new Set(['TrackLines', 'StartLine', 'GridBoxes'])
-
-const JITTER: [number, number][] = []
-for (let i = 1; i <= 8; i++)
-  JITTER.push([halton(i, 2) - 0.5, halton(i, 3) - 0.5])
 
 interface QualityTierConfig {
   aoSamples: number
@@ -56,7 +40,7 @@ interface QualityTierConfig {
   smaa: boolean
   motionBlur: boolean
   farDof: boolean
-  fxaa?: boolean
+  reducedEffects?: boolean
 }
 
 /** Each tier fully overrides every cost-bearing knob. */
@@ -65,7 +49,7 @@ const QUALITY_TIERS: Record<QualityTier, QualityTierConfig> = {
     aoSamples: 0,
     bloomLevels: 4,
     taa: true,
-    fxaa: true,
+    reducedEffects: true,
     smaa: false,
     motionBlur: false,
     farDof: false,
@@ -199,6 +183,7 @@ interface PostFXSettings {
 }
 
 interface PostFXOptions {
+  circuit: Circuit
   quality?: QualityTier
 }
 
@@ -264,7 +249,7 @@ export class PostFX {
   _swapped!: (THREE.Mesh | THREE.Material)[]
   _hidden!: THREE.Object3D[]
   aoPass!: GTAOPass
-  smaaPass!: SMAAPass
+  private readonly spatialAA = new SpatialAA()
   resolveMat!: THREE.ShaderMaterial
   cocMat!: THREE.ShaderMaterial
   bokehMat!: THREE.ShaderMaterial
@@ -279,20 +264,12 @@ export class PostFX {
   dirt!: THREE.DataTexture
   compositeMat!: THREE.ShaderMaterial
   finishMat!: THREE.ShaderMaterial
-  fxaaMat!: THREE.ShaderMaterial
-  private roadReflectionRT!: THREE.WebGLRenderTarget
-  private roadReflectionMat!: THREE.ShaderMaterial
-  private roadReflectionTemporalMat!: THREE.ShaderMaterial
-  private roadReflectionHistory!: [
-    THREE.WebGLRenderTarget,
-    THREE.WebGLRenderTarget,
-  ]
-  private roadReflectionHistoryIndex = 0
-  private roadReflectionHistoryValid = false
-  private readonly previousReflectionJitter = new THREE.Vector2()
+  private aaMode: AntiAliasing = 'auto'
+  private tier: QualityTierConfig = QUALITY_TIERS.medium
+  private readonly roadMirror: RoadMirror
   private roadReflectionCompositeMat!: THREE.ShaderMaterial
   private contactOnly = false
-  private useFxaa = false
+  private reducedEffects = false
   private readonly wetRoadMask = { value: false }
   rainGrade = false
   overcastGrade = false
@@ -309,8 +286,9 @@ export class PostFX {
     renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,
     camera: THREE.PerspectiveCamera,
-    opts: PostFXOptions = {},
+    opts: PostFXOptions,
   ) {
+    this.roadMirror = new RoadMirror(opts.circuit)
     this.renderer = renderer
     this.scene = scene
     this.camera = camera
@@ -485,24 +463,6 @@ export class PostFX {
       depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType),
     })
 
-    const reflectionWidth = halfTargetSize(w)
-    const reflectionHeight = halfTargetSize(h)
-    this.roadReflectionRT = new THREE.WebGLRenderTarget(
-      reflectionWidth,
-      reflectionHeight,
-      {
-        count: 2,
-        type: THREE.HalfFloatType,
-        minFilter: THREE.LinearFilter,
-        magFilter: THREE.LinearFilter,
-        depthBuffer: false,
-      },
-    )
-    this.roadReflectionRT.textures[1].format = THREE.RGFormat
-    this.roadReflectionHistory = [
-      this._hdrTarget(reflectionWidth, reflectionHeight),
-      this._hdrTarget(reflectionWidth, reflectionHeight),
-    ]
     this.hdrA = this._hdrTarget(w, h)
     this.hdrB = this._hdrTarget(w, h)
     this.history = [this._hdrTarget(w, h), this._hdrTarget(w, h)]
@@ -574,12 +534,6 @@ export class PostFX {
       samples: 8,
     })
 
-    this.smaaPass = new SMAAPass()
-    // The edge shader discards non-edges, which otherwise retain the previous frame.
-    this.smaaPass.clear = true
-    this.smaaPass.setSize(w, h)
-    this.smaaPass.enabled = true
-
     const mat = (
       fragmentShader: string,
       uniforms: Record<string, THREE.IUniform>,
@@ -594,34 +548,14 @@ export class PostFX {
         ...extra,
       })
 
-    const reflectionInputs = {
+    this.roadReflectionCompositeMat = mat(roadReflectionCompositeFrag, {
       tScene: { value: this.sceneRT.texture },
       tDepth: { value: this.depthTexture },
       tNormal: { value: this.normalTexture },
-      uClip: { value: new THREE.Vector2() },
-    }
-    this.roadReflectionMat = mat(
-      roadReflectionFrag,
-      {
-        ...reflectionInputs,
-        tVelocity: { value: this.velocityTexture },
-        uProjection: { value: new THREE.Matrix4() },
-        uInverseProjection: { value: new THREE.Matrix4() },
-      },
-      { glslVersion: THREE.GLSL3 },
-    )
-    this.roadReflectionTemporalMat = mat(roadReflectionTemporalFrag, {
-      ...reflectionInputs,
-      tCurrent: { value: this.roadReflectionRT.texture },
-      tHistory: { value: null },
-      tVelocity: { value: this.velocityTexture },
-      tHitMotion: { value: this.roadReflectionRT.textures[1] },
-      uJitterDelta: { value: new THREE.Vector2() },
-      uHistoryValid: { value: false },
-    })
-    this.roadReflectionCompositeMat = mat(roadReflectionCompositeFrag, {
-      ...reflectionInputs,
-      tReflection: { value: this.roadReflectionRT.texture },
+      tReflection: { value: this.roadMirror.target.texture },
+      uMirror: { value: this.roadMirror.projection },
+      uPlane: { value: this.roadMirror.viewPlane },
+      uInverseProjection: { value: this.camera.projectionMatrixInverse },
     })
 
     this.resolveMat = mat(
@@ -793,15 +727,6 @@ export class PostFX {
       uWetVisor: { value: false },
       uLensAirflow: { value: 0 },
     }
-    this.fxaaMat = mat(
-      FXAA_FRAG,
-      {
-        tDiffuse: { value: null },
-        resolution: { value: new THREE.Vector2(1 / w, 1 / h) },
-        ...lensUniforms,
-      },
-      { defines: { LIGHT_LENS_RAIN: '' } },
-    )
     this.finishMat = mat(FINISH_FRAG, {
       tDiffuse: { value: null },
       uTexel: { value: new THREE.Vector2(1 / w, 1 / h) },
@@ -847,28 +772,43 @@ export class PostFX {
     return this
   }
 
-  /** Coarse cost tier: 'ultra' | 'high' | 'medium' | 'low'. */
+  setAntiAliasing(mode: AntiAliasing): void {
+    this.aaMode = mode
+    const taa = mode === 'auto' ? this.tier.taa : mode === 'taa'
+    const smaa = mode === 'auto' ? this.tier.smaa : mode === 'smaa'
+    this.settings.taa.enabled = this._enabled.taa = taa
+    this.settings.smaa = this._enabled.smaa = smaa
+    if (!smaa) this.spatialAA.dispose()
+    const fxaa = mode === 'fxaa'
+    if (fxaa !== (this.finishMat.defines.USE_FXAA !== undefined)) {
+      if (fxaa) this.finishMat.defines.USE_FXAA = ''
+      else delete this.finishMat.defines.USE_FXAA
+      this.finishMat.needsUpdate = true
+    }
+    this.resetHistory()
+    this.applySettings()
+  }
+
   setQuality(name: string): this {
     const t = (QUALITY_TIERS as Record<string, QualityTierConfig | undefined>)[
       name
     ]
     if (!t) return this
+    this.roadMirror.scale =
+      name === 'low' ? 0.35 : name === 'ultra' ? 0.65 : 0.5
     this.settings.ao.enabled = t.aoSamples > 0
     this.settings.ao.samples = Math.max(4, t.aoSamples)
-    this.settings.taa.enabled = t.taa
-    this.settings.smaa = t.smaa
+    this.tier = t
     this.settings.motionBlur.enabled = t.motionBlur
     if (this.settings.dof.farField)
       this.settings.dof.farField.enabled = t.farDof !== false
     this.bloomLevels = Math.min(this.bloomRT.length, t.bloomLevels)
-    this.useFxaa = t.fxaa === true
-    this._enabled.dof = !this.useFxaa
-    this._enabled.taa = t.taa
-    this._enabled.smaa = t.smaa
+    this.reducedEffects = !!t.reducedEffects
+    this._enabled.dof = !this.reducedEffects
     this._enabled.motionBlur = t.motionBlur
     this._enabled.ao = t.aoSamples > 0
     this.contactOnly = name === 'ultra'
-    this.applySettings()
+    this.setAntiAliasing(this.aaMode)
     return this
   }
 
@@ -959,12 +899,12 @@ export class PostFX {
     this.resolveMat.uniforms.uClampScale.value = s.taa.clampScale
 
     const c = this.compositeMat.uniforms
-    const lensDistortion = this._enabled.preGrade && !this.useFxaa
+    const lensDistortion = this._enabled.preGrade && !this.reducedEffects
     c.uAberration.value = lensDistortion ? s.aberration : 0
     c.uDistortion.value = lensDistortion ? s.distortion : 0
-    c.uFlare.value = this._enabled.look && !this.useFxaa ? s.flare : 0
+    c.uFlare.value = this._enabled.look && !this.reducedEffects ? s.flare : 0
     c.uLutMix.value = this._enabled.look ? s.lutMix : 0
-    c.uRainSoftFocus.value = !this.useFxaa
+    c.uRainSoftFocus.value = !this.reducedEffects
     c.uHighlightRolloff.value = s.highlightRolloff
     c.uSlope.value.fromArray(s.cdl.slope)
     c.uOffset.value.fromArray(s.cdl.offset)
@@ -976,7 +916,6 @@ export class PostFX {
     f.uGrain.value = this._enabled.look ? s.grain : 0
     f.uAspect.value = w / h
 
-    this.smaaPass.enabled = s.smaa && this._enabled.smaa
     return this
   }
 
@@ -1069,7 +1008,6 @@ export class PostFX {
   /** Drop the temporal history (camera cuts, teleports, shot changes). */
   resetHistory(): void {
     this.historyValid = false
-    this.roadReflectionHistoryValid = false
   }
 
   setSize(width: number, height: number): void {
@@ -1087,7 +1025,7 @@ export class PostFX {
     this.aoPass.setGBuffer(this.depthTexture, this.normalTexture)
     for (const material of [
       this.resolveMat,
-      this.roadReflectionMat,
+      this.roadReflectionCompositeMat,
       this.cocMat,
       this.dofCompMat,
       this.motionMat,
@@ -1101,10 +1039,6 @@ export class PostFX {
       THREE.UnsignedIntType,
     )
     this.compositeMat.uniforms.tDepth.value = this.sceneRT.depthTexture
-    this.roadReflectionRT.setSize(halfTargetSize(w), halfTargetSize(h))
-    for (const target of this.roadReflectionHistory)
-      target.setSize(halfTargetSize(w), halfTargetSize(h))
-    this.roadReflectionHistoryValid = false
     this.hdrA.setSize(w, h)
     this.hdrB.setSize(w, h)
     this.history[0].setSize(w, h)
@@ -1122,7 +1056,7 @@ export class PostFX {
     this.ldrA.setSize(w, h)
     this.ldrB.setSize(w, h)
     this.aoPass.setSize(halfTargetSize(w), halfTargetSize(h))
-    this.smaaPass.setSize(w, h)
+    this.spatialAA.setSize(w, h)
 
     const texel = new THREE.Vector2(1 / w, 1 / h)
     this.resolveMat.uniforms.uTexel.value.copy(texel)
@@ -1135,7 +1069,6 @@ export class PostFX {
     this.motionMat.uniforms.uTexel.value.copy(texel)
     this.bloomPreMat.uniforms.uTexel.value.copy(texel)
     this.finishMat.uniforms.uTexel.value.copy(texel)
-    this.fxaaMat.uniforms.resolution.value.copy(texel)
     this.historyValid = false
     this.applySettings()
   }
@@ -1167,7 +1100,12 @@ export class PostFX {
               },
             }),
         uCurrViewProj: this._sharedGB.uCurrViewProj,
-        ...(road ? { uWetRoad: this.wetRoadMask } : {}),
+        ...(road
+          ? {
+              uWetRoad: this.wetRoadMask,
+              uRainTime: source.userData.rainUniforms.uRainTime,
+            }
+          : {}),
         uPrevViewProj: this._sharedGB.uPrevViewProj,
         ...(masked
           ? {
@@ -1220,6 +1158,7 @@ export class PostFX {
       if (
         !src ||
         Array.isArray(src) ||
+        !src.visible ||
         src.transparent === true ||
         // Markings sit on the same plane as the asphalt. In rain the puddle
         // mask should continue under the paint instead of ending at its edge.
@@ -1328,7 +1267,7 @@ export class PostFX {
     )
 
     if (taaOn) {
-      const j = JITTER[this.frameIndex % JITTER.length]
+      const j = taaJitter[this.frameIndex % taaJitter.length]
       const amount = s.taa.jitter
       cam.projectionMatrix.elements[8] += (j[0] * 2 * amount) / w
       cam.projectionMatrix.elements[9] += (j[1] * 2 * amount) / h
@@ -1356,6 +1295,7 @@ export class PostFX {
 
     // Both scene passes use the same transforms. Three otherwise walks the
     // full hierarchy again even for objects with frozen world matrices.
+    let mirrorReady = false
     const autoUpdateWorld = this.scene.matrixWorldAutoUpdate
     if (autoUpdateWorld) this.scene.updateMatrixWorld()
     this.scene.matrixWorldAutoUpdate = false
@@ -1387,6 +1327,17 @@ export class PostFX {
       } else {
         r.render(this.scene, cam)
       }
+      if (this.rainGrade) {
+        profile?.stage('Wet-road reflections')
+        mirrorReady = this.roadMirror.render(
+          r,
+          this.scene,
+          cam,
+          this._unjitteredProj,
+          w,
+          h,
+        )
+      }
     } finally {
       this.scene.matrixWorldAutoUpdate = autoUpdateWorld
     }
@@ -1406,37 +1357,9 @@ export class PostFX {
 
     // --- 4. resolve (AO modulation + TAA) ----------------------------------
     let src = this.sceneRT
-    if (this.rainGrade) {
-      profile?.stage('Wet-road reflections')
-      const u = this.roadReflectionMat.uniforms
-      u.uClip.value.set(cam.near, cam.far)
-      u.uProjection.value.copy(cam.projectionMatrix)
-      u.uInverseProjection.value.copy(cam.projectionMatrixInverse)
-      this._blit(this.roadReflectionMat, this.roadReflectionRT)
-
-      const matrix = cam.projectionMatrix.elements
-      const jitterX = (matrix[8] - this._unjitteredProj.elements[8]) * 0.5
-      const jitterY = (matrix[9] - this._unjitteredProj.elements[9]) * 0.5
-      const read = this.roadReflectionHistoryIndex
-      const write = this.roadReflectionHistory[read ^ 1]
-      const temporal = this.roadReflectionTemporalMat.uniforms
-      temporal.uHistoryValid.value = this.roadReflectionHistoryValid
-      temporal.tHistory.value = this.roadReflectionHistoryValid
-        ? this.roadReflectionHistory[read].texture
-        : this.roadReflectionRT.texture
-      temporal.uJitterDelta.value.set(
-        jitterX - this.previousReflectionJitter.x,
-        jitterY - this.previousReflectionJitter.y,
-      )
-      this._blit(this.roadReflectionTemporalMat, write)
-      this.previousReflectionJitter.set(jitterX, jitterY)
-      this.roadReflectionHistoryIndex ^= 1
-      this.roadReflectionHistoryValid = true
-      this.roadReflectionCompositeMat.uniforms.tReflection.value = write.texture
+    if (mirrorReady) {
       this._blit(this.roadReflectionCompositeMat, this.hdrA)
       src = this.hdrA
-    } else {
-      this.roadReflectionHistoryValid = false
     }
     if (resolveOn) {
       profile?.stage('Resolve (TAA & contact AO)')
@@ -1529,36 +1452,23 @@ export class PostFX {
 
     // --- 9/10. SMAA + finish ------------------------------------------------
     let ldr = this.ldrA
-    if (this.smaaPass.enabled) {
+    if (s.smaa && this._enabled.smaa) {
       profile?.stage('SMAA')
-      this.smaaPass.renderToScreen = false
-      const smaaRender = this.smaaPass.render as unknown as (
-        this: SMAAPass,
-        renderer: THREE.WebGLRenderer,
-        writeBuffer: THREE.WebGLRenderTarget,
-        readBuffer: THREE.WebGLRenderTarget,
-      ) => void
-      smaaRender.call(this.smaaPass, r, this.ldrB, this.ldrA)
+      this.spatialAA.renderSMAA(r, this.ldrA, this.ldrB)
       ldr = this.ldrB
     }
     this.finishMat.uniforms.uTime.value = this.time
-    if (this.useFxaa && !taaOn) {
-      profile?.stage('FXAA')
-      this.fxaaMat.uniforms.tDiffuse.value = ldr.texture
-      this._blit(this.fxaaMat, prevTarget)
-    } else {
-      profile?.stage('Finish')
-      this.finishMat.uniforms.tDiffuse.value = ldr.texture
-      this.finishMat.uniforms.uVignette.value = this._enabled.look
-        ? s.vignette * (this.rainGrade ? 0.45 : 1)
-        : 0
-      this.finishMat.uniforms.uGrainScale.value = THREE.MathUtils.clamp(
-        0.85 / Math.max(r.toneMappingExposure * s.exposureTrim, 0.05),
-        0.5,
-        2.0,
-      )
-      this._blit(this.finishMat, prevTarget ?? null)
-    }
+    profile?.stage(this.aaMode === 'fxaa' ? 'FXAA' : 'Finish')
+    this.finishMat.uniforms.tDiffuse.value = ldr.texture
+    this.finishMat.uniforms.uVignette.value = this._enabled.look
+      ? s.vignette * (this.rainGrade ? 0.45 : 1)
+      : 0
+    this.finishMat.uniforms.uGrainScale.value = THREE.MathUtils.clamp(
+      0.85 / Math.max(r.toneMappingExposure * s.exposureTrim, 0.05),
+      0.5,
+      2.0,
+    )
+    this._blit(this.finishMat, prevTarget ?? null)
 
     // --- restore ------------------------------------------------------------
     if (taaOn) {
@@ -1594,9 +1504,6 @@ export class PostFX {
     this.bloomUpMat.dispose()
     this.compositeMat.dispose()
     this.finishMat.dispose()
-    this.fxaaMat.dispose()
-    this.roadReflectionMat.dispose()
-    this.roadReflectionTemporalMat.dispose()
     this.roadReflectionCompositeMat.dispose()
 
     for (const m of this._gbMaterials.values()) m.dispose()
@@ -1604,8 +1511,7 @@ export class PostFX {
     const targets: THREE.WebGLRenderTarget[] = [
       this.gbuffer,
       this.sceneRT,
-      this.roadReflectionRT,
-      ...this.roadReflectionHistory,
+      this.roadMirror.target,
       this.hdrA,
       this.hdrB,
       ...this.history,
@@ -1620,7 +1526,7 @@ export class PostFX {
     ]
     for (const t of targets) t.dispose()
     this.aoPass.dispose()
-    this.smaaPass.dispose()
+    this.spatialAA.dispose()
     this.lut.dispose()
     this.dirt.dispose()
   }

@@ -25,7 +25,7 @@ export function treeLevels(name: string) {
   const [part, kind] = name.split('-')
   const model = treeModel(kind as TreeInstance['species'])
   const key = part === 'Canopy' ? 'leaves' : 'branches'
-  return [model.close[key], model.near[key], model.far[key]]
+  return [model.texturedClose[key], model.near[key], model.far[key]]
 }
 
 export function treeFoliage(leafKind: BroadleafSpecies) {
@@ -33,19 +33,6 @@ export function treeFoliage(leafKind: BroadleafSpecies) {
     aerialPerspective(broadleafLeafMaterial(leafKind), {
       key: 'tree-leaves',
     }),
-  )
-}
-
-export function solidTreeFoliage() {
-  return assets.material('env/broadleaf/solid-foliage', () =>
-    aerialPerspective(
-      new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        side: THREE.DoubleSide,
-        roughness: 0.94,
-      }),
-      { key: 'solid-tree-leaves' },
-    ),
   )
 }
 

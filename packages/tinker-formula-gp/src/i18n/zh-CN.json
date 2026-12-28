@@ -81,6 +81,8 @@
   "bestLap": "最佳圈速",
   "penalty": "罚时",
   "trackLimits": "赛道限制",
+  "antiAliasing": "抗锯齿",
+  "aaAuto": "跟随画质",
   "quality": "画质",
   "qualityLow": "低",
   "qualityMedium": "中",

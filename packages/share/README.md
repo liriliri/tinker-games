@@ -53,6 +53,21 @@ Run `npm run format:glsl` or `npm run check:glsl` from the repository root.
 `tinker-share/shaders/catalog` searches the metadata and loads entries on
 demand. Games import the individual file to keep its exact uniform types.
 
+### Anti-aliasing
+
+Import `SpatialAA` and `taaJitter` from `tinker-share/lib/antiAliasing`.
+Import `fxaaGLSL` and `taaGLSL` from `tinker-share/shaders/postprocessing/antiAliasing`.
+
+- Embed `fxaaGLSL` in a final colour pass and call
+  `ApplyFXAA(texture, inverseSize, uv)` before grain and dithering.
+- Call `SpatialAA.renderSMAA(renderer, input, output)` on an instance with
+  separate colour targets. Call `setSize` on resize and `dispose` on teardown.
+- Use `taaJitter` for subpixel projection offsets. Embed `taaGLSL` after
+  `rawDepth` and `luma`, supplying `tCurrent`, `uTexel` and the uniforms
+  declared in the chunk. Call `resolveTAA(uv, colour, rawDepth(uv), 1.0)`
+  with unjittered UV motion vectors. Set `uBlend` to zero on camera cuts,
+  resize and the first frame, then ping-pong the history targets.
+
 ## Textures
 
 Import from `tinker-share/textures/<category>/<file>`. Register lightweight

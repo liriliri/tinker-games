@@ -1,7 +1,7 @@
 /** AI drivers, racecraft and the opponent field: `buildRacingLine` and `buildSpeedProfile` precompute a driveable line and quasi-steady speed profile, then `AIDriver` drives the same `Vehicle` as the player with nothing scripted. Steering is pure pursuit, braking scans the profile predictively, and overtakes, defence, mistakes and starts all come from real lateral objectives and per-driver personas. */
 
 import * as THREE from 'three'
-import { clamp, lerp } from 'tinker-share/lib/math'
+import { clamp, lerp, smoothLoop } from 'tinker-share/lib/math'
 import type {
   CarModel,
   DetailLevel,
@@ -16,7 +16,6 @@ import {
   type TrackOffset,
 } from './vehicle'
 import { wrapDelta } from '../rules'
-import { smoothLoop } from 'tinker-share/lib/smoothLoop'
 
 import { HULL, circleHit, type BarrierContacts } from './contact'
 

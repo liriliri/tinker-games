@@ -8,6 +8,10 @@ varying vec4 vCurrClip;
 varying vec4 vPrevClip;
 varying vec2 vMaskUv;
 
+#ifdef REFLECTIVE_ROAD
+varying vec3 vRoadWorld;
+#endif
+
 void main() {
   vec4 objectPos = vec4(position, 1.0);
   vec3 objectNormal = normal;
@@ -27,6 +31,9 @@ void main() {
   vCurrClip = uCurrViewProj * world;
   vPrevClip = uPrevViewProj * prevWorld;
   vMaskUv = uv;
+  #ifdef REFLECTIVE_ROAD
+  vRoadWorld = world.xyz;
+  #endif
 
   gl_Position = projectionMatrix * viewMatrix * world;
 }

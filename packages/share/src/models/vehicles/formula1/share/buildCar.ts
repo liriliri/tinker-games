@@ -145,8 +145,8 @@ function buildChassisGeometry(
     if (cockpit.carbon) add('carbonMatte', cockpit.carbon)
     if (!D.low) add('glass', buildMirrorGlass())
 
-    // Keep the three rain lights in one draw call. At distance each
-    // array becomes a solid lens so individual LEDs don't shimmer.
+    // Keep the three rain lights in one draw call. Only the low-detail
+    // model uses solid lenses to avoid distant LED shimmer.
     function rainLight(
       x: number,
       y: number,
@@ -159,7 +159,7 @@ function buildChassisGeometry(
       const h = rows * pitch
       const bezel = new THREE.BoxGeometry(w + 0.012, h + 0.012, 0.03)
       add('darkMetal', bezel.translate(x, y, z - 0.015))
-      if (!D.extras) {
+      if (D.low) {
         add(
           'rainLight',
           new THREE.PlaneGeometry(w, h).translate(x, y, z + 0.002),

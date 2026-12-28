@@ -9,7 +9,14 @@ varying vec2 vUv;
 
 /*__LENS_RAIN_GLSL__*/
 
+#ifdef USE_FXAA
+/*__FXAA_GLSL__*/
+#endif
+
 void main() {
+  #ifdef USE_FXAA
+  vec3 col = ApplyFXAA(tDiffuse, uTexel, vUv).rgb;
+  #else
   vec3 e = texture(tDiffuse, vUv).rgb;
   vec3 col = e;
 
@@ -26,6 +33,7 @@ void main() {
     col = clamp((e + (n + s + w + ea) * wgt) / (1.0 + 4.0 * wgt), 0.0, 1.0);
   }
 
+  #endif
   col = applyLensRain(col);
 
   // Vignette: cos^4 falloff, aspect-correct so it is not an oval on 16:9.

@@ -2,6 +2,7 @@ uniform float uTime;
 attribute vec4 aOrigin;
 attribute vec4 aDrift;
 attribute vec4 aShape;
+attribute vec3 aContact;
 varying vec2 vLocalUV;
 varying vec2 vNoiseUV;
 varying vec3 vCloud;
@@ -15,10 +16,27 @@ void main() {
   }
   float a = clamp(elapsed / max(aDrift.w, 0.001), 0.0, 1.0);
   float seed = aShape.w;
+  float pool = roadPuddleCoverage(aContact.xy);
+  if (aContact.z > 0.5) {
+    // Ballistic sheet breaking up into drops, elongated along projected velocity.
+    vec3 jet = aOrigin.xyz + elapsed * aDrift.xyz;
+    jet.y -= 5.8 * elapsed * elapsed;
+    vec4 eye = modelViewMatrix * vec4(jet, 1.0);
+    vec2 flow = (mat3(modelViewMatrix) * (aDrift.xyz - vec3(0.0, 11.6 * elapsed, 0.0))).xy;
+    vec2 dir = flow / max(length(flow), 0.001);
+    vec2 across = vec2(dir.y, -dir.x);
+    float stretch = 1.4 + min(4.0, length(flow) * 0.16) * (1.0 - a);
+    eye.xy += (across * position.x + dir * position.y * stretch) * aShape.x * (1.0 + pool);
+    vLocalUV = position.xy;
+    vNoiseUV = vec2(0.0);
+    vCloud = vec3(aShape.z * (0.12 + pool) * (1.0 - a) * smoothstep(1.5, 4.0, -eye.z), seed, -1.0);
+    gl_Position = projectionMatrix * eye;
+    return;
+  }
   float advect = elapsed / (1.0 + elapsed * 2.4);
   vec3 center = aOrigin.xyz + aDrift.xyz * advect;
   center.y -= elapsed * elapsed * 0.55;
-  float spread = elapsed * (1.25 + 0.9 * advect);
+  float spread = (0.87 + 0.52 * pool) * elapsed * (1.25 + 0.9 * advect);
   vec2 radii = aShape.xy + vec2(spread, spread * 0.62);
 
   vec4 mv = modelViewMatrix * vec4(center, 1.0);
@@ -32,7 +50,7 @@ void main() {
   float nearFade = smoothstep(0.6, 2.2 + radii.x * 0.5, z);
   float farFade = 1.0 - smoothstep(75.0, 185.0, z);
   float alpha =
-    aShape.z *
+    aShape.z * (0.86 + 1.25 * pool) *
     nearFade *
     farFade *
     pow(max(0.0, 1.0 - a), 1.55) /

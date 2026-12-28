@@ -16,6 +16,9 @@ vWear = aWear;
 vWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
 `
 export const ASPHALT_FRAG_MAIN = `
+uniform float uRunoffEdge;
+uniform sampler2D uRunoffMap;
+uniform sampler2D uRunoffNormal;
 uniform sampler2D uDetail;
 uniform sampler2D uNoiseLattice;
 uniform float uNoiseLatticeTexel;
@@ -31,7 +34,7 @@ vec3 apexNrmTexel = vec3( 0.5, 0.5, 1.0 );
 float apexRough = 1.0;
 float apexAO = 1.0;
 float apexPuddle = 0.0;
-float apexSplash = 0.0;
+vec3 apexRain = vec3(0.0);
 
 float apexHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 vec2 apexHash2( vec2 p ) {
@@ -49,27 +52,6 @@ ${roadPuddles}
 float apexFbm( vec2 p ) {
   return apexNoise( p ) * 0.55 + apexNoise( p * 2.17 + 4.7 ) * 0.28
        + apexNoise( p * 4.73 + 11.3 ) * 0.17;
-}
-
-// One strike per world-space cell. Keep the expanding front inside the cell
-// so each pixel only needs to evaluate one drop, even outside puddles.
-vec2 apexRainRipples( vec2 p, float t, float strength ) {
-  vec2 cell = floor( p );
-  vec2 seed = apexHash2( cell );
-  float cycle = t * ( 0.95 + seed.x * 0.85 ) + seed.y;
-  float age = fract( cycle ) * 2.0;
-  if ( age >= 1.0 ) return vec2( 0.0 );
-
-  vec2 center = 0.24 + 0.52 * apexHash2( cell + floor( cycle ) * 19.7 + 7.1 );
-  vec2 d = fract( p ) - center;
-  float r = length( d );
-  float w = ( r - 0.18 * age ) * 34.0;
-  float fade = 1.0 - age;
-  float crest = exp( -w * w ) * fade * fade;
-  float impact = ( 1.0 - smoothstep( 0.0, 0.075, r ) )
-               * ( 1.0 - smoothstep( 0.0, 0.23, age ) );
-  apexSplash = strength * ( 0.42 * impact + 0.16 * crest );
-  return d / max( r, 0.001 ) * ( -w * crest * strength );
 }
 
 // Hex stochastic tiling: three triangular-lattice taps of one tile, each
@@ -369,23 +351,34 @@ if ( uWetness > 0.001 ) {
   // A shallow film darkens aggregate; pooled water mutes its normal relief.
   sampledDiffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.65, 0.69, 0.73 ), dampness );
   float dampRough = clamp( 0.41 + ( apexRough - 0.45 ) * 0.50, 0.32, 0.68 );
-  float puddleRough = 0.18 + footprintRoughness * 0.72;
+  float puddleRough = 0.245 + footprintRoughness * 0.6;
   apexRough = mix( mix( apexRough, dampRough, dampness ), puddleRough, apexPuddle );
-  apexNrmTexel.xy = mix( apexNrmTexel.xy, vec2( 0.5 ), dampness * 0.12 + apexPuddle * 0.48 );
+  apexNrmTexel.xy = mix( apexNrmTexel.xy, vec2( 0.5 ), mix(dampness * 0.18, 0.94, apexPuddle) );
 
   float camDist = length( vWorld - cameraPosition );
   float detailFade = 1.0 - smoothstep( 14.0, 46.0, camDist );
-  float rippleAmt = ( 1.0 - smoothstep( 6.0, 24.0, camDist ) )
-                  * mix( dampness * 0.35, 1.0, apexPuddle );
-  if ( rippleAmt > 0.01 ) {
-    vec2 rip = apexRainRipples( vWorld.xz * 1.65, uRainTime, rippleAmt ) * 0.06;
-    apexNrmTexel.xy = clamp( apexNrmTexel.xy + rip, 0.0, 1.0 );
-  }
+  apexRain = roadRain(vWorld.xz, uRainTime, camDist) * mix(dampness * 0.22, 1.0, apexPuddle);
   // Distant unresolved rain dimples gently broaden the specular lobe.
   apexRough = clamp( apexRough + ( 1.0 - detailFade ) * 0.07 * dampness, 0.11, 1.0 );
 }
 
 sampledDiffuseColor.rgb *= uTint;
+// Both meshes use the same 4 m UVs. Continue the runoff aggregate onto
+// the road edge, varying the reach without drawing a separate seam.
+float inset = uRunoffEdge - abs(latM);
+vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
+float shoulderBlend = 0.0;
+if (inset < 0.22) {
+  vec3 aggregate = textureGrad(uRunoffMap, vMapUv, dx, dy).rgb;
+  vec3 relief = textureGrad(uRunoffNormal, vMapUv, dx, dy).xyz;
+  float reach = 0.09 + 0.13 * apexNoise(vec2(latM, sM) * 6.0);
+  float blend = 1.0 - smoothstep(0.0, reach, inset);
+  blend = clamp(blend + (relief.x - 0.5) * 3.0 * blend * (1.0 - blend), 0.0, 1.0);
+  sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, aggregate, blend);
+  apexNrmTexel = mix(apexNrmTexel, relief, blend);
+  shoulderBlend = blend;
+  apexRough = mix(apexRough, 1.0, blend);
+}
 diffuseColor *= sampledDiffuseColor;
 `
 export const ASPHALT_FRAG_ROUGH = `
@@ -395,6 +388,8 @@ export const ASPHALT_FRAG_NORMAL = `
 vec3 mapN = apexNrmTexel * 2.0 - 1.0;
 mapN.xy *= normalScale;
 normal = normalize( tbn * mapN );
+if (uWetness > 0.001)
+  normal = normalize(normal + mat3(viewMatrix) * vec3(apexRain.x, 0.0, apexRain.y));
 `
 export const ASPHALT_FRAG_AO = `
 float ambientOcclusion = mix( ( apexAO - 1.0 ) * aoMapIntensity + 1.0, 1.0, apexPuddle * 0.35 );
@@ -413,11 +408,13 @@ vec3 roadSpecular = reflectedLight.directSpecular + reflectedLight.indirectSpecu
 float specLimit = 0.5 * max( dot( roadDiffuse, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.001 );
 float specPeak = max( roadSpecular.r, max( roadSpecular.g, roadSpecular.b ) );
 float specScale = mix( 1.0, specLimit / ( specLimit + specPeak ), slopeFade );
+specScale = mix(specScale, 1.0, apexPuddle * 0.8);
+specScale = mix(specScale, 0.14, shoulderBlend);
 reflectedLight.directSpecular *= specScale;
 reflectedLight.indirectSpecular *= specScale;
 `
 
 export const ASPHALT_FRAG_SPLASH = `
-outgoingLight += vec3( 0.78, 0.9, 1.0 ) * apexSplash;
+outgoingLight += vec3( 0.78, 0.9, 1.0 ) * apexRain.z;
 #include <opaque_fragment>
 `

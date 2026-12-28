@@ -1,4 +1,7 @@
-import { FXAAShader } from 'three/addons/shaders/FXAAShader.js'
+import {
+  fxaaGLSL,
+  taaGLSL,
+} from 'tinker-share/shaders/postprocessing/antiAliasing'
 /** Post stack shader sources and the shared GLSL chunks they build on. */
 import { composeShader } from 'tinker-share/shaders/composeShader'
 import {
@@ -27,6 +30,8 @@ import lensRainGLSL from './lensRain.glsl?raw'
 import cocGLSL from './coc.glsl?raw'
 
 const chunks = {
+  FXAA_GLSL: fxaaGLSL,
+  TAA_GLSL: taaGLSL,
   DEPTH_GLSL: depthGLSL,
   ACES_GLSL: acesGLSL,
   LUMA_GLSL: lumaGLSL,
@@ -50,13 +55,3 @@ export const BLOOM_DOWN_FRAG = bloomDownFrag
 export const BLOOM_UP_FRAG = bloomUpFrag
 export const COMPOSITE_FRAG = composeShader(compositeFrag, chunks)
 export const FINISH_FRAG = composeShader(finishFrag, chunks)
-
-export const FXAA_FRAG = composeShader(
-  FXAAShader.fragmentShader
-    .replace('void main()', '/*__LENS_RAIN_GLSL__*/\nvoid main()')
-    .replace(
-      'gl_FragColor = ApplyFXAA( tDiffuse, resolution.xy, vUv );',
-      'vec4 color = ApplyFXAA( tDiffuse, resolution.xy, vUv );\n gl_FragColor = vec4(applyLensRain(color.rgb), color.a);',
-    ),
-  chunks,
-)

@@ -1,8 +1,11 @@
 import * as THREE from 'three'
+import type { Sample } from '../circuit/types'
+import { BORDER, GRID, ShadowAtlas } from './shadowAtlas'
 import { SceneryOcclusion } from './sceneryOcclusion'
 
 /** A light-space depth cache rendered from the static circuit and scenery meshes. */
 export class StaticShadows {
+  private readonly atlas: ShadowAtlas
   private readonly sceneryOcclusion: SceneryOcclusion
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.OrthographicCamera()
@@ -30,10 +33,12 @@ export class StaticShadows {
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
     roots: readonly THREE.Object3D[],
+    samples: readonly Sample[],
     private readonly drySpectators: THREE.Object3D,
     private readonly debug: boolean,
     highPrecision = false,
   ) {
+    this.atlas = new ShadowAtlas(samples)
     this.sceneryOcclusion = new SceneryOcclusion(
       renderer,
       roots,
@@ -85,7 +90,7 @@ export class StaticShadows {
 
   private mapSize(highPrecision: boolean) {
     return Math.min(
-      highPrecision ? 6144 : 4096,
+      highPrecision ? 6144 : 5120,
       this.renderer.capabilities.maxTextureSize,
     )
   }
@@ -177,7 +182,7 @@ export class StaticShadows {
         gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE
       ) {
         renderer.setRenderTarget(previous)
-        const fallback = this.mapSize(false)
+        const fallback = 4096
         target.setSize(fallback, fallback)
         renderer.setRenderTarget(target)
       }
@@ -187,15 +192,21 @@ export class StaticShadows {
         this.bakedDry = undefined
         return
       }
-      const worldBias = target.width > 4096 ? 0.075 : 0.12
-      this.bias.value = worldBias / (camera.far - camera.near)
       renderer.autoClear = false
       renderer.clear(false, true, false)
-      renderer.render(this.scene, camera)
+      const pitch = this.atlas.bake(
+        renderer,
+        this.scene,
+        camera,
+        target,
+        this.projection.value,
+      )
+      this.bias.value =
+        Math.max(0.012, pitch * 0.28) / (camera.far - camera.near)
       this.direction.copy(direction)
       this.bakedDry = dry
       console.info(
-        `[formula] static shadows: ${this.casters.size} meshes, ${target.width}×${target.height}, ${((camera.right - camera.left) / target.width).toFixed(2)} m/texel across`,
+        `[formula] static shadows: ${this.casters.size} meshes, ${target.width}×${target.height}, ${pitch.toFixed(2)} m/texel near track`,
       )
     } finally {
       renderer.setRenderTarget(previous)
@@ -246,11 +257,14 @@ export class StaticShadows {
     const originalKey = material.customProgramCacheKey
     const cacheKey = originalKey.call(material)
     const depth = { value: this.target.depthTexture }
-    const { projection, strength, bias, debug, sceneryOcclusion } = this
+    const { projection, strength, bias, debug, sceneryOcclusion, atlas } = this
     const useSceneryOcclusion = sceneryOcclusion.appliesTo(sceneryMaterial)
     material.onBeforeCompile = function (shader, renderer) {
       compile.call(this, shader, renderer)
       if (useSceneryOcclusion) sceneryOcclusion.apply(shader, sceneryMaterial)
+      shader.uniforms.uStaticLargeRow = atlas.largeRow
+      shader.uniforms.uStaticShadowPages = { value: atlas.pages }
+      shader.uniforms.uStaticShadowLayout = { value: atlas.layout }
       shader.uniforms.uStaticShadowDepth = depth
       shader.uniforms.uStaticShadowProjection = projection
       shader.uniforms.uStaticShadowStrength = strength
@@ -268,6 +282,9 @@ export class StaticShadows {
       shader.fragmentShader =
         `
         uniform highp sampler2DShadow uStaticShadowDepth;
+        uniform highp uvec4 uStaticShadowPages[${atlas.pages.length / 4}];
+        uniform vec4 uStaticShadowLayout;
+        uniform float uStaticLargeRow;
         uniform float uStaticShadowStrength;
         uniform float uStaticShadowBias;
         varying vec3 vStaticShadow;
@@ -284,8 +301,42 @@ export class StaticShadows {
           if (uStaticShadowStrength > 0.0 && receiveShadow &&
               all(greaterThan(vStaticShadow, vec3(0.0))) &&
               all(lessThan(vStaticShadow, vec3(1.0)))) {
-            float lit = texture(uStaticShadowDepth,
-              vec3(vStaticShadow.xy, vStaticShadow.z - uStaticShadowBias));
+            vec2 size = vec2(textureSize(uStaticShadowDepth, 0));
+            vec2 grid = vStaticShadow.xy * uStaticShadowLayout.xy;
+            int cell = int(grid.y) * ${GRID} + int(grid.x);
+            uint word = uStaticShadowPages[cell >> 4][(cell >> 2) & 3];
+            uint page = (word >> uint((cell & 3) * 8)) & 255u;
+            vec2 origin = vec2(page & 15u, page >> 4u) * uStaticShadowLayout.z;
+            bool detail = page != 0u;
+            bool largePage = float(page >> 4u) >= uStaticLargeRow;
+            float border = ${BORDER.toFixed(1)};
+            float inner = uStaticShadowLayout.z * (largePage ? 2.0 : 1.0) - 2.0 * border;
+            vec2 pixel = (detail ? origin + border + fract(grid) * inner
+                                 : clamp(vStaticShadow.xy * uStaticShadowLayout.w, vec2(border), vec2(uStaticShadowLayout.w - border))) - 0.5;
+            vec2 f = fract(pixel);
+            vec2 center = floor(pixel) + 0.5;
+            // Separable 5x5 PCF with weights [1, 3, 4, 3, 1]. Pair adjacent
+            // comparisons using hardware interpolation, including subtexel motion.
+            vec2 w0 = 4.0 - 3.0 * f;
+            vec2 w2 = 1.0 + 3.0 * f;
+            vec2 lo = (center - 2.0 + (3.0 - 2.0 * f) / w0) / size;
+            vec2 mid = (center + (3.0 + f) / 7.0) / size;
+            vec2 hi = (center + 2.0 + f / w2) / size;
+            float z = vStaticShadow.z - uStaticShadowBias * (detail ? (largePage ? 0.5 : 1.0) : 4.0);
+            vec3 wx = vec3(w0.x, 7.0, w2.x) / 12.0;
+            vec3 wy = vec3(w0.y, 7.0, w2.y) / 12.0;
+            vec3 rows = vec3(
+              dot(wx, vec3(texture(uStaticShadowDepth, vec3(lo, z)),
+                           texture(uStaticShadowDepth, vec3(mid.x, lo.y, z)),
+                           texture(uStaticShadowDepth, vec3(hi.x, lo.y, z)))),
+              dot(wx, vec3(texture(uStaticShadowDepth, vec3(lo.x, mid.y, z)),
+                           texture(uStaticShadowDepth, vec3(mid, z)),
+                           texture(uStaticShadowDepth, vec3(hi.x, mid.y, z)))),
+              dot(wx, vec3(texture(uStaticShadowDepth, vec3(lo.x, hi.y, z)),
+                           texture(uStaticShadowDepth, vec3(mid.x, hi.y, z)),
+                           texture(uStaticShadowDepth, vec3(hi, z))))
+            );
+            float lit = dot(rows, wy);
             staticVisibility -= (1.0 - lit) * uStaticShadowStrength;
           }
         #endif

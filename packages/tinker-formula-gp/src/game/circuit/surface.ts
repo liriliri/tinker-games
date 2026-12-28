@@ -3,7 +3,6 @@
  */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
-import shoulderJoinGLSL from '../rendering/shaders/track/shoulderJoin.glsl?raw'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { surfaceOptions, trackAsphalt } from '../rendering/textures/surfaceOptions'
 import { paintedLine } from 'tinker-share/textures/road/paintedLine'
@@ -63,6 +62,9 @@ export const circuitSurfacePart = {
       const maps = tiledMaps('track/asphaltMaps', () =>
         asphalt.create(trackAsphalt.race),
       )
+      const runoff = tiledMaps('env/runoffMaps', () =>
+        asphalt.create(trackAsphalt.runoff),
+      )
       const detail = assets.texture('track/detail', asphaltDetail.create)
       const noise = assets.texture('track/noiseLattice', asphaltNoiseLattice)
 
@@ -83,11 +85,13 @@ export const circuitSurfacePart = {
       mat.userData.rainUniforms = rainUniforms
 
       mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uRunoffEdge = { value: this.halfWidth + VERGE + 0.5 }
+        shader.uniforms.uRunoffMap = { value: runoff.map }
+        shader.uniforms.uRunoffNormal = { value: runoff.normalMap }
         shader.uniforms.uDetail = { value: detail }
         shader.uniforms.uNoiseLattice = { value: noise }
         shader.uniforms.uNoiseLatticeTexel = { value: 1 / noise.image.width }
         shader.uniforms.uDetailScale = { value: 1 / DETAIL_WORLD_SIZE }
-        shader.uniforms.uShoulderEdge = { value: this.halfWidth + 1.15 }
         shader.uniforms.uWetness = rainUniforms.uWetness
         shader.uniforms.uRainTime = rainUniforms.uRainTime
         // Hue drift lives in the macro `age` block, so keep this tint a nudge or it fights it.
@@ -109,29 +113,11 @@ export const circuitSurfacePart = {
 
         shader.fragmentShader = shader.fragmentShader
           .replace('void main() {', ASPHALT_FRAG_MAIN)
-          .replace(
-            '#include <common>',
-            `#include <common>
-uniform float uShoulderEdge;
-${shoulderJoinGLSL}`,
-          )
-          .replace(
-            '#include <color_fragment>',
-            `#include <color_fragment>
-            vec4 join = shoulderJoin(vec2(latM, sM), max(0.0, uShoulderEdge - abs(latM)));
-            diffuseColor.rgb = mix(diffuseColor.rgb, join.rgb, join.a);`,
-          )
           // Two rotated, differently scaled samples of the asphalt tile,
           // cross-faded by world-space noise to break the 4 m chequerboard periodicity.
           .replace('#include <map_fragment>', ASPHALT_FRAG_MAP)
-          .replace(
-            '#include <roughnessmap_fragment>',
-            ASPHALT_FRAG_ROUGH + '\nroughnessFactor = mix(roughnessFactor, 0.94, join.a);',
-          )
-          .replace(
-            '#include <normal_fragment_maps>',
-            ASPHALT_FRAG_NORMAL + '\nnormal = normalize(mix(normal, nonPerturbedNormal, join.a * 0.45));',
-          )
+          .replace('#include <roughnessmap_fragment>', ASPHALT_FRAG_ROUGH)
+          .replace('#include <normal_fragment_maps>', ASPHALT_FRAG_NORMAL)
           // `aoMap` shares the ORM texture but three samples it in its own chunk
           // with plain `texture2D` — no LOD bias or stochastic tiling — so its
           // 0.66-contrast voids at the 13 mm chip pitch beat into a diamond
@@ -244,8 +230,7 @@ ${shoulderJoinGLSL}`,
     return mesh
   },
   /**
-   * Every flat painted marking except the grid — both edge lines, the pit-entry
-   * taper and the blue pit-exit line — merged into one mesh.
+   * Track edge lines. The pit lane owns its taper markings.
    */
 
   _buildLines(this: Circuit): THREE.Mesh {
@@ -298,9 +283,6 @@ ${shoulderJoinGLSL}`,
       buf.base += rowsUsed.length * 2
     }
 
-    const WHITE = [1, 1, 1]
-    const BLUE = [0.2, 0.36, 0.86]
-
     // Continuous edge lines with the outer edge exactly on the track limit;
     // ink fades where the racing line runs near it, as cars scrub paint back to tarmac.
     for (const side of [-1, 1]) {
@@ -321,46 +303,6 @@ ${shoulderJoinGLSL}`,
         1,
       )
     }
-
-    // Pit entry: the edge line peels toward the pit lane, which starts at
-    // s = -420 and lat = -(halfWidth + 4).
-    const entryA = this.wrapS(-640),
-      entryB = this.wrapS(-430)
-    stripe(
-      entryA,
-      entryB,
-      (t, sm) =>
-        lerp(-(sm.width - 0.07), -(this.halfWidth + 4.0), smoothstep(0, 1, t)),
-      0.16,
-      WHITE,
-      1,
-    )
-    for (let hI = 0; hI < 3; hI++) {
-      const a = this.wrapS(-620 + hI * 62)
-      stripe(
-        a,
-        this.wrapS(a + 44),
-        (t, sm) =>
-          lerp(
-            -(sm.width - 0.4),
-            -(this.halfWidth + 3.0),
-            smoothstep(0, 1, (hI + t) / 3.4),
-          ),
-        0.1,
-        WHITE,
-        1,
-      )
-    }
-    // Pit exit: the blue line cars must not cross on their way back out.
-    stripe(
-      this.wrapS(150),
-      this.wrapS(360),
-      (t, sm) =>
-        lerp(-(this.halfWidth + 4.0), -(sm.width + 0.4), smoothstep(0, 1, t)),
-      0.18,
-      BLUE,
-      1,
-    )
 
     const g = ribbonGeometry(buf.pos, buf.uv, buf.col, buf.idx, {
       boundingSphere: true,

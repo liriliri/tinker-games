@@ -30,3 +30,6 @@ export const QUALITY = {
   },
 }
 export type QualityTier = keyof typeof QUALITY
+
+export const AA_MODES = ['auto', 'fxaa', 'smaa', 'taa', 'off'] as const
+export type AntiAliasing = (typeof AA_MODES)[number]

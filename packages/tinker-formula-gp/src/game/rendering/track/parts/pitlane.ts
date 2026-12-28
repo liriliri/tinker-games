@@ -31,6 +31,7 @@ import {
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { trackAsphalt } from '../../textures/surfaceOptions'
 import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
+import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 
 import { TEAMS } from '../../../car/teams'
@@ -48,7 +49,7 @@ import {
   _v2,
   _v3,
 } from '../environment/common'
-import { UP } from '../../../circuit/layout'
+import { UP, VERGE, crossSlope, vergeDroop } from '../../../circuit/layout'
 import { appendGridIndices, ribbonGeometry, stripGeometry } from '../geometry'
 import { tiledMaps } from '../materials'
 
@@ -60,6 +61,23 @@ import { Foundations } from './foundations'
 
 export const pitStart = -420
 export const laneLength = 640
+export const pitTaper = 120
+const shoulder = VERGE + 0.5
+const laneEdge = 12.4
+const apronEdge = 21
+
+// Signed metres from the nearer end of the divider, positive inside the pits.
+export function pitDepth(s: number, length: number) {
+  const d = ((s - pitStart + pitTaper + length) % length) - pitTaper
+  return Math.min(d, laneLength - d)
+}
+
+export function pitWidth(depth: number) {
+  return (
+    lerp(shoulder, laneEdge + 0.65, smoothstep(-pitTaper, 0, depth)) +
+    (apronEdge - laneEdge - 0.65) * smoothstep(0, 72, depth)
+  )
+}
 
 export function pitSurfaceY(
   env: Environment,
@@ -67,9 +85,22 @@ export function pitSurfaceY(
   lat: number,
 ) {
   const hw = env.circuit.halfWidth
-  return (
-    env._edgeY(sm, -(hw + 2.4)) + 0.03 - 0.012 * (Math.abs(lat) - (hw + 3.4))
-  )
+  const offset = Math.abs(lat) - hw
+  if (offset < shoulder) {
+    return (
+      sm.position.y +
+      crossSlope(hw, sm.banking, lat) -
+      vergeDroop(hw, Math.abs(lat)) -
+      0.045 * clamp((offset - VERGE) / 0.5, 0, 1)
+    )
+  }
+  const road =
+    sm.position.y +
+    crossSlope(hw, sm.banking, -(hw + shoulder)) -
+    vergeDroop(hw, hw + shoulder) -
+    0.045
+  const apron = env._edgeY(sm, -(hw + 2.4)) + 0.03 - 0.012 * (offset - 3.4)
+  return lerp(road, apron, smoothstep(shoulder, 3.4, offset))
 }
 
 export const pitlanePart = {
@@ -80,32 +111,42 @@ export const pitlanePart = {
     const hw = c.halfWidth
 
     const sStart = c.wrapS(pitStart)
-    const steps = Math.ceil(laneLength / 5)
+    const span = laneLength + 2 * pitTaper
+    const steps = Math.ceil(span / c.step)
     const inner = -(hw + 3.4),
-      outer = -(hw + 21.0)
+      outer = -(hw + apronEdge)
     const pitY = (sm: EnvironmentCircuitSample, lat: number) =>
       pitSurfaceY(this, sm, lat)
 
-    const cols = [outer, outer + 6, inner - 5.5, inner]
+    // Reuse each cross-section for the surface and both painted edges.
+    const rows = Array.from({ length: steps + 1 }, (_, i) => {
+      const d = (i / steps) * span - pitTaper
+      const depth = Math.min(d, laneLength - d)
+      const sm = c.sampleAt(sStart + d)
+      const width = pitWidth(depth)
+      const edge = sm.width - hw - 0.16
+      const outside = lerp(edge, laneEdge, smoothstep(-pitTaper, 0, depth))
+      const inside = lerp(edge, 3.75, smoothstep(-52, 0, depth))
+      return { sm, d, width, edge, outside, inside }
+    })
     const pos: number[] = [],
       uv: number[] = [],
       col: number[] = [],
       idx: number[] = []
-    for (let i = 0; i <= steps; i++) {
-      const s = sStart + (i / steps) * laneLength
-      const sm = c.sampleAt(s)
-      for (let k = 0; k < cols.length; k++) {
-        const lat = cols[k]
+    const columns = 7
+    for (const { sm, d, width } of rows) {
+      for (let k = 0; k < columns; k++) {
+        const offset = lerp(width, shoulder - 0.08, k / (columns - 1))
+        const lat = -(hw + offset)
         _v.copy(sm.position).addScaledVector(sm.right, lat)
         _v.y = pitY(sm, lat)
         pos.push(_v.x, _v.y, _v.z)
-        uv.push(lat / 4, ((i / steps) * laneLength) / 4)
-        // Keep the apron at 1.0 on the 0xb0b4b8 base; a 1.16 tint reads too bright in the pit straight.
-        const apron = k <= 1 ? 1.0 : 0.88
-        col.push(apron, apron, apron * 1.01)
+        uv.push(lat / 4, d / 4)
+        const shade = lerp(0.88, 1, smoothstep(9, 15, offset))
+        col.push(shade, shade, shade * 1.01)
       }
     }
-    appendGridIndices(idx, steps + 1, cols.length)
+    appendGridIndices(idx, steps + 1, columns)
     const g = ribbonGeometry(pos, uv, col, idx)
 
     const maps = tiledMaps('env/pitMaps', () =>
@@ -143,6 +184,7 @@ export const pitlanePart = {
         () =>
           new THREE.MeshStandardMaterial({
             color: 0xeeeee8,
+            vertexColors: true,
             roughness: 0.6,
             metalness: 0,
             polygonOffset: true,
@@ -151,22 +193,28 @@ export const pitlanePart = {
           }),
       )
       const lp: number[] = [],
-        li: number[] = []
-      let lb = 0
-      for (const lat0 of [inner - 0.35, inner - 9.0]) {
-        for (let i = 0; i <= steps; i++) {
-          const s = sStart + (i / steps) * laneLength
-          const sm = c.sampleAt(s)
-          for (const lat of [lat0 - 0.12, lat0 + 0.12]) {
+        li: number[] = [],
+        lc: number[] = []
+      for (const edge of ['inside', 'outside'] as const) {
+        const base = lp.length / 3
+        for (const row of rows) {
+          const { sm, d } = row
+          const offset = row[edge]
+          const half = 0.1 * smoothstep(0, 0.45, offset - row.edge)
+          const blue =
+            edge === 'inside' ? smoothstep(laneLength - 40, laneLength, d) : 0
+          for (const delta of [-half, half]) {
+            const lat = -(hw + offset) + delta
             _v.copy(sm.position).addScaledVector(sm.right, lat)
             _v.y = pitY(sm, lat) + 0.012
             lp.push(_v.x, _v.y, _v.z)
+            lc.push(1 - 0.82 * blue, 1 - 0.6 * blue, 1)
           }
         }
-        appendGridIndices(li, steps + 1, 2, lb)
-        lb += (steps + 1) * 2
+        appendGridIndices(li, steps + 1, 2, base)
       }
       const lg = stripGeometry(lp, null, li)
+      lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3))
       group.add(new THREE.Mesh(lg, lineMat))
     }
 
@@ -354,7 +402,8 @@ export const pitlanePart = {
     const wallGeo = assets.geometry('env/pitwall', pitWallGeometry)
     const wallMat = assets.material('env/pitwall', pitWallMaterial)
     const wallModuleWidth = 6.1
-    const wallCount = Math.floor(laneLength / wallModuleWidth)
+    const wallCount = Math.ceil(laneLength / wallModuleWidth)
+    const wallStep = laneLength / wallCount
     const wall = new THREE.InstancedMesh(wallGeo, wallMat, wallCount)
     // An instanced quad can only show the whole texture, so the ad panel is
     // sliced into 8 u ranges instead.
@@ -375,8 +424,8 @@ export const pitlanePart = {
     wall.name = 'PitWall'
     wall.castShadow = wall.receiveShadow = true
     for (let i = 0; i < wallCount; i++) {
-      const sm = c.sampleAt(sStart + i * wallModuleWidth)
-      const smB = c.sampleAt(sStart + (i + 1) * wallModuleWidth)
+      const sm = c.sampleAt(sStart + i * wallStep)
+      const smB = c.sampleAt(sStart + (i + 1) * wallStep)
       wallStart.copy(sm.position).addScaledVector(sm.right, lat)
       wallEnd.copy(smB.position).addScaledVector(smB.right, lat)
       wallStart.y = this._edgeY(sm, lat)
@@ -505,9 +554,14 @@ export const pitlanePart = {
     const c = this.circuit
     const group = new THREE.Group()
     group.name = 'Gantries'
-    const span = c.halfWidth * 2 + 22
+    const baseSpan = c.halfWidth * 2 + 22
+    // Keep the lights centred while clearing the pit lane and its approaches.
+    const spanAt = (s: number) => {
+      const width = pitWidth(pitDepth(c.wrapS(s), c.length))
+      return baseSpan + 2 * clamp(width - 7, 0, laneEdge - 7)
+    }
 
-    const bannerW = span - 5,
+    const bannerW = baseSpan - 5,
       bannerH = 2.1
     const bannerMat = boardMaterial(
       'env/gantryBanner',
@@ -516,12 +570,13 @@ export const pitlanePart = {
       { roughness: 0.5, side: THREE.DoubleSide, envMapIntensity: 0.9 },
     )
     const bannerGeo = assets.geometry(
-      `env/gantryBanner-${span}`,
+      `env/gantryBanner-${baseSpan}`,
       () => new THREE.PlaneGeometry(bannerW, bannerH),
     )
     const place = (s: number, frameOnly: boolean) => {
       const sm = c.sampleAt(s)
       const y = this._edgeY(sm, 0) - 0.06
+      const span = spanAt(sm.s)
       const inPit = c.wrapS(sm.s - pitStart) < laneLength
       const gantry = startGantry.create({
         span,
@@ -561,6 +616,7 @@ export const pitlanePart = {
         }
       }
       const banner = new THREE.Mesh(bannerGeo, bannerMat)
+      banner.scale.x = (span - 5) / bannerW
       banner.position.y = 11.3
       mount.add(banner)
       group.add(mount)
@@ -595,12 +651,13 @@ export const pitlanePart = {
       },
     )
     const bridgeBannerGeo = assets.geometry(
-      `env/sponsorBridgeBanner-${span}`,
-      () => new THREE.PlaneGeometry(span - 3.6, 2.0),
+      `env/sponsorBridgeBanner-${baseSpan}`,
+      () => new THREE.PlaneGeometry(baseSpan - 3.6, 2.0),
     )
     for (const s of bridgeFractions) {
       const sm = c.sampleAt(s)
       const y = this._edgeY(sm, 0) - 0.06
+      const span = spanAt(sm.s)
       const inPit = c.wrapS(sm.s - pitStart) < laneLength
       const bridge = sponsorBridge.create({
         span,
@@ -638,6 +695,7 @@ export const pitlanePart = {
       }
       for (const dz of [-1, 1]) {
         const banner = new THREE.Mesh(bridgeBannerGeo, bridgeBannerMat)
+        banner.scale.x = (span - 3.6) / (baseSpan - 3.6)
         banner.position.set(0, 8.8, dz * 1.5)
         if (dz < 0) banner.rotation.y = Math.PI
         mount.add(banner)

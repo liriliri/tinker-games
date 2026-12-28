@@ -8,6 +8,7 @@ vec3 rainSeed(vec2 cell) {
   return fract((p.xxy + p.yzz) * p.zyx);
 }
 
+#ifdef WET_GLOVES
 // Drops cling, release and evaporate independently. A fresh impact can
 // land elsewhere in the patch once the previous trail has faded.
 vec2 shellDrop(vec2 uv, float runoff) {
@@ -38,121 +39,90 @@ vec2 shellDrop(vec2 uv, float runoff) {
   return vec2(cover, cover * (shine * shine + 0.09 * abs(q.x)));
 }
 
-#ifdef WET_GLOVES
 float gloveMoisture() {
   vec3 p = vShell * 130.0;
   return 0.56 + 0.24 * sin(p.z + sin(p.y)) + 0.18 * cos(p.x * 1.4 + p.y);
 }
-#endif
 
 vec3 wetShell(vec3 light, vec3 view, vec3 surfaceNormal) {
   if (uBodyRain.y < 0.0) return light;
   float grazing = 1.0 - clamp(dot(normalize(view), surfaceNormal), 0.0, 1.0);
-  #ifdef WET_GLOVES
   // The glove coordinates turn with the wheel and keep beads on the fabric.
   vec2 cloth = vec2(vShell.x + 0.42 * vShell.z, vShell.z - 0.73 * vShell.y);
   vec2 drops = shellDrop(cloth * 96.0, 0.0);
   float sheen = grazing * grazing * gloveMoisture();
   return light * (1.0 - drops.x * 0.36) +
   vec3(0.65, 0.8, 1.0) * (0.053 * sheen + 0.24 * drops.y);
-  #else
-  float distanceToEye = length(view);
-  // Use height along the post and hoop, then follow the sloping tub aft.
-  bool halo = vShell.y > 0.54 && abs(vShell.x) < 0.37 && vShell.z > -0.99;
-  vec2 panel = halo
-    ? vec2(vShell.x, -vShell.y + 0.3 * vShell.z)
-    : vec2(vShell.x + 0.35 * vShell.y, vShell.z - 0.65 * vShell.y);
-  // Map the curved rim along its length so the runoff stays visible edge-on.
-  bool rail =
-    abs(vShell.x) > 0.1 &&
-    abs(vShell.x) < 0.31 &&
-    vShell.y > 0.46 &&
-    vShell.y < 0.68 &&
-    vShell.z > -0.74 &&
-    vShell.z < 0.1;
-  if (rail)
-    panel = vec2(
-      vShell.x + sign(vShell.x) * vShell.y * 0.52,
-      vShell.z - vShell.y * 0.7
-    );
-  bool exterior = uBodyRain.z > 0.5;
-  float flowStrength = 1.0;
-  float flowDirection = 1.0;
-  if (exterior) {
-    // Project onto the dominant face so the rear wing and sidepods have
-    // the same bead scale as the engine cover, even on vertical panels.
-    vec3 axis = abs(cross(dFdx(vShell), dFdy(vShell)));
-    // Measure the rise along local +Z after the flap hinge has rotated.
-    // Camera translation cancels when differentiating relative height.
-    float height = dot(-view, viewMatrix[1].xyz);
-    vec3 slope = cross(
-      dFdx(vec3(vShell.xz, height)),
-      dFdy(vec3(vShell.xz, height))
-    );
-    if (axis.y >= max(axis.x, axis.z)) {
-      float rise = -slope.y * sign(slope.z) / max(abs(slope.z), 1e-12);
-      panel = vShell.xz;
-      if (rise > 0.04) flowDirection = -1.0;
-      // Fade through the reversal so opening DRS cannot flip a visible trail.
-      flowStrength = smoothstep(0.0, 0.04, abs(rise - 0.04));
-      flowStrength *= max(uBodyRain.y, smoothstep(0.01, 0.2, abs(rise)));
-    } else if (axis.x > axis.z) panel = vec2(vShell.z, -vShell.y);
-    else panel = vec2(vShell.x, -vShell.y);
-  }
-  float footprint = length(fwidth(panel));
-  float visible = exterior
-    ? (1.0 - smoothstep(0.011, 0.031, footprint)) *
-    (1.0 - smoothstep(9.0, 22.0, distanceToEye))
-    : (1.0 - smoothstep(0.001, 0.005, footprint)) *
-    (1.0 - smoothstep(1.8, 4.0, distanceToEye));
-  if (visible < 0.001) return light;
-  // Keep thin rivulets resolved at chase distance without moving their paths.
-  float chase = exterior ? smoothstep(1.45, 3.6, distanceToEye) : 0.0;
-  vec2 beads = shellDrop(panel * (exterior ? 34.0 : 78.0), 0.0);
-  vec2 run = panel;
-  run.x += 0.0012 * sin(panel.y * 111.0 + panel.x * 65.0);
-  vec2 streams = exterior ? vec2(0.0) : shellDrop(run * vec2(43.0, 21.0), 1.0);
-  if (exterior || rail || halo) {
-    vec2 flow = panel * (exterior ? vec2(12.0, 6.0) : vec2(36.0, 8.0));
-    flow.y *= flowDirection;
-    flow.x += 0.05 * sin(flow.y * 5.0 + panel.x * 71.0);
-    vec3 seed = rainSeed(floor(flow) + 5.2);
-    float age = fract(uBodyRain.x * mix(0.28, 0.68, seed.z) + seed.x);
-    float head = 0.13 + 0.76 * smoothstep(0.12, 0.85, age);
-    vec2 delta = fract(flow) - vec2(0.21 + 0.58 * seed.y, head);
-    float width = exterior
-      ? mix(0.014, 0.033, seed.x) * (1.0 + 0.95 * chase)
-      : mix(0.036, 0.078, seed.x);
-    float lengthScale = exterior ? mix(0.28, 0.65, seed.y) + 0.46 * chase : 1.0;
-    float trail =
-      smoothstep(0.09, 0.34, fract(flow.y)) *
-      smoothstep(-0.38 * lengthScale, -0.04 * lengthScale, delta.y) *
-      (1.0 - smoothstep(-0.02, 0.0, delta.y));
-    float life =
-      smoothstep(0.0, 0.13, age) * (1.0 - smoothstep(0.74, 1.0, age));
-    life *= smoothstep(exterior ? 0.48 - 0.24 * chase : 0.2, 0.68, seed.z);
-    float body =
-      1.0 -
-      smoothstep(0.45, 1.0, length(delta * vec2(1.0, 2.7)) / (width * 1.65));
-    float film = (1.0 - smoothstep(0.15, 1.0, abs(delta.x) / width)) * trail;
-    float reflection =
-      1.0 - smoothstep(0.0, width, abs(delta.x + width * 0.45));
-    vec2 rivulet = vec2(max(body, film), reflection * (body + film * 0.43));
-    streams = max(streams, rivulet * life * flowStrength);
-  }
-  vec2 water = max(beads, streams);
-  // Let the underlying paint and ambient light set the highlight level.
-  float illumination = clamp(dot(light, vec3(0.21, 0.72, 0.07)), 0.0, 0.35);
-  vec3 glint = vec3(0.78, 0.88, 1.0) * (0.072 + illumination * 0.4) * water.y;
-  if (exterior) {
-    glint +=
-      vec3(0.22, 0.26, 0.3) *
-      (streams.y + beads.y + 0.15 * beads.x + 0.06 * streams.x);
-    glint += vec3(0.26, 0.32, 0.39) * chase * (streams.y + 0.32 * streams.x);
-    glint += vec3(0.018, 0.024, 0.035) * grazing * grazing;
-  } else if (rail || halo) {
-    glint += vec3(0.13, 0.17, 0.21) * (streams.y + 0.45 * beads.y);
-  }
-  return mix(light, light * (1.0 - 0.24 * water.x) + glint, visible);
-  #endif
 }
+#else
+varying vec3 vShellNormal;
+
+// Each patch has a fixed catch point. Water builds up before breaking loose;
+// the thinner film behind it fragments as the head moves away.
+// Return coverage and height in metres.
+vec2 shellWater(vec2 panel, vec2 force, float pixel) {
+  vec2 uv = panel * 9.0;
+  vec2 cell = floor(uv);
+  vec3 seed = rainSeed(cell + 21.6);
+  float cycle = uBodyRain.x * mix(0.23, 0.61, seed.y) + seed.x;
+  float age = fract(cycle);
+  vec3 drop = rainSeed(cell + mod(floor(cycle), 113.0) * vec2(7.3, 3.1));
+  float load = smoothstep(0.0, 0.23, age) * (1.0 - smoothstep(0.76, 1.0, age));
+  float drive = length(force);
+  vec2 dir = force / max(0.001, drive);
+  vec2 local = fract(uv) - 0.5 - (drop.xy - 0.5) * 0.21;
+  float reach = smoothstep(0.01, 0.85, drive) * (0.42 + 0.25 * drop.z);
+  float slide = smoothstep(0.15 + seed.z * 0.27, 0.94, age);
+  float head = reach * (slide - 0.5);
+  float along = dot(local, dir);
+  float across = dot(local, vec2(-dir.y, dir.x));
+  across += 0.009 * sin(along * 15.0 + seed.y * 6.28) * reach;
+  float radius = mix(0.016, 0.044, drop.z) * (0.55 + 0.45 * load);
+  float width = max(radius, pixel * 5.5);
+  float taper = smoothstep(0.0, 0.33, head - along);
+  float neck = width * mix(0.63, 0.21, taper) * (0.9 + 0.1 * sin(along * 69.0 + drop.x * 8.0));
+  float trail = (1.0 - smoothstep(0.0, neck, abs(across)))
+    * smoothstep(-0.5 * reach, 0.035 - 0.5 * reach, along)
+    * (1.0 - smoothstep(-0.01, 0.0, along - head)) * (1.0 - taper);
+  vec2 q = vec2(across, (along - head) / (1.0 + reach)) / width;
+  float bead = 1.0 - smoothstep(0.0, 1.0, dot(q,q));
+  float wet = max(bead, trail * 0.76) * load * smoothstep(0.02, 0.18, drive)
+    * smoothstep(0.04, 0.46, drop.z) * radius / width;
+
+  // Small pinned beads have a separate clock and stay in place under airflow.
+  vec2 fine = panel * 47.0;
+  vec3 spot = rainSeed(floor(fine));
+  float t = fract(spot.z + uBodyRain.x * (0.06 + spot.x * 0.08));
+  float r = mix(0.034, 0.124, spot.z * spot.z);
+  float aa = max(r, pixel * 29.0);
+  vec2 d = (fract(fine) - 0.18 - 0.64 * spot.xy) / aa;
+  float pin = (1.0 - smoothstep(0.0, 1.0, dot(d,d))) * r / aa
+    * smoothstep(0.0, 0.2, t) * (1.0 - smoothstep(0.69, 1.0, t));
+  return max(vec2(wet, wet * radius * 0.043), vec2(pin, pin * r * 0.01));
+}
+
+vec2 bodyWater() {
+  vec3 n = normalize(vShellNormal);
+  float pixel = max(length(dFdx(vShell)), length(dFdy(vShell)));
+  float visible = 1.0 - smoothstep(0.005, 0.019, pixel);
+  if (visible <= 0.0) return vec2(0.0);
+  vec3 force = vec3(0.0, -0.62, 3.8 * uBodyRain.y * uBodyRain.y);
+  force -= n * dot(n, force);
+  vec3 w = pow(abs(n), vec3(6.0));
+  w /= max(dot(w, vec3(1.0)), 0.001);
+  vec2 water = vec2(0.0);
+  if (w.x > 0.003) water += w.x * shellWater(vShell.zy, force.zy, pixel);
+  if (w.y > 0.003) water += w.y * shellWater(vShell.xz, force.xz, pixel);
+  if (w.z > 0.003) water += w.z * shellWater(vShell.xy, force.xy, pixel);
+  return water * visible;
+}
+
+// Recover the surface gradient from the same water height on each material.
+vec3 waterGradient(vec3 p, vec3 n, float height) {
+  vec3 dx = dFdx(p), dy = dFdy(p);
+  vec3 a = cross(dy, n), b = cross(n, dx);
+  float det = dot(dx, a);
+  vec3 grad = (dFdx(height) * a + dFdy(height) * b) * sign(det);
+  return grad / max(max(abs(det), 1e-10), length(grad) * 1.8);
+}
+#endif

@@ -297,6 +297,9 @@ export class GameUI extends Component {
       case 'hud':
         e.hud?.setVisible?.(c.hud && !this.visible)
         break
+      case 'antiAliasing':
+        e.setAntiAliasing(c.antiAliasing)
+        break
       case 'quality':
         e.setQuality(c.quality)
         break

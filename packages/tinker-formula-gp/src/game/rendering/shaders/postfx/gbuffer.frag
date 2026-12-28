@@ -13,6 +13,8 @@ uniform float uAlphaTest;
 
 #ifdef REFLECTIVE_ROAD
 uniform bool uWetRoad;
+uniform float uRainTime;
+varying vec3 vRoadWorld;
 /*__ROAD_PUDDLES_GLSL__*/
 #endif
 
@@ -24,6 +26,10 @@ void main() {
   if (!gl_FrontFacing) n = -n;
   #ifdef REFLECTIVE_ROAD
   float puddle = uWetRoad ? roadPuddleCoverage(vMaskUv * 4.0) : 0.0;
+  if (puddle > 0.035) {
+    vec2 slope = roadRain(vRoadWorld.xz, uRainTime, distance(cameraPosition, vRoadWorld)).xy;
+    n = normalize(n + mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y) * puddle);
+  }
   // Keep road pixels separable from scene hits, even outside the puddles.
   gNormal = vec4(n * 0.5 + 0.5, 0.75 + puddle * 0.25);
   #else

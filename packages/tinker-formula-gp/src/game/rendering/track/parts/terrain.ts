@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { GRANDSTAND_WIDTH } from 'tinker-share/models/environments/trackside/grandstandModule'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
+import runoffReliefGLSL from '../../shaders/track/runoffRelief.glsl?raw'
 import shoulderJoinGLSL from '../../shaders/track/shoulderJoin.glsl?raw'
 import { trackAsphalt } from '../../textures/surfaceOptions'
 import { gravel } from 'tinker-share/textures/terrain/gravel'
@@ -44,7 +45,14 @@ import { turfGrade } from 'tinker-share/shaders/surfaces/turfGrade'
 import { SPONSORS, trackPaintTexture } from '../environment/textures'
 import type { Environment } from '../environment'
 import type { VehicleGroundSample } from '../../../car/vehicle'
-import { laneLength, pitStart, pitSurfaceY } from './pitlane'
+import {
+  laneLength,
+  pitStart,
+  pitSurfaceY,
+  pitDepth,
+  pitWidth,
+  pitTaper,
+} from './pitlane'
 
 const drivingSample = emptySample()
 const terrainSample = emptySample()
@@ -54,9 +62,8 @@ const _surfaceRayOrigin = new THREE.Vector3()
 const _surfaceRayDown = new THREE.Vector3(0, -1, 0)
 const _surfaceHits: THREE.Intersection[] = []
 
-/** The baked turf albedo carries 80% of the final colour, so this trim is
- * what actually sets the grass brightness. */
-const TURF_ALBEDO_TRIM = 0xb7b8b4
+// Reduce the yellow-green cast of the photo, including the runoff fringe.
+const TURF_ALBEDO_TRIM = 0x8587a2
 
 export const FIELD_PITCH = 158
 // Linear multipliers compensate for the green turf map beneath the vertex tint.
@@ -90,7 +97,14 @@ function matteTurf(material: THREE.MeshStandardMaterial) {
         if (turfDetailFade > 0.001) {
           vec3 tuftTex = texture2D(map, vMapUv * 2.35 + vec2(0.29, 0.47)).rgb;
           float tuftDetail = dot(tuftTex, vec3(0.26, 0.62, 0.12));
-          diffuseColor.rgb *= mix(1.0, clamp(0.78 + 2.4 * tuftDetail, 0.78, 1.22), turfDetailFade * 0.85);
+          // Break up the mown surface with small clumps and larger dry patches.
+          float patchiness = turfNoise(vTurfW.xz * 0.64 + 8.3);
+          float clumps = turfNoise(vTurfW.xz * 4.8 + 1.7);
+          float dry = smoothstep(0.56, 0.88, patchiness * 0.62 + clumps * 0.38);
+          vec3 straw = vec3(1.13, 0.97, 0.91);
+          float blades = clamp((tuftDetail - 0.18) * 1.4, -0.14, 0.14);
+          diffuseColor.rgb *= mix(vec3(1.0), straw, dry * turfDetailFade);
+          diffuseColor.rgb *= 1.0 + turfDetailFade * (blades + (clumps - 0.5) * 0.14);
         }`,
       )
       .replace(
@@ -229,8 +243,8 @@ export const terrainPart = {
           (seamlessFbm(u, 0.77, { freq: 19, octaves: 2, seed: 941 }) * 2 - 1)
     }
 
-    this.pitFrom = c.wrapS(-430)
-    this.pitTo = c.wrapS(250)
+    this.pitFrom = c.wrapS(pitStart)
+    this.pitTo = c.wrapS(pitStart + laneLength)
     const inPit = (s: number): boolean =>
       this.pitFrom < this.pitTo
         ? s >= this.pitFrom && s <= this.pitTo
@@ -488,11 +502,7 @@ export const terrainPart = {
       return
     }
 
-    if (
-      lateral <= -(hw + 3.4) &&
-      a <= hw + 21 &&
-      c.wrapS(s - pitStart) <= laneLength
-    ) {
+    if (lateral < 0 && a <= hw + pitWidth(pitDepth(c.wrapS(s), c.length))) {
       out.height = pitSurfaceY(this, sm, lateral)
       return
     }
@@ -974,7 +984,7 @@ export const terrainPart = {
           }),
           {
             key: 'field',
-            albedoRetention: 0.8,
+            albedoRetention: 0.48,
             shadow: 0x1f251d,
             mid: 0x374032,
             dry: 0x5c5e4b,
@@ -982,12 +992,12 @@ export const terrainPart = {
             macroA: 0.0125,
             macroB: 0.0016,
             stripeMetres: 2.6,
-            stripeAmount: 0.048,
+            stripeAmount: 0.03,
             stripeWorld: true,
             stripeAngle: 0.62,
             parcelMetres: FIELD_PITCH,
             parcelAmount: 0.85,
-            fine: 0.09,
+            fine: 0.08,
           },
         ),
       ),
@@ -1136,63 +1146,84 @@ varying float vEdge;
 varying vec2 vSurfaceEdges;
 ${shoulderJoinGLSL}`,
           )
+          .replace('void main() {', `${runoffReliefGLSL}\nvoid main() {`)
           .replace(
             '#include <map_fragment>',
-            `#include <map_fragment>
+            `// The road overlaps the first 0.45 m. Ease into the brighter, flatter apron beyond it.
+float shoulderFade = smoothstep(0.45, 0.82, vSurfaceEdges.x);
 float runoffGravel = 0.0;
 float runoffTurf = 0.0;
 vec2 gravelUv = vMapUv * ${K};
 vec2 runoffTurfUv = vMapUv * (4.0 / 3.0);
-float gravelRelief = 0.0;
+
+vec2 pavedUv = vMapUv;
+float chipShadow = 0.0;
+float compaction = 0.0;
 float runoffFringe = 0.0;
 vec3 runoffFringeColor = vec3(0.0);
 {
-  float gShape = texture2D( uGravelMap, vMapUv * 0.055 ).r * 0.65
-               + texture2D( uGravelMap, vMapUv * 0.16 ).g * 0.35;
-  gShape = clamp(gShape * 1.85, 0.0, 1.0);
-  vec4 gravelSurface = texture2D(uGravelMap, gravelUv);
-  vec3 gcol = gravelSurface.rgb;
-  gravelRelief = gravelSurface.a;
   float runoffWidth = vSurfaceEdges.x + vSurfaceEdges.y;
   float boundary = runoffWidth * (0.43 + (1.0 - vBlend.x) * 1.28);
-  boundary += (gShape - 0.5) * 0.26
-            + (shoulderVariation(vMapUv.y * 2.4 + 14.2) - 0.5) * 0.14;
-  float gravelDistance = vSurfaceEdges.x - boundary;
-  float aa = min(fwidth(gravelDistance) * 0.55, 0.15);
-  float stoneHeight = gravelRelief - 0.54;
-  float body = smoothstep(-0.055 - aa, 0.055 + aa, gravelDistance + stoneHeight * 0.16);
-  float scatter = smoothstep(0.73, 0.91, gravelRelief)
-                * (1.0 - smoothstep(0.07, 0.32, -gravelDistance))
-                * mix(0.28, 0.82, gShape);
-  float gv = max(body, scatter);
+  // Let sand drift between the exposed chips along an uneven edge.
+  vec2 metres = vMapUv * 4.0;
+  vec2 field = mat2(0.8, 0.6, -0.6, 0.8) * metres;
+  float bed = texture2D(uGravelMap, field * 0.013).a;
+  float pockets = texture2D(uGravelMap, metres * 0.083 + bed * 0.014).a;
+  vec4 gravelSurface = texture2D(uGravelMap, gravelUv);
+  float drift = shoulderVariation(metres.y * 0.15) - 0.5;
+  float edge = vSurfaceEdges.x - boundary + drift * 0.32
+             + (pockets - 0.6) * 0.22 + (gravelSurface.a - 0.58) * 0.095;
+  float spread = mix(0.11, 0.27, bed);
+  float gv = smoothstep(-spread, spread, edge);
   runoffGravel = gv;
-  gcol *= 0.90 + 0.34 * texture2D( uGravelMap, vMapUv * 0.29 ).g;
-  // Gravel needs structure below the tile's mip range: ~25 m tonal blotches
-  // plus drag ruts along lateral (u), hence the 30:1 anisotropic scale.
-  float gBlotch = texture2D( uGravelMap, vMapUv * vec2( 0.155, 0.135 ) ).r;
-  float gRut = texture2D( uGravelMap, vMapUv * vec2( 0.14, 2.10 ) ).g;
-  float gDrag = texture2D( uGravelMap, vMapUv * vec2( 0.10, 5.30 ) ).b;
-  gcol *= 0.70 + 0.62 * gBlotch;
-  gcol *= 0.74 + 0.54 * gRut;
-  gcol *= mix( 1.0, 0.58, smoothstep( 0.62, 0.90, gDrag ) );
-  gcol = mix( gcol, vec3( dot( gcol, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.42 )
-       * vec3( 1.035, 1.000, 0.960 );
+  mat3 frame = getTangentFrame(-vViewPosition, normalize(vNormal), vMapUv);
+  vec3 eye = transpose(frame) * normalize(vViewPosition);
+  float nearField = (1.0 - smoothstep(4.0, 15.0, length(vViewPosition)))
+                  * shoulderFade * smoothstep(0.0, 0.15, vSurfaceEdges.y);
+  // Only the exposed chips cast micro-shadows. Fade their depth into the sand.
+  float relief = nearField * (1.0 - gv);
+  vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
+  pavedUv += stoneOffset(pavedUv, eye, relief, dx, dy);
+  #if NUM_DIR_LIGHTS > 0
+    if (relief > 0.01) {
+      vec3 sun = transpose(frame) * directionalLights[0].direction;
+      chipShadow = relief * stoneShadow(pavedUv, sun, dx, dy);
+    }
+  #endif
+  diffuseColor.rgb *= textureGrad(map, pavedUv, dx, dy).rgb;
+  float dust = smoothstep(0.44, 0.82, 0.55 * bed + 0.45 * pockets);
+  // Broken tyre scuffs wander along the shoulder and fade at both joins.
+  vec2 tracks = vec2(vSurfaceEdges.x + drift * 0.52 + pockets * 0.05, metres.y);
+  float rut = texture2D(uGravelMap, tracks * vec2(0.19, 0.009)).a;
+  float wear = shoulderFade * smoothstep(0.0, 0.25, vSurfaceEdges.y);
+  compaction = wear * smoothstep(0.55, 0.86, rut) * smoothstep(0.30, 0.72, bed);
   float pv = vBlend.y * ( 1.0 - smoothstep( 0.0, 0.3, gv ) ) * 0.88;
   vec3 paint = mix( uPaintA, uPaintB, vBlend.z );
   float luma = dot( diffuseColor.rgb, vec3( 0.333 ) );
   diffuseColor.rgb = mix( diffuseColor.rgb, paint * ( 0.62 + 1.9 * luma ), pv );
-  gcol *= mix(0.75, 1.15, gravelRelief);
-  diffuseColor.rgb = mix( diffuseColor.rgb, gcol, gv );
-    diffuseColor.rgb = mix( diffuseColor.rgb,
+  // A finer scale keeps individual grains below the size of the apron stones.
+  float sand = texture2D(uGravelMap, gravelUv * 4.0).a;
+  vec3 sandColor = vec3(0.115, 0.111, 0.102) * (1.0 + (sand - 0.6) * 0.13);
+  diffuseColor.rgb = mix(diffuseColor.rgb, sandColor, gv);
+  // Fine chips collect in pockets. Use the displaced UVs so the two
+  // grain sizes stay together as the camera moves.
+  vec3 fineChips = textureGrad(map, pavedUv * 2.35, dFdx(vMapUv) * 2.35, dFdy(vMapUv) * 2.35).rgb;
+  float fineCover = wear * (1.0 - pv) * smoothstep(0.50, 0.84, pockets);
+  diffuseColor.rgb = mix(diffuseColor.rgb, fineChips, 0.32 * fineCover * (1.0 - gv));
+  vec3 tint = mix(vec3(0.89, 0.91, 0.94), vec3(1.09, 1.07, 1.04), dust);
+  float grain = 1.0 + (pockets - 0.6) * 0.20;
+  diffuseColor.rgb *= mix(vec3(1.0), tint * grain, wear * (1.0 - pv));
+  diffuseColor.rgb *= 1.0 - mix(0.24, 0.14, gv) * compaction;
+  diffuseColor.rgb = mix( diffuseColor.rgb,
     diffuseColor.rgb * vec3( 0.90, 0.82, 0.70 ) + vec3( 0.030, 0.024, 0.014 ),
-    clamp( vBlend.w, 0.0, 1.0 ) * 0.85 );
+    vBlend.w * 0.22 * smoothstep(0.45, 0.92, vSurfaceEdges.x) );
   {
     float av = clamp( vEdge, 0.0, 1.0 ) * ( 1.0 - gv );
     float pile = 0.70 + 0.60 * texture2D( uGravelMap, vMapUv * vec2( 8.0, 1.4 ) ).g;
     float luma = dot( diffuseColor.rgb, vec3( 0.333 ) );
     diffuseColor.rgb = mix( diffuseColor.rgb, uAstro * pile * ( 0.55 + 1.5 * luma ), av * 0.90 );
   }
-  runoffFringe = 1.0 - smoothstep(0.025, 0.105, vSurfaceEdges.y);
+  runoffFringe = fringeAmountAt(vSurfaceEdges.y);
   if (runoffFringe > 0.001) {
     vec3 grass = texture2D(uRunoffTurfMap, runoffTurfUv).rgb * uRunoffTurfTrim;
     vec4 edge = grassFringe(vMapUv * 4.0, -vSurfaceEdges.y, gravelSurface, grass);
@@ -1205,32 +1236,41 @@ vec3 runoffFringeColor = vec3(0.0);
             '#include <normal_fragment_maps>',
             THREE.ShaderChunk.normal_fragment_maps.replace(
               'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
-              `vec3 mapN = mix( texture2D(normalMap, vNormalMapUv).xyz,
-                                texture2D(uGravelNrm, gravelUv).xyz, runoffGravel ) * 2.0 - 1.0;
-               if (runoffTurf > 0.001)
-                 mapN.xy *= 1.0 - runoffTurf * 0.55;
-               mapN.xy *= 1.0 - join.a * 0.45;`,
+              `vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
+               vec3 mapN = mix( textureGrad(normalMap, pavedUv, dx, dy).xyz,
+                                texture2D(uGravelNrm, gravelUv * 4.0).xyz, runoffGravel ) * 2.0 - 1.0;
+               // Preserve the road join and soften relief under the turf.
+               float reliefScale = mix(1.55, 0.10, runoffGravel) * (1.0 - 0.38 * compaction);
+               mapN.xy *= mix(1.0, reliefScale, shoulderFade) * (1.0 - runoffTurf * 0.7);`,
             ),
           )
           .replace(
             '#include <color_fragment>',
             `#include <color_fragment>
-            vec4 join = shoulderJoin(vMapUv * 4.0, vSurfaceEdges.x);
-            diffuseColor.rgb = mix(diffuseColor.rgb, runoffFringeColor, runoffFringe);
-            diffuseColor.rgb = mix(diffuseColor.rgb, join.rgb, join.a);`,
+            diffuseColor.rgb *= mix(0.94, 1.0, shoulderFade);
+            diffuseColor.rgb = mix(diffuseColor.rgb, runoffFringeColor, runoffFringe);`,
           )
           .replace(
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
-            roughnessFactor = mix(roughnessFactor, mix(0.99, 0.91, gravelRelief), runoffGravel);
-            roughnessFactor = mix(roughnessFactor, 0.98, max(runoffFringe, join.a));`,
+            roughnessFactor = mix(roughnessFactor, 1.0, 0.85);
+            roughnessFactor = mix(roughnessFactor, 0.985, runoffGravel);
+            roughnessFactor = mix(roughnessFactor, 0.98, runoffFringe);`,
+          )
+          .replace(
+            '#include <aomap_fragment>',
+            THREE.ShaderChunk.aomap_fragment.replace(
+              'texture2D( aoMap, vAoMapUv ).r',
+              'mix(textureGrad(aoMap, pavedUv, dFdx(vMapUv), dFdy(vMapUv)).r, 0.81, runoffGravel)',
+            ),
           )
           .replace(
             '#include <lights_fragment_end>',
             `#include <lights_fragment_end>
-            float matteGround = max(runoffGravel, max(runoffFringe, join.a));
-            reflectedLight.directSpecular *= mix(1.0, 0.28, matteGround);
-            reflectedLight.indirectSpecular *= mix(1.0, 0.32, matteGround);`,
+            reflectedLight.directDiffuse *= 1.0 - 0.78 * chipShadow;
+            reflectedLight.indirectDiffuse *= 1.0 - 0.32 * chipShadow;
+            reflectedLight.directSpecular *= 0.12;
+            reflectedLight.indirectSpecular *= 0.16;`,
           )
       }
       m.customProgramCacheKey = () => 'env-runoff'
@@ -1265,11 +1305,15 @@ vec3 runoffFringeColor = vec3(0.0);
         const i = r % n
         const sm = c.samples[i]
         const ix = this._ci(i, side)
-        const inner = hw + 1.15 + this.corr.runoff[ix]
-        const outer = this.corr.barrier[ix] + this.corr.tail[ix]
+        const depth = side < 0 ? pitDepth(sm.s, c.length) : -pitTaper
+        const pit = depth > -pitTaper
+        const pavement = pit ? hw + pitWidth(depth) : 0
+        const inner = Math.max(hw + 1.15 + this.corr.runoff[ix], pavement)
+        const shelf = this._outerBarrierWidth(i, side)
+        const outer = shelf + this.corr.tail[ix]
         // Mown in 41 m bands, so reflectance flips at that pitch, which broadcast
         // cameras pick up.
-        const stripe = 0.965 + 0.07 * (Math.floor(sm.s / 41) % 2)
+        const stripe = 0.985 + 0.03 * (Math.floor(sm.s / 41) % 2)
         const macro = seamlessFbm(
           (((sm.position.x * 0.011) % 1) + 1) % 1,
           (((sm.position.z * 0.011) % 1) + 1) % 1,
@@ -1288,7 +1332,6 @@ vec3 runoffFringeColor = vec3(0.0);
             )
         const frayScale = clamp((this.corr.tail[ix] - 2.0) / 6.0, 0, 1)
         const end = outer - fray * frayScale
-        const shelf = this.corr.barrier[ix]
         for (let cix = 0; cix < COLS; cix++) {
           // Always put a vertex on the barrier, even when the tail is narrow.
           const column = side < 0 ? COLS - 1 - cix : cix
@@ -1305,6 +1348,14 @@ vec3 runoffFringeColor = vec3(0.0);
           _v.copy(sm.position).addScaledVector(sm.right, lat)
           _v.y =
             column === 0 ? this._edgeY(sm, lat) : this._vergeY(i, side, lat, t)
+          if (pit && column < 2) {
+            const blend = smoothstep(inner - 1, inner, pavement)
+            _v.y = lerp(
+              _v.y,
+              pitSurfaceY(this, sm, lat),
+              blend * (1 - column / 2),
+            )
+          }
           if (column > 2) {
             const ground = this.terrainHeightAt(_v.x, _v.z)
             const blend = smoothstep(Math.max(shelf, end - 5), end, distance)
@@ -1323,8 +1374,8 @@ vec3 runoffFringeColor = vec3(0.0);
             lerp(1.06, 0.93, clamp(t * 1.4, 0, 1)) *
             lerp(1.0, 0.74, shadowed)
           col.push(
-            shade * lerp(1.0, 1.62, dirt),
-            shade * lerp(1.0, 1.4, dirt),
+            shade * lerp(1.0, 1.37, dirt),
+            shade * lerp(1.0, 1.24, dirt),
             shade * lerp(1.0, 1.06, dirt),
           )
         }
@@ -1399,7 +1450,7 @@ vec3 runoffFringeColor = vec3(0.0);
           }),
           {
             key: 'verge',
-            albedoRetention: 0.8,
+            albedoRetention: 0.48,
             shadow: 0x1e251d,
             mid: 0x364032,
             dry: 0x5a5e4a,
@@ -1407,11 +1458,11 @@ vec3 runoffFringeColor = vec3(0.0);
             // The mown stripes are the track a ride-on mower leaves behind.
             stripeMetres: 2.9,
             stripeAxis: 1,
-            stripeAmount: 0.075,
+            stripeAmount: 0.055,
             uvPerMetre: 1 / 3,
             macroA: 0.021,
             macroB: 0.0028,
-            fine: 0.12,
+            fine: 0.09,
           },
         ),
       )
@@ -1442,7 +1493,7 @@ vec3 runoffFringeColor = vec3(0.0);
           .replace(
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
-            float fringeAmount = 1.0 - smoothstep(0.025, 0.105, vVergeDistance);
+            float fringeAmount = fringeAmountAt(vVergeDistance);
             float fringeGrass = 1.0;
             if (fringeAmount > 0.001) {
               vec4 stones = texture2D(uVergeGravel, vMapUv * 2.0);
@@ -1484,7 +1535,11 @@ vec3 runoffFringeColor = vec3(0.0);
       for (let r = 0; r <= n; r++) {
         const i = r % n
         const ix = this._ci(i, side)
-        if (this.corr.skip[ix] || this.corr.tail[ix] < OUTER + 1.5) {
+        if (
+          this.corr.skip[ix] ||
+          (side < 0 && pitDepth(c.samples[i].s, c.length) > -pitTaper) ||
+          this.corr.tail[ix] < OUTER + 1.5
+        ) {
           cur = null
           continue
         }

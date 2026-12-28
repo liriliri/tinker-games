@@ -11,6 +11,7 @@
   "exports": {
     "./textures/*": "./src/textures/*.ts",
     "./shaders/*": "./src/shaders/*.ts",
+    "./lib/antiAliasing": "./src/lib/antiAliasing.ts",
     "./lib/audio/*": "./src/lib/audio/*.ts",
     "./lib/bounds": "./src/lib/bounds.ts",
     "./lib/debug": "./src/lib/debug/index.ts",
@@ -21,7 +22,6 @@
     "./lib/models/*": "./src/lib/models/*.ts",
     "./lib/shaders/*": "./src/lib/shaders/*.ts",
     "./lib/scale": "./src/lib/scale.ts",
-    "./lib/smoothLoop": "./src/lib/smoothLoop.ts",
     "./lib/textures/bakeTexture": "./src/lib/textures/bakeTexture.ts",
     "./lib/textures/canvas": "./src/lib/textures/canvas.ts",
     "./lib/textures/lookLut": "./src/lib/textures/lookLut.ts",

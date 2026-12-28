@@ -15,7 +15,12 @@ import {
   chunkWorld,
   type WorldChunk,
 } from 'tinker-share/lib/models/worldChunk'
-import { DEFAULT_QUALITY, QUALITY, type QualityTier } from './rendering/quality'
+import {
+  DEFAULT_QUALITY,
+  QUALITY,
+  type AntiAliasing,
+  type QualityTier,
+} from './rendering/quality'
 import { applyDebugFlags } from '../lib/debug'
 /** Engine core: owns the renderer, scene and fixed-timestep sim loop. `debug.ts`'s obcaudit patch must be installed on `THREE.Material.prototype` before any material is built. */
 
@@ -87,7 +92,10 @@ const AUTO_CAM_MODES = [
   'trackside',
 ] as const
 
-const MOUNTAIN_BY_WEATHER: Record<WeatherId, { haze: number; overcast: number }> = {
+const MOUNTAIN_BY_WEATHER: Record<
+  WeatherId,
+  { haze: number; overcast: number }
+> = {
   clear: { haze: 0.42, overcast: 0.0 },
   overcast: { haze: 0.92, overcast: 0.52 },
   rain: { haze: 1.85, overcast: 0.96 },
@@ -159,7 +167,7 @@ export class Engine {
   input!: Input
   rig!: CameraRig
   /** The live follow target handed to the rig — the same object it holds. */
-  _target!: FollowTarget
+  _target!: FollowTarget & { speed: number }
   hud!: HUD
   particles!: Particles
   audio!: EngineAudio
@@ -384,6 +392,7 @@ export class Engine {
       this.staticShadows = new StaticShadows(
         this.renderer,
         [this.circuit.group, envGroup],
+        this.circuit.samples,
         this.environment.dryWeatherSpectators,
         staticAO === 'debug',
         this.quality === 'ultra',
@@ -467,8 +476,10 @@ export class Engine {
 
     await this.ui.loadingStep('loadingPostFX')
     this.postfx = new PostFX(this.renderer, this.scene, this.camera, {
+      circuit: this.circuit,
       quality: this.quality,
     })
+    this.postfx.setAntiAliasing(config?.antiAliasing ?? 'auto')
     this.postfx.rainGrade = this.weather.isWet
     this.postfx.overcastGrade = this.weather.id === 'overcast'
     // FX hook: soft-particle depth fade reads the GTAO G-buffer; heat haze needs the renderer to blit the framebuffer.
@@ -479,13 +490,6 @@ export class Engine {
     applyDebugFlags(this)
 
     this.staticShadows?.attach(this.scene)
-    if (this.staticShadows) {
-      for (const { mesh, lod } of this._worldChunks) {
-        if (!lod?.materials || Array.isArray(mesh.material)) continue
-        for (const material of lod.materials.flat())
-          this.staticShadows.attachMaterial(material, mesh.material)
-      }
-    }
     this._bindEvents()
     // Sync renderer, camera, postFX and HUD if the window was resized while loading.
     this.resize()
@@ -654,6 +658,10 @@ export class Engine {
       this.postfx.overcastGrade = this.weather.id === 'overcast'
     }
     this.postfx?.resetHistory()
+  }
+
+  setAntiAliasing(mode: AntiAliasing): void {
+    this.postfx.setAntiAliasing(mode)
   }
 
   setQuality(name: QualityTier): void {
@@ -985,7 +993,8 @@ export class Engine {
         : 1
       if (c.range !== Infinity) {
         c.mesh.visible =
-          distance < c.range * scale * distanceScale * (c.mesh.visible ? 1.05 : 0.95)
+          distance <
+          c.range * scale * distanceScale * (c.mesh.visible ? 1.05 : 0.95)
       }
       if (c.lod && c.mesh.visible)
         updateSceneryLevel(c.mesh, c.lod, distance / (scale * distanceScale))
@@ -993,10 +1002,13 @@ export class Engine {
       const on =
         !this.staticShadows?.replacesCaster(c.mesh) &&
         distance <
-        Math.min(
-          SHADOW_CAST_RANGE,
-          c.shadow * shadowScale * distanceScale * (c.mesh.castShadow ? 1.05 : 0.95),
-        )
+          Math.min(
+            SHADOW_CAST_RANGE,
+            c.shadow *
+              shadowScale *
+              distanceScale *
+              (c.mesh.castShadow ? 1.05 : 0.95),
+          )
       if (c.mesh.castShadow !== on) c.mesh.castShadow = on
       if (!on) gated++
     }
@@ -1007,7 +1019,6 @@ export class Engine {
     const reduced: {
       mesh: THREE.Mesh
       geometry: THREE.BufferGeometry
-      material: THREE.Material | THREE.Material[]
     }[] = []
     const target = this.renderer.getRenderTarget()
     const mainHeight = this.renderer.domElement.height
@@ -1028,15 +1039,13 @@ export class Engine {
           level++
         }
         if (level === lod.level) continue
-        reduced.push({ mesh, geometry: mesh.geometry, material: mesh.material })
+        reduced.push({ mesh, geometry: mesh.geometry })
         mesh.geometry = lod.geometries[level]
-        if (lod.materials) mesh.material = lod.materials[level]
       }
       this.renderer.render(this.scene, camera)
     } finally {
-      for (const { mesh, geometry, material } of reduced) {
+      for (const { mesh, geometry } of reduced) {
         mesh.geometry = geometry
-        mesh.material = material
       }
     }
   }
@@ -1162,6 +1171,14 @@ export class Engine {
     this.renderer.info.reset()
     const cockpit = this.rig.mode === 'cockpit' && !this.rig.lookBack
     for (const car of this.field.activeCars) {
+      // All three arrays share one material per LOD. The spray halo reads
+      // this same visibility flag before rendering. Pause freezes simTime.
+      const age = car.vehicle.rearWarningAge
+      const lit = this.weather.isWet
+        ? (this.simTime + car.index * 0.137) % 0.5 < 0.3
+        : age >= 0 && age % 0.4 < 0.2
+      car.model.materials.rainLight.visible = lit
+      if (car.model.far) car.model.far.materials.rainLight.visible = lit
       const flow = this.rainFlows[car.index]
       flow.z = cockpit && car === this.player ? 0 : 1
       const speed = car === this.player ? this._target.speed : car.vehicle.speed
@@ -1205,7 +1222,8 @@ export class Engine {
       // rAF's `now` and `performance.now()` at start() can disagree by a frame after a resume, producing a negative dt.
       let dt = (now - this.lastTime) / 1000
       this.lastTime = now
-      if (dt > 0 && dt < 0.25 && !document.hidden) this.adjustUltraResolution(dt)
+      if (dt > 0 && dt < 0.25 && !document.hidden)
+        this.adjustUltraResolution(dt)
       if (!(dt > 0)) dt = FIXED_DT
       if (dt > 0.25) dt = 0.25
 

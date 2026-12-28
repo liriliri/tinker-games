@@ -2,65 +2,37 @@ uniform sampler2D tScene;
 uniform sampler2D tReflection;
 uniform sampler2D tDepth;
 uniform sampler2D tNormal;
-uniform vec2 uClip;
+uniform mat4 uInverseProjection;
+uniform mat4 uMirror;
+uniform vec4 uPlane;
 varying vec2 vUv;
-
-float viewDepth(vec2 uv) {
-  float raw = texture2D(tDepth, uv).r;
-  return uClip.x * uClip.y / mix(uClip.y, uClip.x, raw);
-}
-
-float surfaceWeight(vec2 uv, float depth) {
-  float road = step(0.759, texture2D(tNormal, uv).a);
-  return road *
-  (1.0 -
-    smoothstep(0.05, max(0.18, depth * 0.045), abs(viewDepth(uv) - depth)));
-}
 
 void main() {
   vec4 scene = texture2D(tScene, vUv);
   gl_FragColor = scene;
-  float wetSurface = texture2D(tNormal, vUv).a;
-  float puddle = clamp((wetSurface - 0.75) * 4.0, 0.0, 1.0);
-  if (puddle < 0.035) return;
-  float depth = viewDepth(vUv);
-  if (depth > 105.0) return;
+  vec4 surface = texture2D(tNormal, vUv);
+  if (surface.a < 0.74) return;
+  float pool = smoothstep(0.75, 1.0, surface.a);
+  float depth = texture2D(tDepth, vUv).r;
+  vec4 h = uInverseProjection * vec4(vUv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+  vec3 p = h.xyz / h.w;
+  float dist = length(p);
+  float delta = dot(uPlane, vec4(p, 1.0));
+  float fade = (1.0 - smoothstep(0.12, 0.95, abs(delta)))
+             * (1.0 - smoothstep(48.0, 112.0, dist));
+  if (fade <= 0.001) return;
 
-  vec2 size = vec2(textureSize(tReflection, 0));
-  vec2 p = vUv * size - 0.5;
-  vec2 base = floor(p);
-  vec2 f = fract(p);
-  vec4 accumulation = vec4(0.0);
-  float weights = 0.0;
-  for (int y = 0; y <= 1; y++) {
-    for (int x = 0; x <= 1; x++) {
-      vec2 offset = vec2(float(x), float(y));
-      vec2 uv = (clamp(base + offset, vec2(0.0), size - 1.0) + 0.5) / size;
-      vec2 bilinear = mix(1.0 - f, f, offset);
-      float weight = bilinear.x * bilinear.y * surfaceWeight(uv, depth);
-      accumulation += texture2D(tReflection, uv) * weight;
-      weights += weight;
-    }
-  }
-  if (accumulation.a <= 0.001) return;
-
-  // A small cross filter softens the hit boundary and the reflected silhouette.
-  // Filtering premultiplied colour keeps missed rays from creating dark rims.
-  float blurWeight = 0.23 * smoothstep(0.001, 0.027, accumulation.a);
-  for (int i = 0; i < 4; i++) {
-    float direction = i % 2 == 0 ? -1.0 : 1.0;
-    vec2 axis = i < 2 ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
-    vec2 uv = clamp(
-      vUv + axis * direction * 1.65 / size,
-      0.5 / size,
-      1.0 - 0.5 / size
-    );
-    float weight = blurWeight * surfaceWeight(uv, depth);
-    accumulation += texture2D(tReflection, uv) * weight;
-    weights += weight;
-  }
-  // Retain the wet material's environment reflection wherever tracing misses.
-  vec4 reflection = accumulation / max(weights, 0.1);
-  reflection *= smoothstep(0.035, 0.75, puddle);
-  gl_FragColor.rgb = scene.rgb * (1.0 - reflection.a) + reflection.rgb;
+  vec4 mirror = uMirror * vec4(p - uPlane.xyz * delta, 1.0);
+  if (mirror.w <= 0.0) return;
+  vec2 uv = mirror.xy / mirror.w * 0.5 + 0.5;
+  vec3 tilt = normalize(surface.xyz * 2.0 - 1.0) - uPlane.xyz;
+  uv += vec2(-tilt.x, tilt.y - tilt.z * 0.68) * 0.085 * pool;
+  vec2 edge = min(uv, 1.0 - uv);
+  fade *= smoothstep(0.0, 0.035, min(edge.x, edge.y));
+  float lod = mix(2.65, 0.48, pool) + smoothstep(12.0, 65.0, dist);
+  vec3 reflected = textureLod(tReflection, uv, lod).rgb;
+  reflected /= 1.0 + 0.17 * dot(reflected, vec3(0.213, 0.715, 0.072));
+  float grazing = 1.0 - clamp(dot(-p / dist, uPlane.xyz), 0.0, 1.0);
+  float weight = mix(0.12, 0.76, pool) * (0.14 + 0.86 * pow(grazing, 3.55));
+  gl_FragColor.rgb = mix(scene.rgb, reflected, fade * weight);
 }

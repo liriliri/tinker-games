@@ -1,6 +1,5 @@
 /** Racing line, speed profile and DRS zones derived from the path. */
-import { clamp } from 'tinker-share/lib/math'
-import { smoothLoop } from 'tinker-share/lib/smoothLoop'
+import { clamp, smoothLoop } from 'tinker-share/lib/math'
 import type { Circuit } from '.'
 export const circuitRacingPart = {
   /**

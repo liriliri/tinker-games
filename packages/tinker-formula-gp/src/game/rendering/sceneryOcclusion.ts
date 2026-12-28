@@ -47,7 +47,11 @@ export class SceneryOcclusion {
               ? 'fitout'
               : ''
         const surfaces = [object.material].flat()
-        if (object.receiveShadow) {
+        // The sky atlas cannot distinguish the two sides of a thin barrier.
+        // Keep it as an occluder for the ground, without self-occluding its skin.
+        const barrier =
+          object.name === 'Barrier' || object.name === 'ConcreteBarrier'
+        if (object.receiveShadow && !barrier) {
           for (const material of surfaces) this.materials.set(material, fill)
         }
         if (!object.castShadow && !fill) return

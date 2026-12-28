@@ -6,6 +6,7 @@ import { RainLights } from './rainLights'
 import { BodySplashes } from './bodySplashes'
 import rainStreaksVert from '../shaders/rain/rainStreaks.vert?raw'
 import rainStreaksFrag from '../shaders/rain/rainStreaks.frag?raw'
+import roadPuddles from '../shaders/track/roadPuddles.glsl?raw'
 import tyreSprayVert from '../shaders/rain/tyreSpray.vert?raw'
 import tyreSprayFrag from '../shaders/rain/tyreSpray.frag?raw'
 
@@ -13,8 +14,8 @@ const RAIN_NEAR_COUNT = 720
 const RAIN_FAR_COUNT = 4800
 const RAIN_TOTAL = RAIN_NEAR_COUNT + RAIN_FAR_COUNT
 
-const SPRAY_MAX = 1600
-const SPRAY_FLOATS = 12
+const SPRAY_MAX = 4096
+const SPRAY_FLOATS = 15
 
 interface RainUniforms {
   uWetness: { value: number }
@@ -158,6 +159,10 @@ function buildSprayPlumes() {
   geo.setAttribute('aOrigin', new THREE.InterleavedBufferAttribute(attr, 4, 0))
   geo.setAttribute('aDrift', new THREE.InterleavedBufferAttribute(attr, 4, 4))
   geo.setAttribute('aShape', new THREE.InterleavedBufferAttribute(attr, 4, 8))
+  geo.setAttribute(
+    'aContact',
+    new THREE.InterleavedBufferAttribute(attr, 3, 12),
+  )
   geo.instanceCount = 0
 
   const tex = createSprayNoiseTexture()
@@ -172,7 +177,7 @@ function buildSprayPlumes() {
     transparent: true,
     depthTest: true,
     depthWrite: false,
-    vertexShader: tyreSprayVert,
+    vertexShader: roadPuddles + tyreSprayVert,
     fragmentShader: tyreSprayFrag,
   })
 
@@ -240,7 +245,11 @@ export class RainEffect implements WeatherEffect {
     })
   }
 
-  private emitCarSpray(car: OpponentCar, distSq: number): void {
+  private emitCarSpray(
+    car: OpponentCar,
+    distSq: number,
+    reduced: boolean,
+  ): void {
     const speed = car.vehicle.speed
     if (speed < 6 || distSq > 195 * 195) return
 
@@ -250,6 +259,9 @@ export class RainEffect implements WeatherEffect {
     _forward.set(0, 0, -1).applyQuaternion(quat)
     _right.set(1, 0, 0).applyQuaternion(quat)
 
+    const road = car.vehicle.circuit
+    if (!road || Math.abs(car.vehicle.trackLateral) > road.halfWidth + 1) return
+    const rearS = road.wrapS(car.vehicle.trackS - car.vehicle.cfg.rearAxle)
     const spawn = (
       side: number,
       back: number,
@@ -260,6 +272,7 @@ export class RainEffect implements WeatherEffect {
       life: number,
       vxSide: number,
       vy: number,
+      jet = false,
     ) => {
       const idx = this.sprayCursor
       this.sprayCursor = (this.sprayCursor + 1) % SPRAY_MAX
@@ -275,9 +288,10 @@ export class RainEffect implements WeatherEffect {
       b[o + 2] = _spawnPos.z
       b[o + 3] = this.time
 
-      const carry = speed * (0.24 + this.rng() * 0.14)
+      const carry =
+        speed * (jet ? 0.56 + this.rng() * 0.28 : 0.24 + this.rng() * 0.14)
       b[o + 4] = _forward.x * carry + _right.x * vxSide
-      b[o + 5] = vy
+      b[o + 5] = vy + _forward.y * carry
       b[o + 6] = _forward.z * carry + _right.z * vxSide
       b[o + 7] = life
 
@@ -285,6 +299,10 @@ export class RainEffect implements WeatherEffect {
       b[o + 9] = ry
       b[o + 10] = alpha
       b[o + 11] = this.rng()
+      // Sample the road at emission, so the plume retains its original density.
+      b[o + 12] = car.vehicle.trackLateral + side
+      b[o + 13] = rearS
+      b[o + 14] = jet ? 1 : 0
     }
 
     const intensity = Math.sqrt(speedFactor) * (0.55 + 0.45 * speedFactor)
@@ -301,6 +319,25 @@ export class RainEffect implements WeatherEffect {
         sideSign * (0.7 + this.rng() * 1.4),
         (1.6 + 2.4 * this.rng()) * (0.45 + 0.75 * speedFactor),
       )
+      if (distSq < 48 * 48 && speedFactor > 0.08) {
+        const count = reduced ? 1 : distSq < 24 * 24 ? 4 : 2
+        for (let j = 0; j < count; j++) {
+          const radius = 0.012 + this.rng() * 0.022
+          const rise = (1.1 + this.rng() * 2.2) * (0.65 + speedFactor * 0.6)
+          spawn(
+            sideSign * (0.82 + this.rng() * 0.2),
+            2.16,
+            0.065,
+            radius,
+            radius,
+            0.72 * intensity,
+            rise / 5.8,
+            sideSign * (1.2 + this.rng() * 4.6),
+            rise,
+            true,
+          )
+        }
+      }
     }
 
     // Central diffuser rooster tail at higher speed
@@ -377,7 +414,7 @@ export class RainEffect implements WeatherEffect {
       )
       this.emitAcc += safeDt
       if (this.emitAcc >= 1 / 30) {
-        this.emitAcc = 0
+        this.emitAcc %= 1 / 30
         const startCursor = this.sprayCursor
         let written = 0
         for (let i = 0; i < cars.length; i++) {
@@ -387,7 +424,7 @@ export class RainEffect implements WeatherEffect {
           )
           if (reduced && distSq > 60 * 60) continue
           const before = this.sprayCursor
-          this.emitCarSpray(car, distSq)
+          this.emitCarSpray(car, distSq, reduced)
           written += (this.sprayCursor - before + SPRAY_MAX) % SPRAY_MAX
         }
         this.spray.geo.instanceCount = this.sprayCount

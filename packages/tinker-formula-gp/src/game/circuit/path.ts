@@ -1,6 +1,6 @@
 /** Resampled centreline, corner attribution, elevation, banking and spatial index. */
 import * as THREE from 'three'
-import { clamp, lerp } from 'tinker-share/lib/math'
+import { clamp, lerp, smoothLoop } from 'tinker-share/lib/math'
 import {
   SAMPLE_STEP,
   TRACK_WIDTH,
@@ -8,7 +8,6 @@ import {
   crossSlope,
   filletPolygon,
 } from './layout'
-import { smoothLoop } from 'tinker-share/lib/smoothLoop'
 import type { FilletCorner, Sample } from './types'
 import type { Circuit } from '.'
 export const circuitPathPart = {

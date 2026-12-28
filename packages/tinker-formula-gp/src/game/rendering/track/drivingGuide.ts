@@ -1,6 +1,5 @@
 import * as THREE from 'three'
-import { clamp } from 'tinker-share/lib/math'
-import { smoothLoop } from 'tinker-share/lib/smoothLoop'
+import { clamp, smoothLoop } from 'tinker-share/lib/math'
 import { sampleProfile } from '../../car/opponents'
 import type { Circuit } from '../../circuit'
 

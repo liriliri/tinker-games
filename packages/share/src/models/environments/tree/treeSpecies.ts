@@ -405,6 +405,7 @@ export function createTreeSpecies(
   function geometries() {
     let far: ReturnType<typeof bakeTree> | undefined
     let close: ReturnType<typeof bakeTree> | undefined
+    let texturedClose: ReturnType<typeof bakeTree> | undefined
     return assets.get(
       `model/tree/${info.id}`,
       () => {
@@ -426,6 +427,14 @@ export function createTreeSpecies(
             }
             return close
           },
+          get texturedClose() {
+            if (!solidClose) return this.close
+            if (!texturedClose) {
+              texturedClose = bakeTree(limbs, crown, 'close')
+              scaleTree(texturedClose, scale)
+            }
+            return texturedClose
+          },
           get far() {
             if (!far) {
               far = bakeTree(limbs, crown, 'far')
@@ -438,6 +447,7 @@ export function createTreeSpecies(
       ({ near }) => {
         const baked = far ? [near, far] : [near]
         if (close) baked.push(close)
+        if (texturedClose) baked.push(texturedClose)
         for (const { branches, leaves } of baked) {
           branches.dispose()
           leaves.dispose()

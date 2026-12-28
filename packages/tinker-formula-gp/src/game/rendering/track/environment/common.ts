@@ -50,6 +50,7 @@ export function panelEdge(ctx: Ctx2D, w: number, h: number): void {
 }
 
 export interface EnvironmentCircuitSample {
+  width: number
   s: number
   position: THREE.Vector3
   tangent: THREE.Vector3

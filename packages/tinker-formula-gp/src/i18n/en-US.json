@@ -81,6 +81,8 @@
   "bestLap": "BEST LAP",
   "penalty": "PENALTY",
   "trackLimits": "TRACK LIMITS",
+  "antiAliasing": "ANTI-ALIASING",
+  "aaAuto": "AUTO",
   "quality": "QUALITY",
   "qualityLow": "LOW",
   "qualityMedium": "MEDIUM",
