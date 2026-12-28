@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
-import { garageInterior as garageInteriorSheet } from '../../../textures/scenic/garageInterior'
+import { garageInteriorTexture } from './garageInterior'
 import { mapsToMaterial } from '../../../lib/textures/surface'
 import { createInstance, defineModel } from '../../defineModel'
 import { assets } from '../../../lib/models/assets'
@@ -285,7 +285,7 @@ function garageInteriorMaterial(): THREE.MeshStandardMaterial {
     {
       map: assets.texture(
         'env/garageInteriorSheet',
-        garageInteriorSheet.create,
+        garageInteriorTexture,
       ),
       emissive: 0xffffff,
       emissiveIntensity: 1.0,

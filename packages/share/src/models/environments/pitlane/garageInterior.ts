@@ -8,14 +8,12 @@
  */
 import * as THREE from 'three'
 
-import { defineTexture } from '../defineTexture'
-import { drawCanvasTexture, type Ctx2D } from '../../lib/textures/canvas'
-import { makeRng, hashSeed } from '../../lib/textures/noise'
-import textures from './textures'
+import { drawCanvasTexture, type Ctx2D } from '../../../lib/textures/canvas'
+import { makeRng, hashSeed } from '../../../lib/textures/noise'
 
 const DISPLAY = '"Helvetica Neue", "Arial Narrow", Helvetica, Arial, sans-serif'
 
-function create() {
+export function garageInteriorTexture() {
   return drawCanvasTexture(
     'env/garageInterior',
     1024,
@@ -348,10 +346,3 @@ function create() {
     { wrapS: THREE.ClampToEdgeWrapping },
   )
 }
-
-export const garageInterior = defineTexture({
-  ...textures.garageInterior,
-  create,
-})
-
-export default textures.garageInterior

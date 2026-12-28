@@ -1,14 +1,12 @@
-import { defineTexture } from '../defineTexture'
-import textures from './textures'
 import * as THREE from 'three'
-import { clamp } from '../../lib/math'
-import { toByte, dataToTexture } from '../../lib/textures/texture'
+import { clamp } from '../../../../lib/math'
+import { toByte, dataToTexture } from '../../../../lib/textures/texture'
 /**
  * Debris-fence mesh. One tile = 0.8 m of real fence, so a 512 tile puts the
  * 50 mm chain-link aperture at 32 px. The wire is DARK: galvanised steel at
  * 12 % screen coverage is a grey haze, never a white grid.
  */
-function create() {
+export function chainLinkTexture() {
   const S = 512
   const px = new Uint8Array(S * S * 4)
   const CELL = 32 // 50 mm aperture
@@ -34,6 +32,3 @@ function create() {
   }
   return dataToTexture(px, S, THREE.SRGBColorSpace, 16)
 }
-
-export const chainLink = defineTexture({ ...textures.chainLink, create })
-export default textures.chainLink

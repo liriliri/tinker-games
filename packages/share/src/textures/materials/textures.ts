@@ -1,13 +1,6 @@
 import type { TextureInfo } from '../types'
 
 export default {
-  chainLink: {
-    id: 'chain-link',
-    name: 'Chain Link Fence',
-    category: 'materials',
-    type: 'sprite',
-    ownership: 'owned',
-  },
   brick: {
     id: 'brick',
     name: 'Brick',
@@ -37,14 +30,6 @@ export default {
     category: 'materials',
     type: 'surface',
     ownership: 'shared',
-  },
-  carbonTwill: {
-    id: 'carbon-twill',
-    name: 'Carbon Twill',
-    category: 'materials',
-    type: 'surface',
-    ownership: 'owned',
-    preview: { size: 512, tiles: 2 },
   },
   fabric: {
     id: 'fabric',

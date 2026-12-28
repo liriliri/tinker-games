@@ -3,7 +3,10 @@ import { canvas2d, canvasTexture } from '../../../../../lib/textures/canvas'
 import { assets } from '../assets'
 import { mergeGeometries } from '../../../../../lib/models/geometry'
 import { steeringGeometry, switches } from './geometry'
-import { carbonTwill } from '../../../../../textures/materials/carbonTwill'
+import {
+  createCarbonTwill,
+  disposeCarbonTwill,
+} from '../materials/carbonTwill'
 import { rubber } from '../../../../../textures/materials/rubber'
 import type { DetailLevel } from '../types'
 
@@ -145,8 +148,8 @@ export function createSteering(detail: DetailLevel) {
   if (geometry.face && geometry.grips && geometry.hardware) {
     const weave = assets.get(
       'mat:carbonWeave',
-      () => carbonTwill.create(),
-      carbonTwill.dispose,
+      () => createCarbonTwill(),
+      disposeCarbonTwill,
     )
     const grain = rubber.create({ scuff: 0.35 })
     const hardware = new T.MeshPhysicalMaterial({

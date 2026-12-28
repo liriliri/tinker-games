@@ -1,8 +1,10 @@
 import { surfaceOptions } from '../../textures/surfaceOptions'
-import { facade as facadeTexture } from 'tinker-share/textures/scenic/facade'
+import {
+  buildingGeometry,
+  facadeTexture,
+} from 'tinker-share/models/environments/city'
 import { bushGeometry } from 'tinker-share/models/environments/vegetation/bush'
 import { hedgeGeometry } from 'tinker-share/models/environments/vegetation/hedge'
-import { buildingGeometry } from 'tinker-share/models/environments/city'
 /** Vegetation, spectator estate, far landscape and distant buildings. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
@@ -407,7 +409,7 @@ export const sceneryPart = {
     group.name = 'Skyline'
     const rng = this.rngFor('environment/buildings')
 
-    const facade = assets.texture('env/facade', facadeTexture.create)
+    const facade = assets.texture('env/facade', facadeTexture)
     const cityMaps = tiledMaps('env/cityMaps', () =>
       concrete.create(surfaceOptions.city),
     )

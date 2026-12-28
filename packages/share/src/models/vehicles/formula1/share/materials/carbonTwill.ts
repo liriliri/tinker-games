@@ -1,9 +1,7 @@
-import { defineTexture, type TextureOptions } from '../defineTexture'
-import textures from './textures'
-import { dataTexture, type MaterialMaps } from '../../lib/textures/surface'
-import { sobelNormalBytes } from '../../lib/textures/texture'
-import { clamp } from '../../lib/math'
-import { createFbm } from '../../lib/textures/noise'
+import { dataTexture, type MaterialMaps } from '../../../../../lib/textures/surface'
+import { sobelNormalBytes } from '../../../../../lib/textures/texture'
+import { clamp } from '../../../../../lib/math'
+import { createFbm } from '../../../../../lib/textures/noise'
 import * as THREE from 'three'
 
 interface MipLevel {
@@ -127,7 +125,7 @@ function mippedTex(
   return t
 }
 
-function create({ size = 1024 }: TextureOptions = {}): CarbonTwillMaps {
+export function createCarbonTwill(size = 1024): CarbonTwillMaps {
   if (
     !Number.isInteger(size) ||
     size < 1 ||
@@ -219,5 +217,14 @@ function create({ size = 1024 }: TextureOptions = {}): CarbonTwillMaps {
     worldSize: 0.25,
   }
 }
-export const carbonTwill = defineTexture({ ...textures.carbonTwill, create })
-export default textures.carbonTwill
+
+export function disposeCarbonTwill(maps: CarbonTwillMaps): void {
+  for (const tex of new Set([
+    maps.map,
+    maps.normalMap,
+    maps.ormMap,
+    maps.anisotropyMap,
+  ])) {
+    tex.dispose()
+  }
+}

@@ -22,6 +22,7 @@ export interface TexturePixels {
     | 'format'
     | 'type'
     | 'colorSpace'
+    | 'channel'
     | 'anisotropy'
     | 'generateMipmaps'
     | 'flipY'
@@ -40,6 +41,7 @@ export function packTexture(texture: THREE.Texture): TexturePixels {
     format,
     type,
     colorSpace,
+    channel,
     anisotropy,
     generateMipmaps,
     flipY,
@@ -74,6 +76,7 @@ export function packTexture(texture: THREE.Texture): TexturePixels {
       format,
       type,
       colorSpace,
+      channel,
       anisotropy,
       generateMipmaps,
       flipY,

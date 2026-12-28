@@ -16,6 +16,11 @@ export {
 export { bodySurfaceMaps } from './share/livery/surface'
 export type { TyreCompound } from './share/wheels/tyre'
 export { createCarMaterials } from './share/materials/createMaterials'
+export {
+  createCarbonTwill,
+  disposeCarbonTwill,
+  type CarbonTwillMaps,
+} from './share/materials/carbonTwill'
 export { flakeNormalMap } from './share/materials/maps'
 export type { CarMaterials } from './share/materials/types'
 export {

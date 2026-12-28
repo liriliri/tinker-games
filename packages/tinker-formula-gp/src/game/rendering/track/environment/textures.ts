@@ -6,7 +6,7 @@ import {
   type Ctx2D,
   type PaintOptions,
 } from 'tinker-share/lib/textures/canvas'
-import { chainLink } from 'tinker-share/textures/materials/chainLink'
+import { chainLinkTexture } from 'tinker-share/models/environments/trackside'
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
@@ -812,7 +812,7 @@ export function canvasTexture(
   )
 }
 export function fenceTexture() {
-  return assets.texture('env/fenceTex', chainLink.create)
+  return assets.texture('env/fenceTex', chainLinkTexture)
 }
 export function signTexture(
   key: string,

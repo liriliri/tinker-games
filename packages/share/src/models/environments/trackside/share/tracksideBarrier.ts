@@ -12,7 +12,7 @@ import {
   type Material,
 } from 'three'
 import { assets } from '../../../../lib/models/assets'
-import { chainLink } from '../../../../textures/materials/chainLink'
+import { chainLinkTexture } from './chainLink'
 import {
   createInstance,
   defineModel,
@@ -88,7 +88,7 @@ function createTracksideBarrier(options: TracksideBarrierOptions) {
     const bottom = height * 0.08
     const material = new MeshStandardMaterial({
       map: assets.texture('env/trackside-preview-chain-link', () =>
-        chainLink.create(),
+        chainLinkTexture(),
       ),
       side: DoubleSide,
       transparent: true,

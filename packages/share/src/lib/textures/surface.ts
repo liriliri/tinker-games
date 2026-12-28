@@ -92,6 +92,10 @@ export function cached<T>(key: string, make: () => T): T {
   return v
 }
 
+export function readCache(): ReadonlyMap<string, unknown> {
+  return _cache
+}
+
 /** Free every baked texture. Only the engine teardown should call this. */
 export function disposeAll(): void {
   for (const v of _cache.values()) {

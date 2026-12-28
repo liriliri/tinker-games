@@ -19,7 +19,13 @@ import {
   helmetTextureKey,
   numberPanelTexture,
   numberPanelTextureKey,
+  createCarbonTwill,
+  disposeCarbonTwill,
+  type CarbonTwillMaps,
 } from 'tinker-share/models/vehicles/formula1'
+import { facadeTexture } from 'tinker-share/models/environments/city'
+import { garageInteriorTexture } from 'tinker-share/models/environments/pitlane'
+import { chainLinkTexture } from 'tinker-share/models/environments/trackside'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { concrete } from 'tinker-share/textures/road/concrete'
 import { kerbStripe } from 'tinker-share/textures/road/kerbStripe'
@@ -29,11 +35,8 @@ import { gravel } from 'tinker-share/textures/terrain/gravel'
 import { fabric } from 'tinker-share/textures/materials/fabric'
 import { rubber } from 'tinker-share/textures/materials/rubber'
 import { brushedMetal } from 'tinker-share/textures/materials/brushedMetal'
-import { garageInterior } from 'tinker-share/textures/scenic/garageInterior'
-import { facade } from 'tinker-share/textures/scenic/facade'
 import { asphaltDetail } from 'tinker-share/textures/road/asphaltDetail'
 import { gridBox } from 'tinker-share/textures/decals/gridBox'
-import { chainLink } from 'tinker-share/textures/materials/chainLink'
 import { crowd } from 'tinker-share/textures/sprites/crowd'
 import { smokePuff } from 'tinker-share/textures/sprites/smokePuff'
 import { debris } from 'tinker-share/textures/sprites/debris'
@@ -62,10 +65,6 @@ import {
   distanceSign,
 } from '../track/environment/signTextures'
 import { boardOptions } from './boardOptions'
-import {
-  carbonTwill,
-  type CarbonTwillMaps,
-} from 'tinker-share/textures/materials/carbonTwill'
 import {
   createGradeLut,
   trackAsphalt,
@@ -196,7 +195,7 @@ function board(key: string, options: BoardTexturesOptions): TextureJob {
 const carbonWeave: TextureJob = {
   key: 'mat:carbonWeave',
   bake() {
-    const result = carbonTwill.create()
+    const result = createCarbonTwill()
     try {
       const {
         map,
@@ -222,7 +221,7 @@ const carbonWeave: TextureJob = {
         normalScale: normalScale.toArray(),
       }
     } finally {
-      carbonTwill.dispose(result)
+      disposeCarbonTwill(result)
     }
   },
   install(result) {
@@ -253,7 +252,7 @@ const carbonWeave: TextureJob = {
           },
         }
       },
-      carbonTwill.dispose,
+      disposeCarbonTwill,
     )
   },
 }
@@ -346,12 +345,12 @@ export const fixedTextureJobs: TextureJob[] = [
   maps('wheels/tyremaps/soft', () => ({ ...tyreMaps('soft') })),
   texture('track/detail', asphaltDetail.create),
   texture('track/gridAtlas', gridBox.create),
-  texture('env/facade', facade.create),
-  texture('env/fenceTex', chainLink.create),
+  texture('env/facade', facadeTexture),
+  texture('env/fenceTex', chainLinkTexture),
   texture('env/crowd', () => crowd.create({})),
   texture('env/flags', flagTexture),
   texture('env/garageSign', garageSignTexture),
-  texture('env/garageInteriorSheet', garageInterior.create),
+  texture('env/garageInteriorSheet', garageInteriorTexture),
   ...Array.from({ length: 10 }, (_, index) => {
     const gear = index - 1
     return texture(`controls/gear/${gear}`, () => steeringDisplay(gear))

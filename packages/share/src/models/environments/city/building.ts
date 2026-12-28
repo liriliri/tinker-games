@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 import { assets } from '../../../lib/models/assets'
-import { facade } from '../../../textures/scenic/facade'
+import { facadeTexture } from './facade'
 import models from './models'
 import { defineProp } from '../../defineModel'
 export function buildingGeometry(kind = 0) {
@@ -210,6 +210,6 @@ export const building = defineProp<{ kind?: number }>(models.building, {
   surface: () =>
     new THREE.MeshStandardMaterial({
       vertexColors: true,
-      map: assets.texture('env/facade', facade.create),
+      map: assets.texture('env/facade', facadeTexture),
     }),
 })

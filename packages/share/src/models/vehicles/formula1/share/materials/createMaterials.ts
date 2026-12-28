@@ -21,7 +21,7 @@ import {
   metalMaps,
 } from './maps'
 import type { CarMaterials } from './types'
-import { carbonTwill } from '../../../../../textures/materials/carbonTwill'
+import { createCarbonTwill, disposeCarbonTwill } from './carbonTwill'
 import type { Team } from '../types'
 import * as THREE from 'three'
 
@@ -38,11 +38,7 @@ export function createCarMaterials(
   { carbonWeave = true } = {},
 ): CarMaterials {
   const weave = carbonWeave
-    ? assets.get(
-        'mat:carbonWeave',
-        () => carbonTwill.create(),
-        carbonTwill.dispose,
-      )
+    ? assets.get('mat:carbonWeave', () => createCarbonTwill(), disposeCarbonTwill)
     : null
   const body = bodySurfaceMaps()
   const flake = flakeNormalMap() // body UV, ~60 mm tile
