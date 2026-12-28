@@ -2,6 +2,9 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   base: '',
+  optimizeDeps: {
+    entries: ['**/*.html', '!references/**'],
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

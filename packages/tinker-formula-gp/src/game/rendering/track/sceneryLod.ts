@@ -53,7 +53,7 @@ const rules: Record<string, SceneryRule> = {
   BarrierGates: { cell: 320, shadow: 90, range: 450 },
   TreeTrunks: { cell: 144, shadow: 110, range: 640 },
   Canopy: { cell: 144, shadow: 145, range: 640 },
-  Understory: { cell: 120, shadow: 75, range: 285 },
+  Understory: { cell: 80, shadow: 65, range: 210 },
   Woodland: { cell: 480, shadow: 0, range: 1550 },
   Bushes: { cell: 320, shadow: 110, range: 560 },
   'Towers-recoveryCrane': {
@@ -126,7 +126,7 @@ export function sceneryLevels(
     rule === rules.Understory
   ) {
     return {
-      distances: rule === rules.Understory ? [105, 260] : [235, 470],
+      distances: rule === rules.Understory ? [40, 105] : [235, 470],
       geometries: treeLevels(mesh.name),
       level: 1,
     }

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 import type { AerialPerspectiveOptions } from './common'
 // Scale the extra woodland haze down with scene extinction in clear weather.
 const AP_K = 6.0e-4
@@ -6,9 +7,7 @@ export function aerialPerspective<T extends THREE.Material>(
   mat: T,
   { k = AP_K, max = 0.46, desat = 0.42, key }: AerialPerspectiveOptions,
 ): T {
-  const prev = mat.onBeforeCompile
-  mat.onBeforeCompile = (shader, renderer) => {
-    if (prev) prev(shader, renderer)
+  chainCompile(mat, `apex-ap-${key}`, (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <fog_fragment>',
       `
@@ -28,7 +27,6 @@ export function aerialPerspective<T extends THREE.Material>(
 #endif
 `,
     )
-  }
-  mat.customProgramCacheKey = () => `apex-ap-${key}`
+  })
   return mat
 }

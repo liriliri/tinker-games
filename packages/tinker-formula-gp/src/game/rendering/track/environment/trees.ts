@@ -35,14 +35,13 @@ export function treeLevels(name: string) {
 }
 
 export function treeFoliage(leafKind: BroadleafSpecies | 'pine') {
-  return assets.material(`env/tree/foliage/${leafKind}`, () =>
-    aerialPerspective(
-      leafKind === 'pine'
-        ? pineLeafMaterial()
-        : broadleafLeafMaterial(leafKind),
-      { key: 'tree-leaves' },
-    ),
-  )
+  return assets.material(`env/tree/foliage/${leafKind}`, () => {
+    const pine = leafKind === 'pine'
+    const material = pine ? pineLeafMaterial() : broadleafLeafMaterial(leafKind)
+    return aerialPerspective(material, {
+      key: 'tree-leaves',
+    })
+  })
 }
 
 function treeBark(species: TreeInstance['species']) {

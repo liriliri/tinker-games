@@ -2,8 +2,6 @@ import { surfaceOptions } from '../../textures/surfaceOptions'
 import { facade as facadeTexture } from 'tinker-share/textures/scenic/facade'
 import { bushGeometry } from 'tinker-share/models/environments/vegetation/bush'
 import { hedgeGeometry } from 'tinker-share/models/environments/vegetation/hedge'
-import { broadleafTree } from 'tinker-share/models/environments/tree/broadleafTree'
-import { pineTreeGeometry } from 'tinker-share/models/environments/tree/pineTree'
 import { buildingGeometry } from 'tinker-share/models/environments/city'
 /** Vegetation, spectator estate, far landscape and distant buildings. */
 import * as THREE from 'three'
@@ -27,11 +25,13 @@ import { UP } from '../../../circuit/layout'
 import { tiledMaps } from '../materials'
 
 import { addTrees, treeFoliage } from '../environment/trees'
+import { woodlandCanopy } from '../environment/woodland'
 import { DiscGrid } from '../environment/forestField'
 import type { Environment } from '../environment'
 import {
   FIELD_PITCH,
   sampleTerrainHeight,
+  shadeWoodlandFloor,
   terrainCell,
   type TerrainGrid,
 } from './terrain'
@@ -203,7 +203,6 @@ export const sceneryPart = {
       }
     }
     addTrees(group, trees, low)
-
     const bushGeo = assets.geometry('env/bush', () => bushGeometry(true))
     const bushMat = treeFoliage('oak')
     const n = c.samples.length
@@ -243,6 +242,13 @@ export const sceneryPart = {
       })
       group.add(bush)
     }
+    if (this.terrain && (trees.length || bushes.length))
+      shadeWoodlandFloor(
+        this.terrain,
+        trees.map(({ matrix }) => matrix),
+        bushes,
+        season === 'autumn',
+      )
     return group
   },
   _buildFarLandscape(this: Environment): THREE.Group {
@@ -368,31 +374,7 @@ export const sceneryPart = {
       }
     }
     if (trees.length) {
-      // Larger overlapping leaf clusters hide the simplified branch structure.
-      const woodlandLeaves = pine
-        ? pineTreeGeometry().far.leaves
-        : assets.geometry('env/woodland-leaves', () => {
-            const geo = broadleafTree('oak').far.leaves.clone()
-            const pos = geo.attributes.position
-            const centre = new THREE.Vector3()
-            const point = new THREE.Vector3()
-            for (let i = 0; i < pos.count; i += 4) {
-              centre.set(0, 0, 0)
-              for (let j = i; j < i + 4; j++)
-                centre.add(point.fromBufferAttribute(pos, j))
-              centre.multiplyScalar(0.25)
-              for (let j = i; j < i + 4; j++) {
-                point
-                  .fromBufferAttribute(pos, j)
-                  .sub(centre)
-                  .multiplyScalar(1.85)
-                  .add(centre)
-                pos.setXYZ(j, point.x, point.y, point.z)
-              }
-            }
-            geo.computeBoundingSphere()
-            return geo
-          })
+      const canopy = woodlandCanopy(pine ? 'pine' : 'oak')
       const trunk = assets.geometry('env/woodland-trunk', () =>
         new THREE.CylinderGeometry(0.12, 0.32, 7, 4, 1, true).translate(
           0,
@@ -406,8 +388,8 @@ export const sceneryPart = {
       )
       group.add(
         instancedMesh(
-          woodlandLeaves,
-          treeFoliage(pine ? 'pine' : 'oak'),
+          canopy.geometry,
+          canopy.material,
           trees,
           {
             name: 'Woodland-leaves',

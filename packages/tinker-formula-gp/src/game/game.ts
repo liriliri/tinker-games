@@ -212,6 +212,11 @@ export class Engine {
   _savedCamMode = 'chase'
 
   _worldChunks: WorldChunk<SceneryLevels>[]
+  private reflectionLodChunks: WorldChunk<SceneryLevels>[] = []
+  private reflectionLodChanges: {
+    mesh: THREE.Mesh
+    geometry: THREE.BufferGeometry
+  }[] = []
   /** Latched by the first manual shift. */
   /** `?fogk=` extinction scale. */
   _fogK: number | undefined
@@ -382,6 +387,7 @@ export class Engine {
 
     // Split track-wide meshes so the frustum and shadow cascades can reject them; `?chunk=0` skips it.
     this._worldChunks = []
+    this.reflectionLodChunks = []
     if (new URLSearchParams(location.search).get('chunk') !== '0') {
       await this.ui.loadingStep('loadingCulling')
       const r = chunkWorld([this.circuit.group, envGroup], {
@@ -390,6 +396,7 @@ export class Engine {
         levelsFor: sceneryLevels,
       })
       this._worldChunks = r.chunks
+      this.reflectionLodChunks = r.chunks.filter((chunk) => chunk.lod)
       this.stats.worldChunks = r.after
       console.info(
         `[formula] world chunking: split ${r.replaced} oversized meshes; ` +
@@ -413,13 +420,14 @@ export class Engine {
 
     this.environment.dryWeatherSpectators.visible = !this.weather.isWet
 
-    // Freeze static circuit and scenery transforms so Three.js skips recursive matrix updates every frame.
+    // Matrix flags freeze transforms, but Three.js still visits every descendant.
     for (const root of [this.circuit.group, envGroup]) {
       root.updateMatrixWorld(true)
       root.traverse((node) => {
         node.matrixAutoUpdate = false
         node.matrixWorldAutoUpdate = false
       })
+      root.updateMatrixWorld = () => {}
     }
 
     await this.ui.loadingStep('loadingGrid')
@@ -1001,10 +1009,6 @@ export class Engine {
     let gated = 0
     for (let i = 0; i < chunks.length; i++) {
       const c = chunks[i]
-      const distance = Math.max(
-        0,
-        c.sphere.center.distanceTo(p) - c.sphere.radius,
-      )
       if (c.fadeDepth) {
         const center = _tmp
           .copy(c.sphere.center)
@@ -1012,6 +1016,10 @@ export class Engine {
         c.mesh.visible = -center.z - c.sphere.radius < c.fadeDepth + CHUNK_PAD
         continue
       }
+      const distance = Math.max(
+        0,
+        c.sphere.center.distanceTo(p) - c.sphere.radius,
+      )
       const distanceScale = reduceWetDistance
         ? 1 - 0.25 * clamp((distance - 65) / 100, 0, 1)
         : 1
@@ -1040,21 +1048,17 @@ export class Engine {
   }
 
   private renderReflection(camera: THREE.PerspectiveCamera): void {
-    const reduced: {
-      mesh: THREE.Mesh
-      geometry: THREE.BufferGeometry
-    }[] = []
+    const reduced = this.reflectionLodChanges
     const target = this.renderer.getRenderTarget()
     const mainHeight = this.renderer.domElement.height
     const zoom = Math.max(1, 55 / this.camera.fov)
     // Use the existing scenery LODs at the projected size in the reflected image.
     const scale = ((target?.height ?? mainHeight) / mainHeight) * zoom
     try {
-      for (const { mesh, lod, sphere } of this._worldChunks) {
-        if (!mesh.visible) continue
+      for (const { mesh, lod, sphere } of this.reflectionLodChunks) {
+        if (!lod || !mesh.visible) continue
         const distance =
           sphere.center.distanceTo(camera.position) - sphere.radius
-        if (!lod) continue
         let level = lod.level
         while (
           level < lod.distances.length &&
@@ -1071,6 +1075,7 @@ export class Engine {
       for (const { mesh, geometry } of reduced) {
         mesh.geometry = geometry
       }
+      reduced.length = 0
     }
   }
 

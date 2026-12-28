@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { assets } from '../../../lib/models/assets'
 import { mergeGeometries } from '../../../lib/models/geometry'
+import { chainCompile } from '../../../lib/shaders/chainCompile'
 import { makeRng } from '../../../lib/textures/noise'
 import { createInstance, defineModel } from '../../defineModel'
 import type { ModelInfo } from '../../types'
@@ -393,13 +394,40 @@ export function createTreeSpecies(
   }
 
   function leafMaterial() {
-    return new THREE.MeshStandardMaterial({
+    const pine = leaves === 'pine'
+    const material = new THREE.MeshStandardMaterial({
       map: leafMap(),
       vertexColors: true,
-      alphaTest: leaves === 'pine' ? 0.3 : 0.385,
+      alphaTest: pine ? 0.3 : 0.385,
       side: THREE.DoubleSide,
       roughness: 0.95,
     })
+    chainCompile(
+      material,
+      pine ? 'pine-transmission' : 'leaf-transmission',
+      (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <lights_physical_pars_fragment>',
+          `#include <lights_physical_pars_fragment>
+void treeLeafDirect(
+  const in IncidentLight light, const in vec3 position,
+  const in vec3 normal, const in vec3 view, const in vec3 coatNormal,
+  const in PhysicalMaterial material, inout ReflectedLight reflected
+) {
+  RE_Direct_Physical(light, position, normal, view, coatNormal, material, reflected);
+  float back = saturate(-dot(normal, light.direction));
+  float forward = smoothstep(0.15, 0.95, -dot(view, light.direction));
+  vec3 transmission = material.diffuseColor * vec3(1.12, 1.0, 0.62);
+  reflected.directDiffuse += light.color * transmission *
+    (back * mix(0.3, 1.0, forward) * ${pine ? '0.09' : '0.22'});
+}
+#undef RE_Direct
+#define RE_Direct treeLeafDirect
+`,
+        )
+      },
+    )
+    return material
   }
 
   function geometries() {
@@ -454,6 +482,32 @@ export function createTreeSpecies(
         }
       },
     )
+  }
+
+  function createTree(options?: PreviewOptions, preview = false) {
+    const geometry = options
+      ? buildTree(
+          { ...profile, ...options },
+          options.height ?? height,
+          preview ? 'close' : 'near',
+        )
+      : preview
+        ? geometries().texturedClose
+        : geometries().near
+    const branches = new THREE.Mesh(
+      geometry.branches,
+      assets.material(`model/tree/bark/${barkColor}`, barkMaterial),
+    )
+    const leaves = new THREE.Mesh(
+      geometry.leaves,
+      assets.material(`model/tree/leaves/${info.id}`, leafMaterial),
+    )
+    branches.castShadow = branches.receiveShadow = true
+    leaves.castShadow = leaves.receiveShadow = true
+    return createInstance(new THREE.Group().add(branches, leaves), {
+      origin: 'ground',
+      owned: (mesh) => (options ? [mesh.geometry] : []),
+    })
   }
 
   const model = defineModel({
@@ -512,32 +566,19 @@ export function createTreeSpecies(
     get ready() {
       return ready()
     },
-    create(options?: PreviewOptions) {
-      const geometry = options
-        ? buildPreviewTree({ ...profile, ...options }, options.height ?? height)
-        : geometries().near
-      const branches = new THREE.Mesh(
-        geometry.branches,
-        assets.material(`model/tree/bark/${barkColor}`, barkMaterial),
-      )
-      const leaves = new THREE.Mesh(
-        geometry.leaves,
-        assets.material(`model/tree/leaves/${info.id}`, leafMaterial),
-      )
-      branches.castShadow = branches.receiveShadow = true
-      leaves.castShadow = leaves.receiveShadow = true
-      return createInstance(new THREE.Group().add(branches, leaves), {
-        origin: 'ground',
-        owned: (mesh) => (options ? [mesh.geometry] : []),
-      })
-    },
+    create: createTree,
+    createPreview: (options?: PreviewOptions) => createTree(options, true),
   })
   return { model, geometries, ready, barkMaterial, leafMaterial }
 }
 
-function buildPreviewTree(profile: TreeProfile, height: number) {
+function buildTree(
+  profile: TreeProfile,
+  height: number,
+  detail: 'close' | 'near',
+) {
   const { limbs, crown } = growTree(profile)
-  const geometry = bakeTree(limbs, crown, 'near')
+  const geometry = bakeTree(limbs, crown, detail)
   scaleTree(geometry, heightScale(geometry, height))
   return geometry
 }
