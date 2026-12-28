@@ -12,7 +12,8 @@ export const RW_HALF_SPAN = 0.52
 // Keep the main plane, DRS hinge and endplates aligned when changing the wing height.
 export const RW_MAIN_Y = 0.812
 
-export const RW_CHORD = 0.368
+// Leave a slot ahead of the DRS hinge even when the flap is fully open.
+export const RW_CHORD = 0.29
 
 export interface DetailSpec {
   low?: boolean

@@ -435,7 +435,7 @@ export function buildRearWing(
       x,
       zLE: 2.1 - smooth(0.55, 1.0, a) * 0.02,
       y: RW_MAIN_Y + smooth(0.32, 1.0, a) * wing.rise,
-      chord: RW_CHORD - smooth(0.75, 1.0, a) * 0.044,
+      chord: RW_CHORD - smooth(0.75, 1.0, a) * 0.018,
       aoa: 0.28,
     })
   }
@@ -474,7 +474,7 @@ export function buildRearWing(
             nBot: 3.4,
           },
           { z: 2.36, hw: 0.048, yBot: 0.86, yTop: 0.926, nTop: 3.6, nBot: 3.4 },
-          { z: 2.442, hw: 0.022, yBot: 0.89, yTop: 0.93, nTop: 2.8, nBot: 2.8 },
+          { z: 2.4, hw: 0.022, yBot: 0.89, yTop: 0.93, nTop: 2.8, nBot: 2.8 },
         ],
         D.extras ? 14 : 8,
         { tile: WEAVE.carbonMatte },
@@ -585,8 +585,9 @@ export function buildRearWing(
 
 export function buildDrsFlap(D: DetailSpec): THREE.BufferGeometry {
   const hs = 0.448
+  const chord = 0.17
   if (D.low)
-    return new THREE.BoxGeometry(2 * hs, 0.02, 0.2).translate(0, 0, 0.1)
+    return new THREE.BoxGeometry(2 * hs, 0.02, chord).translate(0, 0, chord / 2)
   const stations: WingStation[] = []
   for (let i = 0; i <= Math.max(6, D.wingSteps - 2); i++) {
     const n = Math.max(6, D.wingSteps - 2)
@@ -597,7 +598,7 @@ export function buildDrsFlap(D: DetailSpec): THREE.BufferGeometry {
       x,
       zLE: 0,
       y: -Math.pow(a, 3) * 0.01,
-      chord: 0.2 - Math.pow(a, 3) * 0.018,
+      chord: chord - Math.pow(a, 3) * 0.018,
       aoa: 0,
     })
   }
@@ -608,8 +609,8 @@ export function buildDrsFlap(D: DetailSpec): THREE.BufferGeometry {
   })
   const parts: THREE.BufferGeometry[] = [g]
   for (const side of [-1, 1]) {
-    const f = new THREE.BoxGeometry(0.01, 0.052, 0.19)
-    f.translate(side * (hs + 0.006), 0.004, 0.096)
+    const f = new THREE.BoxGeometry(0.01, 0.052, chord - 0.01)
+    f.translate(side * (hs + 0.006), 0.004, chord / 2)
     parts.push(glossUV(f))
   }
   return mergeGeometries(parts)
