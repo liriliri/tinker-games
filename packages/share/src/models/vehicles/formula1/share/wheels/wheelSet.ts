@@ -3,12 +3,10 @@ import { WheelMaterialFactory } from './materials'
 import { assets } from '../assets'
 import { mergeGeometries } from '../../../../../lib/models/geometry'
 import { clamp } from '../../../../../lib/math'
-import { hashSeed, makeRng } from '../../../../../lib/textures/noise'
 import { setEnvGain } from '../materials/environment'
 import {
   buildBandGeometry,
   buildLowRimGeometry,
-  buildMarbleGeometry,
   buildRimBarrelGeometry,
   buildRimFlangeGeometry,
   buildTyreGeometry,
@@ -34,10 +32,7 @@ import {
   TYRE_RADIUS,
   TYRE_SQUASH_STATIC,
   tyreBulge,
-  V_TREAD_IN,
-  V_TREAD_OUT,
   bandColour,
-  profileAtV,
   tyreMaps,
 } from './tyre'
 import * as THREE from 'three'
@@ -190,10 +185,10 @@ export class WheelSet {
             detail === 'low'
               ? buildLowRimGeometry(hw)
               : mergeGeometries([
-                  buildRimBarrelGeometry(hw),
-                  buildWheelCoverGeometry(hw),
+                  buildRimBarrelGeometry(hw, false),
+                  buildWheelCoverGeometry(hw, false),
                   buildWheelNutGeometry(hw),
-                  buildRimFlangeGeometry(hw),
+                  buildRimFlangeGeometry(hw, false),
                 ]),
           ),
           this.factory.cover(),
@@ -243,34 +238,9 @@ export class WheelSet {
         steerPivot.add(duct)
       }
 
-      let marbles: THREE.InstancedMesh | null = null
+      const marbles: THREE.InstancedMesh | null = null
       let blurPlane: THREE.Mesh | null = null
       if (high) {
-        const MARBLES = 34
-        marbles = new THREE.InstancedMesh(
-          assets.geometry(geoKey('marble'), buildMarbleGeometry),
-          this.factory.marble(),
-          MARBLES,
-        )
-        marbles.frustumCulled = false
-        const rng = makeRng(hashSeed(`marbles/${c.front}/${c.side}`))
-        marbles.userData.slots = []
-        for (let i = 0; i < MARBLES; i++) {
-          const a = rng() * Math.PI * 2
-          const v =
-            rng() > 0.5
-              ? V_TREAD_OUT + 0.015 + rng() * 0.085
-              : V_TREAD_IN - 0.015 - rng() * 0.085
-          const [r, aF] = profileAtV(v)
-          marbles.userData.slots.push({
-            x: aF * hw * 1.02,
-            y: Math.cos(a) * (r + 0.004),
-            z: Math.sin(a) * (r + 0.004),
-            s: 0.008 + rng() * 0.014,
-          })
-        }
-        spinGroup.add(marbles)
-
         blurPlane = new THREE.Mesh(
           assets.geometry(
             geoKey('blurPlane'),

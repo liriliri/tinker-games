@@ -2,7 +2,7 @@ import * as T from 'three'
 import { canvas2d, canvasTexture } from '../../../../../lib/textures/canvas'
 import { assets } from '../assets'
 import { PaintedParts, tube } from '../parts'
-import { soften, surface, type Profile } from './profile'
+import { surface, type Profile } from './profile'
 import type { DetailLevel } from '../types'
 
 const navy = 0x161e2d,
@@ -45,7 +45,7 @@ export function harness() {
     const path = new T.CatmullRomCurve3(
       strap.map(([x, y, z]) => new T.Vector3(x, y, z)),
     )
-    const ribbon = new T.PlaneGeometry(0.048, 1, 6, 44)
+    const ribbon = new T.PlaneGeometry(0.048, 1, 2, 16)
     const pos = ribbon.attributes.position
     for (let i = 0; i < pos.count; i++) {
       const a = path.getPointAt(0.5 - pos.getY(i)),
@@ -59,12 +59,11 @@ export function harness() {
     }
     ribbon.computeVertexNormals()
     p.add(ribbon, orange)
-    for (const edge of [0, 1, 5, 6]) {
-      const pts = Array.from({ length: 45 }, (_, i) =>
-        new T.Vector3().fromBufferAttribute(pos, i * 7 + edge).toArray(),
+    for (const edge of [0, 2]) {
+      const pts = Array.from({ length: 17 }, (_, i) =>
+        new T.Vector3().fromBufferAttribute(pos, i * 3 + edge).toArray(),
       )
-      const seam = edge === 1 || edge === 5
-      p.add(tube(pts, seam ? 0.0009 : 0.0016, 48, 5), seam ? 0xff9b67 : navy)
+      p.add(tube(pts, 0.0016, 20, 4), navy)
     }
     const [x, y, z] = strap[5]
     for (const dy of [-0.026, 0, 0.026])
@@ -90,13 +89,13 @@ export function harness() {
     0x858a92,
   )
   p.add(
-    new T.CylinderGeometry(0.036, 0.036, 0.023, 28)
+    new T.CylinderGeometry(0.036, 0.036, 0.023, 14)
       .rotateX(2.15)
       .translate(0, 0.304, -0.417),
     navy,
   )
   p.add(
-    new T.CylinderGeometry(0.024, 0.024, 0.012, 24)
+    new T.CylinderGeometry(0.024, 0.024, 0.012, 12)
       .rotateX(2.15)
       .translate(0, 0.312, -0.43),
     0xbfc3c7,
@@ -176,14 +175,13 @@ export function sleeve(length: number, fore: boolean, detail: DetailLevel) {
         [0.57, 0.041],
         [0.62, 0.015],
       ]
-  const rows = fineSleeve
-    ? soften(profile)
-    : detail === 'low'
+  const rows =
+    detail === 'low'
       ? profile.filter((_, i) => i % 3 === 0 || i === profile.length - 1)
       : profile
   const g = surface(
     rows.map(([t, r]) => [t * length, 0.86 * r, 0.81 * r, 0]),
-    detail === 'high' ? 24 : detail === 'medium' ? 16 : 5,
+    detail === 'high' ? 14 : detail === 'medium' ? 12 : 5,
   )
   const pos = g.attributes.position
   for (let i = 0; i < pos.count; i++) {

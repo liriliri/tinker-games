@@ -14,7 +14,7 @@ import {
 import * as THREE from 'three'
 import type { DetailLevel } from '../types'
 
-const TYRE_SEGMENTS = { high: 48, medium: 28, low: 12 }
+const TYRE_SEGMENTS = { high: 36, medium: 24, low: 12 }
 
 // Keep the original rings at the bead, color band, and tread edge.
 const LOW_PROFILE_RINGS = [0, 3, 6, 10, 18, 22, 25, 28]
@@ -52,13 +52,11 @@ export function buildBandGeometry(
   halfWidth: number,
   detail: DetailLevel,
 ): THREE.BufferGeometry {
-  const high = detail === 'high'
   const pts = []
   const start = V_BAND_A - 0.004
   const end = V_BAND_B + 0.004
-  const samples = high
-    ? Array.from({ length: 7 }, (_, i) => lerp(start, end, i / 6))
-    : detail === 'low'
+  const samples =
+    detail === 'low'
       ? [start, end]
       : [start, 23 / (PROFILE.length - 1), end]
   for (const v of samples) {
@@ -93,30 +91,6 @@ export function circlePoly(
   return pts
 }
 
-function bladeSlot(
-  r0: number,
-  r1: number,
-  aMid: number,
-  halfW: number,
-  twist: number,
-  seg = 8,
-): THREE.Vector2[] {
-  const pts = []
-  for (let i = 0; i <= seg; i++) {
-    const t = i / seg,
-      r = lerp(r0, r1, t),
-      a = aMid + twist * t + halfW
-    pts.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r))
-  }
-  for (let i = seg; i >= 0; i--) {
-    const t = i / seg,
-      r = lerp(r0, r1, t),
-      a = aMid + twist * t - halfW
-    pts.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r))
-  }
-  return pts
-}
-
 export const coverPlaneX = (halfWidth: number): number => halfWidth * 0.8
 
 export const COVER_OUTER = RIM_RADIUS - 0.02
@@ -140,36 +114,6 @@ const COVER_NORMAL_CURVE = 2.2
 
 function coverDishSlope(r: number): number {
   return (coverDish(r + 1e-4) - coverDish(r - 1e-4)) / 2e-4
-}
-
-function dishRadially(
-  g: THREE.BufferGeometry,
-  bias: number,
-): THREE.BufferGeometry {
-  const p = g.attributes.position
-  for (let i = 0; i < p.count; i++) {
-    p.setX(i, p.getX(i) + bias + coverDish(Math.hypot(p.getY(i), p.getZ(i))))
-  }
-  p.needsUpdate = true
-  g.computeVertexNormals()
-
-  const n = g.attributes.normal
-  const lids = g.groups.find((gr) => gr.materialIndex === 0) ?? {
-    start: 0,
-    count: p.count,
-  }
-  for (let i = lids.start; i < lids.start + lids.count; i++) {
-    const y = p.getY(i),
-      z = p.getZ(i)
-    const r = Math.hypot(y, z)
-    if (r < 1e-5) continue
-    const s = n.getX(i) < 0 ? -1 : 1
-    const k = -coverDishSlope(r) * COVER_NORMAL_CURVE
-    const inv = s / Math.hypot(1, k)
-    n.setXYZ(i, inv, inv * k * (y / r), inv * k * (z / r))
-  }
-  n.needsUpdate = true
-  return g
 }
 
 export const COVER_ROUGH_GLSL = `
@@ -204,15 +148,17 @@ export const COVER_SHADE_GLSL = `
 
 export function buildRimBarrelGeometry(
   halfWidth: number,
+  high = true,
 ): THREE.BufferGeometry {
   const parts = []
   const w = halfWidth * HALF_PROFILE[0][1] * -1
+  const seg = high ? 24 : 20
 
   const barrel = new THREE.CylinderGeometry(
     RIM_RADIUS - 0.005,
     RIM_RADIUS - 0.005,
     w * 2,
-    48,
+    seg,
     1,
     true,
   )
@@ -220,13 +166,18 @@ export function buildRimBarrelGeometry(
   parts.push(barrel)
 
   for (const s of [1, -1]) {
-    const lip = new THREE.TorusGeometry(RIM_RADIUS - 0.006, 0.0125, 8, 48)
+    const lip = new THREE.TorusGeometry(
+      RIM_RADIUS - 0.006,
+      0.0125,
+      high ? 6 : 5,
+      seg,
+    )
     lip.rotateY(Math.PI / 2)
     lip.translate(s * w, 0, 0)
     parts.push(lip)
   }
 
-  const hub = new THREE.CylinderGeometry(0.06, 0.052, 0.075, 20)
+  const hub = new THREE.CylinderGeometry(0.06, 0.052, 0.075, 12)
   hub.rotateZ(-Math.PI / 2)
   hub.translate(coverPlaneX(halfWidth) - 0.055, 0, 0)
   parts.push(hub)
@@ -249,6 +200,7 @@ export function buildLowRimGeometry(halfWidth: number): THREE.BufferGeometry {
 
 export function buildRimFlangeGeometry(
   halfWidth: number,
+  high = true,
 ): THREE.BufferGeometry {
   const plane = coverPlaneX(halfWidth)
   const lip = plane + coverDish(COVER_OUTER) + 0.01
@@ -260,7 +212,7 @@ export function buildRimFlangeGeometry(
     RIM_RADIUS - 0.002,
     COVER_OUTER - 0.001,
     rise,
-    96,
+    high ? 48 : 36,
     1,
     true,
   )
@@ -271,47 +223,423 @@ export function buildRimFlangeGeometry(
   return mergeGeometries(parts)
 }
 
+function pushQuad(
+  pos: number[],
+  nrm: number[],
+  uv: number[],
+  idx: number[],
+  a: [number, number, number],
+  b: [number, number, number],
+  c: [number, number, number],
+  d: [number, number, number],
+  na: [number, number, number],
+  nb: [number, number, number],
+  nc: [number, number, number],
+  nd: [number, number, number],
+  ua: [number, number],
+  ub: [number, number],
+  uc: [number, number],
+  ud: [number, number],
+) {
+  const base = pos.length / 3
+  pos.push(...a, ...b, ...c, ...d)
+  nrm.push(...na, ...nb, ...nc, ...nd)
+  uv.push(...ua, ...ub, ...uc, ...ud)
+  idx.push(base, base + 1, base + 2, base, base + 2, base + 3)
+}
+
+function dishPoint(
+  r: number,
+  a: number,
+  xOffset: number,
+): [number, number, number] {
+  return [xOffset + coverDish(r), Math.cos(a) * r, Math.sin(a) * r]
+}
+
+function dishNormal(
+  r: number,
+  a: number,
+  sign: 1 | -1,
+): [number, number, number] {
+  const k = -coverDishSlope(r) * COVER_NORMAL_CURVE
+  const inv = sign / Math.hypot(1, k)
+  return [inv, inv * k * Math.cos(a), inv * k * Math.sin(a)]
+}
+
+function buildCoverMeshGeometry(
+  plane: number,
+  depth: number,
+  high: boolean,
+): THREE.BufferGeometry {
+  const pos: number[] = []
+  const nrm: number[] = []
+  const uv: number[] = []
+  const idx: number[] = []
+
+  const pitch = (Math.PI * 2) / COVER_SLOTS
+  const slotSeg = high ? 3 : 2
+  const spokeCols = high ? 2 : 1
+  const slotCols = high ? 2 : 1
+  const xBack = plane
+  const xFront = plane + depth
+
+  const addDiscQuad = (
+    r0: number,
+    a0: number,
+    r1: number,
+    a1: number,
+    a2: number,
+    a3: number,
+  ) => {
+    const u = (r: number, a: number): [number, number] => [
+      Math.cos(a) * r,
+      Math.sin(a) * r,
+    ]
+    // Front (+X)
+    pushQuad(
+      pos,
+      nrm,
+      uv,
+      idx,
+      dishPoint(r0, a0, xFront),
+      dishPoint(r1, a1, xFront),
+      dishPoint(r1, a2, xFront),
+      dishPoint(r0, a3, xFront),
+      dishNormal(r0, a0, 1),
+      dishNormal(r1, a1, 1),
+      dishNormal(r1, a2, 1),
+      dishNormal(r0, a3, 1),
+      u(r0, a0),
+      u(r1, a1),
+      u(r1, a2),
+      u(r0, a3),
+    )
+    // Back (-X)
+    pushQuad(
+      pos,
+      nrm,
+      uv,
+      idx,
+      dishPoint(r0, a0, xBack),
+      dishPoint(r0, a3, xBack),
+      dishPoint(r1, a2, xBack),
+      dishPoint(r1, a1, xBack),
+      dishNormal(r0, a0, -1),
+      dishNormal(r0, a3, -1),
+      dishNormal(r1, a2, -1),
+      dishNormal(r1, a1, -1),
+      u(r0, a0),
+      u(r0, a3),
+      u(r1, a2),
+      u(r1, a1),
+    )
+  }
+
+  const addWallQuad = (
+    r0: number,
+    a0: number,
+    r1: number,
+    a1: number,
+    inward: boolean,
+  ) => {
+    const p0f = dishPoint(r0, a0, xFront)
+    const p1f = dishPoint(r1, a1, xFront)
+    const p1b = dishPoint(r1, a1, xBack)
+    const p0b = dishPoint(r0, a0, xBack)
+    const dy = p1f[1] - p0f[1]
+    const dz = p1f[2] - p0f[2]
+    const len = Math.hypot(dy, dz) || 1
+    const s = inward ? 1 : -1
+    const wn: [number, number, number] = [0, (-dz / len) * s, (dy / len) * s]
+    if (inward) {
+      pushQuad(
+        pos,
+        nrm,
+        uv,
+        idx,
+        p0f,
+        p0b,
+        p1b,
+        p1f,
+        wn,
+        wn,
+        wn,
+        wn,
+        [0, 0],
+        [0, 1],
+        [1, 1],
+        [1, 0],
+      )
+    } else {
+      pushQuad(
+        pos,
+        nrm,
+        uv,
+        idx,
+        p0f,
+        p1f,
+        p1b,
+        p0b,
+        wn,
+        wn,
+        wn,
+        wn,
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      )
+    }
+  }
+
+  // Exact angular coordinates within one sector, relative to the slot centre.
+  const sectorAngles = (twist: number) => {
+    const slot: number[] = []
+    for (let k = 0; k <= slotCols; k++) {
+      slot.push(lerp(-COVER_SLOT_HALF, COVER_SLOT_HALF, k / slotCols) + twist)
+    }
+    const spoke: number[] = []
+    for (let k = 0; k <= spokeCols; k++) {
+      spoke.push(
+        lerp(COVER_SLOT_HALF, pitch - COVER_SLOT_HALF, k / spokeCols) + twist,
+      )
+    }
+    return { slot, spoke }
+  }
+
+  const base0 = sectorAngles(0)
+  const base1 = sectorAngles(COVER_SLOT_TWIST)
+
+  for (let i = 0; i < COVER_SLOTS; i++) {
+    const aBase = i * pitch
+
+    // 1. Inner annulus (radial quads aligned to slot & spoke boundaries)
+    for (let k = 0; k < slotCols; k++) {
+      addDiscQuad(
+        COVER_HUB_HOLE,
+        aBase + base0.slot[k],
+        COVER_SLOT_R0,
+        aBase + base0.slot[k],
+        aBase + base0.slot[k + 1],
+        aBase + base0.slot[k + 1],
+      )
+    }
+    for (let k = 0; k < spokeCols; k++) {
+      addDiscQuad(
+        COVER_HUB_HOLE,
+        aBase + base0.spoke[k],
+        COVER_SLOT_R0,
+        aBase + base0.spoke[k],
+        aBase + base0.spoke[k + 1],
+        aBase + base0.spoke[k + 1],
+      )
+    }
+
+    // 2. Outer annulus (shifted by COVER_SLOT_TWIST to stay T-junction free)
+    for (let k = 0; k < slotCols; k++) {
+      addDiscQuad(
+        COVER_SLOT_R1,
+        aBase + base1.slot[k],
+        COVER_OUTER,
+        aBase + base1.slot[k],
+        aBase + base1.slot[k + 1],
+        aBase + base1.slot[k + 1],
+      )
+    }
+    for (let k = 0; k < spokeCols; k++) {
+      addDiscQuad(
+        COVER_SLOT_R1,
+        aBase + base1.spoke[k],
+        COVER_OUTER,
+        aBase + base1.spoke[k],
+        aBase + base1.spoke[k + 1],
+        aBase + base1.spoke[k + 1],
+      )
+    }
+
+    // 3. Solid spoke band between slots
+    for (let s = 0; s < slotSeg; s++) {
+      const t0 = s / slotSeg
+      const t1 = (s + 1) / slotSeg
+      const r0 = lerp(COVER_SLOT_R0, COVER_SLOT_R1, t0)
+      const r1 = lerp(COVER_SLOT_R0, COVER_SLOT_R1, t1)
+      const s0 = sectorAngles(COVER_SLOT_TWIST * t0)
+      const s1 = sectorAngles(COVER_SLOT_TWIST * t1)
+      for (let k = 0; k < spokeCols; k++) {
+        addDiscQuad(
+          r0,
+          aBase + s0.spoke[k],
+          r1,
+          aBase + s1.spoke[k],
+          aBase + s1.spoke[k + 1],
+          aBase + s0.spoke[k + 1],
+        )
+      }
+
+      // Left & right walls of slot i
+      addWallQuad(r0, aBase + s0.slot[0], r1, aBase + s1.slot[0], true)
+      addWallQuad(
+        r0,
+        aBase + s0.slot[slotCols],
+        r1,
+        aBase + s1.slot[slotCols],
+        false,
+      )
+    }
+
+    // Inner & outer arc walls of slot i
+    for (let k = 0; k < slotCols; k++) {
+      addWallQuad(
+        COVER_SLOT_R0,
+        aBase + base0.slot[k],
+        COVER_SLOT_R0,
+        aBase + base0.slot[k + 1],
+        false,
+      )
+      addWallQuad(
+        COVER_SLOT_R1,
+        aBase + base1.slot[k],
+        COVER_SLOT_R1,
+        aBase + base1.slot[k + 1],
+        true,
+      )
+    }
+
+    // 4. Raised fin centered along the spoke
+    const finR0 = COVER_SLOT_R0 - 0.002
+    const finR1 = COVER_SLOT_R1 + 0.006
+    const finHalf = 0.046
+    const finBottom = xFront - 0.0008
+    const finTop = finBottom + 0.0016
+    const finCenter = aBase + pitch / 2 + COVER_SLOT_TWIST * 0.5
+    for (let s = 0; s < slotSeg; s++) {
+      const t0 = s / slotSeg
+      const t1 = (s + 1) / slotSeg
+      const r0 = lerp(finR0, finR1, t0)
+      const r1 = lerp(finR0, finR1, t1)
+      const tw0 = COVER_SLOT_TWIST * (t0 - 0.5)
+      const tw1 = COVER_SLOT_TWIST * (t1 - 0.5)
+      const a0L = finCenter + tw0 - finHalf
+      const a0R = finCenter + tw0 + finHalf
+      const a1L = finCenter + tw1 - finHalf
+      const a1R = finCenter + tw1 + finHalf
+      const u = (r: number, a: number): [number, number] => [
+        Math.cos(a) * r,
+        Math.sin(a) * r,
+      ]
+      pushQuad(
+        pos,
+        nrm,
+        uv,
+        idx,
+        dishPoint(r0, a0L, finTop),
+        dishPoint(r1, a1L, finTop),
+        dishPoint(r1, a1R, finTop),
+        dishPoint(r0, a0R, finTop),
+        dishNormal(r0, a0L, 1),
+        dishNormal(r1, a1L, 1),
+        dishNormal(r1, a1R, 1),
+        dishNormal(r0, a0R, 1),
+        u(r0, a0L),
+        u(r1, a1L),
+        u(r1, a1R),
+        u(r0, a0R),
+      )
+      const addFinSide = (
+        ra: number,
+        aa: number,
+        rb: number,
+        ab: number,
+        flip: boolean,
+      ) => {
+        const p0t = dishPoint(ra, aa, finTop)
+        const p1t = dishPoint(rb, ab, finTop)
+        const p1b = dishPoint(rb, ab, finBottom)
+        const p0b = dishPoint(ra, aa, finBottom)
+        const dy = p1t[1] - p0t[1]
+        const dz = p1t[2] - p0t[2]
+        const len = Math.hypot(dy, dz) || 1
+        const fs = flip ? -1 : 1
+        const wn: [number, number, number] = [
+          0,
+          (-dz / len) * fs,
+          (dy / len) * fs,
+        ]
+        if (flip) {
+          pushQuad(
+            pos,
+            nrm,
+            uv,
+            idx,
+            p0t,
+            p0b,
+            p1b,
+            p1t,
+            wn,
+            wn,
+            wn,
+            wn,
+            [0, 0],
+            [0, 1],
+            [1, 1],
+            [1, 0],
+          )
+        } else {
+          pushQuad(
+            pos,
+            nrm,
+            uv,
+            idx,
+            p0t,
+            p1t,
+            p1b,
+            p0b,
+            wn,
+            wn,
+            wn,
+            wn,
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 1],
+          )
+        }
+      }
+      addFinSide(r0, a0L, r1, a1L, false)
+      addFinSide(r0, a0R, r1, a1R, true)
+      if (s === 0) addFinSide(r0, a0L, r0, a0R, true)
+      if (s === slotSeg - 1) addFinSide(r1, a1L, r1, a1R, false)
+    }
+  }
+
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  return g
+}
+
 export function buildWheelCoverGeometry(
   halfWidth: number,
+  high = true,
 ): THREE.BufferGeometry {
   const plane = coverPlaneX(halfWidth)
   const DEPTH = 0.01
   const parts = []
-  const pitch = (Math.PI * 2) / COVER_SLOTS
+  // Keep segment counts divisible by COVER_SLOTS (12) so the outer rim and
+  // hub hole align symmetrically with the cooling slots.
+  const outerSeg = high ? 48 : 36
+  const capSeg = high ? 24 : 12
 
-  const shape = new THREE.Shape(circlePoly(COVER_OUTER, 96))
-  shape.holes.push(new THREE.Path(circlePoly(COVER_HUB_HOLE, 20, 0, 0, true)))
-  for (let i = 0; i < COVER_SLOTS; i++) {
-    shape.holes.push(
-      new THREE.Path(
-        bladeSlot(
-          COVER_SLOT_R0,
-          COVER_SLOT_R1,
-          i * pitch,
-          COVER_SLOT_HALF,
-          COVER_SLOT_TWIST,
-          6,
-        ),
-      ),
-    )
-  }
-  const face = new THREE.ExtrudeGeometry(shape, {
-    depth: DEPTH,
-    bevelEnabled: true,
-    bevelThickness: 0.0016,
-    bevelSize: 0.002,
-    bevelSegments: 1,
-    curveSegments: 2,
-  })
-  face.rotateY(Math.PI / 2)
-  parts.push(dishRadially(face, plane))
+  parts.push(buildCoverMeshGeometry(plane, DEPTH, high))
 
   const SKIRT = 0.021
   const skirt = new THREE.CylinderGeometry(
     COVER_OUTER,
     COVER_OUTER - 0.0035,
     SKIRT,
-    96,
+    outerSeg,
     1,
     true,
   )
@@ -319,35 +647,9 @@ export function buildWheelCoverGeometry(
   skirt.translate(plane + coverDish(COVER_OUTER) + DEPTH - SKIRT / 2, 0, 0)
   parts.push(skirt)
 
-  for (let i = 0; i < COVER_SLOTS; i++) {
-    const aMid = i * pitch + pitch / 2 + COVER_SLOT_TWIST * 0.5
-    const fin = new THREE.ExtrudeGeometry(
-      new THREE.Shape(
-        bladeSlot(
-          COVER_SLOT_R0 - 0.002,
-          COVER_SLOT_R1 + 0.006,
-          aMid,
-          0.046,
-          COVER_SLOT_TWIST,
-          6,
-        ),
-      ),
-      {
-        depth: 0.0016,
-        bevelEnabled: true,
-        bevelThickness: 0.0011,
-        bevelSize: 0.0038,
-        bevelSegments: 2,
-        curveSegments: 2,
-      },
-    )
-    fin.rotateY(Math.PI / 2)
-    parts.push(dishRadially(fin, plane + DEPTH - 0.0008))
-  }
-
   const capX = plane + coverDish(0.03) + DEPTH
 
-  const collar = new THREE.CylinderGeometry(0.0555, 0.058, 0.0055, 32)
+  const collar = new THREE.CylinderGeometry(0.0555, 0.058, 0.0055, capSeg)
   collar.rotateZ(-Math.PI / 2)
   collar.translate(capX - 0.0002, 0, 0)
   parts.push(collar)
@@ -358,7 +660,7 @@ export function buildWheelCoverGeometry(
     SOCKET_R,
     SOCKET_R - 0.0055,
     SOCKET_DEPTH,
-    32,
+    capSeg,
     1,
     true,
   )
@@ -366,7 +668,7 @@ export function buildWheelCoverGeometry(
   wall.translate(capX + 0.0028 - SOCKET_DEPTH / 2, 0, 0)
   parts.push(wall)
 
-  const land = new THREE.RingGeometry(SOCKET_R, 0.0555, 32, 1)
+  const land = new THREE.RingGeometry(SOCKET_R, 0.0555, capSeg, 1)
   land.rotateY(Math.PI / 2)
   land.translate(capX + 0.0028, 0, 0)
   parts.push(land)
@@ -398,8 +700,8 @@ export function buildWheelNutGeometry(halfWidth: number): THREE.BufferGeometry {
   const clip = new THREE.TorusGeometry(
     NUT_R * 0.8,
     0.0022,
-    6,
-    28,
+    4,
+    16,
     Math.PI * 1.62,
   )
   clip.rotateY(Math.PI / 2)
@@ -450,11 +752,11 @@ export function blurTexture(): THREE.Texture {
 
 function buildBrakeBellGeometry(): THREE.BufferGeometry {
   const parts = []
-  const bell = new THREE.CylinderGeometry(0.058, 0.066, 0.06, 20, 1, true)
+  const bell = new THREE.CylinderGeometry(0.058, 0.066, 0.06, 12, 1, true)
   bell.rotateZ(-Math.PI / 2)
   bell.translate(-0.03, 0, 0)
   parts.push(bell)
-  const web = new THREE.RingGeometry(0.062, 0.101, 24, 1)
+  const web = new THREE.RingGeometry(0.062, 0.101, 12, 1)
   web.rotateY(Math.PI / 2)
   parts.push(web)
   for (let i = 0; i < 10; i++) {

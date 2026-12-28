@@ -157,8 +157,8 @@ function lensPoint(u: number, v: number, border = 0, offset = 0) {
 }
 
 function shield(detail: DetailLevel, seal: boolean) {
-  const n = detail === 'high' ? 64 : detail === 'medium' ? 32 : 12
-  const rows = detail === 'low' ? 6 : 16
+  const n = detail === 'high' ? 36 : detail === 'medium' ? 24 : 12
+  const rows = detail === 'low' ? 6 : detail === 'high' ? 10 : 8
   if (!seal) {
     return loft(
       Array.from({ length: rows + 1 }, (_, i) =>
@@ -216,8 +216,8 @@ function browBand(entry: CarEntry) {
   const g = assets.geometry('helmet/brow', () =>
     loft(
       [0.63, 0.81, 1].map((v) =>
-        Array.from({ length: 65 }, (_, i) =>
-          lensPoint(1 - i / 32, v, 0, 0.0009),
+        Array.from({ length: 33 }, (_, i) =>
+          lensPoint(1 - i / 16, v, 0, 0.0009),
         ),
       ),
     ),
@@ -235,7 +235,7 @@ function hardware() {
       [0.003, 0.16, 0xcdd6dc],
     ]) {
       parts.add(
-        new T.CylinderGeometry(r, r, 0.004, 20)
+        new T.CylinderGeometry(r, r, 0.004, 10)
           .rotateZ(Math.PI / 2)
           .translate(s * x, 0.009, -0.022),
         color,
@@ -246,7 +246,7 @@ function hardware() {
       const path = [0.059, 0.067, 0.079, 0.084].map((y, i) =>
         onShell(y, s * angle, [-0.003, 0.001, 0, -0.004][i]).toArray(),
       )
-      parts.add(tube(path, 0.004, 8, 8), 0x101521)
+      parts.add(tube(path, 0.004, 6, 5), 0x101521)
     }
     // Tear-off posts have a dark grommet and a small exposed screw head.
     for (const u of [0.49, 0.71]) {
@@ -257,7 +257,7 @@ function hardware() {
         [0.0013, 0.0055, 0x242932],
       ]) {
         parts.add(
-          new T.CylinderGeometry(radius, radius, depth, 12)
+          new T.CylinderGeometry(radius, radius, depth, 6)
             .translate(0, depth / 2 - 0.001, 0)
             .rotateX(-Math.PI / 2)
             .rotateY(-s * u * 1.68)
@@ -283,7 +283,7 @@ function hardware() {
   // The chin grille flares into the cheek panels. Each row follows the
   // underlying shell so the bevel meets the paint along the full arc.
   const arc = (y: number, width: number, lift: number) =>
-    Array.from({ length: 17 }, (_, i) => onShell(y, (1 - i / 8) * width, lift))
+    Array.from({ length: 9 }, (_, i) => onShell(y, (1 - i / 4) * width, lift))
   parts.add(
     loft([
       arc(-0.12, 0.28, -0.002),
@@ -305,8 +305,8 @@ function hardware() {
     )
   }
   // Carbon extraction lip over the rear vents, tapered into both temples.
-  const rows = Array.from({ length: 33 }, (_, i) => {
-    const u = i / 16 - 1,
+  const rows = Array.from({ length: 17 }, (_, i) => {
+    const u = i / 8 - 1,
       a = Math.PI - u * 1.18
     const y = 0.087 - 0.029 * u * u,
       depth = 1 - u * u
@@ -345,7 +345,7 @@ export function createHelmet(entry: CarEntry, detail: DetailLevel) {
   root.add(
     new T.Mesh(
       assets.geometry('shell/' + detail, () =>
-        surface(profile, high ? 64 : detail === 'medium' ? 40 : 10),
+        surface(profile, high ? 36 : detail === 'medium' ? 28 : 10),
       ),
       new T.MeshPhysicalMaterial({
         map: paintHelmet(entry, high),

@@ -124,8 +124,8 @@ export function refineStations<T extends Station>(rows: T[]): T[] {
       b = rows[i + 1]
     result.push(a)
     const span = b.z - a.z
-    for (let step = 1; step < 3; step++) {
-      const t = step / 3
+    for (let step = 1; step < 2; step++) {
+      const t = step / 2
       const row = stationAt(rows, a.z + span * t)
       for (const key of ['hw', 'x', 'yTop', 'yBot', 'crown'] as const) {
         const start = a[key],

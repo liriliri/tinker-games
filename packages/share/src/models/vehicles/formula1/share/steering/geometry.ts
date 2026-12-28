@@ -26,14 +26,20 @@ export function steeringAngle(turn: number) {
   return -turn * 1.55
 }
 
-function plate(points: number[][], depth: number, bevel: number) {
+function plate(
+  points: number[][],
+  depth: number,
+  bevel: number,
+  bevelSegments = 2,
+) {
   const shape = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)))
   shape.closePath()
   return new T.ExtrudeGeometry(shape, {
     depth,
+    bevelEnabled: bevelSegments > 0,
     bevelSize: bevel,
     bevelThickness: bevel,
-    bevelSegments: 2,
+    bevelSegments,
   })
 }
 
@@ -51,7 +57,7 @@ export function steeringGeometry(detail: DetailLevel) {
     r: number,
     d: number,
     color: number,
-    n = high ? 24 : low ? 4 : 16,
+    n = high ? 12 : low ? 4 : 8,
   ) => {
     const target = color === silver ? hardware : parts
     target.add(
@@ -62,7 +68,7 @@ export function steeringGeometry(detail: DetailLevel) {
     )
   }
   const box = (w: number, h: number, d: number, r: number) =>
-    high ? new RoundedBoxGeometry(w, h, d, 2, r) : new T.BoxGeometry(w, h, d)
+    high ? new RoundedBoxGeometry(w, h, d, 1, r) : new T.BoxGeometry(w, h, d)
   const outline = [
     [0, 0.091],
     [0.064, 0.088],
@@ -82,7 +88,7 @@ export function steeringGeometry(detail: DetailLevel) {
       .map(([x, y]) => [-x, y]),
   ]
   face.add(
-    plate(loop, 0.024, 0.004).translate(0, 0, -0.013),
+    plate(loop, 0.024, 0.004, high ? 2 : low ? 0 : 1).translate(0, 0, -0.013),
     high ? 0xe2e5ec : 0x292c30,
   )
   parts.add(
@@ -108,14 +114,14 @@ export function steeringGeometry(detail: DetailLevel) {
       const seam = grip
         .slice(0, 6)
         .map(([x, y, z]) => [side * (x - 0.008), y, z + 0.011])
-      grips.add(tube(seam, 0.00085, 32, 5), 0x1c1a1b)
+      grips.add(tube(seam, 0.00085, 20, 4), 0x1c1a1b)
     }
     grips.add(
       tube(
         grip.map(([a, b, c]) => [a * side, b, c]),
         0.014,
-        high ? 40 : low ? 5 : 24,
-        high ? 16 : low ? 4 : 12,
+        high ? 28 : low ? 5 : 18,
+        high ? 10 : low ? 4 : 8,
       ),
       high ? 0x242529 : 0x17191c,
     )
@@ -150,6 +156,7 @@ export function steeringGeometry(detail: DetailLevel) {
             ],
             0.005,
             0.002,
+            1,
           )
         : new T.BoxGeometry(0.089, 0.038, 0.005).translate(0.0685, 0, 0.0025)
       if (side < 0) paddle.rotateY(Math.PI).translate(0, 0, 0.005)
@@ -174,11 +181,11 @@ export function steeringGeometry(detail: DetailLevel) {
     }
     if (!high) continue
     for (const y of [-0.047, 0.023]) {
-      const roller = new T.CylinderGeometry(0.006, 0.006, 0.022, 16)
+      const roller = new T.CylinderGeometry(0.006, 0.006, 0.022, 10)
       hardware.add(roller.translate(side * 0.089, y, 0.015), 0x929ba4)
       for (let i = -3; i <= 3; i++)
         parts.add(
-          new T.TorusGeometry(0.006, 0.00065, 4, 16)
+          new T.TorusGeometry(0.006, 0.00065, 4, 10)
             .rotateX(Math.PI / 2)
             .translate(side * 0.089, y + 0.003 * i, 0.015),
           black,
@@ -211,7 +218,7 @@ export function steeringGeometry(detail: DetailLevel) {
     disk(x, -0.044, 0.021, 0.0115, 0.009, high ? 0x20242a : 0x484e55)
     if (high) {
       hardware.add(
-        new T.TorusGeometry(0.0106, 0.00075, 6, 32).translate(
+        new T.TorusGeometry(0.0106, 0.00075, 4, 16).translate(
           x,
           -0.044,
           0.0254,
@@ -232,8 +239,8 @@ export function steeringGeometry(detail: DetailLevel) {
       i === 0 ? 0xdbac58 : 0xe0e3e5,
     )
     if (!high) continue
-    for (let k = 0; k < 24; k++) {
-      const a = (k * Math.PI) / 12
+    for (let k = 0; k < 12; k++) {
+      const a = (k * Math.PI) / 6
       const px = Math.sin(a)
       const py = Math.cos(a)
       parts.add(

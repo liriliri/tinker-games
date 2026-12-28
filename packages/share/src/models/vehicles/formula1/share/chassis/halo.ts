@@ -54,9 +54,9 @@ function sweepHalo(
     Array.from({ length: segments + 1 }, (_, i) => i / segments),
   )
   // Keep the narrow nose mount resolved even on the lower detail meshes.
-  const range = low ? 1 : 28
+  const range = low ? 1 : 6
   for (let i = -range; i <= range; i++)
-    samples.add(0.5 + i / (low ? 200 : 1600))
+    samples.add(0.5 + i / (low ? 200 : 320))
   for (const t of [...samples].sort((a, b) => a - b)) {
     const p = curve.getPointAt(t)
     curve.getTangentAt(t, T)
@@ -131,7 +131,7 @@ function haloCurve(): THREE.CatmullRomCurve3 {
 export function buildHalo(D: DetailSpec) {
   const { trim, paint } = sweepHalo(
     haloCurve(),
-    haloProfile(D.low ? 4 : D.extras ? 32 : 16),
+    haloProfile(D.low ? 4 : D.extras ? 16 : 12),
     D.arc,
     D.low,
   )

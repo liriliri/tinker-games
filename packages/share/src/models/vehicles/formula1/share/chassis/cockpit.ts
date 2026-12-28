@@ -33,7 +33,7 @@ export function buildCockpit(D: BodySpec) {
   ]
   const front = D.tub.filter((st) => st.z < opening[0][0])
   const back = D.tub.filter((st) => st.z > opening[opening.length - 1][0])
-  const count = D.low ? 8 : D.extras ? 48 : 16
+  const count = D.low ? 8 : D.extras ? 32 : 16
   const right = count / 8,
     left = 3 * right
   const rows = opening.map(([z, width]) => {
@@ -116,9 +116,9 @@ export function buildCockpit(D: BodySpec) {
   const radius = 0.01
   const rim = new THREE.TubeGeometry(
     rimPath,
-    D.extras ? 144 : 64,
+    D.extras ? 72 : 48,
     radius,
-    D.extras ? 16 : 8,
+    D.extras ? 8 : 6,
     true,
   )
   const backrest = plateGeometry(
@@ -154,7 +154,7 @@ export function buildCockpit(D: BodySpec) {
       : new THREE.BoxGeometry(0.32, 0.133, 0.058)
   ).translate(0, 0.514, -0.69)
   const columnLength = 0.05
-  const column = new THREE.CylinderGeometry(0.012, 0.02, columnLength, 16)
+  const column = new THREE.CylinderGeometry(0.012, 0.02, columnLength, 12)
     .rotateX(Math.PI / 2)
     .translate(0, 0, HUB_Z * STEERING_WHEEL_SCALE - columnLength / 2)
     .rotateX(WHEEL_TILT)
@@ -179,13 +179,13 @@ function buildCockpitFittings(rim: THREE.Vector3[]) {
   const trim: THREE.BufferGeometry[] = []
   // Reinforce the steering column mount where it meets the bulkhead.
   panels.push(
-    new RoundedBoxGeometry(0.25, 0.108, 0.012, 2, 0.005).translate(
+    new RoundedBoxGeometry(0.25, 0.108, 0.012, 1, 0.005).translate(
       0,
       0.518,
       -0.659,
     ),
   )
-  const collar = (r: number, d: number, z: number, n = 24) =>
+  const collar = (r: number, d: number, z: number, n = 14) =>
     new THREE.CylinderGeometry(r, r, d, n)
       .rotateX(Math.PI / 2)
       .translate(0, 0.522, z)
@@ -207,7 +207,7 @@ function buildCockpitFittings(rim: THREE.Vector3[]) {
     const rail = rim
       .slice(1, 6)
       .map((p) => [side * (p.x - 0.008), p.y - 0.025, p.z])
-    trim.push(tube(rail, 0.008, 28, 8))
+    trim.push(tube(rail, 0.008, 18, 6))
     // The clamps straddle the seal and meet the shell at the outside edge.
     const path = new THREE.CatmullRomCurve3(
       rail.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
@@ -219,17 +219,17 @@ function buildCockpitFittings(rim: THREE.Vector3[]) {
         g
           .rotateY(Math.atan2(tangent.x, tangent.z))
           .translate(point.x, point.y, point.z)
-      metal.push(seat(new RoundedBoxGeometry(0.024, 0.022, 0.014, 1, 0.003)))
+      metal.push(seat(new THREE.BoxGeometry(0.024, 0.022, 0.014)))
       panels.push(
         seat(
-          new THREE.CylinderGeometry(0.005, 0.005, 0.003, 8)
+          new THREE.CylinderGeometry(0.005, 0.005, 0.003, 6)
             .rotateZ(Math.PI / 2)
             .translate(-side * 0.012, 0, 0),
         ),
       )
       trim.push(
         seat(
-          new THREE.CylinderGeometry(0.0024, 0.0024, 0.002, 6)
+          new THREE.CylinderGeometry(0.0024, 0.0024, 0.002, 5)
             .rotateZ(Math.PI / 2)
             .translate(-side * 0.013, 0, 0),
         ),
@@ -242,7 +242,7 @@ function buildCockpitFittings(rim: THREE.Vector3[]) {
         .rotateX(-0.21)
         .rotateY(-side * 0.62)
         .translate(side * 0.169, 0.545, -0.644)
-    panels.push(vent(new RoundedBoxGeometry(0.078, 0.064, 0.026, 2, 0.008)))
+    panels.push(vent(new RoundedBoxGeometry(0.078, 0.064, 0.026, 1, 0.008)))
     trim.push(
       vent(
         new RoundedBoxGeometry(0.061, 0.046, 0.008, 1, 0.004).translate(
@@ -291,8 +291,8 @@ function buildCockpitFittings(rim: THREE.Vector3[]) {
             [side * 0.242, 0.556 + offset, -0.359],
           ],
           0.0036,
-          20,
-          6,
+          12,
+          5,
         ),
       )
     }
@@ -332,7 +332,7 @@ function buildCockpitFittings(rim: THREE.Vector3[]) {
         ),
       ),
     )
-    panels.push(bank(new RoundedBoxGeometry(0.058, 0.034, 0.16, 2, 0.007)))
+    panels.push(bank(new RoundedBoxGeometry(0.058, 0.034, 0.16, 1, 0.007)))
     for (const z of [-0.069, 0.069]) {
       for (const x of [-0.019, 0.019]) {
         metal.push(
@@ -402,8 +402,8 @@ function buildCockpitFittings(rim: THREE.Vector3[]) {
             [side * 0.222, 0.55, -0.107],
           ],
           0.005,
-          24,
-          6,
+          16,
+          5,
         ),
       )
     }
@@ -412,7 +412,7 @@ function buildCockpitFittings(rim: THREE.Vector3[]) {
       [0.219, -0.32],
     ]) {
       metal.push(
-        new RoundedBoxGeometry(0.029, 0.026, 0.009, 1, 0.003).translate(
+        new THREE.BoxGeometry(0.029, 0.026, 0.009).translate(
           side * (x + 0.007),
           0.481,
           z,
@@ -420,7 +420,7 @@ function buildCockpitFittings(rim: THREE.Vector3[]) {
       )
     }
     trim.push(
-      new RoundedBoxGeometry(0.048, 0.088, 0.22, 2, 0.021).translate(
+      new RoundedBoxGeometry(0.048, 0.088, 0.22, 1, 0.021).translate(
         side * 0.238,
         0.54,
         -0.25,
@@ -439,7 +439,7 @@ function buildCockpitFittings(rim: THREE.Vector3[]) {
     [0.028, 0.019],
   ]) {
     metal.push(
-      new THREE.CylinderGeometry(radius, radius, 0.009, 24)
+      new THREE.CylinderGeometry(radius, radius, 0.009, 14)
         .rotateX(Math.PI / 2)
         .translate(0, 0, HUB_Z * STEERING_WHEEL_SCALE - offset)
         .rotateX(WHEEL_TILT)
