@@ -2,9 +2,13 @@
   "id": "qiddiya",
   "nameKey": "trackQiddiya",
   "country": "Saudi Arabia",
-  "category": "night",
-  "biome": "desert",
-  "defaultTimeOfDay": "night",
+  "category": "city",
+  "environment": {
+    "terrain": "desert",
+    "trees": "none",
+    "vegetationDensity": 0,
+    "timeOfDay": "night"
+  },
   "startCorner": 0,
   "startBefore": 741,
   "vertices": [

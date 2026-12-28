@@ -3,8 +3,6 @@
   "nameKey": "trackSebring",
   "country": "United States",
   "category": "airfield",
-  "biome": "airfield",
-  "defaultTimeOfDay": "day",
   "startCorner": 0,
   "startBefore": 415,
   "vertices": [

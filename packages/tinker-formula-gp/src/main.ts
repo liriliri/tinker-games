@@ -40,7 +40,6 @@ async function init() {
     const { Engine } = await import('./game/game')
     root.prepend(raceCanvas)
     const engine = new Engine(raceCanvas, ui, {
-      timeOfDay: 15.2,
       laps,
       detail: 'high',
     })

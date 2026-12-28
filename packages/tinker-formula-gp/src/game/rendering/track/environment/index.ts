@@ -7,6 +7,8 @@
  */
 import * as THREE from 'three'
 import { loadBroadleafTextures } from 'tinker-share/models/environments/tree/broadleafTree'
+import { loadPineTextures } from 'tinker-share/models/environments/tree/pineTree'
+import { resolveTrackEnvironment } from '../../../circuit/environment'
 import { BarrierContacts } from '../../../car/contact'
 import type { VehicleGroundSample } from '../../../car/vehicle'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
@@ -34,6 +36,7 @@ import { signagePart } from '../parts/signage'
 import { sceneryPart } from '../parts/scenery'
 export class Environment {
   circuit: EnvironmentCircuit
+  readonly landscape: ReturnType<typeof resolveTrackEnvironment>
   detail: EnvironmentDetail
   group: THREE.Group
   rng: Rng
@@ -65,6 +68,7 @@ export class Environment {
 
   constructor(circuit: EnvironmentCircuit, o: EnvironmentOptions = {}) {
     this.circuit = circuit
+    this.landscape = resolveTrackEnvironment(circuit.track)
     this.detail = o.detail ?? 'high'
     this.group = new THREE.Group()
     this.group.name = 'Environment'
@@ -107,7 +111,11 @@ export class Environment {
     this.group.add(this._buildTowers())
     this.group.add(this._buildTracksideFurniture())
     await step('loadingScenery')
-    await loadBroadleafTextures('oak', 'ash')
+    if (this.landscape.vegetationDensity > 0) {
+      const treeTextures = [loadBroadleafTextures('oak', 'ash')]
+      if (this.landscape.trees === 'pine') treeTextures.push(loadPineTextures())
+      await Promise.all(treeTextures)
+    }
     this.group.add(this._buildDistantBuildings(terrain))
     this.group.add(this._buildTrees())
     this.group.add(this._buildFarLandscape())

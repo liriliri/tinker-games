@@ -72,25 +72,15 @@ export interface GridSlot {
 }
 
 export type TrackCategory =
-  | 'classic'
-  | 'endurance'
-  | 'desert'
-  | 'night'
-  | 'airfield'
-  | 'oval_road'
+  'classic' | 'desert' | 'city' | 'airfield' | 'speedway'
 
-export type TrackBiome =
-  | 'alpine'
-  | 'hills'
-  | 'forest'
-  | 'forest_autumn'
-  | 'tropical'
-  | 'countryside'
-  | 'desert'
-  | 'airfield'
-  | 'coastal'
-
-export type TrackTimeOfDay = 'day' | 'night'
+export interface TrackEnvironment {
+  terrain: 'alpine' | 'hills' | 'countryside' | 'plain' | 'desert' | 'coastal'
+  trees: 'broadleaf' | 'pine' | 'none'
+  vegetationDensity: number
+  season?: 'autumn'
+  timeOfDay: 'day' | 'night'
+}
 
 export interface TrackDefinition {
   id: string
@@ -98,8 +88,7 @@ export interface TrackDefinition {
   country?: string
   street?: boolean
   category?: TrackCategory
-  biome?: TrackBiome
-  defaultTimeOfDay?: TrackTimeOfDay
+  environment?: Partial<TrackEnvironment>
   startCorner: number
   startBefore: number
   vertices: readonly LayoutVertex[]

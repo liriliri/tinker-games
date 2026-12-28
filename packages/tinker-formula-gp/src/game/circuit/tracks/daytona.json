@@ -2,9 +2,10 @@
   "id": "daytona",
   "nameKey": "trackDaytona",
   "country": "United States",
-  "category": "oval_road",
-  "biome": "coastal",
-  "defaultTimeOfDay": "day",
+  "category": "speedway",
+  "environment": {
+    "terrain": "coastal"
+  },
   "startCorner": 0,
   "startBefore": 312,
   "vertices": [

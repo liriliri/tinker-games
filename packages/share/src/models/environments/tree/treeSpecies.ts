@@ -396,7 +396,7 @@ export function createTreeSpecies(
     return new THREE.MeshStandardMaterial({
       map: leafMap(),
       vertexColors: true,
-      alphaTest: 0.385,
+      alphaTest: leaves === 'pine' ? 0.3 : 0.385,
       side: THREE.DoubleSide,
       roughness: 0.95,
     })

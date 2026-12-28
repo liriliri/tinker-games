@@ -3,8 +3,10 @@
   "nameKey": "trackChang",
   "country": "Thailand",
   "category": "classic",
-  "biome": "tropical",
-  "defaultTimeOfDay": "day",
+  "environment": {
+    "terrain": "plain",
+    "vegetationDensity": 0.35
+  },
   "startCorner": 0,
   "startBefore": 563,
   "vertices": [

@@ -3,8 +3,10 @@
   "nameKey": "trackIstanbulPark",
   "country": "Turkey",
   "category": "classic",
-  "biome": "hills",
-  "defaultTimeOfDay": "day",
+  "environment": {
+    "terrain": "hills",
+    "vegetationDensity": 0.55
+  },
   "startCorner": 0,
   "startBefore": 437,
   "vertices": [

@@ -41,6 +41,8 @@ import {
 } from './rendering/weather'
 import { PostFX } from './rendering/postfx'
 import { Circuit } from './circuit'
+import { resolveTrackEnvironment } from './circuit/environment'
+import { getTrackDefinition } from './circuit/tracks'
 import {
   prewarmTextures,
   prewarmPlayerLivery,
@@ -292,7 +294,9 @@ export class Engine {
     this.camera.position.set(0, 3, 10)
 
     await this.ui.loadingStep('loadingLighting')
-    const defaultTimeOfDay = this.opts.timeOfDay ?? 15.2
+    const track = getTrackDefinition(config?.trackId)
+    const { timeOfDay } = resolveTrackEnvironment(track)
+    const defaultTimeOfDay = this.opts.timeOfDay ?? (timeOfDay === 'night' ? 22 : 15.2)
     this.sky = new Sky({
       timeOfDay: defaultTimeOfDay,
       northOffset: 118,
@@ -360,7 +364,7 @@ export class Engine {
     this.lifetime.signal.throwIfAborted()
 
     await this.ui.loadingStep('loadingLayout')
-    this.circuit = new Circuit({ trackId: config?.trackId })
+    this.circuit = new Circuit({ track })
     this.circuit.prepareLayout()
     await this.ui.loadingStep('buildingCircuit')
     this.environment = new Environment(this.circuit, {

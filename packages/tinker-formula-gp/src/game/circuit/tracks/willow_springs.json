@@ -3,8 +3,6 @@
   "nameKey": "trackWillowSprings",
   "country": "United States",
   "category": "desert",
-  "biome": "desert",
-  "defaultTimeOfDay": "day",
   "startCorner": 0,
   "startBefore": 323,
   "vertices": [

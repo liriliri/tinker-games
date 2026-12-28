@@ -3,6 +3,7 @@ import { facade as facadeTexture } from 'tinker-share/textures/scenic/facade'
 import { bushGeometry } from 'tinker-share/models/environments/vegetation/bush'
 import { hedgeGeometry } from 'tinker-share/models/environments/vegetation/hedge'
 import { broadleafTree } from 'tinker-share/models/environments/tree/broadleafTree'
+import { pineTreeGeometry } from 'tinker-share/models/environments/tree/pineTree'
 import { buildingGeometry } from 'tinker-share/models/environments/city'
 /** Vegetation, spectator estate, far landscape and distant buildings. */
 import * as THREE from 'three'
@@ -46,7 +47,10 @@ export const sceneryPart = {
   _buildTrees(this: Environment): THREE.Group {
     const group = new THREE.Group()
     group.name = 'Trees'
+    if (this.landscape.vegetationDensity === 0) return group
     const c = this.circuit
+    const { trees: treeKind, vegetationDensity, season } = this.landscape
+    const pine = treeKind === 'pine'
     const rng = this.rng
 
     const low = this.detail === 'low'
@@ -93,9 +97,15 @@ export const sceneryPart = {
       if (!clear(x, z, width * (shrub ? 1.25 : 4.5))) return
       const y = this.terrainHeightAt(x, z)
       if (slopeAt(x, z, y) > 0.46) return
-      const species = shrub ? 'shrub' : treeRng() < 0.64 ? 'oak' : 'ash'
+      const broadleaf = shrub ? 'shrub' : treeRng() < 0.64 ? 'oak' : 'ash'
+      const species = pine && !shrub ? 'pine' : broadleaf
+      const crownScale = species === 'pine' ? width * 0.72 : width
       _q.setFromAxisAngle(UP, treeRng() * Math.PI * 2)
-      _m.compose(_v.set(x, y - 0.22, z), _q, _v2.set(width, height, width))
+      _m.compose(
+        _v.set(x, y - 0.22, z),
+        _q,
+        _v2.set(crownScale, height, crownScale),
+      )
       const light = lerp(0.72, 1.06, treeRng())
       const warm = lerp(-0.08, 0.14, treeRng())
       const tint = new THREE.Color().setRGB(
@@ -103,6 +113,11 @@ export const sceneryPart = {
         light,
         light * (0.91 - warm),
       )
+      if (season === 'autumn' && species !== 'pine') {
+        tint.r *= 2.4
+        tint.g *= 0.72
+        tint.b *= 0.55
+      }
       trees.push({ species, matrix: _m.clone(), tint, back })
     }
 
@@ -129,8 +144,11 @@ export const sceneryPart = {
     const NEAR = 14
     const FAR = 170
     const grid = new DiscGrid(R_MAX)
+    const treeDensity = treeKind === 'none' ? 0 : vegetationDensity
+    const attempts = Math.round(
+      (c.length * (FAR - NEAR) * treeDensity) / (low ? 22 : 11),
+    )
     for (const side of [-1, 1]) {
-      const attempts = Math.round((c.length * (FAR - NEAR)) / (low ? 22 : 11))
       for (let n = 0; n < attempts; n++) {
         const s = treeRng() * c.length
         const i = c.sampleIndex(s)
@@ -194,7 +212,7 @@ export const sceneryPart = {
     const bushGeo = assets.geometry('env/bush', () => bushGeometry(true))
     const bushMat = treeFoliage('oak')
     const n = c.samples.length
-    for (let clump = 0; clump < 70; clump++) {
+    for (let clump = 0; clump < Math.round(70 * vegetationDensity); clump++) {
       const i0 = Math.floor(rng() * n)
       const side = rng() < 0.5 ? -1 : 1
       if (this.corr.skip[this._ci(i0, side)]) continue
@@ -235,6 +253,9 @@ export const sceneryPart = {
   _buildFarLandscape(this: Environment): THREE.Group {
     const group = new THREE.Group()
     group.name = 'FarLandscape'
+    const { trees: treeKind, vegetationDensity, season } = this.landscape
+    if (vegetationDensity === 0) return group
+    const pine = treeKind === 'pine'
     const rng = makeRng(hashSeed('farland'))
 
     // --- hedgerow field boundaries on the parcel grid ---
@@ -283,12 +304,12 @@ export const sceneryPart = {
     }
     for (let gx = x0; gx <= x1; gx++) {
       const jx = gx * P + (rng() - 0.5) * 24
-      if (rng() < 0.5) continue
+      if (rng() < 1 - 0.5 * vegetationDensity) continue
       layHedge(jx, z0 * P, jx, z1 * P)
     }
     for (let gz = z0; gz <= z1; gz++) {
       const jz = gz * P + (rng() - 0.5) * 24
-      if (rng() < 0.5) continue
+      if (rng() < 1 - 0.5 * vegetationDensity) continue
       layHedge(x0 * P, jz, x1 * P, jz)
     }
     if (hedges.length) {
@@ -305,7 +326,10 @@ export const sceneryPart = {
       c.samples.reduce((sum, sm) => sum + sm.position.y, 0) / c.samples.length
     const trees: THREE.Matrix4[] = []
     const colours: number[] = []
-    const count = this.detail === 'low' ? 280 : 500
+    const count =
+      treeKind === 'none'
+        ? 0
+        : Math.round((this.detail === 'low' ? 280 : 500) * vegetationDensity)
     for (let i = 0; i < count; i++) {
       const si = Math.floor(((i + rng()) / count) * c.samples.length)
       const sm = c.samples[si]
@@ -325,7 +349,7 @@ export const sceneryPart = {
         const y = this.terrainHeightAt(x, z)
         if (y > valleyY + 68) continue
         const h = size * lerp(0.5, 1.45, rng()) * (1 - (0.23 * j) / density)
-        const w = size * lerp(0.85, 1.3, rng())
+        const w = size * lerp(0.85, 1.3, rng()) * (pine ? 0.72 : 1)
         _q.setFromAxisAngle(UP, rng() * Math.PI * 2)
         _m.compose(
           _v.set(x, y - (j % 4 === 0 ? h * 2.9 : h * 1.25), z),
@@ -335,33 +359,45 @@ export const sceneryPart = {
         trees.push(_m.clone())
         const light = lerp(0.45, 0.8, rng())
         const warm = lerp(-0.1, 0.14, rng())
-        colours.push(light * (1 + warm), light, light * (0.94 - warm))
+        const tint = _col.setRGB(
+          light * (1 + warm),
+          light,
+          light * (0.94 - warm),
+        )
+        if (season === 'autumn' && !pine) {
+          tint.r *= 2.4
+          tint.g *= 0.72
+          tint.b *= 0.55
+        }
+        colours.push(tint.r, tint.g, tint.b)
       }
     }
     if (trees.length) {
       // Larger overlapping leaf clusters hide the simplified branch structure.
-      const woodlandLeaves = assets.geometry('env/woodland-leaves', () => {
-        const geo = broadleafTree('oak').far.leaves.clone()
-        const pos = geo.attributes.position
-        const centre = new THREE.Vector3()
-        const point = new THREE.Vector3()
-        for (let i = 0; i < pos.count; i += 4) {
-          centre.set(0, 0, 0)
-          for (let j = i; j < i + 4; j++)
-            centre.add(point.fromBufferAttribute(pos, j))
-          centre.multiplyScalar(0.25)
-          for (let j = i; j < i + 4; j++) {
-            point
-              .fromBufferAttribute(pos, j)
-              .sub(centre)
-              .multiplyScalar(1.85)
-              .add(centre)
-            pos.setXYZ(j, point.x, point.y, point.z)
-          }
-        }
-        geo.computeBoundingSphere()
-        return geo
-      })
+      const woodlandLeaves = pine
+        ? pineTreeGeometry().far.leaves
+        : assets.geometry('env/woodland-leaves', () => {
+            const geo = broadleafTree('oak').far.leaves.clone()
+            const pos = geo.attributes.position
+            const centre = new THREE.Vector3()
+            const point = new THREE.Vector3()
+            for (let i = 0; i < pos.count; i += 4) {
+              centre.set(0, 0, 0)
+              for (let j = i; j < i + 4; j++)
+                centre.add(point.fromBufferAttribute(pos, j))
+              centre.multiplyScalar(0.25)
+              for (let j = i; j < i + 4; j++) {
+                point
+                  .fromBufferAttribute(pos, j)
+                  .sub(centre)
+                  .multiplyScalar(1.85)
+                  .add(centre)
+                pos.setXYZ(j, point.x, point.y, point.z)
+              }
+            }
+            geo.computeBoundingSphere()
+            return geo
+          })
       const trunk = assets.geometry('env/woodland-trunk', () =>
         new THREE.CylinderGeometry(0.12, 0.32, 7, 4, 1, true).translate(
           0,
@@ -374,10 +410,15 @@ export const sceneryPart = {
         () => new THREE.MeshLambertMaterial({ color: 0x45382c }),
       )
       group.add(
-        instancedMesh(woodlandLeaves, treeFoliage('oak'), trees, {
-          name: 'Woodland-leaves',
-          colours,
-        }),
+        instancedMesh(
+          woodlandLeaves,
+          treeFoliage(pine ? 'pine' : 'oak'),
+          trees,
+          {
+            name: 'Woodland-leaves',
+            colours,
+          },
+        ),
         instancedMesh(trunk, bark, trees, { name: 'Woodland-trunks' }),
       )
     }
@@ -409,8 +450,9 @@ export const sceneryPart = {
         }),
     )
 
-    const isStreet = !!this.circuit.track?.street
-    const bands: CityBand[] = isStreet
+    const track = this.circuit.track
+    const urban = track?.category === 'city' || !!track?.street
+    const bands: CityBand[] = urban
       ? [
           {
             mode: 'track',
@@ -540,7 +582,7 @@ export const sceneryPart = {
             this.centre.z + Math.sin(a) * r,
           )
         }
-        const town = townDensity(_v.x, _v.z, isStreet ? 0.45 : 0.04)
+        const town = townDensity(_v.x, _v.z, urban ? 0.45 : 0.04)
         if (rng() > town) continue
         const spacing = 28 + (1 - town) * 60
         if (!lots.fits(_v.x, _v.z, spacing)) continue

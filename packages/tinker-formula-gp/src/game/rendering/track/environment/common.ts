@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Ctx2D } from 'tinker-share/lib/textures/canvas'
+import type { TrackDefinition } from '../../../circuit/types'
 
 /** Clip to a rectangle and move the origin to its top-left for panel-local drawing. */
 export function clipTo(
@@ -71,7 +72,7 @@ interface EnvironmentDrsZone {
 }
 
 export interface EnvironmentCircuit {
-  track?: { street?: boolean }
+  track?: Pick<TrackDefinition, 'street' | 'category' | 'environment'>
   samples: EnvironmentCircuitSample[]
   step: number
   length: number

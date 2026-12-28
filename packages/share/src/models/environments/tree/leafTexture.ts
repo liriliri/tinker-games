@@ -4,6 +4,8 @@ import { makeRng } from '../../../lib/textures/noise'
 
 export type LeafKind = 'oak' | 'ash' | 'aspen' | 'pine'
 
+type BroadleafKind = Exclude<LeafKind, 'pine'>
+
 interface LeafStyle {
   seed: number
   /** Red offset subtracted from green channel. */
@@ -16,11 +18,10 @@ interface LeafStyle {
   clusterRadius: number
   spreadX: number
   spreadY: number
-  needle?: boolean
   holeCount: number
 }
 
-const LEAF_STYLES: Record<LeafKind, LeafStyle> = {
+const LEAF_STYLES: Record<BroadleafKind, LeafStyle> = {
   oak: {
     seed: 8537,
     rShift: 26,
@@ -54,18 +55,6 @@ const LEAF_STYLES: Record<LeafKind, LeafStyle> = {
     spreadY: 126,
     holeCount: 880,
   },
-  pine: {
-    seed: 31729,
-    rShift: 34,
-    bShift: 32,
-    baseLum: 64,
-    clusterCount: 7,
-    clusterRadius: 22,
-    spreadX: 112,
-    spreadY: 116,
-    needle: true,
-    holeCount: 900,
-  },
 }
 
 const SIZE = 384
@@ -93,7 +82,7 @@ function drawTwig(
   ctx.stroke()
 }
 
-function paintLeafCanvas(kind: LeafKind): HTMLCanvasElement {
+function paintLeafCanvas(kind: BroadleafKind): HTMLCanvasElement {
   const style = LEAF_STYLES[kind]
   const canvas = document.createElement('canvas')
   canvas.width = SIZE
@@ -149,7 +138,7 @@ function paintLeafCanvas(kind: LeafKind): HTMLCanvasElement {
     }
   }
 
-  // Paint back-to-front with dark backing ellipses and layered leaf/needle dabs.
+  // Paint back-to-front with dark backing ellipses and layered leaf dabs.
   lobes.sort((a, b) => a.d - b.d)
   for (const lobe of lobes) {
     const base =
@@ -173,11 +162,7 @@ function paintLeafCanvas(kind: LeafKind): HTMLCanvasElement {
         const lx = px + Math.sin(da) * dr
         const ly = py + Math.cos(da) * dr
         ctx.fillStyle = colorOf(lum + 38 * rng() - 16 + (py - ly) * 1.05)
-        if (style.needle) {
-          ctx.fillRect(lx, ly, 1.1 + rng() * 2.8, 3.2 + rng() * 7.2)
-        } else {
-          ctx.fillRect(lx, ly, 1.8 + rng() * 4.5, 1.6 + rng() * 3.4)
-        }
+        ctx.fillRect(lx, ly, 1.8 + rng() * 4.5, 1.6 + rng() * 3.4)
       }
     }
   }
@@ -189,7 +174,12 @@ function paintLeafCanvas(kind: LeafKind): HTMLCanvasElement {
     const hy = 24 + rng() * (SIZE - 88)
     ctx.fillStyle = h % 3 ? '#000d' : '#0008'
     for (let p = 0; p < 4; p++) {
-      ctx.fillRect(hx + rng() * 12, hy + rng() * 13, rng() * 5 + 1, rng() * 4 + 1)
+      ctx.fillRect(
+        hx + rng() * 12,
+        hy + rng() * 13,
+        rng() * 5 + 1,
+        rng() * 4 + 1,
+      )
     }
   }
   ctx.globalCompositeOperation = 'source-over'
@@ -197,11 +187,64 @@ function paintLeafCanvas(kind: LeafKind): HTMLCanvasElement {
   return canvas
 }
 
+function paintPineCanvas(): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = SIZE
+  canvas.height = SIZE
+  const ctx = canvas.getContext('2d')!
+  const rng = makeRng(31729)
+  const baseX = SIZE / 2
+  const baseY = SIZE - 26
+  const shootLength = 285
+
+  // Paint tapered needles pointing toward the tip of each shoot.
+  function spray(x: number, y: number, angle: number, length: number) {
+    const dx = Math.sin(angle)
+    const dy = -Math.cos(angle)
+    drawTwig(ctx, x, y, x + dx * length, y + dy * length, 3, '#554932')
+    for (let i = 0; i < length * 0.8; i++) {
+      const t = rng()
+      const rootX = x + dx * length * t
+      const rootY = y + dy * length * t
+      const side = i % 2 === 0 ? -1 : 1
+      const yaw = angle + side * (0.34 + rng() * 0.9)
+      const reach = (17 + rng() * 33) * (1 - 0.48 * t)
+      const green = Math.round(55 + rng() * 62 + 12 * t)
+      ctx.fillStyle = `rgb(${green - 28},${green},${green - 21})`
+      ctx.beginPath()
+      ctx.moveTo(rootX - 1.8 * Math.cos(yaw), rootY - 1.8 * Math.sin(yaw))
+      ctx.quadraticCurveTo(
+        rootX + Math.sin(yaw) * reach * 0.65,
+        rootY - Math.cos(yaw) * reach * 0.65,
+        rootX + Math.sin(yaw + side * 0.14) * reach,
+        rootY - Math.cos(yaw + side * 0.14) * reach,
+      )
+      ctx.lineTo(rootX + 1.8 * Math.cos(yaw), rootY + 1.8 * Math.sin(yaw))
+      ctx.fill()
+    }
+  }
+
+  for (let i = 0; i < 16; i++) {
+    const t = 0.08 + i * 0.05
+    const side = i % 2 === 0 ? -1 : 1
+    spray(
+      baseX,
+      baseY - t * shootLength,
+      side * (0.66 + rng() * 0.42),
+      (145 - t * 92) * (0.85 + rng() * 0.2),
+    )
+  }
+  spray(baseX, baseY, 0, shootLength)
+  return canvas
+}
+
 export function leafTexture(kind: LeafKind): THREE.CanvasTexture {
   return assets.get(
     `model/tree/leafTex/${kind}`,
     () => {
-      const tex = new THREE.CanvasTexture(paintLeafCanvas(kind))
+      const tex = new THREE.CanvasTexture(
+        kind === 'pine' ? paintPineCanvas() : paintLeafCanvas(kind),
+      )
       tex.colorSpace = THREE.SRGBColorSpace
       tex.anisotropy = 4
       return tex
