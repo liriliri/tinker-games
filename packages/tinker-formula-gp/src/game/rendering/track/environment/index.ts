@@ -28,6 +28,7 @@ import type {
   TecproPlacement,
   TracksidePost,
 } from './common'
+import { createDensityFields } from './forestField'
 import { terrainPart, type TerrainGrid } from '../parts/terrain'
 import { tracksidePart } from '../parts/trackside'
 import { standsPart } from '../parts/stands'
@@ -39,7 +40,7 @@ export class Environment {
   readonly landscape: ReturnType<typeof resolveTrackEnvironment>
   detail: EnvironmentDetail
   group: THREE.Group
-  rng: Rng
+  readonly densityFields: ReturnType<typeof createDensityFields>
   grandstands: THREE.Object3D[]
   readonly dryWeatherSpectators = new THREE.Group()
   readonly barrierContacts = new BarrierContacts()
@@ -74,12 +75,20 @@ export class Environment {
     this.group.name = 'Environment'
     this.dryWeatherSpectators.name = 'DryWeatherSpectators'
     this.group.add(this.dryWeatherSpectators)
-    this.rng = makeRng(hashSeed('environment'))
+    this.densityFields = createDensityFields(hashSeed(circuit.id))
     this.grandstands = []
     this.animated = []
     this._people = []
     this._surfaceMeshes = []
     this._time = 0
+  }
+
+  seedFor(module: string): number {
+    return hashSeed(`${this.circuit.id}/${module}`)
+  }
+
+  rngFor(module: string): Rng {
+    return makeRng(this.seedFor(module))
   }
 
   async build(step: (message: string) => Promise<void>): Promise<THREE.Group> {

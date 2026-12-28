@@ -7,6 +7,14 @@
     "terrain": "alpine",
     "trees": "pine"
   },
+  "reference": {
+    "layout": "Grand Prix layout",
+    "city": "Spielberg, Styria",
+    "direction": "clockwise",
+    "lengthM": 4314.25,
+    "turnCount": 8,
+    "baseAltitudeM": 677
+  },
   "startCorner": 0,
   "startBefore": 335,
   "vertices": [

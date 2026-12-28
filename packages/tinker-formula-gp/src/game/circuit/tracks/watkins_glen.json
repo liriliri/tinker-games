@@ -7,6 +7,14 @@
     "terrain": "hills",
     "season": "autumn"
   },
+  "reference": {
+    "layout": "Grand Prix course",
+    "city": "Watkins Glen, New York",
+    "direction": "clockwise",
+    "lengthM": 5464.23,
+    "turnCount": 14,
+    "baseAltitudeM": 484
+  },
   "startCorner": 0,
   "startBefore": 497,
   "vertices": [

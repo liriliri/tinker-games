@@ -17,7 +17,6 @@ import {
   grandstandScreenGeometry,
   grandstandScreenMaterial,
 } from 'tinker-share/models/environments/trackside/grandstandScreen'
-import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 import { clamp, smoothstep } from 'tinker-share/lib/math'
 import {
   crowd,
@@ -342,12 +341,12 @@ export const standsPart = {
     const group = new THREE.Group()
     group.name = 'Crowd'
     const c = this.circuit
-    const rng = this.rng
+    const rng = this.rngFor('crowd')
     const ROWS = 20,
       RISE = 0.48,
       TREAD = 0.92
     const perRow = this.detail === 'low' ? 24 : 38
-    const attendance = makeRng(hashSeed('rain-attendance'))
+    const attendance = this.rngFor('rain-attendance')
     const seats: CrowdSeat[] = []
 
     for (const st of this._stands!) {
@@ -383,7 +382,7 @@ export const standsPart = {
       }
     }
 
-    const looks = makeRng(hashSeed('trackside-looks'))
+    const looks = this.rngFor('trackside-looks')
     const tracksidePoses = [0, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13]
     const tracksideKits = [
       0xd93829, 0x2c5aa0, 0x2f7d4a, 0xe8b923, 0x6b4c9a, 0xd8dade, 0x4b5563,
@@ -424,7 +423,11 @@ export const standsPart = {
 
     // Pick weighted cluster anchors with soft spacing along the same side.
     const anchors: Spot[] = []
-    for (let attempt = 0; attempt < anchorCount * 6 && anchors.length < anchorCount && spots.length; attempt++) {
+    for (
+      let attempt = 0;
+      attempt < anchorCount * 6 && anchors.length < anchorCount && spots.length;
+      attempt++
+    ) {
       let pick = rng() * totalScore
       let chosen = spots[spots.length - 1]
       for (const sp of spots) {
@@ -494,7 +497,11 @@ export const standsPart = {
         const groupS = c.wrapS(anchor.s + bell() * span)
         const groupDepth = 1.9 + Math.pow(rng(), 1.85) * 8.5
         const groupYaw = (rng() - 0.5) * 0.4
-        for (let g = 0; g < groupSize && tries < quota * 6 && count < targetCount; g++) {
+        for (
+          let g = 0;
+          g < groupSize && tries < quota * 6 && count < targetCount;
+          g++
+        ) {
           tries++
           const s = c.wrapS(groupS + (rng() - 0.5) * 2.8)
           const i = c.sampleIndex(s)
@@ -609,6 +616,7 @@ export const standsPart = {
   ): THREE.InstancedMesh {
     const g = new THREE.PlaneGeometry(w, h, 5, 1)
     g.translate(ox + w / 2, oy, oz)
+    const rng = this.rngFor('flag-animation')
     const phase = new Float32Array(list.length)
     const cell = new Float32Array(list.length)
     const uTime = { value: 0 }
@@ -629,8 +637,8 @@ export const standsPart = {
     for (let i = 0; i < list.length; i++) {
       _m.compose(list[i].p, list[i].q, _one)
       inst.setMatrixAt(i, _m)
-      phase[i] = this.rng()
-      cell[i] = list[i].cell ?? Math.floor(this.rng() * cells)
+      phase[i] = rng()
+      cell[i] = list[i].cell ?? Math.floor(rng() * cells)
     }
     g.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 1))
     g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cell, 1))
@@ -666,7 +674,7 @@ export const standsPart = {
     const group = new THREE.Group()
     group.name = 'People'
     const mat = assets.material('env/figureMat', figureMaterial)
-    const rng = makeRng(hashSeed('people'))
+    const rng = this.rngFor('people')
     const groups = new Map<string, PersonPlacement[]>()
     for (const person of this._people) {
       const key = `${person.pose}-${person.style}-${person.dryOnly}`

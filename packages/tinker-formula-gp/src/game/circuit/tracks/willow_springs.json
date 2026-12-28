@@ -3,6 +3,18 @@
   "nameKey": "trackWillowSprings",
   "country": "United States",
   "category": "desert",
+  "reference": {
+    "layout": "Big Willow",
+    "city": "Rosamond, California",
+    "direction": "clockwise",
+    "lengthM": 3940.17,
+    "turnCount": 9,
+    "baseAltitudeM": 740,
+    "roadWidthM": { "min": 13, "max": 15 },
+    "elevationChangeM": 49,
+    "pitboxes": 40,
+    "pitLimitKmh": 60
+  },
   "startCorner": 0,
   "startBefore": 323,
   "vertices": [

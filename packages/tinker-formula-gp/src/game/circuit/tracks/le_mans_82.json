@@ -6,6 +6,18 @@
   "environment": {
     "terrain": "countryside"
   },
+  "reference": {
+    "layout": "1982 layout (no Mulsanne chicanes)",
+    "city": "Le Mans",
+    "direction": "clockwise",
+    "lengthM": 13646.33,
+    "turnCount": 17,
+    "baseAltitudeM": 66,
+    "roadWidthM": { "min": 9, "max": 14 },
+    "elevationChangeM": 38.2,
+    "pitboxes": 56,
+    "pitLimitKmh": 60
+  },
   "startCorner": 0,
   "startBefore": 560,
   "vertices": [

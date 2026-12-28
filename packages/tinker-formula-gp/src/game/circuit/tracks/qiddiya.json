@@ -9,6 +9,18 @@
     "vegetationDensity": 0,
     "timeOfDay": "night"
   },
+  "reference": {
+    "layout": "Grand Prix layout",
+    "city": "Qiddiya, Riyadh",
+    "direction": "anticlockwise",
+    "lengthM": 8156.71,
+    "turnCount": 20,
+    "baseAltitudeM": 650,
+    "roadWidthM": { "min": 13, "max": 21 },
+    "elevationChangeM": 55,
+    "pitboxes": 22,
+    "pitLimitKmh": 60
+  },
   "startCorner": 0,
   "startBefore": 741,
   "vertices": [

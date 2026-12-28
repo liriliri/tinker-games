@@ -6,6 +6,17 @@
   "environment": {
     "terrain": "coastal"
   },
+  "reference": {
+    "layout": "Road course",
+    "city": "Daytona Beach",
+    "direction": "anticlockwise",
+    "lengthM": 5745.12,
+    "turnCount": 12,
+    "baseAltitudeM": 3,
+    "roadWidthM": { "min": 10, "max": 14 },
+    "elevationChangeM": 4,
+    "pitboxes": 20
+  },
   "startCorner": 0,
   "startBefore": 312,
   "vertices": [
@@ -115,7 +126,7 @@
       "r": 238,
       "width": 12.2,
       "kerb": "apex",
-      "bank": 22
+      "bank": 31
     },
     {
       "name": "T12",
@@ -125,7 +136,7 @@
       "r": 246,
       "width": 12.2,
       "kerb": "apex",
-      "bank": 22
+      "bank": 31
     },
     {
       "name": "T13",
@@ -135,7 +146,7 @@
       "r": 213,
       "width": 12.2,
       "kerb": "apex",
-      "bank": 22
+      "bank": 31
     },
     {
       "name": "T14",
@@ -184,7 +195,7 @@
       "r": 248,
       "width": 12.2,
       "kerb": "apex",
-      "bank": 22
+      "bank": 31
     },
     {
       "name": "T19",
@@ -194,7 +205,7 @@
       "r": 245,
       "width": 12.2,
       "kerb": "apex",
-      "bank": 22
+      "bank": 31
     },
     {
       "name": "T20",
@@ -204,7 +215,7 @@
       "r": 188,
       "width": 12.2,
       "kerb": "apex",
-      "bank": 22
+      "bank": 31
     }
   ]
 }

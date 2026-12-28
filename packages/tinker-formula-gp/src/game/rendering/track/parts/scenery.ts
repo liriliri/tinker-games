@@ -9,7 +9,6 @@ import { buildingGeometry } from 'tinker-share/models/environments/city'
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { concrete } from 'tinker-share/textures/road/concrete'
-import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 
 import { setShadows } from 'tinker-share/lib/models/shadow'
 
@@ -28,11 +27,7 @@ import { UP } from '../../../circuit/layout'
 import { tiledMaps } from '../materials'
 
 import { addTrees, treeFoliage } from '../environment/trees'
-import {
-  DiscGrid,
-  forestDensity,
-  townDensity,
-} from '../environment/forestField'
+import { DiscGrid } from '../environment/forestField'
 import type { Environment } from '../environment'
 import {
   FIELD_PITCH,
@@ -51,13 +46,13 @@ export const sceneryPart = {
     const c = this.circuit
     const { trees: treeKind, vegetationDensity, season } = this.landscape
     const pine = treeKind === 'pine'
-    const rng = this.rng
+    const rng = this.rngFor('hedgerow-scrub')
 
     const low = this.detail === 'low'
     const trees: Parameters<typeof addTrees>[1] = []
-    const treeRng = makeRng(hashSeed('trackside-groves'))
+    const treeRng = this.rngFor('trackside-groves')
     const bushes: THREE.Matrix4[] = []
-    const scrubRng = makeRng(hashSeed('woodland-floor'))
+    const scrubRng = this.rngFor('woodland-floor')
     // Keep trees off the service road, building pads and spectator terraces.
     const footprints: THREE.Box3[] = []
     this.group.traverse((obj) => {
@@ -161,7 +156,7 @@ export const sceneryPart = {
         // Dense blocks gather on the outside of corners and thin out with
         // distance from the circuit, where the woodland backdrop takes over.
         const dens =
-          forestDensity(x, z) *
+          this.densityFields.forestDensity(x, z) *
           outer(i, side) *
           (1 - 0.75 * clamp((out - 60) / 110, 0, 1))
         if (treeRng() > dens) continue
@@ -256,7 +251,7 @@ export const sceneryPart = {
     const { trees: treeKind, vegetationDensity, season } = this.landscape
     if (vegetationDensity === 0) return group
     const pine = treeKind === 'pine'
-    const rng = makeRng(hashSeed('farland'))
+    const rng = this.rngFor('farland')
 
     // --- hedgerow field boundaries on the parcel grid ---
     const hedgeGeo = assets.geometry('env/hedgeSeg', () => hedgeGeometry(true))
@@ -337,7 +332,7 @@ export const sceneryPart = {
       const out = this.corr.barrier[this._ci(si, side)] + lerp(150, 420, rng())
       const cx = sm.position.x + sm.right.x * side * out
       const cz = sm.position.z + sm.right.z * side * out
-      if (rng() > 0.3 + 0.7 * forestDensity(cx, cz)) continue
+      if (rng() > 0.3 + 0.7 * this.densityFields.forestDensity(cx, cz)) continue
       const size = lerp(1.25, 2.15, rng())
       const density = 16 + Math.floor(rng() * 15)
       for (let j = 0; j < density; j++) {
@@ -428,7 +423,7 @@ export const sceneryPart = {
   _buildDistantBuildings(this: Environment, terrain: TerrainGrid): THREE.Group {
     const group = new THREE.Group()
     group.name = 'Skyline'
-    const rng = makeRng(hashSeed('environment/buildings'))
+    const rng = this.rngFor('environment/buildings')
 
     const facade = assets.texture('env/facade', facadeTexture.create)
     const cityMaps = tiledMaps('env/cityMaps', () =>
@@ -582,7 +577,11 @@ export const sceneryPart = {
             this.centre.z + Math.sin(a) * r,
           )
         }
-        const town = townDensity(_v.x, _v.z, urban ? 0.45 : 0.04)
+        const town = this.densityFields.townDensity(
+          _v.x,
+          _v.z,
+          urban ? 0.45 : 0.04,
+        )
         if (rng() > town) continue
         const spacing = 28 + (1 - town) * 60
         if (!lots.fits(_v.x, _v.z, spacing)) continue

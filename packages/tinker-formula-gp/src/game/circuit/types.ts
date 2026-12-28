@@ -82,6 +82,20 @@ export interface TrackEnvironment {
   timeOfDay: 'day' | 'night'
 }
 
+/** Reference layout statistics. Length and width also constrain the generated course. */
+export interface TrackReference {
+  layout: string
+  city: string
+  direction: 'clockwise' | 'anticlockwise'
+  lengthM: number
+  turnCount: number
+  baseAltitudeM: number
+  roadWidthM?: { min: number; max: number }
+  elevationChangeM?: number
+  pitboxes?: number
+  pitLimitKmh?: number
+}
+
 export interface TrackDefinition {
   id: string
   nameKey: string
@@ -89,6 +103,7 @@ export interface TrackDefinition {
   street?: boolean
   category?: TrackCategory
   environment?: Partial<TrackEnvironment>
+  reference?: TrackReference
   startCorner: number
   startBefore: number
   vertices: readonly LayoutVertex[]

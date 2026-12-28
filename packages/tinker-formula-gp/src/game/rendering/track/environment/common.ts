@@ -72,6 +72,7 @@ interface EnvironmentDrsZone {
 }
 
 export interface EnvironmentCircuit {
+  id: string
   track?: Pick<TrackDefinition, 'street' | 'category' | 'environment'>
   samples: EnvironmentCircuitSample[]
   step: number

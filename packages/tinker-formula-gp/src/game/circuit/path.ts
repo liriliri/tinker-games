@@ -33,7 +33,8 @@ export const circuitPathPart = {
     }
     this.length = total
 
-    const count = Math.floor(total / SAMPLE_STEP)
+    const referenceLength = this.track.reference?.lengthM
+    const count = Math.floor((referenceLength ?? total) / SAMPLE_STEP)
     this.step = total / count
     const samples = new Array<Sample>(count)
     let ri = 0
@@ -58,6 +59,15 @@ export const circuitPathPart = {
     }
 
     this._assignCorners(samples, pts, owner, cum, perimeter)
+    if (referenceLength !== undefined) {
+      const scale = referenceLength / total
+      this.length = referenceLength
+      this.step *= scale
+      for (const sample of samples) {
+        sample.s *= scale
+        sample.position.multiplyScalar(scale)
+      }
+    }
     this._buildElevation(samples)
     this._buildFrames(samples)
     this._buildWidthAndBanking(samples, corners)
@@ -146,7 +156,23 @@ export const circuitPathPart = {
     }
 
     const blurred = smoothLoop(raw, Math.round(30 / this.step), 3)
-    for (let i = 0; i < n; i++) samples[i].position.y = blurred[i]
+    const elevationChange = this.track.reference?.elevationChangeM
+    let base = 0
+    let scale = 1
+    if (elevationChange !== undefined) {
+      let min = Infinity
+      let max = -Infinity
+      for (const height of blurred) {
+        min = Math.min(min, height)
+        max = Math.max(max, height)
+      }
+      if (max > min) {
+        base = min
+        scale = elevationChange / (max - min)
+      }
+    }
+    for (let i = 0; i < n; i++)
+      samples[i].position.y = base + (blurred[i] - base) * scale
   },
   _buildFrames(this: Circuit, samples: Sample[]): void {
     const n = samples.length
@@ -179,10 +205,16 @@ export const circuitPathPart = {
     const bankRaw = new Float32Array(n)
 
     const layout = this.track.vertices
+    const widthRange = this.track.reference?.roadWidthM
+    const defaultWidth = widthRange
+      ? (widthRange.min + widthRange.max) / 2
+      : TRACK_WIDTH
     for (let i = 0; i < n; i++) {
       const ci = samples[i].corner
       const spec = ci >= 0 ? layout[ci] : null
-      halfRaw[i] = (spec?.width ?? TRACK_WIDTH) / 2
+      const width = spec?.width ?? defaultWidth
+      halfRaw[i] =
+        (widthRange ? clamp(width, widthRange.min, widthRange.max) : width) / 2
 
       const k = samples[i].curvature
       // Gentle drainage camber leans with the corner unless an authored bank overrides it.
@@ -269,7 +301,7 @@ export const circuitPathPart = {
         side: geom.side, // +1 = right-hander
         peakCurvature: peakK,
         bank: spec.bank ?? 0,
-        width: spec.width ?? TRACK_WIDTH,
+        width: s[(start + Math.floor(len * 0.58)) % n].width * 2,
         kerb: spec.kerb ?? 'standard',
         sausage: !!spec.sausage,
         negative: !!spec.negative,

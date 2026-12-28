@@ -30,7 +30,6 @@ import {
 } from 'tinker-share/models/environments/trackside/sponsorBridge'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { trackAsphalt } from '../../textures/surfaceOptions'
-import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 
@@ -338,7 +337,7 @@ export const pitlanePart = {
 
       const team = TEAMS[i % TEAMS.length]
       const kit = _col.set(team.secondary).getHex()
-      const rngG = makeRng(hashSeed(`garage-${i}`))
+      const rngG = this.rngFor(`garage-${i}`)
       const place = (
         dS: number,
         dLat: number,
@@ -489,7 +488,7 @@ export const pitlanePart = {
     const stackM: THREE.Matrix4[] = [],
       trolleyM: THREE.Matrix4[] = [],
       blanketM: THREE.Matrix4[] = []
-    const rng = this.rng
+    const rng = this.rngFor('pit-equipment')
     for (let i = 0; i < nBoxes; i++) {
       const s = boxS(i)
       for (let j = 0; j < 3; j++) {
@@ -541,7 +540,7 @@ export const pitlanePart = {
     )
     blankets.castShadow = blankets.receiveShadow = true
     const bc = new Float32Array(blanketM.length * 3)
-    const bRng = makeRng(hashSeed('pit-blankets'))
+    const bRng = this.rngFor('pit-blankets')
     const COMPOUND = [0xc0392b, 0xd8c33a, 0xdadde0]
     blanketM.forEach((m, i) => {
       blankets.setMatrixAt(i, m)

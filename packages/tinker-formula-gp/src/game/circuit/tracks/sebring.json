@@ -3,6 +3,18 @@
   "nameKey": "trackSebring",
   "country": "United States",
   "category": "airfield",
+  "reference": {
+    "layout": "Full circuit",
+    "city": "Sebring, Florida",
+    "direction": "clockwise",
+    "lengthM": 5852.49,
+    "turnCount": 19,
+    "baseAltitudeM": 18,
+    "roadWidthM": { "min": 10, "max": 15 },
+    "elevationChangeM": 3.6,
+    "pitboxes": 30,
+    "pitLimitKmh": 60
+  },
   "startCorner": 0,
   "startBefore": 415,
   "vertices": [

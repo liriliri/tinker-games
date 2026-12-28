@@ -6,6 +6,14 @@
   "environment": {
     "terrain": "hills"
   },
+  "reference": {
+    "layout": "Full circuit",
+    "city": "Elkhart Lake, Wisconsin",
+    "direction": "clockwise",
+    "lengthM": 6439.61,
+    "turnCount": 12,
+    "baseAltitudeM": 310
+  },
   "startCorner": 0,
   "startBefore": 483,
   "vertices": [

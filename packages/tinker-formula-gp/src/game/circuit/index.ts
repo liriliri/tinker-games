@@ -47,7 +47,8 @@ export class Circuit {
     this.track = opts.track ?? getTrackDefinition(opts.trackId)
     this.id = this.track.id
     this.nameKey = this.track.nameKey
-    this.halfWidth = (opts.width ?? TRACK_WIDTH) / 2
+    this.halfWidth =
+      (opts.width ?? this.track.reference?.roadWidthM?.max ?? TRACK_WIDTH) / 2
     this.group = new THREE.Group()
     this.group.name = 'Circuit'
     this.samples = []

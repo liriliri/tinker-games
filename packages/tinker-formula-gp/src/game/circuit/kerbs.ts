@@ -36,7 +36,7 @@ export const circuitKerbsPart = {
     group.name = 'Kerbs'
     const n = this.samples.length
     const hw = this.halfWidth
-    const rng = makeRng(hashSeed('track/kerb-units'))
+    const rng = makeRng(hashSeed(`${this.id}/track/kerb-units`))
 
     const painted: RibbonBuffer = { pos: [], uv: [], col: [], idx: [], base: 0 }
     const sausage: RibbonBuffer = { pos: [], uv: [], col: [], idx: [], base: 0 }

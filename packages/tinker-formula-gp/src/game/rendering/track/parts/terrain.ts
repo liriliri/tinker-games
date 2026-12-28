@@ -8,12 +8,7 @@ import shoulderJoinGLSL from '../../shaders/track/shoulderJoin.glsl?raw'
 import { trackAsphalt } from '../../textures/surfaceOptions'
 import { gravel } from 'tinker-share/textures/terrain/gravel'
 import { turf } from 'tinker-share/textures/terrain/turf'
-import {
-  makeRng,
-  hashSeed,
-  seamlessFbm,
-  ridged,
-} from 'tinker-share/lib/textures/noise'
+import { hashSeed, seamlessFbm, ridged } from 'tinker-share/lib/textures/noise'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 
@@ -222,7 +217,7 @@ export const terrainPart = {
     }
     const corners = []
     for (let k = 0; k <= cid; k++) {
-      const r = makeRng(hashSeed(`corner-${k}`))
+      const r = this.rngFor(`corner-${k}`)
       const roll = r()
       corners.push({
         paved: roll < 0.45,
@@ -1608,7 +1603,7 @@ vec3 runoffFringeColor = vec3(0.0);
     const group = new THREE.Group()
     group.name = 'RunOffPaint'
     const hw = c.halfWidth
-    const rng = makeRng(hashSeed('runoff-paint'))
+    const rng = this.rngFor('runoff-paint')
     const rows = 10
     const length = 26
     const inner = hw + 4.5

@@ -14,7 +14,6 @@ import {
   tecProMaterial,
 } from 'tinker-share/models/environments/trackside/tecProBlock'
 import { tyreStackPart } from 'tinker-share/models/environments/trackside/tyreStack'
-import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 import { concreteMaps, railMaps } from 'tinker-share/lib/models/surfaces'
 
@@ -541,7 +540,7 @@ export const tracksidePart = {
             end++
           }
           // Leave roughly half the barrier runs as bare Armco/wall instead of wall-to-wall hoardings.
-          if (hashSeed(`hoarding-${side}-${section}`) % 100 < 45) {
+          if (this.seedFor(`hoarding-${side}-${section}`) % 100 < 45) {
             emit(
               ads[section % ads.length],
               rows.slice(start, end + 1),
@@ -733,7 +732,7 @@ export const tracksidePart = {
     const tecCol = new Float32Array(Math.max(1, list.length) * 3)
     inst.castShadow = true
     inst.receiveShadow = true
-    const rng = makeRng(hashSeed('tecpro'))
+    const rng = this.rngFor('tecpro')
     for (let i = 0; i < list.length; i++) {
       const o = list[i]
       placeBarrierModule(this, o.i, o.side, o.along, TECPRO_INSET)
@@ -763,7 +762,7 @@ export const tracksidePart = {
 
     const belts: THREE.Matrix4[] = [],
       beltCols: number[] = []
-    const beltRng = makeRng(hashSeed('tyrebelt'))
+    const beltRng = this.rngFor('tyrebelt')
     const BELT = [0xd8dbd6, 0x2f63b0, 0xc23a3c, 0xd8dbd6, 0x2f63b0]
     for (const side of [-1, 1]) {
       let chunk = -1
@@ -835,7 +834,7 @@ export const tracksidePart = {
     const c = this.circuit
     const group = new THREE.Group()
     group.name = 'StagedTyres'
-    const rng = makeRng(hashSeed('staged-tyres'))
+    const rng = this.rngFor('staged-tyres')
 
     const stacks: THREE.Matrix4[] = []
     const belts: THREE.Matrix4[] = []

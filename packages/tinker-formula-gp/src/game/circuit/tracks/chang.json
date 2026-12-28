@@ -7,6 +7,14 @@
     "terrain": "plain",
     "vegetationDensity": 0.35
   },
+  "reference": {
+    "layout": "Grand Prix layout",
+    "city": "Buriram",
+    "direction": "clockwise",
+    "lengthM": 4569.28,
+    "turnCount": 10,
+    "baseAltitudeM": 165
+  },
   "startCorner": 0,
   "startBefore": 563,
   "vertices": [

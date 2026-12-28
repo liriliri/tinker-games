@@ -34,7 +34,6 @@ import {
   furnitureMaterial,
   towerMaterial,
 } from 'tinker-share/models/environments/signage/share/materials'
-import { makeRng, hashSeed } from 'tinker-share/lib/textures/noise'
 
 import {
   type FlagPlacement,
@@ -182,7 +181,7 @@ export const signagePart = {
     const count = Math.max(14, Math.floor(c.length / 165))
     const mats: THREE.Matrix4[] = [],
       flags: FlagPlacement[] = []
-    const rngM = makeRng(hashSeed('marshal-crew'))
+    const rngM = this.rngFor('marshal-crew')
     for (let i = 0; i < count; i++) {
       const s = c.wrapS((i + 0.35) * (c.length / count))
       const idx = c.sampleIndex(s)
@@ -397,7 +396,7 @@ export const signagePart = {
     const group = new THREE.Group()
     group.name = 'TracksideFurniture'
     if (this.circuit.track?.street) return group
-    const rng = makeRng(hashSeed('furniture'))
+    const rng = this.rngFor('furniture')
 
     const cabin = assets.geometry('env/cabin/high', marshalCabinGeometry)
 
