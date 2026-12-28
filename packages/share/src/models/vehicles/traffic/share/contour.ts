@@ -47,10 +47,20 @@ export function contourEnds(
     const subdivide = !fixedTopology.includes(mesh)
     const source: BufferGeometry = mesh.geometry
     const { position, normal } = source.attributes
-    const mappedUv = !Array.isArray(mesh.material) &&
-      'map' in mesh.material && mesh.material.map
-      ? source.attributes.uv
-      : undefined
+    const sourceUv = source.attributes.uv
+    const materials = mesh.material
+    const mappedVertices = new Set<number>()
+    if (sourceUv && Array.isArray(materials)) {
+      for (const { start, count, materialIndex } of source.groups) {
+        const material = materials[materialIndex ?? 0]
+        // Maps on alternate UV channels do not use the geometry's primary UV.
+        if (!material || !('map' in material) || !material.map || material.map.channel !== 0)
+          continue
+        for (let i = start; i < start + count; i++)
+          mappedVertices.add(source.index?.getX(i) ?? i)
+      }
+    }
+    const mappedUv = !Array.isArray(materials) && 'map' in materials && materials.map
     const vertices: Vertex[] = []
     const offsets: number[] = []
     const indices: number[] = []
@@ -78,7 +88,9 @@ export function contourEnds(
       vertices.push({
         point,
         normal: new Vector3().fromBufferAttribute(normal, i),
-        uv: mappedUv ? new Vector2().fromBufferAttribute(mappedUv, i) : undefined,
+        uv: sourceUv && (mappedUv || mappedVertices.has(i))
+          ? new Vector2().fromBufferAttribute(sourceUv, i)
+          : undefined,
       })
       offsets.push(offset(point.x, point.y, point.z))
       vertexIds.push(positionId(point))
@@ -123,7 +135,9 @@ export function contourEnds(
         midpoints.set(key, mid)
         const point = vertices[a].point.clone().add(vertices[b].point).multiplyScalar(0.5)
         const normal = vertices[a].normal.clone().add(vertices[b].normal).normalize()
-        const uv = vertices[a].uv?.clone().lerp(vertices[b].uv!, 0.5)
+        const uvA = vertices[a].uv
+        const uvB = vertices[b].uv
+        const uv = uvA && uvB ? uvA.clone().lerp(uvB, 0.5) : undefined
         vertices.push({ point, normal, uv })
         offsets.push(offset(point.x, point.y, point.z))
         vertexIds.push(positionId(point))

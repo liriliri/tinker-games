@@ -1,17 +1,20 @@
 import {
   CircleGeometry,
+  CubicBezierCurve3,
   CylinderGeometry,
   ExtrudeGeometry,
   Group,
+  MathUtils,
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   Shape,
   TorusGeometry,
+  Vector3,
 } from 'three'
-import type { trafficFinishes } from './finishes'
 import { batch, skin } from './geometry'
-import { frontLampLens, lampLens } from './lights'
+import { frontLampLens, rearLampLens } from './lights'
+import { lensMaterial } from './materials/lampMaterial'
 import { tyreGeometry } from './tyre'
 import type {
   BoxFn,
@@ -34,14 +37,13 @@ export interface SidesInput {
   handles: number[]
   front: number
   root: Group
-  finishes: ReturnType<typeof trafficFinishes>
+  tyre: MeshStandardMaterial
   paint: MeshPhysicalMaterial
   trim: MeshStandardMaterial
   alloy: MeshStandardMaterial
   headlamp: MeshStandardMaterial
   taillamp: MeshStandardMaterial
   stopLight: MeshStandardMaterial
-  runningLight: MeshStandardMaterial
   dark: MeshStandardMaterial
   lining: MeshStandardMaterial
   reflector: MeshStandardMaterial
@@ -65,6 +67,32 @@ export interface SidesInput {
   wheels: Group[]
 }
 
+// Match the adjoining rows' edge directions through the wrap.
+function lampCorner(
+  face: [Point, Point][],
+  wing: [Point, Point][],
+  sideTangent?: Vector3,
+) {
+  const previous = face[face.length - 2]
+  const curves = face[face.length - 1].map((point, edge) => {
+    const start = new Vector3(...point)
+    const end = new Vector3(...wing[0][edge])
+    const frontTangent = start.clone().sub(new Vector3(...previous[edge]))
+    const wingTangent = sideTangent ?? new Vector3(...wing[1][edge]).sub(end)
+    const handleX = (end.x - start.x) / 3
+    return new CubicBezierCurve3(
+      start,
+      start.clone().addScaledVector(frontTangent, handleX / frontTangent.x),
+      end.clone().addScaledVector(wingTangent, -handleX / wingTangent.x),
+      end,
+    )
+  })
+  return Array.from({ length: 7 }, (_, i): [Point, Point] => {
+    const t = (i + 1) / 8
+    return [curves[0].getPoint(t).toArray(), curves[1].getPoint(t).toArray()]
+  })
+}
+
 export function buildSides(ctx: SidesInput) {
   const {
     d,
@@ -78,14 +106,13 @@ export function buildSides(ctx: SidesInput) {
     handles,
     front,
     root,
-    finishes,
+    tyre,
     paint,
     trim,
     alloy,
     headlamp,
     taillamp,
     stopLight,
-    runningLight,
     dark,
     lining,
     steel,
@@ -111,6 +138,18 @@ export function buildSides(ctx: SidesInput) {
   const rimRadius = d.radius * (van ? 0.59 : suv ? 0.64 : 0.69)
   const sharedTyre = tyreGeometry(d.radius, rimRadius, suv ? 20 : van ? 21 : 22)
 
+  const lampY = d.belt - 0.17
+  const rise = van ? 0.005 : suv ? 0.018 : 0.047
+  const inner = van ? 0.394 : suv ? 0.335 : 0.286
+
+  const cornerX = width - 0.14
+  const faceEnd = cornerX - 0.024
+  const upperY = 0.044 + rise * 0.61
+  const lowerY = -0.056 + rise
+  const aspect = (faceEnd - inner) / (0.111 + rise * 0.61)
+  const frontLensMaterial = lensMaterial('front', aspect, van ? 2 : 3)
+  const rearLensMaterial = lensMaterial(van ? 'vertical' : 'rear', 1, 0)
+  const lampMeshes: Mesh[] = []
   for (const side of [-1, 1]) {
     const x = side * width
 
@@ -211,61 +250,33 @@ export function buildSides(ctx: SidesInput) {
       )
     }
 
-    const lampY = d.belt - 0.17
-    const rise = van ? 0.005 : suv ? 0.018 : 0.047
-    const inner = van ? 0.394 : suv ? 0.335 : 0.286
-
-    const housing: [number, number][] = [
-      [inner, 0.044],
-      [0.752, 0.044 + rise * 0.61],
-      [0.77, -0.056 + rise],
-      [inner + 0.101, -0.067],
-      [inner + 0.018, -0.025],
-    ]
-    panel(dark, front - 0.012, lampY, housing, 0.024, 0.009, side)
-    const frontFace = sample(8, (t): [Point, Point] => {
+    // The lens texture supplies the dark rim around the continuous surface.
+    const frontFace = sample(16, (t): [Point, Point] => {
       const z = front - 0.033
-      const upperX = inner + (housing[1][0] - inner) * t
-      const upperY = housing[0][1] + (housing[1][1] - housing[0][1]) * t
-      const corner = Math.min(1, t / 0.21)
-      const from = corner < 1 ? housing[4] : housing[3]
-      const to = corner < 1 ? housing[3] : housing[2]
-      const lowerT = corner < 1 ? corner : (t - 0.21) / 0.79
+      const lower = t < 0.21
+        ? MathUtils.lerp(inner + 0.018, inner + 0.101, t / 0.21)
+        : MathUtils.lerp(inner + 0.101, faceEnd, (t - 0.21) / 0.79)
+      const bottom = t < 0.21
+        ? MathUtils.lerp(-0.025, -0.067, t / 0.21)
+        : MathUtils.lerp(-0.067, lowerY, (t - 0.21) / 0.79)
       return [
-        [side * (from[0] + (to[0] - from[0]) * lowerT), lampY + from[1] + (to[1] - from[1]) * lowerT, z],
-        [side * upperX, lampY + upperY, z],
+        [side * lower, lampY + bottom, z],
+        [side * MathUtils.lerp(inner, faceEnd, t), lampY + MathUtils.lerp(0.044, upperY, t), z],
       ]
     })
-    // Follow the housing around the nose before turning down the fender.
-    const wingFace: [Point, Point][] = []
-    const cornerX = width - 0.14
     const cornerY = lampY + rise * 0.66
-    const tip = frontFace[frontFace.length - 1]
-    for (const t of [0.25, 0.5, 0.75]) {
-      const angle = t * Math.PI / 2
-      const edge = (index: number, h: number): Point => {
-        const [x, y] = tip[index]
-        return [
-          x + (side * (cornerX + 0.012) - x) * Math.sin(angle),
-          y + (cornerY + h - y) * t,
-          front - 0.033 * Math.cos(angle),
-        ]
-      }
-      wingFace.push([edge(0, -0.04), edge(1, 0.04)])
-    }
-    for (let i = 0; i <= 16; i++) {
-      const t = i / 16
+    const sideFace = sample(16, (t): [Point, Point] => {
       const distance = 0.31 * t
-      const x = width - 0.14 * (1 - distance / 0.34) ** 3 + 0.016
+      const x = width - 0.14 * (1 - distance / 0.34) ** 3 + 0.023
       const y = cornerY + 0.036 * t
       const h = 0.04 * (1 - 0.78 * t ** 2)
-      wingFace.push([
-        [side * x, y - h, front + distance - 0.012 * (1 - t)],
-        [side * x, y + h, front + distance - 0.012 * (1 - t)],
-      ])
-    }
-    const aspect = (0.77 - inner) / (0.111 + rise * 0.61)
-    root.add(frontLampLens(frontFace, wingFace, side, van ? 2 : 3, aspect))
+      const z = front + distance
+      return [[side * x, y - h, z], [side * x, y + h, z]]
+    })
+
+    const sideTangent = new Vector3(side * 0.42 * 0.31 / 0.34, 0.036, 0.31)
+    const wingFace = [...lampCorner(frontFace, sideFace, sideTangent), ...sideFace]
+    lampMeshes.push(frontLampLens(frontFace, wingFace, side, frontLensMaterial))
     const vent = van ? 0.646 : suv ? 0.667 : 0.59
     panel(
       dark,
@@ -292,39 +303,40 @@ export function buildSides(ctx: SidesInput) {
         grilleY + offset,
         front - 0.029,
       )
-    if (van) {
-      box(
-        root,
-        dark,
-        0.121,
-        0.432,
-        0.062,
-        side * 0.74,
-        d.belt - 0.15,
-        half - 0.006,
-      )
-      const rearLens = lampLens([
-        [0.691, -0.193],
-        [0.789, -0.193],
-        [0.789, 0.193],
-        [0.691, 0.193],
-      ], 'vertical', side)
-      rearLens.position.set(0, d.belt - 0.15, half + 0.036)
-      root.add(rearLens)
-    } else {
-      const rearY = d.belt - 0.148
-      const start = suv ? 0.364 : 0.172
-      const outline: [number, number][] = [
-        [start, 0.02],
-        [0.764, 0.062],
-        [0.758, -0.061],
-        [start + 0.075, -0.054],
+    const rearY = d.belt - (van ? 0.15 : 0.148)
+    const rearZ = half + (van ? 0.036 : 0.029)
+    const rearFaceEnd = cornerX - 0.024
+    const rearInner = van ? 0.691 : suv ? 0.364 : 0.172
+    const rearLower = van ? -0.193 : -0.061
+    const rearUpper = van ? 0.193 : 0.062
+    const rearFace = sample(van ? 5 : 16, (t): [Point, Point] => [
+      [
+        side * MathUtils.lerp(rearInner + (van ? 0 : 0.075), rearFaceEnd, t),
+        rearY + MathUtils.lerp(van ? rearLower : -0.054, rearLower, t),
+        rearZ,
+      ],
+      [
+        side * MathUtils.lerp(rearInner, rearFaceEnd, t),
+        rearY + MathUtils.lerp(van ? rearUpper : 0.02, rearUpper, t),
+        rearZ,
+      ],
+    ])
+    const rearWing = sample(van ? 8 : 12, (t): [Point, Point] => {
+      const distance = (van ? 0.15 : 0.28) * t
+      const x = side * (width - 0.14 * (1 - distance / 0.34) ** 3 + 0.023)
+      const z = half - distance
+      const taper = t * t
+      return [
+        [x, rearY + MathUtils.lerp(rearLower, van ? -0.115 : 0.013, taper), z],
+        [x, rearY + MathUtils.lerp(rearUpper, van ? 0.115 : 0.039, taper), z],
       ]
-      panel(dark, half - 0.014, rearY, outline, 0.033, 0.008, side)
-      const rearLens = lampLens(outline, 'rear', side)
-      rearLens.position.set(0, rearY, half + 0.029)
-      root.add(rearLens)
-    }
+    })
+    lampMeshes.push(rearLampLens(
+      [...rearFace, ...lampCorner(rearFace, rearWing), ...rearWing],
+      van,
+      side,
+      rearLensMaterial,
+    ))
     if (van) {
       for (const z of [0.094, axles[1] - arch - 0.03]) {
         line(
@@ -401,11 +413,8 @@ export function buildSides(ctx: SidesInput) {
         -0.012,
         0.008,
       )
-      if (end < 0 || !van) {
-        const y = end < 0 ? lampY + rise * 0.66 : d.belt - 0.149
-        wrap(dark, 0.31, y, 0.049, 0.036, 0.002)
-        if (end > 0) wrap(runningLight, 0.272, y + 0.016, 0.009, 0.021, -0.006)
-      }
+      if (end < 0)
+        wrap(dark, 0.31, lampY + rise * 0.66, 0.049, 0.036, 0.002)
     }
     if (!van) {
       for (const lateral of [0.39, 0.684]) {
@@ -573,7 +582,7 @@ export function buildSides(ctx: SidesInput) {
       )
     }
     for (const [index, z] of axles.entries()) {
-      const lip = sample(32, (t) => Math.PI * t).map((angle): Point => [
+      const lip = sample(24, (t) => Math.PI * t).map((angle): Point => [
         side *
           outerX(d.radius + arch * Math.sin(angle), z + arch * Math.cos(angle)),
         d.radius + arch * Math.sin(angle),
@@ -607,7 +616,7 @@ export function buildSides(ctx: SidesInput) {
         [strutX, d.radius + 0.143, z],
         [strutX, d.radius + arch - 0.025, z],
       ])
-      const spring = sample(40, (t) => t * Math.PI * 8).map((angle): Point => [
+      const spring = sample(32, (t) => t * Math.PI * 8).map((angle): Point => [
         strutX + 0.036 * Math.cos(angle),
         d.radius + 0.165 + ((arch - 0.205) * angle) / (8 * Math.PI),
         z + 0.036 * Math.sin(angle),
@@ -647,7 +656,7 @@ export function buildSides(ctx: SidesInput) {
         offset: number,
         coveredBack = false,
       ) {
-        const geometry = new CylinderGeometry(r, r, depth, r < 0.06 ? 20 : 48)
+        const geometry = new CylinderGeometry(r, r, depth, r < 0.06 ? 16 : 36)
         if (coveredBack) {
           // Rotation maps the cylinder's top to the car's negative X side.
           const back = geometry.groups[side > 0 ? 1 : 2]
@@ -668,7 +677,7 @@ export function buildSides(ctx: SidesInput) {
         offset: number,
       ) {
         const mesh = new Mesh(
-          new TorusGeometry(r, tube, tube < 0.004 ? 3 : 5, 48),
+          new TorusGeometry(r, tube, tube < 0.004 ? 3 : 5, 32),
           material,
         )
         mesh.rotation.y = Math.PI / 2
@@ -677,13 +686,13 @@ export function buildSides(ctx: SidesInput) {
       }
 
       const radius = d.radius
-      const tyre = new Mesh(sharedTyre.clone(), finishes.tyre)
-      tyre.rotation.z = Math.PI / 2
-      wheel.add(tyre)
+      const tread = new Mesh(sharedTyre.clone(), tyre)
+      tread.rotation.z = Math.PI / 2
+      wheel.add(tread)
       ring(trim, radius - 0.042, 0.0016, 0.119)
       ring(trim, rim + 0.019, 0.002, 0.116)
       const barrel = new Mesh(
-        new CylinderGeometry(rim, rim, 0.203, 48, 1, true),
+        new CylinderGeometry(rim, rim, 0.203, 36, 1, true),
         lining,
       )
       barrel.rotation.z = Math.PI / 2
@@ -773,4 +782,5 @@ export function buildSides(ctx: SidesInput) {
     }
   }
   sharedTyre.dispose()
+  return lampMeshes
 }

@@ -1,4 +1,5 @@
 import {
+  BoxGeometry,
   BufferGeometry,
   CylinderGeometry,
   DoubleSide,
@@ -9,8 +10,8 @@ import {
   TorusGeometry,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import type { trafficFinishes } from './finishes'
 import { batch, skin } from './geometry'
+import { createGaugeMaterial, type TrafficMaterials } from './materials/createMaterials'
 import type { BoxFn, Dimensions, EndCapFn, LineFn, Point } from './types'
 
 export interface InteriorInput {
@@ -24,7 +25,7 @@ export interface InteriorInput {
   cabinRear: number
   floor: number
   root: Group
-  finishes: ReturnType<typeof trafficFinishes>
+  materials: Pick<TrafficMaterials, 'upholstery'>
   trim: MeshStandardMaterial
   alloy: MeshStandardMaterial
   headlamp: MeshStandardMaterial
@@ -49,7 +50,7 @@ export function buildInterior(ctx: InteriorInput) {
     cabinRear,
     floor,
     root,
-    finishes,
+    materials,
     trim,
     alloy,
     headlamp,
@@ -68,7 +69,7 @@ export function buildInterior(ctx: InteriorInput) {
   const upholstery = new MeshStandardMaterial({
     color: van ? 0x515961 : suv ? 0x744a34 : 0x626066,
     roughness: 1,
-    ...finishes.upholstery,
+    ...materials.upholstery,
   })
   const lining = trim.clone()
   lining.side = DoubleSide
@@ -265,42 +266,29 @@ export function buildInterior(ctx: InteriorInput) {
   steeringWheel.name = 'steeringWheel'
   steeringColumn.add(steeringWheel)
   root.add(steeringColumn)
+  const gauges: MeshStandardMaterial[] = []
   for (const side of [-1, 1]) {
     const gaugeX = -seatX + side * 0.06
     const gaugeY = d.belt + 0.128
     const gaugeZ = dashZ + 0.169
-    const dial = new Mesh(new TorusGeometry(0.036, 0.0025, 4, 20), alloy)
-    dial.position.set(gaugeX, gaugeY, gaugeZ)
-    root.add(dial)
-    const face = new Mesh(new CylinderGeometry(0.036, 0.036, 0.036, 32), dark)
-    face.rotation.x = Math.PI / 2
-    face.position.set(gaugeX, gaugeY, gaugeZ - 0.018)
-    root.add(face)
-    for (let tick = 0; tick <= 20; tick++) {
-      const angle = (tick / 20 - 0.5) * Math.PI * 1.5
-      const mark = box(
-        root,
-        tick >= 18 ? taillamp : headlamp,
-        0.0016,
-        tick % 4 === 0 ? 0.007 : 0.003,
-        0.001,
-        gaugeX + 0.029 * Math.sin(angle),
-        gaugeY + 0.029 * Math.cos(angle),
-        gaugeZ + 0.001,
-      )
-      mark.rotation.z = -angle
+    const bezel = new Mesh(new TorusGeometry(0.036, 0.0025, 4, 20), alloy)
+    bezel.position.set(gaugeX, gaugeY, gaugeZ)
+    root.add(bezel)
+
+    const dial = createGaugeMaterial(side)
+    gauges.push(dial)
+    const geometry = new CylinderGeometry(0.036, 0.036, 0.036, 32)
+    const { position, normal, uv } = geometry.attributes
+    for (let i = 0; i < position.count; i++) {
+      if (normal.getY(i) > 0.5)
+        uv.setXY(i, 0.5 + position.getX(i) / 0.072, 0.5 - position.getZ(i) / 0.072)
     }
-    const needle = side < 0 ? -1.86 : -2.25
-    box(
-      root,
-      taillamp,
-      0.002,
-      0.029,
-      0.002,
-      gaugeX + 0.012 * Math.sin(needle),
-      gaugeY + 0.012 * Math.cos(needle),
-      gaugeZ + 0.003,
-    ).rotation.z = -needle
+    // The positive-Y cap becomes the driver-facing dial after rotation.
+    const housing = new Mesh(geometry, [dark, dial, dark])
+    housing.rotation.x = Math.PI / 2
+    housing.position.set(gaugeX, gaugeY, gaugeZ - 0.018)
+    root.add(housing)
+
     const knob = new Mesh(new CylinderGeometry(0.024, 0.026, 0.024, 24), alloy)
     knob.rotation.x = Math.PI / 2
     knob.position.set(side * 0.087, d.belt - 0.046, dashZ + 0.18)
@@ -447,17 +435,15 @@ export function buildInterior(ctx: InteriorInput) {
       ).rotation.x = 0.092
     }
     box(root, upholstery, 1.37, 0.139, 0.51, 0, seatBase - 0.027, 0.735)
-    box(
-      root,
-      dark,
-      1.42,
-      0.041,
-      half - 1.31,
-      0,
-      d.belt + 0.014,
-      (half + 0.83) / 2,
-    )
   }
+  // The broad faces are flat. Only the width needs samples for the rear bend.
+  const parcelShelf = van
+    ? undefined
+    : new Mesh(
+        new BoxGeometry(1.42, 0.041, half - 1.31, 6, 1, 1)
+          .translate(0, d.belt + 0.014, (half + 0.83) / 2),
+        dark,
+      )
   for (const side of [-1, 1]) {
     const x = side * seatX
     const y = seatBase + seatHeight / 2
@@ -589,5 +575,5 @@ export function buildInterior(ctx: InteriorInput) {
       )
   }
 
-  return { headliner, dark, upholstery, lining, display, steeringWheel }
+  return { headliner, dark, upholstery, lining, display, gauges, steeringWheel, parcelShelf }
 }

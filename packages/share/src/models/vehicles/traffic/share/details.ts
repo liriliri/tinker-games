@@ -11,8 +11,9 @@ import {
   Vector2,
   type Group,
 } from 'three'
-import { rearPlateHalfWidth, sidePanelEnd, sidePanelStrips, skin } from './geometry'
-import { lettering, registrationMap } from './markings'
+import { noseShoulderEnd, rearPlateHalfWidth, sidePanelEnd, sidePanelStrips, skin } from './geometry'
+import { lettering } from './markings'
+import { createPlateMaterial } from './materials/createMaterials'
 import { underbody } from './underbody'
 import type { BoxFn, Dimensions, LineFn, Point, SampleFn } from './types'
 
@@ -177,7 +178,7 @@ export function buildDetails(ctx: DetailsInput) {
   // Pair each section of the grille with its matching perimeter arc.
   // Close the sill with the same number of columns as the bonnet.
   const nose = contours[0]
-  const shoulderEnd = sidePanelEnd + 10
+  const shoulderEnd = noseShoulderEnd
   const columns = nose.length - 1 - 2 * shoulderEnd
   const perimeter = [...nose]
   for (let i = 1; i < columns; i++) {
@@ -187,18 +188,20 @@ export function buildDetails(ctx: DetailsInput) {
       front,
     ])
   }
+  const cornerDivisions = 2
+  const rimShoulderEnd = 2 + sidePanelStrips + cornerDivisions
+  const counts = [
+    columns,
+    cornerDivisions,
+    sidePanelStrips,
+    2,
+    columns,
+    2,
+    sidePanelStrips,
+    cornerDivisions,
+  ]
   function opening(inset: number, depth: number) {
     const corners = aperture(inset)
-    const counts = [
-      columns,
-      shoulderEnd - sidePanelEnd,
-      sidePanelStrips,
-      2,
-      columns,
-      2,
-      sidePanelStrips,
-      shoulderEnd - sidePanelEnd,
-    ]
     const rim: Point[] = []
     for (let i = 0; i < corners.length; i++) {
       const side = (i + 5) % corners.length
@@ -216,14 +219,66 @@ export function buildDetails(ctx: DetailsInput) {
     return rim
   }
   const rim = opening(0, 0)
-  const bands = sample(3, (t) => t).map((t) =>
-    rim.map(([x, y], i): Point => [
-      x + (perimeter[i][0] - x) * t,
-      y + (perimeter[i][1] - y) * t,
-      front,
-    ]),
-  )
-  const fascia = skin(bands, [bumperPaint], () => 0, false, null)
+  const positions = [...rim.flat()]
+  const inner: number[] = []
+  const upperCorner: boolean[] = []
+  let rimStart = 0
+  for (let i = 0; i < counts.length; i++) {
+    const side = (i + 5) % counts.length
+    const corner = side === 1 || side === 7
+    const innerCount = counts[side]
+    const outerCount = corner ? shoulderEnd - sidePanelEnd : innerCount
+    // The short grille bevel needs fewer samples than the body shoulder.
+    // Share its vertices across adjacent outer faces instead of drawing a thin strip.
+    for (let j = 0; j < outerCount; j++) {
+      inner.push((rimStart + Math.round(j * innerCount / outerCount)) % rim.length)
+      upperCorner.push(corner)
+    }
+    rimStart += innerCount
+  }
+  const middle: number[] = []
+  for (const [i, [outerX, outerY]] of perimeter.entries()) {
+    const [x, y] = rim[inner[i]]
+    const next = (i + 1) % perimeter.length
+    const prev = (i + perimeter.length - 1) % perimeter.length
+    const [nextX, nextY] = rim[inner[next]]
+    const [prevX, prevY] = rim[inner[prev]]
+    const span = Math.hypot(nextX - prevX, nextY - prevY)
+    middle.push(-1)
+    if (upperCorner[i] || span < 0.052 || Math.hypot(outerX - x, outerY - y) < 0.16) continue
+    middle[i] = positions.length / 3
+    positions.push((x + outerX) / 2, (y + outerY) / 2, front)
+  }
+  const outerStart = positions.length / 3
+  positions.push(...perimeter.flat())
+  const indices: number[] = []
+  for (let i = 0; i < perimeter.length; i++) {
+    const j = (i + 1) % perimeter.length
+    const a = outerStart + i
+    const b = outerStart + j
+    const c = inner[i]
+    const d = inner[j]
+    const m = middle[i]
+    const n = middle[j]
+    if (m >= 0 && n >= 0) {
+      indices.push(c, m, d, d, m, n, m, a, n, n, a, b)
+    } else if (m >= 0) {
+      if (c !== d) indices.push(c, m, d)
+      indices.push(d, m, b, m, a, b)
+    } else if (n >= 0) {
+      if (c !== d) indices.push(c, n, d)
+      indices.push(c, a, n, n, a, b)
+    } else {
+      if (c !== d) indices.push(c, a, d)
+      indices.push(d, a, b)
+    }
+  }
+  const fasciaGeometry = new BufferGeometry()
+  fasciaGeometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  fasciaGeometry.setIndex(indices)
+  fasciaGeometry.computeVertexNormals()
+  fasciaGeometry.addGroup(0, indices.length, 0)
+  const fascia = new Mesh(fasciaGeometry, [bumperPaint])
   const fasciaPosition = fascia.geometry.getAttribute('position')
   const fasciaUv = new Float32Array(fasciaPosition.count * 2)
   for (let i = 0; i < fasciaPosition.count; i++) {
@@ -249,15 +304,15 @@ export function buildDetails(ctx: DetailsInput) {
       // the rim indices at all four edges so the cap follows the same bend.
       const length = points.length - start
       const edge = (i: number) => start + length - 1 - (i % length)
-      const rightEnd = 2 * shoulderEnd + columns
+      const rightEnd = 2 * rimShoulderEnd + columns
       let lower = Array.from({ length: columns + 1 }, (_, i) =>
         edge(length - i),
       )
-      for (let row = 1; row <= shoulderEnd; row++) {
+      for (let row = 1; row <= rimShoulderEnd; row++) {
         const left = edge(row)
         const right = edge(rightEnd - row)
         const [x, y, z] = points[left]
-        const upper = row === shoulderEnd
+        const upper = row === rimShoulderEnd
           ? Array.from({ length: columns + 1 }, (_, i) => edge(row + i))
           : [left, ...[0.25, 0.5, 0.75].map((t) =>
               points.push([x + (points[right][0] - x) * t, y, z]) - 1,
@@ -407,7 +462,8 @@ export function buildDetails(ctx: DetailsInput) {
   })
 
   const well = width - 0.127 - 0.302
-  root.add(new Mesh(underbody(contours, well, d.clearance), [lining]))
+  const undertray = new Mesh(underbody(contours, well, d.clearance), [lining])
+  root.add(undertray)
   const pipeY = d.clearance + 0.031
   const mufflerZ = half - 0.315
   line(steel, 0.024, [
@@ -463,11 +519,7 @@ export function buildDetails(ctx: DetailsInput) {
   const registration = van ? 'VN4185' : suv ? 'SU7253' : 'WG6392'
   const plateWidth = 0.418
   const plateHeight = 0.094
-  const plate = new MeshStandardMaterial({
-    color: 0xe3e6db,
-    roughness: 0.36,
-    map: registrationMap(registration, plateWidth, plateHeight),
-  })
+  const plate = createPlateMaterial(registration, plateWidth, plateHeight)
   for (const end of [-1, 1]) {
     const y = end < 0 ? mid - 0.048 : mid
     const z = end < 0 ? front - 0.016 : half + 0.026
@@ -602,6 +654,7 @@ export function buildDetails(ctx: DetailsInput) {
   return {
     fascia,
     duct,
+    undertray,
     steel,
     well,
     amber,

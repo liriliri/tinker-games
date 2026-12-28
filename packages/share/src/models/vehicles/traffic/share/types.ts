@@ -78,7 +78,7 @@ export type LineFn = (
   points: Point[],
 ) => void
 
-export type SampleFn = (count: number, fn: (t: number) => number) => number[]
+export type SampleFn = <T>(count: number, fn: (t: number) => T) => T[]
 
 export type EndCapFn = (
   points: Point[],

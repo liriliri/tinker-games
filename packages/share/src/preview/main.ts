@@ -184,6 +184,28 @@ function reset() {
   frame(selected, camera)
   controls.update()
 }
+const countFormat = new Intl.NumberFormat()
+function updateModelStats(entry: Loaded) {
+  ui.modelStats.hidden = clean || entry.catalog !== 'Models'
+  if (ui.modelStats.hidden) return
+
+  let vertices = 0
+  let triangles = 0
+  entry.instance.root.traverseVisible((node) => {
+    if (!(node instanceof T.Mesh)) return
+    const { geometry } = node
+    const positions = geometry.getAttribute('position')
+    if (!positions) return
+    const copies = node instanceof T.InstancedMesh ? node.count : 1
+    vertices += positions.count * copies
+    const elementCount = geometry.index?.count ?? positions.count
+    const { start, count } = geometry.drawRange
+    triangles += Math.floor(Math.max(0, Math.min(count, elementCount - start)) / 3) * copies
+  })
+  ui.modelStats.value =
+    `${countFormat.format(triangles)} triangles · ${countFormat.format(vertices)} vertices`
+}
+
 async function select(item: Entry) {
   requested = item
   const entry = await item.load()
@@ -203,6 +225,7 @@ async function select(item: Entry) {
             if (!entry.instance.applyParameters)
               return applyModelOptions(item, options)
             entry.instance.applyParameters(options)
+            updateModelStats(entry)
             invalidate()
           },
           entry.catalog === 'Shaders'
@@ -211,6 +234,7 @@ async function select(item: Entry) {
         )
       : undefined
   ui.parameterHost.hidden = !parameterPanel
+  updateModelStats(entry)
   // Keep atlases, decals and masks facing forward by default.
   const flat =
     entry.instance.size.z === 0 &&
@@ -256,6 +280,7 @@ async function applyModelOptions(item: Entry, options: ModelOptions) {
     selected = { ...previous, instance, release: () => instance.dispose() }
     span = instance.size.length()
     mount(selected)
+    updateModelStats(selected)
     previous.release()
     invalidate()
   } catch (error) {

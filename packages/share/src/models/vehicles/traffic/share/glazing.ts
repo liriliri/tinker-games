@@ -12,10 +12,18 @@ export function glazing(cabin: Point[][], van: boolean) {
   const seal: number[] = []
 
   function pane(start: number, end: number, side: number) {
-    const across = side ? 6 : end - start
-    const stride = across + 1
     const rows = cabin.slice(3, 12)
-    const layer = stride * rows.length
+    // A quadratic bow needs fewer strips on short side panes. Keep the
+    // chord error below half a millimetre and preserve all aperture rows.
+    let across = end - start
+    if (side) {
+      const maxSpan = Math.max(
+        ...rows.map((row) => Math.abs(row[end][2] - row[start][2])),
+      )
+      const bow = 0.009 * maxSpan ** 2
+      across = Math.max(1, Math.ceil(Math.sqrt(bow / 0.0005)))
+    }
+    const stride = across + 1
     const first = positions.length / 3
     const direction = side
       ? new Vector3(side, 0, 0)
@@ -34,44 +42,58 @@ export function glazing(cabin: Point[][], van: boolean) {
         surface.push(point)
       }
     }
+    // Keep every frame sample and take every other column inside the
+    // windshields. Side panes already use a span-dependent resolution.
+    const grid = rows.map((_, row) => {
+      const step = side || row === 0 || row === rows.length - 1 ? 1 : 2
+      const samples = []
+      for (let col = 0; col <= across; col += step)
+        samples.push({ col, index: row * stride + col })
+      return samples
+    })
+    const samples = grid.flat()
+    const layer = samples.length
+    const vertexIds = new Map<number, number>()
+    for (const [offset, { col, index }] of samples.entries()) {
+      vertexIds.set(index, first + offset)
+      positions.push(...surface[index].toArray())
+      uv.push(col / across, Math.floor(index / stride) / (rows.length - 1))
+    }
+
     const thickness = side ? 0.004 : 0.005
-    for (const point of surface) positions.push(...point.toArray())
-    for (let i = 0; i < surface.length; i++) {
-      const col = i % stride
-      const above = surface[Math.min(i + stride, layer - stride + col)]
-      const below = surface[Math.max(i - stride, col)]
-      const tangent = surface[col === across ? i : i + 1]
+    for (const { col, index } of samples) {
+      const above = surface[Math.min(index + stride, surface.length - stride + col)]
+      const below = surface[Math.max(index - stride, col)]
+      const tangent = surface[col === across ? index : index + 1]
         .clone()
-        .sub(surface[col === 0 ? i : i - 1])
+        .sub(surface[col === 0 ? index : index - 1])
       const normal = above.clone().sub(below).cross(tangent).normalize()
       if (normal.dot(direction) < 0) normal.negate()
-      positions.push(
-        ...surface[i].clone().addScaledVector(normal, -thickness).toArray(),
-      )
+      positions.push(...surface[index].clone().addScaledVector(normal, -thickness).toArray())
+      uv.push(col / across, Math.floor(index / stride) / (rows.length - 1))
     }
     const paneIndices = !side && start === 27 ? heatedGlass : glass
-    for (let layerIndex = 0; layerIndex < 2; layerIndex++) {
-      for (let row = 0; row < rows.length; row++) {
-        for (let col = 0; col <= across; col++)
-          uv.push(col / across, row / (rows.length - 1))
-      }
-    }
     function edge(a: number, b: number) {
       seal.push(a, b, a + layer, b, b + layer, a + layer)
     }
-    for (let row = 0; row < rows.length - 1; row++) {
-      for (let col = 0; col < across; col++) {
-        const a = first + row * stride + col
-        const b = a + stride
-        paneIndices.push(a, b, a + 1, a + 1, b, b + 1)
-        const c = a + layer
-        const d = b + layer
-        paneIndices.push(c, c + 1, d, c + 1, d + 1, d)
-        if (row === 0) edge(a, a + 1)
-        if (row === rows.length - 2) edge(b + 1, b)
-        if (col === 0) edge(b, a)
-        if (col === across - 1) edge(a + 1, b + 1)
+    for (let row = 0; row < grid.length - 1; row++) {
+      const lower = grid[row]
+      const upper = grid[row + 1]
+      let i = 0
+      let j = 0
+      while (i < lower.length - 1 || j < upper.length - 1) {
+        const a = vertexIds.get(lower[i].index)!
+        const b = vertexIds.get(upper[j].index)!
+        const lowerMid = (lower[i].col + (lower[i + 1]?.col ?? Infinity)) / 2
+        const upperMid = (upper[j].col + (upper[j + 1]?.col ?? Infinity)) / 2
+        const fromLower = lowerMid <= upperMid
+        const c = vertexIds.get(fromLower ? lower[++i].index : upper[++j].index)!
+        paneIndices.push(a, b, c, a + layer, c + layer, b + layer)
+        if (fromLower && row === 0) edge(a, c)
+        if (!fromLower && row === grid.length - 2) edge(c, b)
       }
+      edge(vertexIds.get(upper[0].index)!, vertexIds.get(lower[0].index)!)
+      edge(vertexIds.get(lower.at(-1)!.index)!, vertexIds.get(upper.at(-1)!.index)!)
     }
   }
   pane(0, 16, 0)

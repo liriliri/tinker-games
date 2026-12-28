@@ -9,15 +9,19 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Point } from './types'
 
 export const rearPlateHalfWidth = 0.218
-export const sidePanelStrips = 8
+export const sidePanelStrips = 4
 export const sidePanelEnd = 2 + sidePanelStrips
+export const shoulderStrips = [2, 2, 2]
+export const noseShoulderEnd = sidePanelEnd + shoulderStrips.reduce((sum, count) => sum + count, 0)
 
 export function rearPanel(points: Point[], indices: number[][], start: number) {
   const edge = points.slice(start)
   const last = edge.length - 1
-  const spanColumns = 4
+  const spanColumns = 2
   const columns = 3 * spanColumns
-  const shoulder = sidePanelEnd + 4
+  // Stop the full-width grid before the shoulder samples bunch up.
+  // Keep those samples only on the shell boundary, where they shape the edge.
+  const shoulder = sidePanelEnd
   const faces = indices[2]
   let lower: number[] = []
   for (let row = 0; row <= shoulder; row++) {
@@ -50,11 +54,9 @@ export function rearPanel(points: Point[], indices: number[][], start: number) {
   while (i < columns || j < top.length - 1) {
     const a = lower[i]
     const b = top[j]
-    const advanceLower =
-      j === top.length - 1 ||
-      (i < columns &&
-        Math.abs(points[lower[i + 1]][0] - points[b][0]) <=
-          Math.abs(points[top[j + 1]][0] - points[a][0]))
+    const nextLower = i < columns ? points[lower[i + 1]][0] : Infinity
+    const nextTop = j < top.length - 1 ? points[top[j + 1]][0] : Infinity
+    const advanceLower = points[a][0] + nextLower <= points[b][0] + nextTop
     if (advanceLower) faces.push(a, lower[++i], b)
     else faces.push(a, top[++j], b)
   }

@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute } from 'three'
+import { BufferGeometry, Float32BufferAttribute, MathUtils } from 'three'
 
 type Point = [number, number, number]
 
@@ -52,26 +52,55 @@ export function underbody(
     })
   })
 
-  let previous: number[] = []
-  for (const section of retained) {
-    // The vertical return collapses to a single vertex outside each wheel well.
-    const current: number[] = []
-    for (const [i, point] of section.entries()) {
-      const last = section[i - 1]
-      if (last && point[0] === last[0] && point[1] === last[1]) {
-        current.push(current[i - 1])
-      } else {
-        current.push(vertices.length / 3)
-        vertices.push(...point)
+  // The flat trays need only their boundary rails. At the ends,
+  // sample the outer returns and raised tunnel once across their width.
+  const divisions = [2, 1, 1, 1, 2, 1, 1, 1, 2]
+  let previous: number[][] = []
+  function addVertex(point: Point) {
+    const index = vertices.length / 3
+    vertices.push(...point)
+    return index
+  }
+  function triangle(a: number, b: number, c: number) {
+    if (a !== b && b !== c && c !== a) indices.push(a, b, c)
+  }
+  for (const rails of retained) {
+    const z = rails[0][2]
+    const bent = Math.abs(z) >= half - 0.46
+    const current: number[][] = []
+    for (const [strip, divisionsAtEnd] of divisions.entries()) {
+      const [x, y] = rails[strip]
+      const end = rails[strip + 1]
+      const count = bent ? divisionsAtEnd : 1
+      // Keep separate normals on either side of each pressed fold.
+      const first = addVertex(rails[strip])
+      const row = [first]
+      for (let i = 1; i < count; i++) {
+        const t = i / count
+        row.push(addVertex([
+          MathUtils.lerp(x, end[0], t),
+          MathUtils.lerp(y, end[1], t),
+          z,
+        ]))
       }
-    }
-    for (let i = 0; i < previous.length - 1; i++) {
-      const a = previous[i],
-        b = previous[i + 1]
-      const c = current[i],
-        d = current[i + 1]
-      if (a !== b) indices.push(a, b, c)
-      if (c !== d) indices.push(c, b, d)
+      // Collapse the return where its height drops to zero outside the wheel well.
+      row.push(x === end[0] && y === end[1] ? first : addVertex(end))
+      current.push(row)
+
+      const before = previous[strip]
+      if (!before) continue
+      let i = 0
+      let j = 0
+      // Stitch the dense end row to the two-vertex middle row along shared edges.
+      while (i < before.length - 1 || j < row.length - 1) {
+        if ((i + 1) / (before.length - 1) <= (j + 1) / (row.length - 1)) {
+          triangle(before[i], before[i + 1], row[j])
+          i++
+        } else {
+          triangle(row[j], before[i], row[j + 1])
+          j++
+        }
+      }
     }
     previous = current
   }

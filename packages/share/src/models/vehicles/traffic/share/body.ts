@@ -14,11 +14,11 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { createInstance } from '../../../defineModel'
 import { contourEnds } from './contour'
 import { buildDetails } from './details'
-import { trafficFinishes } from './finishes'
-import { batch, rearPanel, sidePanelEnd, sidePanelStrips, skin } from './geometry'
+import { batch, noseShoulderEnd, rearPanel, shoulderStrips, sidePanelEnd, sidePanelStrips, skin } from './geometry'
 import { glazing } from './glazing'
 import { buildInterior } from './interior'
-import { bodyMarkMap, bumperMarkMap, bumperMarks, rearDefoggerMap } from './markings'
+import { createTrafficMaterials } from './materials/createMaterials'
+import { bodyMarkMap, bumperMarkMap, bumperMarks, rearDefoggerMap } from './materials/markingMaps'
 import { buildSides } from './sides'
 import {
   dimensions,
@@ -39,46 +39,8 @@ export function buildTrafficCar(
   const width = d.width / 2
   const axles = [-d.wheelbase / 2, d.wheelbase / 2]
   const root = new Group()
-  const finishes = trafficFinishes()
-  const paint = new MeshPhysicalMaterial({
-    metalness: 0.45,
-    roughness: 0.32,
-    clearcoat: 0.72,
-    clearcoatRoughness: 0.22,
-    color: options.color ?? d.color,
-  })
-  const glass = new MeshStandardMaterial({
-    color: 0x365569,
-    transparent: true,
-    opacity: 0.32,
-    depthWrite: false,
-    metalness: 0.42,
-    roughness: 0.2,
-  })
-  const trim = new MeshStandardMaterial({
-    color: 0x20242a,
-    ...finishes.plastic,
-  })
-  const alloy = new MeshStandardMaterial({
-    color: 0xa6afb5,
-    metalness: 0.67,
-    roughness: 0.3,
-  })
-  const headlamp = new MeshStandardMaterial({
-    color: 0xdcecf1,
-    emissive: 0xb6e4ff,
-    emissiveIntensity: 0.24,
-    roughness: 0.3,
-  })
-  const taillamp = new MeshStandardMaterial({
-    color: 0x981d29,
-    emissive: 0xeb2433,
-    emissiveIntensity: 0.21,
-  })
-
-  const stopLight = taillamp.clone()
-  const runningLight = taillamp.clone()
-  runningLight.emissiveIntensity = 0.16
+  const materials = createTrafficMaterials(options.color ?? d.color)
+  const { paint, glass, trim, alloy, headlamp, taillamp, stopLight, tyre } = materials
 
   function box(
     parent: Group,
@@ -92,16 +54,17 @@ export function buildTrafficCar(
     radius?: number,
   ) {
     const thickness = Math.min(w, h, length)
-    // Use flat sections for thin trim and fasteners with millimetre-scale bevels.
+    // Thin parts read as flat sections, while wide bevels still need a round profile.
+    const bevel = radius ?? thickness * 0.4
     const geometry =
-      radius === 0 || thickness < 0.022
+      bevel === 0 || thickness < 0.022
         ? new BoxGeometry(w, h, length)
         : new RoundedBoxGeometry(
             w,
             h,
             length,
-            thickness < 0.14 ? 1 : 2,
-            radius ?? thickness * 0.4,
+            bevel < 0.073 ? 1 : 2,
+            bevel,
           )
     const mesh = new Mesh(geometry, material)
     mesh.position.set(x, y, z)
@@ -128,7 +91,7 @@ export function buildTrafficCar(
   }
   const suv = kind === 'suv'
   const arch = d.radius + (suv ? 0.065 : 0.045)
-  const sample = (count: number, fn: (t: number) => number) =>
+  const sample = <T>(count: number, fn: (t: number) => T) =>
     Array.from({ length: count + 1 }, (_, i) => fn(i / count))
   const dashZ = d.windshield - 0.035
   const cabinRear = van ? 0.21 : 1.08
@@ -146,11 +109,13 @@ export function buildTrafficCar(
     half,
     ...axles.flatMap((z) => [
       z - arch - 0.012,
-      ...sample(20, (t) => z - arch * Math.cos(t * Math.PI)),
+      ...sample(16, (t) => z - arch * Math.cos(t * Math.PI)),
       z + arch + 0.012,
     ]),
   ]
+  // The wheel arcs supply their own evenly spaced angular samples.
   const regular = sample(68, (t) => half * (2 * t - 1)).filter((z) =>
+    axles.every((axle) => Math.abs(z - axle) > arch) &&
     landmarks.every((point) => Math.abs(z - point) > 0.015),
   )
   const stations = [...landmarks, ...regular].sort((a, b) => a - b)
@@ -211,13 +176,14 @@ export function buildTrafficCar(
     ]
   })
   // Keep the sill edges sharp while rounding the shoulder and bonnet creases.
+  const deckTransitionStrips = 2
   const contours = body.map((ring) => {
     const shoulder = new CatmullRomCurve3(
       ring.slice(4, 17).map((point) => new Vector3(...point)),
     )
 
-    // Keep the shoulder landmarks, with narrower strips across the bonnet.
-    const steps = [4, 3, 3, 2, 5, 7]
+    // Keep the shoulder samples dense and use wider strips on the broad hood.
+    const steps = [...shoulderStrips, deckTransitionStrips, 4, 4]
     const spans = [...steps, ...steps.slice().reverse()]
     const crown = [shoulder.getPoint(0)]
     spans.forEach((count, span) => {
@@ -333,6 +299,8 @@ export function buildTrafficCar(
   const tailPaint = paint.clone()
   tailPaint.map = bodyMarkMap(`tail:${kind}`, d.width, d.clearance, tailHeight, tailMarks, 1024, 512)
   tailPaint.userData.finish = 0
+  // Keep the opening inside the cabin sill even if the shoulder is resampled.
+  const deckEdge = noseShoulderEnd + deckTransitionStrips
   const shell = skin(
     shellContours,
     [shellPaint, trim, tailPaint, hoodPaint],
@@ -342,8 +310,8 @@ export function buildTrafficCar(
       if (
         z >= dashZ - 0.1 &&
         z < cabinRear &&
-        i >= centreColumn - 14 &&
-        i < centreColumn + 14
+        i >= deckEdge &&
+        i < 2 * centreColumn - deckEdge
       )
         return undefined
       if (i <= 1 || i >= contours[0].length - 3) return 1
@@ -456,13 +424,15 @@ export function buildTrafficCar(
     return ring
   })
 
-  // Lay the roof out as transverse rows, using the windscreen and rear
-  // screen edges directly. Only the two shoulder strips change resolution.
+  // Span the roof with sparse rows tied to the front and rear screen edges.
   const steps = van ? 4 : 3
   const rowCount = 11 * steps
   // Use the existing pillar-aligned rows and retain the wagon's glass edges.
-  const roofRows = sample(11, (t) => Math.round(t * rowCount))
-  if (kind === 'wagon') roofRows.splice(2, 0, 4)
+  const pillarRows = sample(11, (t) => Math.round(t * rowCount))
+  // Confine the front and rear transitions to narrow bands beside the glass.
+  const roofRows = [0, 1, ...pillarRows.slice(1, -1), rowCount - 1, rowCount]
+  if (kind === 'wagon') roofRows.splice(3, 0, 4)
+  const roofColumns = [0, 2, 5, 8, 11, 14, 16]
   const shoulderStart = levels.indexOf(0.9)
   function roofPoint(level: number, column: number, row: number): Point {
     const u = column / 8 - 1
@@ -502,52 +472,62 @@ export function buildTrafficCar(
         const point = roofPoint(level, col, row)
         return points.push(inside ? innerPoint(point) : point) - 1
       }
-      const grid = roofRows.map((row) =>
-        Array.from({ length: 17 }, (_, col) => vertex(last, col, row)),
-      )
-      for (let row = 0; row < grid.length - 1; row++) {
-        for (let col = 0; col < 16; col++) {
-          const a = grid[row][col],
-            b = grid[row + 1][col]
+      type RoofVertex = { location: number; index: number }
+      function stitch(
+        first: RoofVertex[],
+        second: RoofVertex[],
+        glassRow = false,
+      ) {
+        let i = 0
+        let j = 0
+        while (i < first.length - 1 || j < second.length - 1) {
+          const a = first[i]
+          const b = second[j]
+          // Connect each short edge to the nearest opposing station, so
+          // the transition triangles spread to both ends of a wide strip.
+          const firstMid = (a.location + (first[i + 1]?.location ?? Infinity)) / 2
+          const secondMid = (b.location + (second[j + 1]?.location ?? Infinity)) / 2
+          const c = firstMid <= secondMid ? first[++i] : second[++j]
           const window =
-            kind === 'wagon' &&
-            roofRows[row] >= 4 &&
-            roofRows[row] < 21 &&
-            col >= 2 &&
-            col < 14
+            glassRow &&
+            Math.min(a.location, b.location, c.location) >= 2 &&
+            Math.max(a.location, b.location, c.location) <= 14
           if (window && inside) continue
-          const target = indices[window ? 2 : 0]
-          const c = grid[row][col + 1],
-            d = grid[row + 1][col + 1]
-          target.push(a, b, c, c, b, d)
+          indices[window ? 2 : 0].push(a.index, b.index, c.index)
         }
       }
-      // Pair the shoulder strips by pillar station. Only the wagon's
-      // extra glass-edge sample needs a three-triangle transition.
+      const grid = roofRows.map((row) => {
+        const columns = row === 0 || row === rowCount
+          ? Array.from({ length: 17 }, (_, col) => col)
+          : roofColumns
+        return columns.map((col) => ({ location: col, index: vertex(last, col, row) }))
+      })
+      for (let row = 0; row < grid.length - 1; row++) {
+        const glassRow = kind === 'wagon' && roofRows[row] >= 4 && roofRows[row] < 21
+        stitch(grid[row], grid[row + 1], glassRow)
+      }
+
+      // Follow the existing side-shell stations up to the last shoulder
+      // strip. Match the roof's extra stations only along the upper seam.
       for (const col of [0, 16]) {
         const stations = col === 0 ? [...roofRows].reverse() : roofRows
-        let lower = stations.map((row) =>
-          row % steps === 0 ? vertex(shoulderStart, col, row) : undefined,
-        )
+        const location = (row: number) => col === 0 ? rowCount - row : row
+        const shoulderRows = col === 0 ? [...pillarRows].reverse() : pillarRows
+        const shoulder = (level: number) => shoulderRows.map((row) => ({
+          location: location(row),
+          index: vertex(level, col, row),
+        }))
+        let lower = shoulder(shoulderStart)
         for (let level = shoulderStart + 1; level <= last; level++) {
-          const upper = stations.map((row, i) =>
-            level === last
-              ? grid[col === 0 ? grid.length - 1 - i : i][col]
-              : vertex(level, col, row),
-          )
-          for (let i = 0; i < upper.length - 1; i++) {
-            const a = lower[i]
-            if (a === undefined) continue
-            const b = upper[i]
-            const c = upper[i + 1]
-            const d = lower[i + 1]
-            if (d === undefined) {
-              const end = lower[i + 2]!
-              indices[0].push(a, b, c, a, c, end, end, c, upper[i + 2])
-            } else {
-              indices[0].push(a, b, c, a, c, d)
-            }
-          }
+          const upper = level < last
+            ? shoulder(level)
+            : stations.map((row, i) => ({
+                location: location(row),
+                index: col === 0
+                  ? grid[grid.length - 1 - i][0].index
+                  : grid[i].at(-1)!.index,
+              }))
+          stitch(lower, upper)
           lower = upper
         }
       }
@@ -606,7 +586,7 @@ export function buildTrafficCar(
   root.add(canopy)
 
   const front = -half
-  const { headliner, dark, upholstery, lining, display, steeringWheel } =
+  const { headliner, dark, upholstery, lining, display, gauges, steeringWheel, parcelShelf } =
     buildInterior({
       d,
       van,
@@ -618,7 +598,7 @@ export function buildTrafficCar(
       cabinRear,
       floor,
       root,
-      finishes,
+      materials,
       trim,
       alloy,
       headlamp,
@@ -634,6 +614,7 @@ export function buildTrafficCar(
   const {
     fascia,
     duct,
+    undertray,
     steel,
     well,
     amber,
@@ -684,7 +665,7 @@ export function buildTrafficCar(
   const anchors: Record<string, Group> = { steeringWheel, sprungBody }
   const wheels: Group[] = []
 
-  buildSides({
+  const lampMeshes = buildSides({
     d,
     van,
     suv,
@@ -696,14 +677,13 @@ export function buildTrafficCar(
     handles,
     front,
     root,
-    finishes,
+    tyre,
     paint,
     trim,
     alloy,
     headlamp,
     taillamp,
     stopLight,
-    runningLight,
     dark,
     lining,
     steel,
@@ -734,10 +714,10 @@ export function buildTrafficCar(
     dark,
     alloy,
     null,
-    finishes.tyre,
+    tyre,
     taillamp,
     stopLight,
-    runningLight,
+    null,
     headlamp,
     plate,
     enamel,
@@ -750,8 +730,21 @@ export function buildTrafficCar(
   ].entries()) {
     if (material) material.userData.finish = finish
   }
+  for (const gauge of gauges) gauge.userData.finish = display.userData.finish
   batch(root)
-  const offset = contourEnds(root, d, [canopy, headliner, shell, fascia, duct])
+  // Preserve the indexed grids through batching and the body bend.
+  root.add(...lampMeshes)
+  if (parcelShelf) root.add(parcelShelf)
+  const offset = contourEnds(root, d, [
+    canopy,
+    headliner,
+    shell,
+    fascia,
+    duct,
+    undertray,
+    ...lampMeshes,
+    ...(parcelShelf ? [parcelShelf] : []),
+  ])
   // Offset the inner pane only after the final curvature is known.
   const apertures = cabin.map((ring) =>
     ring.map(([x, y, z]): Point => [x, y, z + offset(x, y, z)]),

@@ -26,19 +26,20 @@ export function tyreGeometry(radius: number, rim: number, grooves: number) {
     ...flank.reverse().map((p) => new Vector2(p.x, -p.y)),
     profile[0],
   )
-  // One three-vertex groove per block. All profile rings share the
-  // same column count, including the smooth flanks and channel floors.
+  // Tread blocks need three vertices per groove. Smooth rings only
+  // need two, with transition triangles between the two resolutions.
   const steps = [0, 0.12, 0.48]
-  const count = grooves * steps.length
-  const stride = count + 1
   const points: number[] = []
   const uv: number[] = []
   const indices: number[] = []
+  const rings: number[][] = []
   for (const [row, { x, y }] of profile.entries()) {
     const distance = Math.abs(y)
     const tread = distance > 0.016 && distance < 0.11
     const sweep = tread ? (distance - 0.016) * 0.38 : 0
     const cut = tread && x >= radius - 0.003
+    const count = grooves * (cut ? steps.length : 2)
+    const ring: number[] = []
     for (let col = 0; col <= count; col++) {
       const step = col % steps.length
       const phase = cut
@@ -46,14 +47,24 @@ export function tyreGeometry(radius: number, rim: number, grooves: number) {
         : col / count
       const angle = phase * 2 * Math.PI + sweep / radius
       const r = cut && step === 1 ? x - 0.005 : x
+      ring.push(points.length / 3)
       points.push(r * Math.sin(angle), y, r * Math.cos(angle))
       uv.push((8 * col) / count, (2 * row) / (profile.length - 1))
-      if (row > 0 && col < count) {
-        const a = (row - 1) * stride + col
-        const b = a + stride
-        indices.push(a, a + 1, b, b, a + 1, b + 1)
+    }
+    const previous = rings.at(-1)
+    if (previous) {
+      let i = 0
+      let j = 0
+      const beforeCount = previous.length - 1
+      while (i < beforeCount || j < count) {
+        const a = previous[i]
+        const b = ring[j]
+        if ((i + 1) * count <= (j + 1) * beforeCount)
+          indices.push(a, previous[++i], b)
+        else indices.push(a, ring[++j], b)
       }
     }
+    rings.push(ring)
   }
 
   const geometry = new BufferGeometry()
@@ -66,9 +77,9 @@ export function tyreGeometry(radius: number, rim: number, grooves: number) {
   const normals = geometry.getAttribute('normal')
   const normal = new Vector3()
   const opposite = new Vector3()
-  for (let row = 0; row < profile.length; row++) {
-    const first = row * stride
-    const last = first + count
+  for (const ring of rings) {
+    const first = ring[0]
+    const last = ring[ring.length - 1]
     normal.fromBufferAttribute(normals, first)
     normal.add(opposite.fromBufferAttribute(normals, last)).normalize()
     normals.setXYZ(first, normal.x, normal.y, normal.z)

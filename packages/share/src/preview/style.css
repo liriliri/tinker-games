@@ -188,6 +188,17 @@ aside {
   padding-bottom: 12px;
   border-left: 1px solid var(--line);
 }
+#model-stats {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--window);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
 #model-parameters {
   position: absolute;
   top: 12px;
