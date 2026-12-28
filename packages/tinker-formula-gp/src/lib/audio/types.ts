@@ -46,7 +46,9 @@ export const MIX_MODES: Record<string, MixProfile> = {
 }
 
 export const MODE_TO_MIX: Record<string, string> = {
+  helmet: 'onboard',
   cockpit: 'onboard',
+  rear: 'onboard',
   highChase: 'chase',
   chase: 'chase',
 }

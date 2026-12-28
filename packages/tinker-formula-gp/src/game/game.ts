@@ -79,16 +79,25 @@ const _fwd = new THREE.Vector3()
 const _tmp = new THREE.Vector3()
 
 /** Camera modes bolted to the car: onboard treatment (long shutter, vanishing-point smear). */
-const ONBOARD_MODES = new Set(['chase', 'highChase', 'cockpit', 'bumper'])
+const ONBOARD_MODES = new Set([
+  'chase',
+  'highChase',
+  'helmet',
+  'cockpit',
+  'bumper',
+  'rear',
+])
 /** Low external director shots that can clip into opponents or barriers. */
 const LOW_DIRECTOR_MODES = new Set(['side', 'front', 'trackside'])
 const AUTO_CAM_MODES = [
   'highChase',
   'chase',
+  'helmet',
   'cockpit',
   'bumper',
   'side',
   'front',
+  'rear',
   'trackside',
 ] as const
 
@@ -198,6 +207,7 @@ export class Engine {
   _autoCam = false
   _autoCamTimer = 0
   _prevDifficulty = ''
+  _savedCamMode = 'chase'
 
   _worldChunks: WorldChunk<SceneryLevels>[]
   /** Latched by the first manual shift. */
@@ -795,8 +805,21 @@ export class Engine {
       )
     }
     if (diff !== this._prevDifficulty) {
-      // Entering auto watch defaults to the auto-director view.
-      this._autoCam = diff === 'auto'
+      if (diff === 'auto') {
+        // Remember the player's normal camera before auto watch takes over.
+        if (!LOW_DIRECTOR_MODES.has(this.rig.mode)) {
+          this._savedCamMode = this.rig.mode
+        }
+        // Entering auto watch defaults to the auto-director view.
+        this._autoCam = true
+      } else if (this._prevDifficulty === 'auto') {
+        // Restore the normal camera so auto watch views never leak into a race.
+        this._autoCam = false
+        this.rig.setMode(this._savedCamMode, true)
+        this._camCut = true
+      } else {
+        this._autoCam = false
+      }
       this._autoCamTimer = 0
       this._prevDifficulty = diff
     }

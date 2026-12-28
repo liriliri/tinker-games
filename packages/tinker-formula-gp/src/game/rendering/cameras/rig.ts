@@ -25,10 +25,16 @@ const _m = new THREE.Matrix4()
 const _q = new THREE.Quaternion()
 const _basis = new THREE.Vector3()
 
-const CAMERA_MODES = ['highChase', 'chase', 'cockpit', 'bumper'] as const
+const CAMERA_MODES = [
+  'highChase',
+  'chase',
+  'helmet',
+  'cockpit',
+  'bumper',
+] as const
 
 /** Director-only shots: never part of the manual camera cycle. */
-export const DIRECTOR_MODES = ['side', 'front', 'trackside'] as const
+export const DIRECTOR_MODES = ['side', 'front', 'rear', 'trackside'] as const
 
 type CameraMode =
   (typeof CAMERA_MODES)[number] | (typeof DIRECTOR_MODES)[number]
@@ -43,6 +49,9 @@ const COCKPIT_NEAR = 0.055
 const MOUNTS = {
   // Visor eye line, below the front Halo hoop.
   cockpitEye: new THREE.Vector3(0, 0.695, -0.18),
+  // Centered on top of the driver just ahead of the airbox lip, looking down
+  // over the halo with the helmet crown centered at the bottom of the frame.
+  helmet: new THREE.Vector3(0, 1.04, -0.038),
   // Mount the camera above the nose, clear of the body across car kits.
   bumper: new THREE.Vector3(0.0, 0.72, -2.6),
   // Chase subject anchor: y is the height the lens aims at, not the car's.
@@ -318,6 +327,7 @@ export class CameraRig {
 
     this.mounts = {
       cockpitEye: MOUNTS.cockpitEye.clone(),
+      helmet: MOUNTS.helmet.clone(),
       bumper: MOUNTS.bumper.clone(),
       chaseFocus: MOUNTS.chaseFocus.clone(),
     }
@@ -394,6 +404,10 @@ export class CameraRig {
       instant ||
       this.mode === 'cockpit' ||
       this.prevMode === 'cockpit' ||
+      this.mode === 'helmet' ||
+      this.prevMode === 'helmet' ||
+      this.mode === 'rear' ||
+      this.prevMode === 'rear' ||
       this.transitionTime <= 0 ||
       !this._states.has(this.prevMode)
     ) {
@@ -578,6 +592,9 @@ export class CameraRig {
     const st = this._state(mode)
     const first = snap || !st.ready
     switch (mode) {
+      case 'helmet':
+        this._solveOnboard(st, t, dt, first, out, 'helmet')
+        break
       case 'cockpit':
         this._solveOnboard(st, t, dt, first, out, 'cockpit')
         break
@@ -586,6 +603,7 @@ export class CameraRig {
         break
       case 'side':
       case 'front':
+      case 'rear':
       case 'trackside':
         this._solveDirector(st, t, first, out, mode)
         break
@@ -610,7 +628,7 @@ export class CameraRig {
     t: FollowTarget,
     first: boolean,
     out: Pose,
-    mode: 'side' | 'front' | 'trackside',
+    mode: 'side' | 'front' | 'rear' | 'trackside',
   ): void {
     const speed = t.speed ?? 0
     const focus = this.mounts.chaseFocus
@@ -649,6 +667,27 @@ export class CameraRig {
       }
     }
     const side = st.prevYaw
+    if (mode === 'rear') {
+      // Rear-facing T-cam mounted just behind the airbox pod, framing the
+      // engine cover, rear wing, rear tyres, and the track behind.
+      _pos
+        .copy(t.position)
+        .addScaledVector(_carUp, 1.22)
+        .addScaledVector(_fwd, -0.18)
+      _dirA
+        .copy(_fwd)
+        .negate()
+        .addScaledVector(_carUp, Math.tan(-0.19))
+        .normalize()
+      out.pos.copy(_pos)
+      out.look.copy(_pos).addScaledVector(_dirA, 60)
+      out.up.copy(_carUp)
+      out.fov = 68
+      out.roll = 0
+      out.focus = 18
+      out.shakeScale = 1.05
+      return
+    }
     if (mode === 'side') {
       // Mounted on the car's flank, looking down the road like an onboard.
       _pos
@@ -887,7 +926,7 @@ export class CameraRig {
     dt: number,
     first: boolean,
     out: Pose,
-    kind: 'cockpit' | 'bumper',
+    kind: 'cockpit' | 'helmet' | 'bumper',
   ): void {
     const speed = t.speed ?? 0
     const speedN = clamp(speed / this.topSpeed, 0, 1)
@@ -895,7 +934,11 @@ export class CameraRig {
     const gLong = clamp(t.telemetry?.gLong ?? 0, -6, 6)
 
     const mount =
-      kind === 'cockpit' ? this.mounts.cockpitEye : this.mounts.bumper
+      kind === 'cockpit'
+        ? this.mounts.cockpitEye
+        : kind === 'helmet'
+          ? this.mounts.helmet
+          : this.mounts.bumper
     _pos
       .copy(t.position)
       .addScaledVector(_right, mount.x)
@@ -931,6 +974,14 @@ export class CameraRig {
       roll = -this._carRoll * 0.15 - gLat * 0.0135
       fov = K.fov + speedN * K.fovSpeed
       out.shakeScale = 1.35
+    } else if (kind === 'helmet') {
+      const steer = clamp(t.telemetry?.steer ?? 0, -1, 1)
+      const want = 0.03 * steer
+      yawOff = first ? st.aux.set(want) : st.aux.step(want, 18, dt, 0, 1)
+      pitchOff = -0.32
+      roll = -this._carRoll * 0.15 - gLat * 0.012
+      fov = 76 + speedN * 5
+      out.shakeScale = 1.15
     } else {
       yawOff = 0
       // A low nose camera wants level-to-slightly-down; tipped up, two-thirds
@@ -952,7 +1003,7 @@ export class CameraRig {
     out.look.copy(_pos).addScaledVector(_dirA, 60)
     out.fov = this._fovStep(st, fov, first, 6, dt)
     out.roll = roll
-    out.focus = kind === 'bumper' ? 12 : 22
+    out.focus = kind === 'bumper' ? 12 : kind === 'helmet' ? 18 : 22
     out.up.copy(_carUp)
   }
 
@@ -997,11 +1048,16 @@ export class CameraRig {
     this.camera.rotateY(rx * rotAmp)
     this.camera.rotateZ(this.roll + rx * 0.4 * rotAmp * 1.4)
 
-    const cockpitFraming =
+    const closeNear =
       !this.lookBack &&
       (this.mode === 'cockpit' ||
-        (this.prevMode === 'cockpit' && this._blend < 1))
-    const near = cockpitFraming ? COCKPIT_NEAR : this.defaultNear
+        this.mode === 'helmet' ||
+        this.mode === 'rear' ||
+        ((this.prevMode === 'cockpit' ||
+          this.prevMode === 'helmet' ||
+          this.prevMode === 'rear') &&
+          this._blend < 1))
+    const near = closeNear ? COCKPIT_NEAR : this.defaultNear
     if (
       this.camera.near !== near ||
       Math.abs(this.camera.fov - this.fov) > 0.005

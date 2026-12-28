@@ -75,6 +75,7 @@ export interface CockpitTunables {
 /** Per-rig copies of the car-local mount points. */
 export interface CameraMounts {
   cockpitEye: THREE.Vector3
+  helmet: THREE.Vector3
   bumper: THREE.Vector3
   chaseFocus: THREE.Vector3
 }
