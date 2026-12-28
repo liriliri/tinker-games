@@ -1278,6 +1278,7 @@ vec3 runoffFringeColor = vec3(0.0);
     })
 
     const mesh = new THREE.Mesh(g, mat)
+    mat.userData.wetGround = 'runoff'
     mesh.name = 'RunOff'
     mesh.receiveShadow = true
     return mesh
@@ -1513,6 +1514,7 @@ vec3 runoffFringeColor = vec3(0.0);
     })
     mat.normalScale.set(1.4, 1.4)
     const mesh = new THREE.Mesh(g, mat)
+    mat.userData.wetGround = 'grass'
     mesh.name = 'Verge'
     mesh.receiveShadow = true
     return mesh

@@ -553,6 +553,8 @@ export class PostFX {
       tDepth: { value: this.depthTexture },
       tNormal: { value: this.normalTexture },
       tReflection: { value: this.roadMirror.target.texture },
+      uMirrorInverseDepth: { value: this.roadMirror.inverseDepth },
+      tMirrorDepth: { value: this.roadMirror.target.depthTexture },
       uMirror: { value: this.roadMirror.projection },
       uPlane: { value: this.roadMirror.viewPlane },
       uInverseProjection: { value: this.camera.projectionMatrixInverse },
@@ -1084,9 +1086,10 @@ export class PostFX {
     const maskable = source as AlphaMaskedMaterial
     const maskTex = maskable.alphaMap || maskable.map
     const masked = source.alphaTest > 0 && !!maskTex
-    const road = !!source.userData.rainUniforms
+    const ground = source.userData.wetGround
+    const road = !!source.userData.rainUniforms || !!ground
     const key = isStatic
-      ? `static:${source.side}:${masked ? `${maskTex!.uuid}:${source.alphaTest}` : 'solid'}:${road ? 'road' : 'other'}`
+      ? `static:${source.side}:${masked ? `${maskTex!.uuid}:${source.alphaTest}` : 'solid'}:${ground ?? (road ? 'road' : 'other')}`
       : mesh.uuid
     let m = this._gbMaterials.get(key)
     if (m) return m
@@ -1103,7 +1106,9 @@ export class PostFX {
         ...(road
           ? {
               uWetRoad: this.wetRoadMask,
-              uRainTime: source.userData.rainUniforms.uRainTime,
+              uRainTime:
+                source.userData.rainUniforms?.uRainTime ??
+                this.finishMat.uniforms.uTime,
             }
           : {}),
         uPrevViewProj: this._sharedGB.uPrevViewProj,
@@ -1118,6 +1123,8 @@ export class PostFX {
         ...(isStatic ? { STATIC_WORLD: '' } : {}),
         ...(masked ? { USE_MASK: '' } : {}),
         ...(road ? { REFLECTIVE_ROAD: '' } : {}),
+        ...(ground === 'runoff' ? { WET_RUNOFF: '' } : {}),
+        ...(ground === 'grass' ? { WET_GRASS: '' } : {}),
       },
       vertexShader: GBUFFER_VERT,
       fragmentShader: GBUFFER_FRAG,
@@ -1143,7 +1150,15 @@ export class PostFX {
     swapped.length = 0
     hidden.length = 0
 
-    this.wetRoadMask.value = this.rainGrade
+    // A single 8-bit normal step can move a grazing reflection several pixels.
+    // Keep the smaller attachment in dry weather.
+    if (this.wetRoadMask.value !== this.rainGrade) {
+      this.gbuffer.dispose()
+      this.normalTexture.type = this.rainGrade
+        ? THREE.HalfFloatType
+        : THREE.UnsignedByteType
+      this.wetRoadMask.value = this.rainGrade
+    }
     this.scene.traverseVisible((o) => {
       const ro = o as RenderableObject
       if (!ro.isMesh && !ro.isInstancedMesh) {

@@ -12,7 +12,16 @@ varying vec2 vMaskUv;
 varying vec3 vRoadWorld;
 #endif
 
+#ifdef WET_RUNOFF
+attribute vec2 aSurfaceEdges;
+attribute vec4 aBlend;
+varying vec3 vRunoff;
+#endif
+
 void main() {
+  #ifdef WET_RUNOFF
+  vRunoff = vec3(aSurfaceEdges, aBlend.x);
+  #endif
   vec4 objectPos = vec4(position, 1.0);
   vec3 objectNormal = normal;
   #ifdef USE_INSTANCING

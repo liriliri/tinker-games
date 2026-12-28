@@ -399,7 +399,17 @@ export const pitlanePart = {
     foundations.attach(group)
     group.add(...createGarageInstances(garageTransforms), signs)
 
-    const wallGeo = assets.geometry('env/pitwall', pitWallGeometry)
+    const wallGeo = assets.geometry('env/pitwall', () => {
+      // Extend only the footing across the shoulder drop and module chords.
+      const geometry = pitWallGeometry()
+      const position = geometry.getAttribute('position')
+      for (let i = 0; i < position.count; i++) {
+        if (position.getY(i) < 0.001) position.setY(i, -0.12)
+      }
+      geometry.computeBoundingBox()
+      geometry.computeBoundingSphere()
+      return geometry
+    })
     const wallMat = assets.material('env/pitwall', pitWallMaterial)
     const wallModuleWidth = 6.1
     const wallCount = Math.ceil(laneLength / wallModuleWidth)
@@ -428,8 +438,8 @@ export const pitlanePart = {
       const smB = c.sampleAt(sStart + (i + 1) * wallStep)
       wallStart.copy(sm.position).addScaledVector(sm.right, lat)
       wallEnd.copy(smB.position).addScaledVector(smB.right, lat)
-      wallStart.y = this._edgeY(sm, lat)
-      wallEnd.y = this._edgeY(smB, lat)
+      wallStart.y = pitY(sm, lat)
+      wallEnd.y = pitY(smB, lat)
       wallChord.subVectors(wallEnd, wallStart)
       _q.setFromAxisAngle(UP, Math.atan2(-wallChord.z, wallChord.x))
       _q.multiply(
@@ -457,7 +467,7 @@ export const pitlanePart = {
         [smB, u1],
       ] as [EnvironmentCircuitSample, number][]) {
         _v2.copy(smj.position).addScaledVector(smj.right, lat + 0.24)
-        const y = this._edgeY(smj, lat)
+        const y = pitY(smj, lat)
         apos.push(_v2.x, y + 0.08, _v2.z, _v2.x, y + 1.03, _v2.z)
         auv.push(u, 0, u, 1)
       }

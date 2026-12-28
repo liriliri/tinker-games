@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { crossSlope } from '../circuit/layout'
 import { emptySample } from '../circuit/sample'
 import type { Circuit } from '../circuit'
 
@@ -7,9 +8,11 @@ import type { Circuit } from '../circuit'
 export class RoadMirror {
   readonly target = new THREE.WebGLRenderTarget(2, 2, {
     type: THREE.HalfFloatType,
+    depthTexture: new THREE.DepthTexture(2, 2, THREE.UnsignedIntType),
     generateMipmaps: true,
     minFilter: THREE.LinearMipmapLinearFilter,
   })
+  readonly inverseDepth = new THREE.Vector4()
   readonly projection = new THREE.Matrix4()
   readonly viewPlane = new THREE.Vector4()
   private camera = new THREE.PerspectiveCamera()
@@ -35,20 +38,32 @@ export class RoadMirror {
     height: number,
   ) {
     const { circuit, camera, plane, sample, along, across, clip, corner } = this
-    const { s } = circuit.nearest(eye.position)
+    const { s, lateral } = circuit.nearest(eye.position)
     circuit.sampleAt(s, sample)
     const ahead = eye.getWorldDirection(along).dot(sample.tangent)
     const center = s + 5 * ahead
-    // Average the interpolated grade and bank across the near field. A single
-    // triangle normal would flip at the crown or step at each mesh row.
+    const hw = circuit.halfWidth
+    const lane = THREE.MathUtils.clamp(
+      lateral + 5 * along.dot(sample.right),
+      -hw,
+      hw,
+    )
     circuit.sampleAt(center, sample)
     const start = circuit.sampleAt(center - 5, this.start)
     const end = circuit.sampleAt(center + 5, this.end)
-    along
-      .addVectors(start.tangent, end.tangent)
-      .addScaledVector(sample.tangent, 2)
+    // Fit the chord on the same lateral strip as the camera. Changes in
+    // banking alter the longitudinal grade away from the centreline.
+    for (const row of [start, sample, end]) {
+      row.position.addScaledVector(row.right, lane)
+      row.position.y += crossSlope(hw, row.banking, lane)
+    }
+    along.subVectors(end.position, start.position)
     across.copy(sample.right)
-    across.y = (start.banking + 2 * sample.banking + end.banking) * 0.125
+    // Span the ridge smoothly when crossing the crown.
+    across.y =
+      (crossSlope(hw, sample.banking, lane + 1) -
+        crossSlope(hw, sample.banking, lane - 1)) *
+      0.5
     plane.normal.crossVectors(across, along).normalize()
     plane.setFromNormalAndCoplanarPoint(plane.normal, sample.position)
     const distance = plane.distanceToPoint(eye.position)
@@ -70,20 +85,17 @@ export class RoadMirror {
     // Overscan leaves room for ripples and keeps the mirror unjittered.
     m[0] *= 0.93
     m[5] *= 0.93
-    this.projection
-      .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-      .multiply(eye.matrixWorld)
     across.copy(plane.normal).transformDirection(eye.matrixWorldInverse)
     this.viewPlane.set(across.x, across.y, across.z, distance)
 
-    // Replace the near clip plane with the road so the virtual camera cannot
-    // see the underside of the landscape.
+    // Keep the shoulder drop inside the mirror frustum. Clipping at the
+    // asphalt plane cuts through the wall and exposes scenery behind it.
     plane.applyMatrix4(camera.matrixWorldInverse)
     clip.set(
       plane.normal.x,
       plane.normal.y,
       plane.normal.z,
-      plane.constant - 0.012,
+      plane.constant + 0.11,
     )
     corner.set(
       (Math.sign(clip.x) + m[8]) / m[0],
@@ -98,7 +110,13 @@ export class RoadMirror {
     m[6] = clip.y
     m[10] = clip.z + 1
     m[14] = clip.w
+    this.projection
+      .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      .multiply(eye.matrixWorld)
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    // Last inverse projection row recovers reciprocal view depth from NDC.
+    const inv = camera.projectionMatrixInverse.elements
+    this.inverseDepth.set(inv[3], inv[7], inv[11], inv[15])
 
     this.target.setSize(
       Math.max(2, Math.floor(width * this.scale)),

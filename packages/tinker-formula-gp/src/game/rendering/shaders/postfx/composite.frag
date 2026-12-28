@@ -37,6 +37,8 @@ vec3 sampleScene(vec2 uv) {
   if (uAberration < 1e-6 && uDistortion < 1e-6)
     return texture(tDiffuse, uv).rgb;
   float d = uDistortion;
+  // Keep sharp wet silhouettes and their reflected edges registered in RGB.
+  if (uRainGrade) return texture(tDiffuse, warp(uv, d)).rgb;
   float a = uAberration;
   vec3 c;
   c.r = texture(tDiffuse, warp(uv, d - a)).r;
