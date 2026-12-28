@@ -46,7 +46,6 @@ export interface SidesInput {
   stopLight: MeshStandardMaterial
   dark: MeshStandardMaterial
   lining: MeshStandardMaterial
-  reflector: MeshStandardMaterial
   steel: MeshStandardMaterial
   well: number
   amber: MeshStandardMaterial

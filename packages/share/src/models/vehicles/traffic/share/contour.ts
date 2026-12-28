@@ -89,7 +89,7 @@ export function contourEnds(
         point,
         normal: new Vector3().fromBufferAttribute(normal, i),
         uv: sourceUv && (mappedUv || mappedVertices.has(i))
-          ? new Vector2().fromBufferAttribute(sourceUv, i)
+          ? new Vector2(sourceUv.getX(i), sourceUv.getY(i))
           : undefined,
       })
       offsets.push(offset(point.x, point.y, point.z))

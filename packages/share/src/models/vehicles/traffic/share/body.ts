@@ -1,3 +1,5 @@
+import { DEFAULT_DETAIL } from '../../../../lib/models/detail'
+import { buildExterior } from './exterior'
 import {
   BoxGeometry,
   CatmullRomCurve3,
@@ -33,6 +35,7 @@ export function buildTrafficCar(
   kind: CarKind,
   options: TrafficCarOptions = {},
 ) {
+  const detail = options.detail ?? DEFAULT_DETAIL
   const d = dimensions[kind]
   const van = kind === 'van'
   const half = d.length / 2
@@ -109,7 +112,7 @@ export function buildTrafficCar(
     half,
     ...axles.flatMap((z) => [
       z - arch - 0.012,
-      ...sample(16, (t) => z - arch * Math.cos(t * Math.PI)),
+      ...sample(detail === 'low' ? 10 : 16, (t) => z - arch * Math.cos(t * Math.PI)),
       z + arch + 0.012,
     ]),
   ]
@@ -232,143 +235,6 @@ export function buildTrafficCar(
     start = end
   }
   const shellContours = shellRows.map((row) => contours[row])
-
-  const centreColumn = (contours[0].length - 1) / 2
-  // Both sides share the same side-profile paint map. Other body parts
-  // use the base paint and the shell's trim keeps its original grain UVs.
-  const marks = doors.flatMap((z) => {
-    const edge = contours[stations.indexOf(z)]
-      .slice(2, sidePanelEnd + 13)
-      .filter(([, y]) => y > d.clearance + 0.06)
-    if (edge.length < 2) return []
-    return [{
-      points: [[z, edge[0][1]], [z, edge.at(-1)![1]]] as [number, number][],
-      radius: 0.0025,
-    }]
-  })
-  if (van) {
-    marks.push({
-      points: sample(32, (t): [number, number] => [
-        (span - 0.03) * (2 * t - 1),
-        d.clearance + 0.129 + 0.024 * (1 - 2 * t) ** 2 + 0.054 * t ** 3,
-      ]),
-      radius: 0.008,
-    })
-  }
-  const markHeight = d.belt + 0.04 - d.clearance
-  const shellPaint = paint.clone()
-  shellPaint.map = bodyMarkMap(kind, d.length, d.clearance, markHeight, marks)
-  shellPaint.userData.finish = 0
-  const bumperHeight = van ? 0.15 : suv ? 0.117 : 0.078
-  const bumperPaint = paint.clone()
-  bumperPaint.map = bumperMarkMap(d.width, d.clearance, bumperHeight)
-  bumperPaint.userData.finish = 0
-  const hoodEnd = d.windshield - (van ? 0.61 : 0.85) * 0.93 + 0.05
-  const hoodMarks = [-1, 1].map((side) => ({
-    points: body.filter((ring) => ring[11][2] < hoodEnd)
-      .map((ring): [number, number] => [ring[11][2], side * ring[11][0]]),
-    radius: 0.0035,
-  }))
-  const hoodPaint = paint.clone()
-  hoodPaint.map = bodyMarkMap(`hood:${kind}`, d.length, -width, d.width, hoodMarks, 2048, 512)
-  hoodPaint.map.channel = 2
-  hoodPaint.userData.finish = 0
-
-  const tailMarks = bumperMarks(d.clearance, bumperHeight)
-  if (van) {
-    const mid = (d.belt + d.clearance) / 2 + 0.016
-    const lowerSeam = (d.belt - d.clearance - 0.22) / 2
-    tailMarks.push(
-      { points: [[0, mid - lowerSeam], [0, mid + lowerSeam]], radius: 0.005 },
-      { points: [[0, d.belt - 0.04], [0, d.roof - 0.06]], radius: 0.005 },
-    )
-  } else {
-    for (const side of [-1, 1]) {
-      tailMarks.push({
-        points: [
-          [side * 0.66, d.belt - 0.216],
-          [side * 0.635, (d.belt + d.clearance) / 2 - 0.018],
-          [side * 0.53, d.clearance + 0.21],
-          [0, d.clearance + 0.197],
-        ],
-        radius: 0.004,
-      })
-    }
-  }
-  const tailHeight = d.roof + 0.04 - d.clearance
-  const tailPaint = paint.clone()
-  tailPaint.map = bodyMarkMap(`tail:${kind}`, d.width, d.clearance, tailHeight, tailMarks, 1024, 512)
-  tailPaint.userData.finish = 0
-  // Keep the opening inside the cabin sill even if the shoulder is resampled.
-  const deckEdge = noseShoulderEnd + deckTransitionStrips
-  const shell = skin(
-    shellContours,
-    [shellPaint, trim, tailPaint, hoodPaint],
-    (row, i) => {
-      const z = stations[shellRows[row]]
-      if (i === contours[0].length - 1) return undefined
-      if (
-        z >= dashZ - 0.1 &&
-        z < cabinRear &&
-        i >= deckEdge &&
-        i < 2 * centreColumn - deckEdge
-      )
-        return undefined
-      if (i <= 1 || i >= contours[0].length - 3) return 1
-      if (z < hoodEnd && i >= centreColumn - 14 && i < centreColumn + 14)
-        return 3
-      return 0
-    },
-    true,
-    rearPanel,
-  )
-  const shellPosition = shell.geometry.getAttribute('position')
-  const markUv = new Float32Array(shellPosition.count * 2)
-  const hoodUv = new Float32Array(markUv.length)
-  for (let i = 0; i < shellPosition.count; i++) {
-    const cap = i >= shellContours.length * shellContours[0].length
-    markUv[2 * i] = cap
-      ? (shellPosition.getX(i) + width) / d.width
-      : (shellPosition.getZ(i) + half) / d.length
-    markUv[2 * i + 1] = (shellPosition.getY(i) - d.clearance) /
-      (cap ? tailHeight : markHeight)
-    hoodUv[2 * i] = (shellPosition.getZ(i) + half) / d.length
-    hoodUv[2 * i + 1] = (shellPosition.getX(i) + width) / d.width
-  }
-  shell.geometry.setAttribute('uv1', new Float32BufferAttribute(markUv, 2))
-  shell.geometry.setAttribute('uv2', new Float32BufferAttribute(hoodUv, 2))
-  const sideNormals = shell.geometry.getAttribute('normal')
-  shellContours.forEach((ring, row) => {
-    const z = stations[shellRows[row]]
-    if (Math.abs(z) > half - 0.35) return
-    const step = 0.001
-    for (let i = 2; i <= sidePanelEnd; i++) {
-      const y = ring[i][1]
-      const dy = (outerX(y + step, z) - outerX(y - step, z)) / (2 * step)
-      const dz = (outerX(y, z + step) - outerX(y, z - step)) / (2 * step)
-      const length = Math.hypot(1, dy, dz)
-      for (const side of [-1, 1]) {
-        const column = side < 0 ? i : ring.length - 1 - i
-        sideNormals.setXYZ(
-          row * ring.length + column,
-          side / length,
-          -dy / length,
-          -dz / length,
-        )
-      }
-    }
-  })
-  // At a landmark the trim can use the exact section vertices, including the shoulder.
-  function surfaceX(z: number, y: number) {
-    const section = contours[stations.indexOf(z)]
-    for (let i = 2; i <= centreColumn; i++) {
-      const [x0, y0] = section[i - 1]
-      const [x1, y1] = section[i]
-      if (y <= y1) return -(x0 + ((x1 - x0) * (y - y0)) / (y1 - y0))
-    }
-    return width - 0.12
-  }
-  root.add(shell)
 
   // Horizontal contours wrap both screens and round the roof shoulders.
   const levels = [
@@ -549,6 +415,159 @@ export function buildTrafficCar(
       ? 2
       : 1
   }
+  if (detail !== 'high') {
+    const rings = detail === 'medium'
+      ? shellContours
+      : body
+          .filter((_, i) => required.has(stations[i]) || Math.abs(stations[i]) > half - 0.34)
+          .map((ring) => ring.filter((_, i) => ![1, 5, 8, 12, 15, 19].includes(i)))
+    glass.transparent = false
+    glass.opacity = 1
+    glass.depthWrite = true
+    glass.color.setHex(0x203441)
+    const canopy = skin(cabin, [paint, glass, trim], cabinFinish, true, roofGrid(false))
+    root.add(canopy)
+    const parts = buildExterior(d, detail, root, rings, canopy, materials, box)
+    return finishCar(d, parts)
+  }
+
+  const centreColumn = (contours[0].length - 1) / 2
+  // Both sides share the same side-profile paint map. Other body parts
+  // use the base paint and the shell's trim keeps its original grain UVs.
+  const marks = doors.flatMap((z) => {
+    const edge = contours[stations.indexOf(z)]
+      .slice(2, sidePanelEnd + 13)
+      .filter(([, y]) => y > d.clearance + 0.06)
+    if (edge.length < 2) return []
+    return [{
+      points: [[z, edge[0][1]], [z, edge.at(-1)![1]]] as [number, number][],
+      radius: 0.0025,
+    }]
+  })
+  if (van) {
+    marks.push({
+      points: sample(32, (t): [number, number] => [
+        (span - 0.03) * (2 * t - 1),
+        d.clearance + 0.129 + 0.024 * (1 - 2 * t) ** 2 + 0.054 * t ** 3,
+      ]),
+      radius: 0.008,
+    })
+  }
+  const markHeight = d.belt + 0.04 - d.clearance
+  const shellPaint = paint.clone()
+  shellPaint.map = bodyMarkMap(kind, d.length, d.clearance, markHeight, marks)
+  shellPaint.userData.finish = 0
+  const bumperHeight = van ? 0.15 : suv ? 0.117 : 0.078
+  const bumperPaint = paint.clone()
+  bumperPaint.map = bumperMarkMap(d.width, d.clearance, bumperHeight)
+  bumperPaint.userData.finish = 0
+  const hoodEnd = d.windshield - (van ? 0.61 : 0.85) * 0.93 + 0.05
+  const hoodMarks = [-1, 1].map((side) => ({
+    points: body.filter((ring) => ring[11][2] < hoodEnd)
+      .map((ring): [number, number] => [ring[11][2], side * ring[11][0]]),
+    radius: 0.0035,
+  }))
+  const hoodPaint = paint.clone()
+  hoodPaint.map = bodyMarkMap(`hood:${kind}`, d.length, -width, d.width, hoodMarks, 2048, 512)
+  hoodPaint.map.channel = 2
+  hoodPaint.userData.finish = 0
+
+  const tailMarks = bumperMarks(d.clearance, bumperHeight)
+  if (van) {
+    const mid = (d.belt + d.clearance) / 2 + 0.016
+    const lowerSeam = (d.belt - d.clearance - 0.22) / 2
+    tailMarks.push(
+      { points: [[0, mid - lowerSeam], [0, mid + lowerSeam]], radius: 0.005 },
+      { points: [[0, d.belt - 0.04], [0, d.roof - 0.06]], radius: 0.005 },
+    )
+  } else {
+    for (const side of [-1, 1]) {
+      tailMarks.push({
+        points: [
+          [side * 0.66, d.belt - 0.216],
+          [side * 0.635, (d.belt + d.clearance) / 2 - 0.018],
+          [side * 0.53, d.clearance + 0.21],
+          [0, d.clearance + 0.197],
+        ],
+        radius: 0.004,
+      })
+    }
+  }
+  const tailHeight = d.roof + 0.04 - d.clearance
+  const tailPaint = paint.clone()
+  tailPaint.map = bodyMarkMap(`tail:${kind}`, d.width, d.clearance, tailHeight, tailMarks, 1024, 512)
+  tailPaint.userData.finish = 0
+  // Keep the opening inside the cabin sill even if the shoulder is resampled.
+  const deckEdge = noseShoulderEnd + deckTransitionStrips
+  const shell = skin(
+    shellContours,
+    [shellPaint, trim, tailPaint, hoodPaint],
+    (row, i) => {
+      const z = stations[shellRows[row]]
+      if (i === contours[0].length - 1) return undefined
+      if (
+        z >= dashZ - 0.1 &&
+        z < cabinRear &&
+        i >= deckEdge &&
+        i < 2 * centreColumn - deckEdge
+      )
+        return undefined
+      if (i <= 1 || i >= contours[0].length - 3) return 1
+      if (z < hoodEnd && i >= centreColumn - 14 && i < centreColumn + 14)
+        return 3
+      return 0
+    },
+    true,
+    rearPanel,
+  )
+  const shellPosition = shell.geometry.getAttribute('position')
+  const markUv = new Float32Array(shellPosition.count * 2)
+  const hoodUv = new Float32Array(markUv.length)
+  for (let i = 0; i < shellPosition.count; i++) {
+    const cap = i >= shellContours.length * shellContours[0].length
+    markUv[2 * i] = cap
+      ? (shellPosition.getX(i) + width) / d.width
+      : (shellPosition.getZ(i) + half) / d.length
+    markUv[2 * i + 1] = (shellPosition.getY(i) - d.clearance) /
+      (cap ? tailHeight : markHeight)
+    hoodUv[2 * i] = (shellPosition.getZ(i) + half) / d.length
+    hoodUv[2 * i + 1] = (shellPosition.getX(i) + width) / d.width
+  }
+  shell.geometry.setAttribute('uv1', new Float32BufferAttribute(markUv, 2))
+  shell.geometry.setAttribute('uv2', new Float32BufferAttribute(hoodUv, 2))
+  const sideNormals = shell.geometry.getAttribute('normal')
+  shellContours.forEach((ring, row) => {
+    const z = stations[shellRows[row]]
+    if (Math.abs(z) > half - 0.35) return
+    const step = 0.001
+    for (let i = 2; i <= sidePanelEnd; i++) {
+      const y = ring[i][1]
+      const dy = (outerX(y + step, z) - outerX(y - step, z)) / (2 * step)
+      const dz = (outerX(y, z + step) - outerX(y, z - step)) / (2 * step)
+      const length = Math.hypot(1, dy, dz)
+      for (const side of [-1, 1]) {
+        const column = side < 0 ? i : ring.length - 1 - i
+        sideNormals.setXYZ(
+          row * ring.length + column,
+          side / length,
+          -dy / length,
+          -dz / length,
+        )
+      }
+    }
+  })
+  // At a landmark the trim can use the exact section vertices, including the shoulder.
+  function surfaceX(z: number, y: number) {
+    const section = contours[stations.indexOf(z)]
+    for (let i = 2; i <= centreColumn; i++) {
+      const [x0, y0] = section[i - 1]
+      const [x1, y1] = section[i]
+      if (y <= y1) return -(x0 + ((x1 - x0) * (y - y0)) / (y1 - y0))
+    }
+    return width - 0.12
+  }
+  root.add(shell)
+
   const cabinMaterials = [paint, trim]
   if (kind === 'wagon') {
     const roofGlass = new MeshPhysicalMaterial({
@@ -756,6 +775,17 @@ export function buildTrafficCar(
     glazingMaterials.push(rearGlass)
   }
   root.add(new Mesh(glazing(apertures, van), glazingMaterials))
+  return finishCar(d, { chassis, anchors, wheels })
+}
+
+function finishCar(
+  d: typeof dimensions[CarKind],
+  { chassis, anchors, wheels }: {
+    chassis: Group
+    anchors: Record<string, Group>
+    wheels: Group[]
+  },
+) {
   chassis.traverse((node) => {
     if (node instanceof Mesh) {
       node.castShadow = true
@@ -768,13 +798,13 @@ export function buildTrafficCar(
     owned: (mesh) => [mesh.geometry, mesh.material],
   })
 
-  const trackRadius = width - 0.127
+  const trackRadius = d.width / 2 - 0.127
   // Limit the inner tyre to the tested steering envelope.
   const maxCurvature = 1 / (d.wheelbase / Math.tan(0.494) + trackRadius)
   let curvature = 0
   return {
     ...instance,
-    tail: half,
+    tail: d.length / 2,
     /** Centre steering angle in radians, positive to the left (-X). */
     setSteering(angle: number) {
       if (!Number.isFinite(angle))
@@ -791,7 +821,7 @@ export function buildTrafficCar(
           1 + joint.position.x * curvature,
         )
       }
-      steeringWheel.rotation.z = steer * 14
+      anchors.steeringWheel.rotation.z = steer * 14
     },
     /** Incremental travel at the rear axle centre in metres, positive forward (-Z). */
     roll(distance: number) {
@@ -801,7 +831,7 @@ export function buildTrafficCar(
         const joint = wheel.parent!
         const scale = Math.hypot(
           1 + joint.position.x * curvature,
-          (axles[1] - joint.position.z) * curvature,
+          (d.wheelbase / 2 - joint.position.z) * curvature,
         )
         wheel.rotation.x =
           (wheel.rotation.x - (distance * scale) / d.radius) % (Math.PI * 2)

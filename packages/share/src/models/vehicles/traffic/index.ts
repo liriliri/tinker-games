@@ -1,3 +1,4 @@
+export type { DetailLevel } from '../../../lib/models/detail'
 import type { buildTrafficCar } from './share/body'
 
 export { stationWagon } from './stationWagon'

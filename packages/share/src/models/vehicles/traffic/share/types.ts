@@ -1,3 +1,4 @@
+import type { DetailLevel } from '../../../../lib/models/detail'
 import type {
   ColorRepresentation,
   Group,
@@ -6,6 +7,7 @@ import type {
 } from 'three'
 
 export interface TrafficCarOptions {
+  detail?: DetailLevel
   color?: ColorRepresentation
 }
 
