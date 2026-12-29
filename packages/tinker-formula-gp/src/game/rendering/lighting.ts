@@ -806,7 +806,14 @@ export class Lighting {
   _updateEnvGround(): void {
     if (!this.envGround) return
     const s = this.sky
-    const key = this.keyIntensity ?? this._lastApplied
+    // The IBL ground and horizon represent both sunlit and shaded surfaces.
+    // Avoid reflecting full direct sun into every recess and roof underside.
+    const sunlitFraction = THREE.MathUtils.lerp(
+      0.68,
+      1,
+      s.uniforms.uNight.value,
+    )
+    const key = (this.keyIntensity ?? this._lastApplied) * sunlitFraction
     const cos = Math.max(0, this.keyDirection.y)
     const env = Math.max(this.environmentIntensity, 1e-3)
     const skyIrr = Math.PI * s.averageLuminance() * env + this.fill.intensity
@@ -947,7 +954,11 @@ export class Lighting {
         return
       }
       light.position.copy(spot.position)
-      const fade = THREE.MathUtils.smoothstep(nextDistance - spot.distance, 0, 45)
+      const fade = THREE.MathUtils.smoothstep(
+        nextDistance - spot.distance,
+        0,
+        45,
+      )
       light.intensity = 2900 * level * fade
     })
   }

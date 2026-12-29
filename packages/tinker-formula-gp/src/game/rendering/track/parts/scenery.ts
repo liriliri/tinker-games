@@ -595,7 +595,11 @@ export const sceneryPart = {
         list.c.push(g * (2.0 - cool) * 0.98, g, g * cool)
       }
       for (const [kind, list] of buckets) {
+        // Keep the distant skyline out of the circuit's shadow bounds.
+        const nearTrack = urban && bi === 0
         const inst = instancedMesh(cityGeometry(kind), mat, list.m, {
+          castShadow: nearTrack,
+          receiveShadow: nearTrack,
           name: `City${bi}-${kind}`,
           colours: list.c,
         })
@@ -606,7 +610,6 @@ export const sceneryPart = {
     mesh.geometry.computeVertexNormals()
     mesh.geometry.computeBoundingBox()
     mesh.geometry.computeBoundingSphere()
-    setShadows(group, false, false)
     return group
   },
 }

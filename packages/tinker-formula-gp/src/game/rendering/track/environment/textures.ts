@@ -737,6 +737,7 @@ export function boardMaterial(
       side: THREE.FrontSide,
       ...extra,
     })
+    m.userData.trackBoard = true
     if (!b.tint) return m
     m.onBeforeCompile = (shader) => {
       shader.uniforms.uBoardTint = { value: b.tint }

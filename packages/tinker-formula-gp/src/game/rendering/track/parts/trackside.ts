@@ -233,18 +233,29 @@ export const tracksidePart = {
       })
       // Each panel joint is a 20 mm dark line plus a lap shadow; without them the ribbon has no rhythm.
       m.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <map_fragment>',
-          `
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+          // Filter before wrapping the phase. Conserve the average darkness
+          // of subpixel seams and bolts instead of switching them on and off.
+          float railMark(float phase, float width) {
+            float span = max(width, fwidth(phase));
+            float d = abs(fract(phase + 0.5) - 0.5);
+            float mark = (1.0 - smoothstep(0.0, span, d)) * width / span;
+            return mix(mark, width, smoothstep(0.25, 0.5, span));
+          }`,
+          )
+          .replace(
+            '#include <map_fragment>',
+            `
             // Brush along the rail. Its cross-section already supplies the normals.
             vec3 brushed = texture2D(map, vMapUv.yx * vec2(0.36, 0.24)).rgb;
             diffuseColor.rgb *= mix(vec3(0.60), brushed, 0.18);
-            float apexPanel = abs( fract( vMapUv.x / 6.4 ) - 0.5 ) * 2.0;
-            diffuseColor.rgb *= mix( 1.0, 0.59, smoothstep( 0.981, 1.0, apexPanel ) );
-            float apexBolt = abs( fract( vMapUv.x * 1.25 ) - 0.5 ) * 2.0;
-            float apexRow = abs( fract( vMapUv.y * 0.539 - 0.30 ) - 0.5 ) * 2.0;
-            diffuseColor.rgb *= mix( 1.0, 0.74,
-              smoothstep( 0.92, 1.0, apexBolt ) * smoothstep( 0.94, 1.0, apexRow ) );
+            float joint = railMark(vMapUv.x / 6.4, 0.0095);
+            float bolt = railMark(vMapUv.x * 1.25, 0.04);
+            float row = railMark(vMapUv.y * 0.539 - 0.30, 0.03);
+            diffuseColor.rgb *= (1.0 - 0.41 * joint) * (1.0 - 0.26 * bolt * row);
             // W-beam panels weather at different rates and the bottom 300 mm
             // stays soiled by runoff. vMapUv.y is metres * 3.2 from the ground;
             // vMapUv.x is metres * 1.6 along the run.
@@ -256,9 +267,9 @@ export const tracksidePart = {
             diffuseColor.rgb = mix( diffuseColor.rgb,
               diffuseColor.rgb * vec3( 0.62, 0.58, 0.52 ), apexSoil * 0.80 * apexStreak );
             float apexRust = smoothstep( 0.90, 1.0, apexAge )
-              * smoothstep( 0.72, 1.0, apexBolt ) * ( 1.0 - smoothstep( 1.4, 2.8, vMapUv.y ) );
+              * railMark(vMapUv.x * 1.25, 0.14) * ( 1.0 - smoothstep( 1.4, 2.8, vMapUv.y ) );
             diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.26, 0.16, 0.10 ), apexRust * 0.26 );`,
-        )
+          )
       }
       m.customProgramCacheKey = () => 'apex-armco-joints-weather'
       return m
@@ -639,6 +650,7 @@ export const tracksidePart = {
         group.add(mesh)
         if (alsoMat) {
           const back = new THREE.Mesh(g, alsoMat)
+          back.receiveShadow = shadow
           back.name = `${name}Back`
           group.add(back)
         }

@@ -33,6 +33,7 @@ import { trackAsphalt } from '../../textures/surfaceOptions'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 
+import type { BarrierContacts } from '../../../car/contact'
 import { TEAMS } from '../../../car/teams'
 import {
   type EnvironmentCircuitSample,
@@ -100,6 +101,41 @@ export function pitSurfaceY(
     0.045
   const apron = env._edgeY(sm, -(hw + 2.4)) + 0.03 - 0.012 * (offset - 3.4)
   return lerp(road, apron, smoothstep(shoulder, 3.4, offset))
+}
+
+// The garage faces +Z. Block the full frontage, including the open doors.
+function addGarageContacts(contacts: BarrierContacts, matrix: THREE.Matrix4) {
+  const a = new THREE.Vector3()
+  const b = new THREE.Vector3()
+  const edge = (x0: number, z0: number, x1: number, z1: number, radius = 0) => {
+    a.set(x0, 0, z0).applyMatrix4(matrix)
+    b.set(x1, 0, z1).applyMatrix4(matrix)
+    contacts.add(a.x, a.z, b.x, b.z, radius)
+  }
+  const half = GARAGE.width / 2
+  edge(-half, 0, half, 0, 0.3)
+  edge(-half, -GARAGE.depth, half, -GARAGE.depth)
+  for (const x of [-half, half]) edge(x, -GARAGE.depth, x, 0)
+}
+
+// Tyre stacks are circular. The longer carts and tyre racks use a rounded
+// footprint along their local X axis, including each instance's yaw.
+function addEquipmentContacts(
+  contacts: BarrierContacts,
+  geometry: THREE.BufferGeometry,
+  matrices: THREE.Matrix4[],
+) {
+  if (!geometry.boundingBox) geometry.computeBoundingBox()
+  const { min, max } = geometry.boundingBox!
+  const radius = (max.z - min.z) / 2
+  const z = (min.z + max.z) / 2
+  const a = new THREE.Vector3()
+  const b = new THREE.Vector3()
+  for (const matrix of matrices) {
+    a.set(min.x + radius, 0, z).applyMatrix4(matrix)
+    b.set(max.x - radius, 0, z).applyMatrix4(matrix)
+    contacts.add(a.x, a.z, b.x, b.z, radius)
+  }
 }
 
 export const pitlanePart = {
@@ -214,7 +250,9 @@ export const pitlanePart = {
       }
       const lg = stripGeometry(lp, null, li)
       lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3))
-      group.add(new THREE.Mesh(lg, lineMat))
+      const lines = new THREE.Mesh(lg, lineMat)
+      lines.receiveShadow = true
+      group.add(lines)
     }
 
     /**
@@ -265,6 +303,7 @@ export const pitlanePart = {
     const bg = stripGeometry(bp, buv, bidx)
     const boxes = new THREE.Mesh(bg, boxMat)
     boxes.name = 'PitBoxes'
+    boxes.receiveShadow = true
     group.add(boxes)
 
     const garageTransforms: THREE.Matrix4[] = []
@@ -274,6 +313,7 @@ export const pitlanePart = {
       depth: GARAGE.depth + 0.6,
       z: (0.6 - GARAGE.depth) / 2,
     }
+    const origin = new THREE.Vector3()
     const probe = new THREE.Vector3()
 
     // Each sign carries its team's wordmark instead of a pastel swatch.
@@ -295,12 +335,12 @@ export const pitlanePart = {
     for (let i = 0; i < nBoxes; i++) {
       const sm = c.sampleAt(boxS(i))
       const lat = outer - 0.6
-      _v.copy(sm.position).addScaledVector(sm.right, lat)
-      _v.y = pitY(sm, lat)
+      origin.copy(sm.position).addScaledVector(sm.right, lat)
+      origin.y = pitY(sm, lat)
       // Fixed garages must meet the pit apron even where its cut sits above
       // the surrounding terrain. Keep the slab level and extend it below grade.
       _q.setFromAxisAngle(UP, Math.atan2(sm.right.x, sm.right.z))
-      let bottom = _v.y
+      let bottom = origin.y
       for (let i = 0; i <= 6; i++) {
         for (let j = 0; j <= 6; j++) {
           probe
@@ -310,24 +350,26 @@ export const pitlanePart = {
               0.6 - (j / 6) * garagePad.depth,
             )
             .applyQuaternion(_q)
-            .add(_v)
+            .add(origin)
           bottom = Math.min(bottom, this.terrainHeightAt(probe.x, probe.z))
         }
       }
-      foundations.add(_v, _q, garagePad, bottom - 0.3)
-      garageTransforms.push(new THREE.Matrix4().compose(_v, _q, _one))
+      foundations.add(origin, _q, garagePad, bottom - 0.3)
+      const transform = new THREE.Matrix4().compose(origin, _q, _one)
+      garageTransforms.push(transform)
+      addGarageContacts(this.barrierContacts, transform)
 
       const b = sp.length / 3
       const v0 = 1 - (i + 1) / GARAGE_SIGN_ROWS,
         v1 = 1 - i / GARAGE_SIGN_ROWS
-      const yb = _v.y + GARAGE.eaves + 0.2,
-        yt = _v.y + GARAGE.eaves + 1.46
+      const yb = origin.y + GARAGE.eaves + 0.2,
+        yt = origin.y + GARAGE.eaves + 1.46
       for (const [ex, u] of [
         [-GARAGE.width / 2, 0],
         [GARAGE.width / 2, 1],
       ]) {
         _v2
-          .copy(_v)
+          .copy(origin)
           .addScaledVector(sm.tangent, ex)
           .addScaledVector(sm.right, 0.28)
         sp.push(_v2.x, yb, _v2.z, _v2.x, yt, _v2.z)
@@ -395,8 +437,12 @@ export const pitlanePart = {
     const sg = stripGeometry(sp, suv, sidx)
     const signs = new THREE.Mesh(sg, signMat)
     signs.name = 'GarageSigns'
+    signs.receiveShadow = true
     foundations.attach(group)
-    group.add(...createGarageInstances(garageTransforms), signs)
+    const garages = createGarageInstances(garageTransforms)
+    // Let partitions and equipment shade the floor when sunlight enters a bay.
+    for (const part of garages) part.castShadow = true
+    group.add(...garages, signs)
 
     const wallGeo = assets.geometry('env/pitwall', () => {
       // Extend only the footing across the shoulder drop and module chords.
@@ -476,7 +522,9 @@ export const pitlanePart = {
     }
     wall.instanceMatrix.needsUpdate = true
     const pwG = stripGeometry(apos, auv, aidx)
-    group.add(wall, new THREE.Mesh(pwG, pwAdMat))
+    const wallAd = new THREE.Mesh(pwG, pwAdMat)
+    wallAd.receiveShadow = true
+    group.add(wall, wallAd)
 
     const stackGeo = assets.geometry('env/pitstack', pitStackGeometry)
     const trolleyGeo = assets.geometry('env/trolley', trolleyGeometry)
@@ -486,6 +534,7 @@ export const pitlanePart = {
     const blanketGeo = assets.geometry('env/tyreblanket', tyreBlanketGeometry)
 
     const stackM: THREE.Matrix4[] = [],
+      outdoorStacks: THREE.Matrix4[] = [],
       trolleyM: THREE.Matrix4[] = [],
       blanketM: THREE.Matrix4[] = []
     const rng = this.rngFor('pit-equipment')
@@ -511,7 +560,9 @@ export const pitlanePart = {
         _v.y = pitY(smj, lat) + 0.02
         this._alongTrack(smj, _q)
         _m.compose(_v, _q, _one)
-        stackM.push(_m.clone())
+        const stack = _m.clone()
+        stackM.push(stack)
+        if (!inBay) outdoorStacks.push(stack)
       }
       for (let j = 0; j < 2; j++) {
         const smj = c.sampleAt(s + (j ? 7.2 : -7.2))
@@ -524,6 +575,9 @@ export const pitlanePart = {
         trolleyM.push(_m.clone())
       }
     }
+    addEquipmentContacts(this.barrierContacts, stackGeo, outdoorStacks)
+    addEquipmentContacts(this.barrierContacts, trolleyGeo, trolleyM)
+    addEquipmentContacts(this.barrierContacts, blanketGeo, blanketM)
     const stacks = instancedMesh(stackGeo, kitMat, stackM, {
       castShadow: true,
       receiveShadow: true,
@@ -626,6 +680,7 @@ export const pitlanePart = {
         }
       }
       const banner = new THREE.Mesh(bannerGeo, bannerMat)
+      banner.receiveShadow = true
       banner.scale.x = (span - 5) / bannerW
       banner.position.y = 11.3
       mount.add(banner)
@@ -705,6 +760,7 @@ export const pitlanePart = {
       }
       for (const dz of [-1, 1]) {
         const banner = new THREE.Mesh(bridgeBannerGeo, bridgeBannerMat)
+        banner.receiveShadow = true
         banner.scale.x = (span - 3.6) / (baseSpan - 3.6)
         banner.position.set(0, 8.8, dz * 1.5)
         if (dz < 0) banner.rotation.y = Math.PI

@@ -411,10 +411,10 @@ export class Engine {
       this.staticShadows = new StaticShadows(
         this.renderer,
         [this.circuit.group, envGroup],
-        this.circuit.samples,
+        this.environment,
         this.environment.dryWeatherSpectators,
         staticAO === 'debug',
-        this.quality === 'ultra',
+        QUALITY[this.quality].staticShadowSize,
       )
     }
 
@@ -691,7 +691,7 @@ export class Engine {
       this.ultraResolutionFrames = 0
     }
     this.quality = name
-    if (this.staticShadows?.setPrecision(name === 'ultra')) {
+    if (this.staticShadows?.setPrecision(QUALITY[name].staticShadowSize)) {
       this.staticShadows.bake(this.lighting.keyDirection)
       this.syncStaticShadows()
     }

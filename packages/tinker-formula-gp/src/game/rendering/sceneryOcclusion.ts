@@ -1,11 +1,32 @@
 import * as THREE from 'three'
 
+// Two opposing pairs cover overhead light and lower, lateral light under
+// overhangs. Keep the azimuths perpendicular to avoid favouring one straight.
 const DIRECTIONS = [
   new THREE.Vector3(0.65, 1, 0.25),
-  new THREE.Vector3(-0.25, 1, 0.65),
+  new THREE.Vector3(-0.25, 0.58, 0.65),
   new THREE.Vector3(-0.65, 1, -0.25),
-  new THREE.Vector3(0.25, 1, -0.65),
+  new THREE.Vector3(0.25, 0.58, -0.65),
 ]
+
+// The shared garage and grandstand materials simulate bounced light with
+// emission. Only attenuate that fill, never actual screens or signal lamps.
+const buildingSurfaces = new Map([
+  ['Garages', 'exterior'],
+  ['StandModules', 'exterior'],
+  ['GarageInteriors', 'interior'],
+  ['GarageFitout', 'fitout'],
+  ['GarageSigns', 'panel'],
+  ['StandFoundations', 'structure'],
+  ['PitLaneFoundations', 'structure'],
+  ['MarshalBooths', 'structure'],
+  ['Furniture', 'structure'],
+  ['Towers', 'structure'],
+  ['TowersFoundations', 'structure'],
+  ['TracksideFurnitureFoundations', 'structure'],
+  ['MarshalPostsFoundations', 'structure'],
+  ['BigScreen', 'structure'],
+])
 
 /** Cache visibility to four regions of the sky for the track and nearby scenery. */
 export class SceneryOcclusion {
@@ -16,6 +37,9 @@ export class SceneryOcclusion {
   private readonly materials = new Map<THREE.Material, string>()
   private readonly transforms = {
     value: DIRECTIONS.map(() => new THREE.Matrix4()),
+  }
+  private readonly skyDirections = {
+    value: DIRECTIONS.map((direction) => direction.clone().normalize()),
   }
   private readonly bias = { value: new Float32Array(DIRECTIONS.length) }
   private readonly enabled = { value: false }
@@ -40,21 +64,21 @@ export class SceneryOcclusion {
       root.updateMatrixWorld(true)
       root.traverseVisible((object) => {
         if (!(object instanceof THREE.Mesh)) return
-        const fill =
-          object.name === 'GarageInteriors'
-            ? 'interior'
-            : object.name === 'GarageFitout'
-              ? 'fitout'
-              : ''
+        const fill = object.name.startsWith('City')
+          ? 'structure'
+          : (buildingSurfaces.get(object.name.split('-')[0]) ?? '')
         const surfaces = [object.material].flat()
-        // The sky atlas cannot distinguish the two sides of a thin barrier.
-        // Keep it as an occluder for the ground, without self-occluding its skin.
-        const barrier =
-          object.name === 'Barrier' || object.name === 'ConcreteBarrier'
-        if (object.receiveShadow && !barrier) {
-          for (const material of surfaces) this.materials.set(material, fill)
+        if (object.receiveShadow) {
+          for (const material of surfaces) {
+            const panel =
+              material.userData.trackBoard ||
+              object.name === 'HoardingBack' ||
+              object.name === 'Barrier' ||
+              object.name === 'ConcreteBarrier'
+            this.materials.set(material, panel ? 'panel' : fill)
+          }
         }
-        if (!object.castShadow && !fill) return
+        if (!object.castShadow) return
         if (object instanceof THREE.InstancedMesh && object.count === 0) return
         const depthMaterials = surfaces.map((surface) =>
           depthFor(object.customDepthMaterial ?? surface),
@@ -151,8 +175,8 @@ export class SceneryOcclusion {
     }
   }
 
-  appliesTo(material: THREE.Material) {
-    return this.materials.has(material)
+  variant(material: THREE.Material) {
+    return this.materials.get(material)
   }
 
   apply(
@@ -160,8 +184,12 @@ export class SceneryOcclusion {
     material: THREE.Material,
   ) {
     const fill = this.materials.get(material)
+    const building = !!fill && fill !== 'panel'
+    const fadeStart = building ? '110.0' : '55.0'
+    const fadeEnd = building ? '180.0' : '90.0'
     shader.uniforms.uSceneryOcclusionDepth = { value: this.target.depthTexture }
     shader.uniforms.uSceneryOcclusionProjection = this.transforms
+    shader.uniforms.uSkyDirections = this.skyDirections
     shader.uniforms.uSceneryOcclusionBias = this.bias
     shader.uniforms.uSceneryOcclusionEnabled = this.enabled
 
@@ -179,7 +207,25 @@ export class SceneryOcclusion {
       uniform highp sampler2DShadow uSceneryOcclusionDepth;
       uniform mat4 uSceneryOcclusionProjection[4];
       uniform float uSceneryOcclusionBias[4];
+      uniform vec3 uSkyDirections[4];
       uniform bool uSceneryOcclusionEnabled;
+
+      // Reconstruct a separable [1, 2, 1] kernel with four bilinear comparisons.
+      float filteredSkyVisibility(vec2 uv, vec2 texel, float z) {
+        vec2 pixel = uv / texel - 0.5;
+        vec2 f = fract(pixel);
+        vec2 center = floor(pixel) + 0.5;
+        vec2 a = 3.0 - 2.0 * f;
+        vec2 b = 1.0 + 2.0 * f;
+        vec2 lo = (center - 1.0 + (2.0 - f) / a) * texel;
+        vec2 hi = (center + 1.0 + f / b) * texel;
+        return (
+          a.y * (a.x * texture(uSceneryOcclusionDepth, vec3(lo, z)) +
+                 b.x * texture(uSceneryOcclusionDepth, vec3(hi.x, lo.y, z))) +
+          b.y * (a.x * texture(uSceneryOcclusionDepth, vec3(lo.x, hi.y, z)) +
+                 b.x * texture(uSceneryOcclusionDepth, vec3(hi, z)))
+        ) / 16.0;
+      }
     ` + shader.fragmentShader
     // Asphalt replaces the stock AO chunk with its own material shader.
     const beforeOutput =
@@ -189,25 +235,36 @@ export class SceneryOcclusion {
     shader.fragmentShader = shader.fragmentShader.replace(
       beforeOutput,
       `#ifdef USE_SHADOWMAP
-      if (uSceneryOcclusionEnabled && receiveShadow && vViewPosition.z < 90.0) {
+      ${fill === 'exterior' ? 'totalEmissiveRadiance *= 0.60;' : ''}
+      if (uSceneryOcclusionEnabled && receiveShadow && vViewPosition.z < ${fadeEnd}) {
         float skyVisibility = 0.0;
-        vec2 margin = 2.0 / vec2(textureSize(uSceneryOcclusionDepth, 0));
-        vec3 position = vSceneryWorld +
-          inverseTransformDirection(geometryNormal, viewMatrix) * 0.08;
+        vec2 texel = 1.0 / vec2(textureSize(uSceneryOcclusionDepth, 0));
+        // Each quadrant spans half the atlas. Keep both pairs inside it.
+        vec2 margin = 4.0 * texel;
+        vec3 skyNormal = inverseTransformDirection(geometryNormal, viewMatrix);
+        vec3 position = vSceneryWorld + skyNormal * ${fill === 'panel' ? '0.22' : '0.08'};
+        float skyWeight = 0.0;
         for (int i = 0; i < 4; i++) {
           vec3 p = (uSceneryOcclusionProjection[i] * vec4(position, 1.0)).xyz * 0.5 + 0.5;
           float lit = 1.0;
           if (all(greaterThan(p, vec3(0.0))) && all(lessThan(p, vec3(1.0)))) {
             vec2 tile = vec2(float(i % 2), float(i / 2));
             vec2 uv = (clamp(p.xy, margin, 1.0 - margin) + tile) * 0.5;
-            lit = texture(uSceneryOcclusionDepth, vec3(uv, p.z - uSceneryOcclusionBias[i]));
+            lit = filteredSkyVisibility(uv, texel, p.z - uSceneryOcclusionBias[i]);
           }
-          skyVisibility += lit * 0.25;
+          // Weight light from the visible hemisphere. Solid structures retain
+          // some diffuse bounce even under downward-facing roof surfaces.
+          float facing = max(0.0, dot(skyNormal, uSkyDirections[i]));
+          float weight = ${fill === 'panel' ? 'facing' : '0.25 + facing'};
+          skyVisibility += lit * weight;
+          skyWeight += weight;
         }
-        skyVisibility = mix(skyVisibility, 1.0, smoothstep(55.0, 90.0, vViewPosition.z));
-        reflectedLight.indirectDiffuse *= mix(0.30, 1.0, skyVisibility);
+        skyVisibility = skyWeight > 0.001 ? skyVisibility / skyWeight : 1.0;
+        skyVisibility = mix(skyVisibility, 1.0, smoothstep(${fadeStart}, ${fadeEnd}, vViewPosition.z));
+        reflectedLight.indirectDiffuse *= mix(${building ? '0.25' : '0.30'}, 1.0, skyVisibility);
         reflectedLight.indirectSpecular *= mix(0.48, 1.0, skyVisibility);
-        ${fill === 'interior' ? 'totalEmissiveRadiance *= mix(0.45, 1.0, skyVisibility);' : ''}
+        ${fill === 'exterior' ? 'totalEmissiveRadiance *= mix(0.46, 1.0, skyVisibility);' : ''}
+        ${fill === 'interior' ? 'totalEmissiveRadiance *= mix(0.40, 1.0, skyVisibility);' : ''}
         ${fill === 'fitout' ? 'totalEmissiveRadiance *= mix(0.50, 1.0, max(skyVisibility, clamp(vApexLamp, 0.0, 1.0)));' : ''}
       }
       #endif

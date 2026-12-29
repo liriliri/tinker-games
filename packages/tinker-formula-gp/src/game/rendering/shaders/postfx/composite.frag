@@ -166,20 +166,23 @@ void main() {
     wet = mix(wet, haze, distanceFade * 0.25);
     srgb = mix(wet, srgb, max(lamp * (1.0 - 0.8 * distanceFade), redEmission));
     float wetLum = luma(srgb);
-    float warmPaint = smoothstep(0.06, 0.30, srgb.r - srgb.b);
-    float saturation = mix(mix(0.83, 0.73, distanceFade), 1.05,
-                           max(warmPaint, redEmission));
+    float warmPaint = smoothstep(0.06, 0.3, srgb.r - srgb.b);
+    float saturation = mix(
+      mix(0.83, 0.73, distanceFade),
+      1.05,
+      max(warmPaint, redEmission)
+    );
     srgb = mix(vec3(wetLum), srgb, saturation);
 
     // Deepen shadows while leaving bright water and lamps close to white.
     float shadow = 1.0 - smoothstep(0.12, 0.58, wetLum);
     float coolShadow = shadow * (1.0 - max(warmPaint, redEmission));
-    srgb *= mix(0.90, 1.0, smoothstep(0.09, 0.78, wetLum));
-    srgb *= vec3(1.0) + vec3(-0.10, 0.012, 0.13) * coolShadow;
+    srgb *= mix(0.9, 1.0, smoothstep(0.09, 0.78, wetLum));
+    srgb *= vec3(1.0) + vec3(-0.1, 0.012, 0.13) * coolShadow;
     // Cool silver reflections while preserving warm paint and rain lights.
     float silver = smoothstep(0.18, 0.55, wetLum) * (1.0 - warmPaint);
     srgb *= vec3(1.0) + vec3(-0.06, -0.025, 0.015) * silver;
-    float highlight = smoothstep(0.70, 0.98, wetLum);
+    float highlight = smoothstep(0.7, 0.98, wetLum);
     srgb = mix(srgb, vec3(luma(srgb)), highlight * 0.16 * (1.0 - warmPaint));
   }
 
@@ -193,10 +196,12 @@ void main() {
   }
 
   if (!uRainGrade && !uOvercastGrade) {
-    // Warm sunlit midtones and lift deep shade without bleaching highlights.
+    // Keep the warmth on lit surfaces without lifting shaded recesses twice.
     vec3 daylight = clamp(srgb, 0.0, 1.0);
-    srgb = daylight + daylight * (1.0 - daylight) * vec3(0.34, 0.29, 0.24);
-    srgb += vec3(0.026, 0.033, 0.041) * (1.0 - smoothstep(0.0, 0.32, gLum));
+    float warmth = mix(0.4, 1.0, smoothstep(0.08, 0.55, gLum));
+    srgb =
+      daylight + daylight * (1.0 - daylight) * vec3(0.3, 0.25, 0.2) * warmth;
+    srgb += vec3(0.022, 0.028, 0.035) * (1.0 - smoothstep(0.0, 0.32, gLum));
     srgb = mix(vec3(luma(srgb)), srgb, 0.95);
   }
 

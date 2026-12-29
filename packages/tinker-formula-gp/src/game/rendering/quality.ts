@@ -1,6 +1,7 @@
 export const DEFAULT_QUALITY = 'medium'
 export const QUALITY = {
   low: {
+    staticShadowSize: 5120,
     labelKey: 'qualityLow',
     sceneryScale: 0.65,
     ratio: 0.75,
@@ -8,6 +9,7 @@ export const QUALITY = {
     shadows: [1024, 1024, 512, 512],
   },
   medium: {
+    staticShadowSize: 6144,
     labelKey: 'qualityMedium',
     sceneryScale: 1,
     ratio: 1,
@@ -15,6 +17,7 @@ export const QUALITY = {
     shadows: [2048, 1024, 1024, 512],
   },
   high: {
+    staticShadowSize: 7168,
     labelKey: 'qualityHigh',
     sceneryScale: 1.5,
     ratio: 1.25,
@@ -22,6 +25,7 @@ export const QUALITY = {
     shadows: [2048, 2048, 2048, 1024],
   },
   ultra: {
+    staticShadowSize: 8192,
     labelKey: 'qualityUltra',
     sceneryScale: 0.65,
     ratio: 1.75,

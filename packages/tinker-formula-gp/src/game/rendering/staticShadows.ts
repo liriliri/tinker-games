@@ -1,10 +1,14 @@
 import * as THREE from 'three'
-import type { Sample } from '../circuit/types'
+import vergeCoverageGLSL from './shaders/track/vergeCoverage.glsl?raw'
+import staticShadowGLSL from './shaders/track/staticShadow.glsl?raw'
+import type { Environment } from './track/environment'
 import { BORDER, GRID, ShadowAtlas } from './shadowAtlas'
+import { VergeShadow } from './vergeShadow'
 import { SceneryOcclusion } from './sceneryOcclusion'
 
 /** A light-space depth cache rendered from the static circuit and scenery meshes. */
 export class StaticShadows {
+  private readonly verge: VergeShadow
   private readonly atlas: ShadowAtlas
   private readonly sceneryOcclusion: SceneryOcclusion
   private readonly scene = new THREE.Scene()
@@ -28,25 +32,24 @@ export class StaticShadows {
   private readonly bias = { value: 0 }
   private readonly direction = new THREE.Vector3()
   private readonly restoreMaterials = new Map<THREE.Material, () => void>()
-  private highPrecision = false
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
     roots: readonly THREE.Object3D[],
-    samples: readonly Sample[],
+    environment: Environment,
     private readonly drySpectators: THREE.Object3D,
     private readonly debug: boolean,
-    highPrecision = false,
+    mapSize: number,
   ) {
-    this.atlas = new ShadowAtlas(samples)
+    this.verge = new VergeShadow(roots)
+    this.atlas = new ShadowAtlas(environment)
     this.sceneryOcclusion = new SceneryOcclusion(
       renderer,
       roots,
       drySpectators,
       (material) => this.depthFor(material),
     )
-    this.highPrecision = highPrecision
-    const size = this.mapSize(highPrecision)
+    const size = Math.min(mapSize, renderer.capabilities.maxTextureSize)
     const depth = new THREE.DepthTexture(size, size, THREE.UnsignedIntType)
     depth.compareFunction = THREE.LessEqualCompare
     depth.minFilter = depth.magFilter = THREE.LinearFilter
@@ -88,17 +91,8 @@ export class StaticShadows {
     }
   }
 
-  private mapSize(highPrecision: boolean) {
-    return Math.min(
-      highPrecision ? 6144 : 5120,
-      this.renderer.capabilities.maxTextureSize,
-    )
-  }
-
-  setPrecision(highPrecision: boolean): boolean {
-    if (highPrecision === this.highPrecision) return false
-    this.highPrecision = highPrecision
-    const size = this.mapSize(highPrecision)
+  setPrecision(mapSize: number): boolean {
+    const size = Math.min(mapSize, this.renderer.capabilities.maxTextureSize)
     if (size === this.target.width) return false
     this.target.setSize(size, size)
     this.bakedDry = undefined
@@ -200,6 +194,7 @@ export class StaticShadows {
         camera,
         target,
         this.projection.value,
+        this.verge,
       )
       this.bias.value =
         Math.max(0.012, pitch * 0.28) / (camera.far - camera.near)
@@ -258,10 +253,18 @@ export class StaticShadows {
     const cacheKey = originalKey.call(material)
     const depth = { value: this.target.depthTexture }
     const { projection, strength, bias, debug, sceneryOcclusion, atlas } = this
-    const useSceneryOcclusion = sceneryOcclusion.appliesTo(sceneryMaterial)
+    const coverage = this.verge.appliesTo(sceneryMaterial)
+      ? this.target.texture
+      : null
+    const enabled = this.verge.enabled
+    const variant = sceneryOcclusion.variant(sceneryMaterial)
     material.onBeforeCompile = function (shader, renderer) {
       compile.call(this, shader, renderer)
-      if (useSceneryOcclusion) sceneryOcclusion.apply(shader, sceneryMaterial)
+      if (variant !== undefined) sceneryOcclusion.apply(shader, sceneryMaterial)
+      if (coverage) {
+        shader.uniforms.uVergeCoverage = { value: coverage }
+        shader.uniforms.uVergeCoverageEnabled = enabled
+      }
       shader.uniforms.uStaticLargeRow = atlas.largeRow
       shader.uniforms.uStaticShadowPages = { value: atlas.pages }
       shader.uniforms.uStaticShadowLayout = { value: atlas.layout }
@@ -281,6 +284,7 @@ export class StaticShadows {
       )
       shader.fragmentShader =
         `
+        ${coverage ? vergeCoverageGLSL : ''}
         uniform highp sampler2DShadow uStaticShadowDepth;
         uniform highp uvec4 uStaticShadowPages[${atlas.pages.length / 4}];
         uniform vec4 uStaticShadowLayout;
@@ -288,6 +292,7 @@ export class StaticShadows {
         uniform float uStaticShadowStrength;
         uniform float uStaticShadowBias;
         varying vec3 vStaticShadow;
+        ${staticShadowGLSL}
       ` + shader.fragmentShader
       const lighting = THREE.ShaderChunk.lights_fragment_begin.replace(
         'ReflectedLight prevLight = reflectedLight;',
@@ -315,28 +320,41 @@ export class StaticShadows {
                                  : clamp(vStaticShadow.xy * uStaticShadowLayout.w, vec2(border), vec2(uStaticShadowLayout.w - border))) - 0.5;
             vec2 f = fract(pixel);
             vec2 center = floor(pixel) + 0.5;
-            // Separable 5x5 PCF with weights [1, 3, 4, 3, 1]. Pair adjacent
-            // comparisons using hardware interpolation, including subtexel motion.
-            vec2 w0 = 4.0 - 3.0 * f;
-            vec2 w2 = 1.0 + 3.0 * f;
-            vec2 lo = (center - 2.0 + (3.0 - 2.0 * f) / w0) / size;
-            vec2 mid = (center + (3.0 + f) / 7.0) / size;
-            vec2 hi = (center + 2.0 + f / w2) / size;
             float z = vStaticShadow.z - uStaticShadowBias * (detail ? (largePage ? 0.5 : 1.0) : 4.0);
-            vec3 wx = vec3(w0.x, 7.0, w2.x) / 12.0;
-            vec3 wy = vec3(w0.y, 7.0, w2.y) / 12.0;
-            vec3 rows = vec3(
-              dot(wx, vec3(texture(uStaticShadowDepth, vec3(lo, z)),
-                           texture(uStaticShadowDepth, vec3(mid.x, lo.y, z)),
-                           texture(uStaticShadowDepth, vec3(hi.x, lo.y, z)))),
-              dot(wx, vec3(texture(uStaticShadowDepth, vec3(lo.x, mid.y, z)),
-                           texture(uStaticShadowDepth, vec3(mid, z)),
-                           texture(uStaticShadowDepth, vec3(hi.x, mid.y, z)))),
-              dot(wx, vec3(texture(uStaticShadowDepth, vec3(lo.x, hi.y, z)),
-                           texture(uStaticShadowDepth, vec3(mid.x, hi.y, z)),
-                           texture(uStaticShadowDepth, vec3(hi, z))))
-            );
-            float lit = dot(rows, wy);
+            float wide = detail ? 1.0 - smoothstep(15.0, 35.0, vViewPosition.z) : 0.0;
+            float lit;
+            ${
+              coverage
+                ? `if (detail && uVergeCoverageEnabled) {
+              lit = vergeVisibility(center, f, size);
+            } else`
+                : ''
+            }
+            if (wide > 0.0) {
+              lit = nearShadow(center, f, size, z, wide);
+            } else {
+              // Separable 5x5 PCF with weights [1, 3, 4, 3, 1]. Pair adjacent
+              // comparisons using hardware interpolation, including subtexel motion.
+              vec2 w0 = 4.0 - 3.0 * f;
+              vec2 w2 = 1.0 + 3.0 * f;
+              vec2 lo = (center - 2.0 + (3.0 - 2.0 * f) / w0) / size;
+              vec2 mid = (center + (3.0 + f) / 7.0) / size;
+              vec2 hi = (center + 2.0 + f / w2) / size;
+              vec3 wx = vec3(w0.x, 7.0, w2.x) / 12.0;
+              vec3 wy = vec3(w0.y, 7.0, w2.y) / 12.0;
+              vec3 rows = vec3(
+                dot(wx, vec3(texture(uStaticShadowDepth, vec3(lo, z)),
+                             texture(uStaticShadowDepth, vec3(mid.x, lo.y, z)),
+                             texture(uStaticShadowDepth, vec3(hi.x, lo.y, z)))),
+                dot(wx, vec3(texture(uStaticShadowDepth, vec3(lo.x, mid.y, z)),
+                             texture(uStaticShadowDepth, vec3(mid, z)),
+                             texture(uStaticShadowDepth, vec3(hi.x, mid.y, z)))),
+                dot(wx, vec3(texture(uStaticShadowDepth, vec3(lo.x, hi.y, z)),
+                             texture(uStaticShadowDepth, vec3(mid.x, hi.y, z)),
+                             texture(uStaticShadowDepth, vec3(hi, z))))
+              );
+              lit = dot(rows, wy);
+            }
             staticVisibility -= (1.0 - lit) * uStaticShadowStrength;
           }
         #endif
@@ -347,7 +365,8 @@ export class StaticShadows {
     material.customProgramCacheKey = () =>
       cacheKey +
       (debug ? '/static-shadow-debug' : '/static-shadow') +
-      (useSceneryOcclusion ? '/sceneryOcclusion' : '')
+      (coverage ? '/vergeCoverage' : '') +
+      (variant !== undefined ? '/sceneryOcclusion/' + variant : '')
     material.needsUpdate = true
     return () => {
       material.onBeforeCompile = compile
@@ -370,6 +389,7 @@ export class StaticShadows {
     this.cutoutMaterials.clear()
     this.depthMaterial.dispose()
     this.target.dispose()
+    this.verge.dispose()
     this.sceneryOcclusion.dispose()
   }
 }

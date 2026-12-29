@@ -29,14 +29,15 @@ const cellKey = (x: number, z: number): string => `${x},${z}`
 export class BarrierContacts {
   private readonly cells = new Map<string, Edge[]>()
 
+  /** Coincident endpoints with a positive half-width form a round obstacle. */
   add(ax: number, az: number, bx: number, bz: number, halfWidth = 0): void {
     const length = Math.hypot(bx - ax, bz - az)
-    if (length < 1e-4) return
+    if (length < 1e-4 && halfWidth <= 0) return
     const edge = {
       x: ax,
       z: az,
-      tx: (bx - ax) / length,
-      tz: (bz - az) / length,
+      tx: length ? (bx - ax) / length : 0,
+      tz: length ? (bz - az) / length : 0,
       length,
       halfWidth,
     }
@@ -155,6 +156,17 @@ function barrierHit(
 ): Hit | undefined {
   const x = ax - edge.x
   const z = az - edge.z
+  if (!edge.length) {
+    return circleHit(
+      x,
+      z,
+      bx - edge.x,
+      bz - edge.z,
+      radius + edge.halfWidth,
+      1,
+      0,
+    )
+  }
   const signedStart = x * -edge.tz + z * edge.tx
   const side = Math.sign(signedStart) || 1
   const nx = -edge.tz * side

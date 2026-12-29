@@ -254,6 +254,7 @@ export const standsPart = {
         mesh.setMatrixAt(i, _m)
       })
       mesh.instanceMatrix.needsUpdate = true
+      mesh.receiveShadow = true
       group.add(mesh)
     }
     placeAdverts(banners, roofY, 1.4)
@@ -322,7 +323,7 @@ export const standsPart = {
       const frame = new THREE.Mesh(screenGeo, screenMat)
       frame.position.copy(_v)
       frame.quaternion.copy(q)
-      frame.castShadow = true
+      frame.castShadow = frame.receiveShadow = true
       frame.name = 'BigScreen'
       const panel = new THREE.Mesh(
         new THREE.PlaneGeometry(12.6, 7.6),

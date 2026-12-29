@@ -151,7 +151,7 @@ export const signagePart = {
         geo,
         mat,
         g.list.map((o) => new THREE.Matrix4().compose(o.p, o.q, _one)),
-        { castShadow: true },
+        { castShadow: true, receiveShadow: true },
       )
       group.add(inst)
     }
@@ -163,7 +163,7 @@ export const signagePart = {
         postGeo,
         postMat,
         posts.map((o) => new THREE.Matrix4().compose(o.p, o.q, _one)),
-        { castShadow: true },
+        { castShadow: true, receiveShadow: true },
       )
       group.add(inst)
     }
@@ -264,7 +264,11 @@ export const signagePart = {
       tvM.push(_m.clone())
     })
     if (tvM.length) {
-      const tv = instancedMesh(tvGeo, metalMat, tvM, { castShadow: true })
+      const tv = instancedMesh(tvGeo, metalMat, tvM, {
+        name: 'Towers-camera',
+        castShadow: true,
+        receiveShadow: true,
+      })
       group.add(tv)
     }
 
@@ -275,7 +279,8 @@ export const signagePart = {
       metalMat,
       pylonSpots.length,
     )
-    pylons.castShadow = true
+    pylons.name = 'Towers-pylon'
+    pylons.castShadow = pylons.receiveShadow = true
     let pylonCount = 0
     pylonSpots.forEach((f, i) => {
       const idx = c.sampleIndex(f * c.length)
@@ -341,6 +346,7 @@ export const signagePart = {
         instancedMesh(lightTowerGeo, lightTowerMat, lightMats, {
           name: 'Towers-floodlight',
           castShadow: true,
+          receiveShadow: true,
         }),
       )
       group.add(
@@ -385,6 +391,7 @@ export const signagePart = {
         instancedMesh(craneGeo, craneMat, craneMats, {
           name: 'Towers-recoveryCrane',
           castShadow: true,
+          receiveShadow: true,
         }),
       )
     }

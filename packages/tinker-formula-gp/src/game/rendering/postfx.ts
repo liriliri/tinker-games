@@ -324,7 +324,7 @@ export class PostFX {
         contact: {
           enabled: true,
           radius: 0.4,
-          strength: 2.2,
+          strength: 1.7,
           far: 40,
           maxPx: 56,
         },
@@ -370,11 +370,11 @@ export class PostFX {
         spinMaxPx: 24.0,
         preserve: 0.18,
       },
-      taa: { enabled: true, blend: 0.9, jitter: 1.0, clampScale: 1.25 },
+      taa: { enabled: true, blend: 0.9, jitter: 0.75, clampScale: 1.25 },
       aberration: 0.005,
       distortion: 0.022,
       vignette: 0.3,
-      grain: 0.03,
+      grain: 0.012,
       sharpen: 0.55,
       flare: 0.23,
       lutMix: 1.0,
@@ -581,7 +581,6 @@ export class PostFX {
         uContactMaxPx: { value: 48 },
         uContactFar: { value: 30 },
         uShadowGuard: { value: 0.45 },
-        uDither: { value: 0 },
         uInvViewProj: { value: new THREE.Matrix4() },
         uPrevVP: { value: new THREE.Matrix4() },
         uCamPos: { value: new THREE.Vector3() },
@@ -1305,9 +1304,6 @@ export class PostFX {
       tanHalf * (cam.aspect ?? w / h),
       tanHalf,
     )
-    // Rotate the 8-tap spiral every frame so TAA integrates it into a smooth term.
-    this.resolveMat.uniforms.uDither.value = (this.frameIndex % 6) * 0.61803399
-
     // Both scene passes use the same transforms. Three otherwise walks the
     // full hierarchy again even for objects with frozen world matrices.
     let mirrorReady = false

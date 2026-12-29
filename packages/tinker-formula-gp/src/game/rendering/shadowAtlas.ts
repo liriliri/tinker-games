@@ -1,9 +1,10 @@
 import * as THREE from 'three'
-import type { Sample } from '../circuit/types'
+import type { VergeShadow } from './vergeShadow'
+import type { Environment } from './track/environment'
 
-// Reserve the lower-left quadrant for scenery outside the circuit corridor.
+// Reserve the lower-left corner for scenery outside the circuit corridor.
 // Each detail tile includes neighbours for the bilinear tent filter.
-export const BORDER = 3
+export const BORDER = 4
 export const GRID = 32
 
 export class ShadowAtlas {
@@ -12,7 +13,7 @@ export class ShadowAtlas {
   readonly largeRow = { value: 0 }
   readonly layout = new THREE.Vector4()
 
-  constructor(private readonly samples: readonly Sample[]) {}
+  constructor(private readonly environment: Environment) {}
 
   bake(
     renderer: THREE.WebGLRenderer,
@@ -20,77 +21,108 @@ export class ShadowAtlas {
     camera: THREE.OrthographicCamera,
     target: THREE.WebGLRenderTarget,
     projection: THREE.Matrix4,
+    verge: VergeShadow,
   ) {
     const { left, right, bottom, top } = camera
     const width = right - left
     const height = top - bottom
-    const cells = new Set<number>()
-    const priority = new Set<number>()
-    const lap = this.samples[this.samples.length - 1].s
-    const p = new THREE.Vector3()
-    let nx = GRID,
-      ny = GRID
-    let span = 64
-    do {
-      cells.clear()
-      priority.clear()
-      nx = Math.min(GRID, Math.ceil(width / span))
-      ny = Math.min(GRID, Math.ceil(height / span))
-      // Cover both barriers, pit buildings and the track between them.
-      for (const sample of this.samples) {
-        for (let offset = -40; offset <= 40; offset += 8) {
-          p.copy(sample.position)
+    const { circuit } = this.environment
+    const points: THREE.Vector3[] = []
+    const pitPoints: THREE.Vector3[] = []
+    // Project the actual corridor once, including wide run-offs and a margin
+    // behind each wall. The pit lane still needs room for the garages.
+    for (const [i, sample] of circuit.samples.entries()) {
+      const pit = Math.min(sample.s, circuit.length - sample.s) < 155
+      const list = pit ? pitPoints : points
+      for (const side of [-1, 1]) {
+        const wall = this.environment._outerBarrierWidth(i, side)
+        const extent = Math.max(pit ? 40 : 0, wall + 5)
+        // Sample the wall itself even if the margin crosses a page boundary.
+        const steps = Math.ceil(extent / 6)
+        for (let j = -1; j <= steps; j++) {
+          const offset = side * (j < 0 ? wall : (extent * j) / steps)
+          const p = sample.position
+            .clone()
             .addScaledVector(sample.right, offset)
-            .applyMatrix4(projection)
-          const x = Math.floor((p.x * 0.5 + 0.5) * nx)
-          const y = Math.floor((p.y * 0.5 + 0.5) * ny)
-          if (x < 0 || x >= nx || y < 0 || y >= ny) continue
-          const cell = y * GRID + x
-          cells.add(cell)
-          if (Math.min(sample.s, lap - sample.s) < 155) priority.add(cell)
+          p.y = this.environment._vergeY(i, side, offset)
+          list.push(
+            p.applyMatrix4(projection).multiplyScalar(0.5).addScalar(0.5),
+          )
         }
       }
-      span *= 1.25
-    } while (
-      cells.size - priority.size + 32 * Math.ceil(priority.size / 8) > 192 ||
-      priority.size > 32
-    )
+    }
 
-    // An even number of slots keeps the overview boundary pixel-aligned.
-    let slots = 4
-    const regular = cells.size - priority.size
-    // Reserve complete pairs of rows for 2x2 pages along the pit straight.
-    const rowsForPits = () => 2 * Math.ceil(priority.size / (slots / 2))
-    while (
-      rowsForPits() > slots / 2 ||
-      regular > slots * (slots * 0.75 - rowsForPits())
-    )
-      slots += 4
-    this.largeRow.value = slots - rowsForPits()
+    // Compare actual metres per texel. A finer grid can waste more space
+    // when it forces another row of pages, especially along diagonal straights.
+    let best = Infinity
+    let slots = 0,
+      nx = 0,
+      ny = 0,
+      overview = 0
+    let cells = new Set<number>(),
+      priority = new Set<number>()
+    for (let divisions = GRID; divisions >= 1; divisions--) {
+      const span = Math.max(width, height) / divisions
+      const cols = Math.min(GRID, Math.ceil(width / span))
+      const rows = Math.min(GRID, Math.ceil(height / span))
+      const pits = new Set<number>()
+      const regular = new Set<number>()
+      const mark = (positions: THREE.Vector3[], out: Set<number>) => {
+        for (const p of positions) {
+          if (p.x < 0 || p.x >= 1 || p.y < 0 || p.y >= 1) continue
+          const cell = Math.floor(p.y * rows) * GRID + Math.floor(p.x * cols)
+          if (!pits.has(cell)) out.add(cell)
+        }
+      }
+      mark(pitPoints, pits)
+      mark(points, regular)
+      // Page addresses have four bits per axis. Reserve pairs of rows for
+      // double-size pit tiles and a square overview for distant scenery.
+      for (let n = 4; n <= 16; n++) {
+        const small = Math.ceil(n / 3)
+        const firstPit = n - 2 * Math.ceil(pits.size / Math.floor(n / 2))
+        if (firstPit < small || regular.size > firstPit * n - small * small)
+          continue
+        const pitch =
+          Math.max(width / cols, height / rows) /
+          (Math.floor(target.width / n) - 2 * BORDER)
+        if (pitch < best) {
+          best = pitch
+          nx = cols
+          ny = rows
+          slots = n
+          overview = small
+          this.largeRow.value = firstPit
+          cells = regular
+          priority = pits
+        }
+        break
+      }
+    }
     const tile = Math.floor(target.width / slots)
-    const inner = tile - 2 * BORDER
     this.pages.fill(0)
-    this.layout.set(nx, ny, tile, (slots * tile) / 2)
+    this.layout.set(nx, ny, tile, overview * tile)
     const view = target.viewport
-    const half = this.layout.w
+    const overviewSize = this.layout.w
+    const pass = verge.createPass(renderer, tile)
+    verge.enabled.value = !!pass
     try {
-      view.set(0, 0, half, half)
+      view.set(0, 0, overviewSize, overviewSize)
       renderer.setRenderTarget(target)
       renderer.render(scene, camera)
       let slot = 0
       let large = 0
-      for (const cell of priority) cells.delete(cell)
       for (const cell of [...priority, ...cells]) {
         let col, row
         const big = priority.has(cell)
         if (big) {
-          col = (large * 2) % slots
-          row = slots - 2 - 2 * Math.floor(large++ / (slots / 2))
+          col = (large % Math.floor(slots / 2)) * 2
+          row = slots - 2 - 2 * Math.floor(large++ / Math.floor(slots / 2))
         } else {
           do {
             col = slot % slots
             row = Math.floor(slot++ / slots)
-          } while (col < slots / 2 && row < slots / 2)
+          } while (col < overview && row < overview)
         }
         const side = big ? tile * 2 : tile
         const x = cell % GRID
@@ -102,15 +134,19 @@ export class ShadowAtlas {
         camera.top = bottom + ((y + 1 + pad) * height) / ny
         camera.updateProjectionMatrix()
         view.set(col * tile, row * tile, side, side)
-        renderer.setRenderTarget(target)
-        renderer.render(scene, camera)
+        if (pass) pass.draw(scene, camera, target)
+        else {
+          renderer.setRenderTarget(target)
+          renderer.render(scene, camera)
+        }
         this.pages[cell >> 2] |= (row * 16 + col) << ((cell & 3) * 8)
       }
       console.info(
-        `[formula] ${cells.size} track and ${priority.size} pit shadow tiles, ${(width / nx / (tile * 2 - 2 * BORDER)).toFixed(3)} m/texel in pits`,
+        `[formula] ${cells.size} track and ${priority.size} pit shadow tiles, ${(Math.max(width / nx, height / ny) / (tile * 2 - 2 * BORDER)).toFixed(3)} m/texel in pits`,
       )
-      return Math.max(width / nx, height / ny) / inner
+      return best
     } finally {
+      pass?.dispose()
       Object.assign(camera, { left, right, bottom, top })
       camera.updateProjectionMatrix()
       view.set(0, 0, target.width, target.height)
