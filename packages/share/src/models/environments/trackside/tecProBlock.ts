@@ -20,9 +20,10 @@ function arc(
   radius: number,
   reverse: boolean,
   direction: number,
+  segments = 12,
 ) {
-  return Array.from({ length: 13 }, (_, i) => {
-    const t = (i / 12 - 0.5) * Math.PI * (reverse ? -1 : 1)
+  return Array.from({ length: segments + 1 }, (_, i) => {
+    const t = (i / segments - 0.5) * Math.PI * (reverse ? -1 : 1)
     return new THREE.Vector2(
       center + direction * radius * Math.cos(t),
       radius * Math.sin(t),
@@ -61,7 +62,20 @@ function cap(outline: Outline, y: number, hole?: Outline) {
   return new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2).translate(0, y, 0)
 }
 
-export function tecProBlockGeometry(): THREE.BufferGeometry {
+export function tecProBlockGeometry(compact = false): THREE.BufferGeometry {
+  if (compact) {
+    const outline = [
+      ...arc(NOSE_CENTER, HALF_WIDTH, false, -1, 4),
+      ...arc(TAIL, HALF_WIDTH, true, -1, 4),
+    ]
+    const rings = [0, HEIGHT].map((height) =>
+      outline.map(({ x, y }) => new THREE.Vector3(x, height, y)),
+    )
+    return new Kit(0.5)
+      .add(ringsGeometry(rings), { mask: 1, dispose: true })
+      .add(cap(outline, HEIGHT), { mask: 1, dispose: true })
+      .build()
+  }
   const outline = [
     ...arc(NOSE_CENTER, HALF_WIDTH, false, -1),
     new THREE.Vector2(0.48, HALF_WIDTH),
@@ -162,7 +176,7 @@ export function tecProMaterial(): THREE.MeshStandardMaterial {
 export const tecProBlock = defineProp(models.tecProBlock, {
   geometryKey: 'env/tecpro',
   materialKey: 'env/tecproMat',
-  build: tecProBlockGeometry,
+  build: () => tecProBlockGeometry(),
   surface: tecProMaterial,
   tint: { attribute: 'aTec', colour: 0xb8b9b8 },
 })

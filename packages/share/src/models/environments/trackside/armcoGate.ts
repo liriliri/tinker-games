@@ -7,7 +7,16 @@ import { armcoPostMaterial } from './armcoPost'
 
 export const ARMCO_GATE_HEIGHT = 1.62
 
-function armcoGateGeometry(): THREE.BufferGeometry {
+export function armcoGateGeometry(compact = false): THREE.BufferGeometry {
+  if (compact) {
+    return new Kit(0.8)
+      .box(0.19, ARMCO_GATE_HEIGHT, 0.11, {
+        y: ARMCO_GATE_HEIGHT / 2,
+        colour: 0x767c82,
+      })
+      .box(0.205, 0.17, 0.145, { y: 1.34, colour: 0xd8b02a })
+      .build()
+  }
   return (
     new Kit(0.8)
       .box(0.19, ARMCO_GATE_HEIGHT, 0.11, {
@@ -26,7 +35,7 @@ function armcoGateGeometry(): THREE.BufferGeometry {
 export const armcoGateSpec = {
   geometryKey: 'env/railgate',
   materialKey: 'env/railpost',
-  build: armcoGateGeometry,
+  build: () => armcoGateGeometry(),
   surface: armcoPostMaterial,
 } satisfies PropSpec
 

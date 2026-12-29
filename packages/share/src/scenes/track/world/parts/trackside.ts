@@ -676,10 +676,12 @@ export const tracksidePart = {
    */
 
   _railPosts(this: Environment, list: RailPostPlacement[]): THREE.Group {
+    const detail = this.circuit.compactMesh ? 'compact' : 'full'
     const { geometry: geo, material: mat } = tracksidePostParts({
       type: 'armco',
+      detail,
     })
-    const { geometry: gateGeo } = tracksidePostParts({ type: 'armco-gate' })
+    const { geometry: gateGeo } = tracksidePostParts({ type: 'armco-gate', detail })
     const group = new THREE.Group()
     group.name = 'BarrierPosts'
     const line = list.filter((o) => !o.gate)
@@ -738,7 +740,9 @@ export const tracksidePart = {
     return inst
   },
   _tecpro(this: Environment, list: TecproPlacement[]): THREE.InstancedMesh {
-    const geo = assets.geometry('env/tecpro', tecProBlockGeometry)
+    const geo = this.circuit.compactMesh
+      ? tecProBlockGeometry(true)
+      : assets.geometry('env/tecpro', tecProBlockGeometry)
     const mat = assets.material('env/tecproMat', tecProMaterial)
     const inst = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length))
     const tecCol = new Float32Array(Math.max(1, list.length) * 3)

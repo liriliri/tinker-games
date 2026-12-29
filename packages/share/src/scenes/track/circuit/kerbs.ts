@@ -206,6 +206,12 @@ export const circuitKerbsPart = {
         const settle = 1 + (rng() - 0.5) * 0.035
         // Weathering: bleach each unit differently or the red/white alternation reads as printed.
         const bleach = 0.86 + rng() * 0.2
+        if (this.compactMesh) {
+          // One strip per painted block keeps its hard colour boundary.
+          const row = { d: d0, drop: 0, m: settle, col, shade: bleach, dirt: 0.06 }
+          rows.push(row, { ...row, d: d0 + PITCH })
+          continue
+        }
         for (let j = 0; j < RIBS_PER_UNIT; j++) {
           // Crest, then trough at 28 % of the pitch on the steep flank; the other
           // 72 % is shallow run-out. Grooves collect grit, so they are darker even in flat light.
@@ -251,16 +257,21 @@ export const circuitKerbsPart = {
           dirt: 0.55,
         })
       }
-      rows.push({
-        d: total,
-        drop: 0,
-        m: 1,
-        col: (units & 1) === 0 ? RED : WHITE,
-        shade: 1,
-        dirt: 0.06,
-      })
+      if (!this.compactMesh) {
+        rows.push({
+          d: total,
+          drop: 0,
+          m: 1,
+          col: (units & 1) === 0 ? RED : WHITE,
+          shade: 1,
+          dirt: 0.06,
+        })
+      }
 
-      const pc = 7
+      const columns = this.compactMesh
+        ? [0, 2, 4, 6]
+        : [0, 1, 2, 3, 4, 5, 6]
+      const pc = columns.length
       const emitRow = (row: KerbRow): void => {
         const sm = this.sampleAt(this.wrapS(sA + row.d), scratch)
         const taper =
@@ -278,7 +289,7 @@ export const circuitKerbsPart = {
           0.4 + 0.6 * (0.5 - 0.5 * Math.cos(row.d * 0.9 + rubPhase))
         const rubber =
           smoothstep(3.0, 0.3, Math.abs(side * sm.width - sm.racing)) * patchy
-        for (let c = 0; c < pc; c++) {
+        for (const c of columns) {
           const p = profile[c]
           const lat = side * (sm.width + p.lat)
           const al = Math.abs(lat)
@@ -307,6 +318,15 @@ export const circuitKerbsPart = {
             )
           }
         }
+      }
+      if (this.compactMesh) {
+        for (let r = 0; r < rows.length; r += 2) {
+          emitRow(rows[r])
+          emitRow(rows[r + 1])
+          appendGridIndices(painted.idx, 2, pc, painted.base, side < 0)
+          painted.base += 2 * pc
+        }
+        return
       }
       for (let r = 0; r < rows.length - 1; r++) {
         emitRow(rows[r])

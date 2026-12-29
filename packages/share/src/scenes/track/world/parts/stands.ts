@@ -658,6 +658,7 @@ export const standsPart = {
     style = CREW_STYLES[this._people.length % CREW_STYLES.length],
     dryOnly = false,
   ): void {
+    if (this.circuit.compactMesh) return
     this._people.push({
       style,
       p: p.clone(),

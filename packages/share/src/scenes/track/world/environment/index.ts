@@ -97,6 +97,7 @@ export class Environment {
   }
 
   async build(step: (message: string) => Promise<void>): Promise<THREE.Group> {
+    const showTracksideDetails = !this.circuit.compactMesh
     await step('loadingTerrain')
     this._computeBounds()
     this._computeCorridor()
@@ -116,25 +117,27 @@ export class Environment {
     this.group.add(this._buildTrackside())
     this.group.add(this._buildTyreWalls())
     this.group.add(this._buildGrandstands())
-    this.group.add(this._buildCrowd())
+    if (showTracksideDetails) this.group.add(this._buildCrowd())
     await step('loadingPitLane')
     this.group.add(this._buildPitLane())
     this.group.add(this._buildGantries())
     this.group.add(this._buildSignage())
-    this.group.add(this._buildMarshalPosts())
+    if (showTracksideDetails) this.group.add(this._buildMarshalPosts())
     this.group.add(this._buildTowers())
     addAccessRoads(this, serviceRoad.material)
-    this.group.add(this._buildTracksideFurniture())
+    if (showTracksideDetails) this.group.add(this._buildTracksideFurniture())
     await step('loadingScenery')
     if (this.landscape.vegetationDensity > 0) {
       const treeTextures = [loadBroadleafTextures('oak', 'ash')]
       if (this.landscape.trees === 'pine') treeTextures.push(loadPineTextures())
       await Promise.all(treeTextures)
     }
-    this.group.add(this._buildDistantBuildings(terrain))
+    if (showTracksideDetails) this.group.add(this._buildDistantBuildings(terrain))
     this.group.add(this._buildTrees())
-    this.group.add(this._buildFarLandscape())
-    this.group.add(this._buildPeople())
+    if (showTracksideDetails) {
+      this.group.add(this._buildFarLandscape())
+      this.group.add(this._buildPeople())
+    }
     return this.group
   }
 

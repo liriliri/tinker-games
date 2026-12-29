@@ -169,7 +169,7 @@ export const pitlanePart = {
       uv: number[] = [],
       col: number[] = [],
       idx: number[] = []
-    const columns = 7
+    const columns = c.compactMesh ? 3 : 7
     for (const { sm, d, width } of rows) {
       for (let k = 0; k < columns; k++) {
         const offset = lerp(width, shoulder - 0.08, k / (columns - 1))

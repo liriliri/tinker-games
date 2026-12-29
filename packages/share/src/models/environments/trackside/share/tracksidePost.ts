@@ -1,15 +1,18 @@
 import { assets } from '../../../../lib/models/assets'
-import { armcoGateSpec } from '../armcoGate'
-import { armcoPostSpec } from '../armcoPost'
+import { armcoGateGeometry, armcoGateSpec } from '../armcoGate'
+import { armcoPostGeometry, armcoPostSpec } from '../armcoPost'
 import {
   debrisFencePostGeometry,
   debrisFencePostSpec,
 } from '../debrisFencePost'
 
 const variants = {
-  armco: { spec: armcoPostSpec },
-  'armco-gate': { spec: armcoGateSpec },
-  'debris-fence': { spec: debrisFencePostSpec },
+  armco: { spec: armcoPostSpec, compact: () => armcoPostGeometry(true) },
+  'armco-gate': { spec: armcoGateSpec, compact: () => armcoGateGeometry(true) },
+  'debris-fence': {
+    spec: debrisFencePostSpec,
+    compact: () => debrisFencePostGeometry(true),
+  },
 } as const
 
 type TracksidePostType = keyof typeof variants
@@ -30,10 +33,10 @@ export function tracksidePostParts({
     throw new RangeError('Invalid trackside post height')
   }
   const variant = variants[type]
-  const compact = type === 'debris-fence' && detail === 'compact'
+  const compact = detail === 'compact'
   const geometry = assets.geometry(
-    compact ? 'env/fencepost/compact' : variant.spec.geometryKey,
-    () => (compact ? debrisFencePostGeometry(true) : variant.spec.build()),
+    variant.spec.geometryKey + (compact ? '/compact' : ''),
+    compact ? variant.compact : variant.spec.build,
   )
   const material = assets.material(
     variant.spec.materialKey,

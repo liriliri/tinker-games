@@ -73,6 +73,7 @@ interface EnvironmentDrsZone {
 
 export interface EnvironmentCircuit {
   id: string
+  readonly compactMesh?: boolean
   track?: Pick<TrackDefinition, 'street' | 'category' | 'environment'>
   samples: EnvironmentCircuitSample[]
   step: number

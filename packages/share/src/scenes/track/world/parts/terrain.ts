@@ -67,7 +67,7 @@ function cornerRows(env: Environment, side: number): number[] {
     const arc = c.step * (outside ? 1 + k * outerLat : 1)
     const turn = Math.acos(clamp(a.right.dot(b.right), -1, 1))
     const segs =
-      turn < 0.02 && (!outside || arc <= 2.4)
+      c.compactMesh || (turn < 0.02 && (!outside || arc <= 2.4))
         ? 1
         : clamp(Math.ceil(Math.max(arc / 1.4, turn / 0.03)), 1, 6)
     for (let s = 0; s < segs; s++) rows.push(i + s / segs)
@@ -83,6 +83,7 @@ const _surfaceHits: THREE.Intersection[] = []
 
 // Reduce the yellow-green cast of the photo, including the runoff fringe.
 const TURF_ALBEDO_TRIM = 0x8587a2
+const PREVIEW_BERM = { innerToe: 8, crest: 18, outerToe: 36, height: 7 }
 
 export const FIELD_PITCH = 158
 // Linear multipliers compensate for the green turf map beneath the vertex tint.
@@ -800,9 +801,19 @@ export const terrainPart = {
     )
   },
   _axis(this: Environment, minV: number, maxV: number): number[] {
-    const CORE = this.circuit.track?.street ? 6 : 9
+    const roadGridStep = this.circuit.track?.street ? 6 : 9
+    const CORE = this.circuit.compactMesh ? roadGridStep * 1.5 : roadGridStep
     const arr: number[] = []
     for (let v = minV; v <= maxV + CORE; v += CORE) arr.push(v)
+    if (this.circuit.compactMesh) {
+      const core = arr.filter((v) => v < maxV)
+      // Three rows beyond the core form the toes and crest of the preview berm.
+      const { innerToe, crest, outerToe } = PREVIEW_BERM
+      const berm = [innerToe, crest, outerToe]
+      const left = berm.map((offset) => minV - offset).reverse()
+      const right = berm.map((offset) => maxV + offset)
+      return [...left, ...core, maxV, ...right]
+    }
     const lo = arr[0],
       hi = arr[arr.length - 1]
     const left = []
@@ -900,6 +911,12 @@ export const terrainPart = {
         const f = this._sampleField(x, z)
         let y = this._analyticHeight(f, x, z)
         if (f.d < 60) y = capToLowerTrack(x, z, y)
+        if (c.compactMesh) {
+          const edge = Math.max(b.minX - x, x - b.maxX, b.minZ - z, z - b.maxZ)
+          const { innerToe, crest, outerToe, height } = PREVIEW_BERM
+          y += height * smoothstep(innerToe, crest, edge) *
+            (1 - smoothstep(crest, outerToe, edge))
+        }
         const k = j * nx + i
         smoothMask[k] = 1 - smoothstep(150, 260, f.d)
         if (f.d < 100) {
@@ -1098,7 +1115,7 @@ export const terrainPart = {
     const c = this.circuit
     const n = c.samples.length
     const hw = c.halfWidth
-    const COLS = 9
+    const COLS = c.compactMesh ? 5 : 9
     const pos = [],
       uv = [],
       col = [],
@@ -1381,7 +1398,7 @@ vec3 runoffFringeColor = vec3(0.0);
     const c = this.circuit
     const n = c.samples.length
     const hw = c.halfWidth
-    const COLS = 6
+    const COLS = c.compactMesh ? 4 : 6
     const pos: number[] = []
     const uv: number[] = []
     const col: number[] = []
@@ -1627,7 +1644,7 @@ vec3 runoffFringeColor = vec3(0.0);
   _buildServiceRoad(this: Environment): THREE.Mesh {
     const c = this.circuit
     const n = c.samples.length
-    const COLS = 3
+    const COLS = c.compactMesh ? 2 : 3
     const INNER = 3.2,
       OUTER = 7.9
     const pos = [],

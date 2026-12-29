@@ -206,7 +206,11 @@ export const sceneryPart = {
         }
       }
     }
-    addTrees(group, trees, low)
+    const previewRng = this.rngFor('preview-vegetation')
+    const visibleTrees = c.compactMesh
+      ? trees.filter(() => previewRng() < 0.5)
+      : trees
+    addTrees(group, visibleTrees, low)
     const bushGeo = assets.geometry('env/bush', () => bushGeometry(true))
     const bushMat = treeFoliage('oak')
     const n = c.samples.length
@@ -239,18 +243,21 @@ export const sceneryPart = {
         bushes.push(_m.clone())
       }
     }
-    if (bushes.length) {
-      const bush = instancedMesh(bushGeo, bushMat, bushes, {
+    const visibleBushes = c.compactMesh
+      ? bushes.filter(() => previewRng() < 0.5)
+      : bushes
+    if (visibleBushes.length) {
+      const bush = instancedMesh(bushGeo, bushMat, visibleBushes, {
         name: 'Bushes',
         castShadow: true,
       })
       group.add(bush)
     }
-    if (this.terrain && (trees.length || bushes.length))
+    if (this.terrain && (visibleTrees.length || visibleBushes.length))
       shadeWoodlandFloor(
         this.terrain,
-        trees.map(({ matrix }) => matrix),
-        bushes,
+        visibleTrees.map(({ matrix }) => matrix),
+        visibleBushes,
         season === 'autumn',
       )
     return group

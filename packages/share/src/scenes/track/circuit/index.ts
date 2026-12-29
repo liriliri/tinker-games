@@ -22,6 +22,7 @@ import { circuitQueryPart } from './query'
 export class Circuit extends TrackLayout {
   id: string
   nameKey: string
+  readonly compactMesh: boolean
   group = new THREE.Group()
   drsZones: DrsZone[] = []
   brakeProfile?: Float32Array
@@ -33,6 +34,7 @@ export class Circuit extends TrackLayout {
     super(opts.track ?? getTrackDefinition(opts.trackId), opts.width)
     this.id = this.track.id
     this.nameKey = this.track.nameKey
+    this.compactMesh = opts.compactMesh ?? false
     this.group.name = 'Circuit'
   }
 

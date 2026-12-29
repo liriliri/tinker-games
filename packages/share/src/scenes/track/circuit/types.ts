@@ -29,6 +29,7 @@ export interface CircuitOptions {
   width?: number
   track?: TrackDefinition
   trackId?: string
+  compactMesh?: boolean
 }
 
 export interface RibbonBuffer {

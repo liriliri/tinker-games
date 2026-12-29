@@ -53,14 +53,71 @@ function asphaltNoiseLattice(): THREE.DataTexture {
   return texture
 }
 
+// Share one longitudinal subdivision across the crown and both road edges.
+function previewRoadRows(circuit: Circuit): number[] {
+  const { samples, step, halfWidth } = circuit
+  const count = samples.length
+  const pavedEdge = halfWidth + VERGE + 0.5
+  const maxSpan = Math.max(1, Math.floor(32 / step))
+  const rows = [0]
+
+  function appendSpan(start: number, end: number): void {
+    const a = samples[start]
+    const b = samples[end % count]
+    let split = -1
+    let worstError = 1
+    for (let i = start + 1; i < end; i++) {
+      const sample = samples[i]
+      const t = (i - start) / (end - start)
+      const centerError = Math.hypot(
+        sample.position.x - lerp(a.position.x, b.position.x, t),
+        sample.position.z - lerp(a.position.z, b.position.z, t),
+      )
+      const edgeError = pavedEdge * Math.hypot(
+        sample.right.x - lerp(a.right.x, b.right.x, t),
+        sample.right.z - lerp(a.right.z, b.right.z, t),
+      )
+      const heightError =
+        Math.abs(sample.position.y - lerp(a.position.y, b.position.y, t)) +
+        pavedEdge * 0.5 * Math.abs(sample.banking - lerp(a.banking, b.banking, t))
+      const widthError = Math.abs(sample.width - lerp(a.width, b.width, t))
+      const error = Math.max(
+        (centerError + edgeError) / 0.08,
+        heightError / 0.018,
+        widthError / 0.12,
+      )
+      if (error > worstError) {
+        worstError = error
+        split = i
+      }
+    }
+    if (split < 0) {
+      rows.push(end)
+      return
+    }
+    appendSpan(start, split)
+    appendSpan(split, end)
+  }
+
+  for (let start = 0; start < count; start += maxSpan)
+    appendSpan(start, Math.min(start + maxSpan, count))
+  return rows
+}
+
 export const circuitSurfacePart = {
   _trackMaterial(this: Circuit): THREE.MeshStandardMaterial {
-    return assets.material('track/asphalt', () => {
+    const suffix = this.compactMesh ? '/preview' : ''
+    return assets.material('track/asphalt' + suffix, () => {
       // 2048, not 1024: `coarse: 2.1` puts 300 chippings across the 4 m tile
       // (13 mm SMA), so at 1024 each chip is 3.3 texels — below Worley
       // resolution and mips to flat grey — while 2048 gives 6.6 texels.
-      const maps = tiledMaps('track/asphaltMaps', () =>
-        asphalt.create(trackAsphalt.race),
+      const race = trackAsphalt.race
+      const maps = tiledMaps('track/asphaltMaps' + suffix, () =>
+        asphalt.create(
+          this.compactMesh
+            ? { ...race, size: 512, coarse: 0.55, key: race.key + suffix }
+            : race,
+        ),
       )
       const runoff = tiledMaps('env/runoffMaps', () =>
         asphalt.create(trackAsphalt.runoff),
@@ -140,11 +197,11 @@ export const circuitSurfacePart = {
     this._repaveA = L * 0.4
     this._repaveB = L * 0.55
 
-    // 33 columns across the paved envelope, a verge column each side, then an
-    // overhang column 0.5 m further out and 4.5 cm down. The run-off apron
+    // An odd number of columns preserves the road crown. Keep the verge and
+    // overhang columns at both detail levels. The run-off apron
     // picks up at exactly hw + VERGE, so tucking our asphalt under it turns
     // sub-pixel seams that would show green into asphalt-on-asphalt.
-    const INNER = 33
+    const INNER = this.compactMesh ? 3 : 33
     const cols = new Float32Array(INNER + 4)
     cols[0] = -(hw + VERGE + 0.5)
     cols[1] = -(hw + VERGE)
@@ -153,7 +210,8 @@ export const circuitSurfacePart = {
     cols[INNER + 2] = hw + VERGE
     cols[INNER + 3] = hw + VERGE + 0.5
     const cc = cols.length
-    const rows = n + 1
+    const rowIndices = this.compactMesh ? previewRoadRows(this) : undefined
+    const rows = rowIndices?.length ?? n + 1
 
     const pos = new Float32Array(rows * cc * 3)
     const uv = new Float32Array(rows * cc * 2)
@@ -166,7 +224,8 @@ export const circuitSurfacePart = {
       ci = 0,
       wi = 0
     const tmp = new THREE.Vector3()
-    for (let r = 0; r < rows; r++) {
+    for (let row = 0; row < rows; row++) {
+      const r = rowIndices?.[row] ?? row
       const sm = this.samples[r % n]
       const s = r * this.step
       const w = sm.width
