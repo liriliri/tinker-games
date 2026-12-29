@@ -32,6 +32,7 @@ import {
   pitWidth,
   pitTaper,
 } from './pitlane'
+import { SURROUND_STEPS } from './terrainTopology'
 import { FAR_TERRAIN_REACH, _siteProbe } from './terrainShared'
 import { sampleTerrainHeight } from './terrainMesh'
 
@@ -641,8 +642,10 @@ export const terrainFieldPart = {
   ): number[] {
     const roadGridStep = this.circuit.track?.street ? 6 : 9
     const margin = 260
-    // The flat surround only needs its outer endpoints.
-    const axis = [minV - FAR_TERRAIN_REACH]
+    // Sample the distant hills more sparsely than the track.
+    const axis: number[] = []
+    const step = FAR_TERRAIN_REACH / SURROUND_STEPS
+    for (let i = SURROUND_STEPS; i > 0; i--) axis.push(minV - i * step)
     let i = 0
     for (let v = minV; v < maxV; v += roadGridStep) {
       if (i % 2 === 0 || (v >= trackMin - margin && v <= trackMax + margin)) {
@@ -650,7 +653,7 @@ export const terrainFieldPart = {
       }
       i++
     }
-    axis.push(maxV, maxV + FAR_TERRAIN_REACH)
+    for (let i = 0; i <= SURROUND_STEPS; i++) axis.push(maxV + i * step)
     return axis
   },
 }

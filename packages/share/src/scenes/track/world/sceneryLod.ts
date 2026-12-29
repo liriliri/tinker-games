@@ -64,7 +64,7 @@ const rules: Record<string, SceneryRule> = {
     low: () => recoveryCraneGeometry({ detail: 'low' }),
   },
   Towers: { cell: 420, shadow: 230 },
-  Hedgerows: { cell: 192, shadow: 0, range: 780 },
+  FarShrubs: { cell: 192, shadow: 0, range: 780 },
   'Furniture-marquee': {
     cell: 96,
     shadow: 140,

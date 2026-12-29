@@ -50,6 +50,7 @@ export async function createTrackPreview(track: TrackDefinition) {
     // Keep placement and foundations shared with the race map.
     environment.group.traverse((object) => {
       if (
+        object.name === 'FarShrubs' ||
         object.name === 'MarshalPosts' ||
         object.name === 'TracksideFurniture' ||
         object.name === 'Towers-camera' ||

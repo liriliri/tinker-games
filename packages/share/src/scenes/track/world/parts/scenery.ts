@@ -4,7 +4,6 @@ import {
   facadeTexture,
 } from 'tinker-share/models/environments/city'
 import { bushGeometry } from 'tinker-share/models/environments/vegetation/bush'
-import { hedgeGeometry } from 'tinker-share/models/environments/vegetation/hedge'
 /** Vegetation, spectator estate, far landscape and distant buildings. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
@@ -31,7 +30,6 @@ import { woodlandCanopy } from '../environment/woodland'
 import { DiscGrid } from '../environment/forestField'
 import type { Environment } from '../environment'
 import {
-  FIELD_PITCH,
   sampleTerrainHeight,
   shadeWoodlandFloor,
   terrainCell,
@@ -270,66 +268,59 @@ export const sceneryPart = {
     const rng = this.rngFor('farland')
     const previewRng = this.rngFor('preview-woodland')
 
-    // --- hedgerow field boundaries on the parcel grid ---
-    const hedgeGeo = assets.geometry('env/hedgeSeg', () => hedgeGeometry('low'))
-    const hedgeMat = treeFoliage('oak')
-    const P = FIELD_PITCH
-    const b = this.bounds
-    const x0 = Math.floor((b.minX - 700) / P),
-      x1 = Math.ceil((b.maxX + 700) / P)
-    const z0 = Math.floor((b.minZ - 700) / P),
-      z1 = Math.ceil((b.maxZ + 700) / P)
-    const hedges: THREE.Matrix4[] = []
-    const layHedge = (ax: number, az: number, bx: number, bz: number): void => {
-      const len = Math.hypot(bx - ax, bz - az)
-      const dir = Math.atan2(bx - ax, bz - az)
-      const steps = Math.floor(len / 4.6)
-      let gap = 0
-      for (let k = 0; k < steps; k++) {
-        const t = k / steps
-        if (gap > 0) {
-          gap--
+    // Scatter loose patches along woodland edges, with no shared row direction.
+    const scrub = this.rngFor('far-scrub')
+    const shrubs: THREE.Matrix4[] = []
+    const { minX, maxX, minZ, maxZ } = this.bounds
+    const area = (maxX - minX + 1400) * (maxZ - minZ + 1400)
+    const patches = Math.round((area * vegetationDensity) / 18000)
+    for (let i = 0; i < patches; i++) {
+      const cx = lerp(minX - 700, maxX + 700, scrub())
+      const cz = lerp(minZ - 700, maxZ + 700, scrub())
+      if (
+        Math.hypot(cx - this.centre.x, cz - this.centre.z) >
+        this.radius + 550
+      )
+        continue
+      const density = this.densityFields.forestDensity(cx, cz)
+      if (scrub() > 0.35 + 0.6 * density) continue
+      const angle = scrub() * Math.PI * 2
+      const dx = Math.cos(angle),
+        dz = Math.sin(angle)
+      const length = lerp(7, 26, scrub())
+      const width = length * lerp(0.25, 0.8, scrub())
+      const count = Math.round(length * lerp(0.5, 1.1, scrub()))
+      for (let j = 0; j < count; j++) {
+        const theta = scrub() * Math.PI * 2
+        const radius = Math.sqrt(scrub())
+        const along = length * radius * Math.cos(theta)
+        const across = width * radius * Math.sin(theta)
+        const x = cx + dx * along - dz * across
+        const z = cz + dz * along + dx * across
+        if (this._sampleField(x, z).d < 78 || this._inStructure(x, z, 3))
           continue
-        }
-        if (rng() < 0.14) {
-          gap = 4 + Math.floor(rng() * 8)
-          continue
-        }
-        const x = lerp(ax, bx, t) + (rng() - 0.5) * 4.5
-        const z = lerp(az, bz, t) + (rng() - 0.5) * 4.5
-        const f = this._sampleField(x, z)
-        if (f.d < 78) continue // keep clear of the circuit
-        if (this._inStructure(x, z)) continue
-        const dc = Math.hypot(x - this.centre.x, z - this.centre.z)
-        // Keep field hedgerows in the flatter valley near the circuit instead of marching across distant mountains.
-        if (dc > this.radius + 550) continue
         const y = this.terrainHeightAt(x, z)
         const hx = this.terrainHeightAt(x + 8, z)
         const hz = this.terrainHeightAt(x, z + 8)
         if (Math.hypot(hx - y, hz - y) / 8 > 0.16) continue
-        _v.set(x, y - 0.35, z)
-        _q.setFromAxisAngle(UP, dir + (rng() - 0.5) * 0.22)
-        const s = 0.85 + rng() * 0.45
-        _m.compose(_v, _q, _v2.set(s, s * (0.75 + rng() * 0.5), s))
-        hedges.push(_m.clone())
+        const s = lerp(0.85, 1.55, scrub()) * (1 - 0.3 * radius)
+        _q.setFromAxisAngle(UP, angle + scrub() * Math.PI)
+        _m.compose(
+          _v.set(x, y - 0.25, z),
+          _q,
+          _v2.set(s, s * lerp(0.72, 1.25, scrub()), s),
+        )
+        shrubs.push(_m.clone())
       }
     }
-    for (let gx = x0; gx <= x1; gx++) {
-      const jx = gx * P + (rng() - 0.5) * 24
-      if (rng() < 1 - 0.5 * vegetationDensity) continue
-      layHedge(jx, z0 * P, jx, z1 * P)
-    }
-    for (let gz = z0; gz <= z1; gz++) {
-      const jz = gz * P + (rng() - 0.5) * 24
-      if (rng() < 1 - 0.5 * vegetationDensity) continue
-      layHedge(x0 * P, jz, x1 * P, jz)
-    }
-    if (hedges.length) {
-      const inst = instancedMesh(hedgeGeo, hedgeMat, hedges, {
-        name: 'Hedgerows',
-        castShadow: true,
-      })
-      group.add(inst)
+    if (shrubs.length) {
+      const geometry = assets.geometry('env/bush', () => bushGeometry('low'))
+      group.add(
+        instancedMesh(geometry, treeFoliage('oak'), shrubs, {
+          name: 'FarShrubs',
+          castShadow: true,
+        }),
+      )
     }
 
     // Small overlapping groves follow the ground even when viewed across a valley.
@@ -614,7 +605,8 @@ export const sceneryPart = {
       }
     }
     positions.needsUpdate = true
-    mesh.geometry.computeVertexNormals()
+    terrain.finishGrading?.(reserved)
+    delete terrain.finishGrading
     mesh.geometry.computeBoundingBox()
     mesh.geometry.computeBoundingSphere()
     return group

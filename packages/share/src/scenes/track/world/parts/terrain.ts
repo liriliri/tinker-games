@@ -4,7 +4,6 @@ import { terrainMeshPart } from './terrainMesh'
 import { runOffPart } from './runOff'
 import { vergePart } from './verge'
 
-export { FIELD_PITCH } from './terrainShared'
 export {
   type TerrainGrid,
   terrainCell,

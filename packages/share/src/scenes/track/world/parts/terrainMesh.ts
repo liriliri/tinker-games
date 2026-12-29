@@ -2,23 +2,30 @@
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { seamlessFbm } from 'tinker-share/lib/textures/noise'
+import {
+  SURROUND_STEPS,
+  RIDGE_CREST,
+  RIDGE_FOOT,
+  terrainTopology,
+  type GridRegion,
+} from './terrainTopology'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { turfGrade } from 'tinker-share/shaders/surfaces/turfGrade'
 import { CARVE_DEPTH } from '../environment/common'
-import { geometryWithIndex, ribbonGeometry, stripGeometry } from '../geometry'
+
 import type { Environment } from '../environment'
 import {
   TURF_ALBEDO_TRIM,
   FAR_TERRAIN_REACH,
   _siteProbe,
   matteTurf,
-  blendSurroundTurf,
   turfMaps,
 } from './terrainShared'
 
 export interface TerrainGrid {
   mesh: THREE.Mesh
   surround: THREE.Mesh
+  finishGrading?: (reserved: Uint8Array) => void
   x: number[]
   z: number[]
 }
@@ -104,219 +111,6 @@ export function sampleTerrainHeight(
 const FLAT_BORDER = 160
 const TERRAIN_TRANSITION_END = 240
 
-interface GridRegion {
-  left: number
-  right: number
-  top: number
-  bottom: number
-}
-
-function appendGridRegion(
-  indices: number[],
-  nx: number,
-  region: GridRegion,
-): void {
-  for (let j = region.top; j < region.bottom; j++) {
-    for (let i = region.left; i < region.right; i++) {
-      const k = j * nx + i
-      indices.push(k, k + nx, k + 1, k + 1, k + nx, k + nx + 1)
-    }
-  }
-}
-
-function appendFlatBorder(
-  indices: number[],
-  nx: number,
-  nz: number,
-  { left, right, top, bottom }: GridRegion,
-): void {
-  const upperLeft = top * nx + left
-  const upperRight = top * nx + right
-  const lowerLeft = bottom * nx + left
-  const lowerRight = bottom * nx + right
-  const outerBottom = (nz - 1) * nx
-  // Pair each inner edge with the matching span on the outside.
-  // Adjacent strips share the diagonal at each corner.
-  const strips = [
-    {
-      outerCorner: 0,
-      nextCorner: nx - 1,
-      outer: left,
-      inner: upperLeft,
-      step: 1,
-      count: right - left,
-    },
-    {
-      outerCorner: nx - 1,
-      nextCorner: outerBottom + nx - 1,
-      outer: top * nx + nx - 1,
-      inner: upperRight,
-      step: nx,
-      count: bottom - top,
-    },
-    {
-      outerCorner: outerBottom + nx - 1,
-      nextCorner: outerBottom,
-      outer: outerBottom + right,
-      inner: lowerRight,
-      step: -1,
-      count: right - left,
-    },
-    {
-      outerCorner: outerBottom,
-      nextCorner: 0,
-      outer: bottom * nx,
-      inner: lowerLeft,
-      step: -nx,
-      count: bottom - top,
-    },
-  ]
-  for (const { outerCorner, nextCorner, outer, inner, step, count } of strips) {
-    indices.push(outerCorner, inner, outer)
-    for (let i = 0; i < count; i++) {
-      const a = outer + i * step
-      const b = inner + i * step
-      indices.push(a, b, a + step, a + step, b, b + step)
-    }
-    indices.push(outer + count * step, inner + count * step, nextCorner)
-  }
-}
-
-function buildSurroundHills(
-  bounds: Environment['bounds'],
-  level: number,
-  material: THREE.Material,
-): THREE.Mesh {
-  const { minX, maxX, minZ, maxZ } = bounds
-  const corners = [
-    [minX, minZ],
-    [maxX, minZ],
-    [maxX, maxZ],
-    [minX, maxZ],
-  ]
-  const guide: { x: number; z: number; angle: number }[] = []
-  for (let side = 0; side < corners.length; side++) {
-    const [x, z] = corners[side]
-    const [nextX, nextZ] = corners[(side + 1) % 4]
-    const startAngle = Math.PI + (side * Math.PI) / 2
-    const cornerSteps = 4
-    for (let i = 0; i < cornerSteps; i++) {
-      guide.push({
-        x,
-        z,
-        angle: startAngle + ((i / cornerSteps) * Math.PI) / 2,
-      })
-    }
-    const sideSteps = Math.ceil(Math.hypot(nextX - x, nextZ - z) / 220)
-    const angle = startAngle + Math.PI / 2
-    for (let i = 0; i < sideSteps; i++) {
-      const t = i / sideSteps
-      guide.push({ x: lerp(x, nextX, t), z: lerp(z, nextZ, t), angle })
-    }
-  }
-  const contours = [
-    [0.32, 0],
-    [0.49, 0.5],
-    [0.65, 1],
-    [0.91, 0],
-  ]
-  const positions: number[] = []
-  const uv: number[] = []
-  const indices: number[] = []
-  const perimeter = guide.length
-  for (const [reach, grade] of contours) {
-    for (let column = 0; column < perimeter; column++) {
-      const { x, z, angle } = guide[column]
-      const phase = (column / perimeter) * Math.PI * 2
-      const rise = 20 + 6 * Math.sin(3 * phase + 0.8) + 4 * Math.sin(7 * phase)
-      const offset =
-        FAR_TERRAIN_REACH * reach + 26 * Math.sin(5 * phase + reach)
-      const px = x + Math.cos(angle) * offset
-      const pz = z + Math.sin(angle) * offset
-      positions.push(px, level - 0.15 + grade * rise, pz)
-      uv.push(px / 3, pz / 3)
-    }
-  }
-  for (let row = 0; row < contours.length - 1; row++) {
-    for (let i = 0; i < perimeter; i++) {
-      const a = row * perimeter + i
-      const b = row * perimeter + ((i + 1) % perimeter)
-      indices.push(a, b, a + perimeter, b, b + perimeter, a + perimeter)
-    }
-  }
-  const mesh = new THREE.Mesh(stripGeometry(positions, uv, indices), material)
-  mesh.name = 'TerrainSurroundHills'
-  return mesh
-}
-
-// Coarse tiles share their corners with other coarse tiles and retain every
-// edge vertex wherever they meet the regular grid.
-function appendAdaptiveIndices(
-  indices: number[],
-  nx: number,
-  region: GridRegion,
-  heights: Float32Array,
-  distances: Float64Array,
-  minDistance: number,
-): void {
-  const size = 24
-  const cols = Math.ceil((region.right - region.left) / size)
-  const rows = Math.ceil((region.bottom - region.top) / size)
-  const coarse = new Uint8Array(cols * rows)
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
-      const x = region.left + col * size
-      const z = region.top + row * size
-      if (x + size > region.right || z + size > region.bottom) continue
-      let min = Infinity
-      let max = -Infinity
-      let distance = Infinity
-      for (let j = z; j <= z + size; j++) {
-        for (let i = x; i <= x + size; i++) {
-          const k = j * nx + i
-          min = Math.min(min, heights[k])
-          max = Math.max(max, heights[k])
-          distance = Math.min(distance, distances[k])
-        }
-      }
-      if (distance > minDistance && max - min <= 24)
-        coarse[row * cols + col] = 1
-    }
-  }
-
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
-      const x = region.left + col * size
-      const z = region.top + row * size
-      const tile = row * cols + col
-      const a = z * nx + x
-      if (!coarse[tile]) {
-        appendGridRegion(indices, nx, {
-          left: x,
-          right: Math.min(x + size, region.right),
-          top: z,
-          bottom: Math.min(z + size, region.bottom),
-        })
-        continue
-      }
-
-      const center = a + (size / 2) * (nx + 1)
-      const edges: [number, number, boolean][] = [
-        [a, nx, col > 0 && coarse[tile - 1] === 1],
-        [a + size * nx, 1, row < rows - 1 && coarse[tile + cols] === 1],
-        [a + size * (nx + 1), -nx, col < cols - 1 && coarse[tile + 1] === 1],
-        [a + size, -1, row > 0 && coarse[tile - cols] === 1],
-      ]
-      for (const [start, stride, neighborCoarse] of edges) {
-        const step = neighborCoarse ? size : 1
-        for (let i = 0; i < size; i += step) {
-          indices.push(center, start + i * stride, start + (i + step) * stride)
-        }
-      }
-    }
-  }
-}
-
 export const terrainMeshPart = {
   _buildTerrain(this: Environment): TerrainGrid {
     const heightStart = performance.now()
@@ -329,7 +123,6 @@ export const terrainMeshPart = {
     const pos = new Float32Array(nx * nz * 3)
     const uv = new Float32Array(nx * nz * 2)
     const col = new Float32Array(nx * nz * 3)
-    const idx: number[] = []
 
     const c = this.circuit
     const n = c.samples.length
@@ -421,6 +214,21 @@ export const terrainMeshPart = {
         const k = j * nx + i
         terrainBlend[k] = interior
         let y = flatHeight
+        if (edgeDistance < 0) {
+          const distance = Math.hypot(
+            Math.max(b.minX - x, x - b.maxX, 0),
+            Math.max(b.minZ - z, z - b.maxZ, 0),
+          )
+          const t = (distance / FAR_TERRAIN_REACH) * SURROUND_STEPS
+          const ridge = Math.max(
+            0,
+            Math.min(
+              (t - RIDGE_FOOT) / (RIDGE_CREST - RIDGE_FOOT),
+              (SURROUND_STEPS - t) / (SURROUND_STEPS - RIDGE_CREST),
+            ),
+          )
+          y += ridge * (20 + 6 * Math.sin(x / 156) + 4 * Math.sin(z / 105))
+        }
         if (
           i >= region.left &&
           i <= region.right &&
@@ -526,18 +334,6 @@ export const terrainMeshPart = {
         }
       }
     }
-    appendAdaptiveIndices(
-      idx,
-      nx,
-      region,
-      yCur,
-      fieldDistance,
-      c.halfWidth + 110,
-    )
-    const terrainIndexCount = idx.length
-    appendFlatBorder(idx, nx, nz, region)
-    const used = new Uint8Array(nx * nz)
-    for (const index of idx) used[index] = 1
     const colorStart = performance.now()
     // Tint the final surface, including the smoothed embankments.
     for (let j = 0; j < nz; j++) {
@@ -547,13 +343,6 @@ export const terrainMeshPart = {
       for (let i = 0; i < nx; i++) {
         const x = ax[i]
         const k = j * nx + i
-        if (!used[k]) {
-          ci += 3
-          continue
-        }
-        // Interpolating per-vertex field colors across kilometer-long
-        // triangles makes stripes on the flat surround. Let the turf
-        // material supply the variation there and fade the field colors in.
         const blend = terrainBlend[k]
         if (blend === 0) {
           col[ci++] = 1
@@ -612,11 +401,13 @@ export const terrainMeshPart = {
       }
     }
     performance.measure('track:terrain:colors', { start: colorStart })
-    const g = ribbonGeometry(pos, uv, col, idx)
-    g.setAttribute('aTurfDetail', new THREE.BufferAttribute(terrainBlend, 1))
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3))
 
     const mat = assets.material('env/grass', () => {
-      const turfMaterial = matteTurf(
+      return matteTurf(
         turfGrade.apply(
           new THREE.MeshStandardMaterial({
             ...turfMaps(),
@@ -644,52 +435,43 @@ export const terrainMeshPart = {
           },
         ),
       )
-      return blendSurroundTurf(turfMaterial, true)
     })
     mat.normalScale.set(0.85, 0.85)
     const mesh = new THREE.Mesh(g, mat)
     mesh.name = 'Terrain'
     mesh.receiveShadow = true
 
-    // Keep long surround triangles out of the game's spatial terrain chunks.
-    const allIndices = g.getIndex()!.array
-    const surroundGeometry = geometryWithIndex(
-      g,
-      new THREE.BufferAttribute(allIndices.subarray(terrainIndexCount), 1),
-    )
-    g.setIndex(
-      new THREE.BufferAttribute(allIndices.subarray(0, terrainIndexCount), 1),
-    )
-
-    const bounds = new THREE.Box3()
-    const point = new THREE.Vector3()
-    for (let j = region.top; j <= region.bottom; j++) {
-      for (let i = region.left; i <= region.right; i++) {
-        bounds.expandByPoint(point.set(ax[i], yCur[j * nx + i], az[j]))
-      }
-    }
-    g.boundingBox = bounds
-    g.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere())
-    surroundGeometry.boundingBox = new THREE.Box3(
-      new THREE.Vector3(ax[0], flatHeight, az[0]),
-      new THREE.Vector3(ax[nx - 1], flatHeight, az[nz - 1]),
-    )
-    surroundGeometry.boundingSphere =
-      surroundGeometry.boundingBox.getBoundingSphere(new THREE.Sphere())
-
-    const surroundMaterial = assets.material('env/grass-surround', () =>
-      blendSurroundTurf(
-        new THREE.MeshStandardMaterial({
-          roughness: mat.roughness,
-          envMapIntensity: mat.envMapIntensity,
-          dithering: mat.dithering,
-        }),
-        false,
-      ),
-    )
-    const surround = new THREE.Mesh(surroundGeometry, surroundMaterial)
+    const surroundGeometry = new THREE.BufferGeometry()
+    const surround = new THREE.Mesh(surroundGeometry, mat)
+    surround.receiveShadow = true
     surround.name = 'TerrainSurround'
-    surround.add(buildSurroundHills(b, flatHeight, surroundMaterial))
-    return { mesh, surround, x: ax, z: az }
+
+    // Building plots change heights. Only simplify after their footprint is known.
+    function finishGrading(reserved: Uint8Array) {
+      for (let i = 0; i < yCur.length; i++) yCur[i] = pos[3 * i + 1]
+      const { indices, terrainIndexCount } = terrainTopology(
+        ax,
+        az,
+        region,
+        yCur,
+        fieldDistance,
+        c.halfWidth + 110,
+        reserved,
+      )
+      g.setIndex(indices)
+      g.computeVertexNormals()
+      const all = g.getIndex()!.array
+      for (const [name, attribute] of Object.entries(g.attributes))
+        surroundGeometry.setAttribute(name, attribute)
+      surroundGeometry.setIndex(
+        new THREE.BufferAttribute(all.subarray(terrainIndexCount), 1),
+      )
+      g.setIndex(
+        new THREE.BufferAttribute(all.subarray(0, terrainIndexCount), 1),
+      )
+      surroundGeometry.computeBoundingBox()
+      surroundGeometry.computeBoundingSphere()
+    }
+    return { mesh, surround, x: ax, z: az, finishGrading }
   },
 }

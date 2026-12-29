@@ -4,7 +4,6 @@ import { assets } from 'tinker-share/models/vehicles/formula1'
 import { turf } from 'tinker-share/textures/terrain/turf'
 import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 import { clamp, lerp } from 'tinker-share/lib/math'
-import { seamlessFbm } from 'tinker-share/lib/textures/noise'
 import { decimateSpan } from '../../layout'
 import { emptySample } from '../../circuit/sample'
 import type { Environment } from '../environment'
@@ -13,7 +12,6 @@ import { pitDepth } from './pitlane'
 export const rowSample = emptySample()
 export const _siteProbe = new THREE.Vector3()
 export const TURF_ALBEDO_TRIM = 0x8587a2
-export const FIELD_PITCH = 158
 export const FAR_TERRAIN_REACH = 800
 
 function previewCorridorRows(env: Environment, side: number): number[] {
@@ -152,109 +150,6 @@ export function turfMaps() {
     const { map, normalMap } = turf.create()
     return { map, normalMap }
   })
-}
-
-function surroundGrassMap() {
-  return assets.texture('env/grass-surround-map', () => {
-    const size = 128
-    const pixels = new Uint8Array(size * size)
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        pixels[y * size + x] = Math.round(
-          255 *
-            seamlessFbm(x / size, y / size, { freq: 4, octaves: 5, seed: 173 }),
-        )
-      }
-    }
-    const map = new THREE.DataTexture(pixels, size, size, THREE.RedFormat)
-    map.wrapS = map.wrapT = THREE.RepeatWrapping
-    map.magFilter = THREE.LinearFilter
-    map.minFilter = THREE.LinearMipmapLinearFilter
-    map.generateMipmaps = true
-    map.needsUpdate = true
-    return map
-  })
-}
-
-const SURROUND_GRASS_SHADER = `
-varying vec2 vSurroundGroundXZ;
-vec3 surroundGrass(sampler2D grass, vec2 dx, vec2 dy) {
-  mat2 worldToGrass = mat2(0.80, 0.60, -0.60, 0.80) / 540.0;
-  float meadowTone = textureGrad(grass, worldToGrass * vSurroundGroundXZ, worldToGrass * dx, worldToGrass * dy).r;
-  return mix(vec3(0.026, 0.045, 0.016), vec3(0.100, 0.140, 0.051), meadowTone);
-}
-`
-
-/** Share the inexpensive outer grass colour with the detailed transition. */
-export function blendSurroundTurf(
-  material: THREE.MeshStandardMaterial,
-  detailed: boolean,
-) {
-  const grass = surroundGrassMap()
-  if (!detailed) material.map = grass
-  chainCompile(
-    material,
-    detailed ? 'turf-surround-transition' : 'turf-surround',
-    (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nvarying vec2 vSurroundGroundXZ;',
-        )
-        .replace(
-          '#include <project_vertex>',
-          '#include <project_vertex>\nvSurroundGroundXZ = (modelMatrix * vec4(transformed, 1.0)).xz;',
-        )
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <common>',
-        '#include <common>\n' + SURROUND_GRASS_SHADER,
-      )
-      if (detailed) {
-        shader.uniforms.uSurroundGrass = { value: grass }
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            '#include <common>',
-            '#include <common>\nattribute float aTurfDetail;\nvarying float vTurfDetail;',
-          )
-          .replace(
-            '#include <begin_vertex>',
-            '#include <begin_vertex>\nvTurfDetail = aTurfDetail;',
-          )
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            '#include <common>',
-            '#include <common>\n#define TURF_SURROUND_TRANSITION\nvarying float vTurfDetail;\nuniform sampler2D uSurroundGrass;',
-          )
-          .replace(
-            '#include <color_fragment>',
-            `#include <color_fragment>
-          vec2 groundDx = dFdx(vSurroundGroundXZ);
-          vec2 groundDy = dFdy(vSurroundGroundXZ);
-          if (vTurfDetail < 0.999) {
-            vec3 surround = surroundGrass(uSurroundGrass, groundDx, groundDy);
-            diffuseColor.rgb = mix(surround, diffuseColor.rgb, vTurfDetail);
-          }`,
-          )
-          .replace(
-            '// TURF_NORMAL_MAPPED',
-            'normal = normalize(mix(nonPerturbedNormal, normal, vTurfDetail));',
-          )
-      } else {
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            '#include <map_fragment>',
-            'diffuseColor.rgb = surroundGrass(map, dFdx(vSurroundGroundXZ), dFdy(vSurroundGroundXZ));',
-          )
-          .replace(
-            '#include <lights_fragment_end>',
-            `#include <lights_fragment_end>
-          reflectedLight.directSpecular *= 0.28;
-          reflectedLight.indirectSpecular *= 0.32;`,
-          )
-      }
-    },
-  )
-  return material
 }
 
 // Keep the diffuse response to sky and floodlights while suppressing the
