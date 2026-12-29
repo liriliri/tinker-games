@@ -1,6 +1,6 @@
-import { Circuit } from '../game/circuit'
+import { Circuit } from 'tinker-share/scenes/track/circuit'
 import { fullGrid } from '../game/car/teams'
-import { TRACKS } from '../game/circuit/tracks'
+import { TRACKS } from 'tinker-share/scenes/track'
 import Component from 'licia/Component'
 import { t } from 'tinker-share/lib/i18n'
 import { carPaintId } from '../game/rules'

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
 import type { OpponentCar } from '../../car/opponents'
-import type { Circuit } from '../../circuit'
+import type { Circuit } from 'tinker-share/scenes/track/circuit'
 import type { Lighting } from '../lighting'
 import { RainEffect } from './rainEffect'
 

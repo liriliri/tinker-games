@@ -1,3 +1,5 @@
+import type { VehicleGroundSample } from 'tinker-share/scenes/track/world/ground'
+export type { VehicleGroundSample } from 'tinker-share/scenes/track/world/ground'
 import type * as THREE from 'three'
 
 export interface PacejkaConfig {
@@ -174,12 +176,6 @@ export interface VehicleCircuitSample {
   tangent: THREE.Vector3
   banking: number
   curvature: number
-}
-
-export interface VehicleGroundSample {
-  height: number
-  grass: number
-  gravel: number
 }
 
 export type VehicleSurface = 'track' | 'kerb' | 'runoff' | 'gravel' | 'grass'

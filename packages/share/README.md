@@ -18,6 +18,20 @@ belong to the game, never here.
 
 Only code with no game-specific knowledge belongs in this package.
 
+## Scenes
+
+The track scene lives in `src/scenes/track/`. Use `TrackLayout` and `TRACKS`
+from `tinker-share/scenes/track` for sampled layout data and core bounds.
+Build the road with `Circuit` from `tinker-share/scenes/track/circuit` and the
+terrain and trackside objects with `Environment` from
+`tinker-share/scenes/track/world/environment`.
+
+Run `npm run dev -w tinker-share` and open **Scenes → Track** to switch
+circuits. The viewer uses compact scenery models at every zoom level. Drag to
+orbit, right-drag to pan and scroll to zoom. Reset Camera returns to an
+overview of the circuit precinct. Link directly to a circuit with
+`#scenes/spielberg` or another track ID.
+
 ## Shaders
 
 Import from `tinker-share/shaders/<category>/<file>`. Each category's

@@ -9,6 +9,7 @@ import { shaderPreviews, type Preview } from './shaders'
 import { materials, studioEnvironment } from './materials'
 import { createThumbnail, Library, type Catalog } from './library'
 import { pressed, PreviewUI } from './previewUI'
+import { trackScenes } from './scenes'
 import './style.css'
 
 const params = new URLSearchParams(location.search)
@@ -57,6 +58,7 @@ function makeEntry(model: Model, catalog: Catalog) {
     root.rotation.y = model.preview?.yaw ?? 0
     if (fish)
       bounds.applyMatrix4(new T.Matrix4().makeRotationY(root.rotation.y))
+    else if (instance.bounds) bounds.copy(instance.bounds)
     else bounds.setFromObject(root)
     return {
       ...instance,
@@ -104,6 +106,7 @@ const environment = studioEnvironment(renderer)
 const entries = [
   ...models.map((m) => makeEntry(m, 'Models')),
   ...materials(environment).map((m) => makeEntry(m, 'Materials')),
+  ...trackScenes.map((m) => makeEntry(m, 'Scenes')),
   ...shaderPreviews(environment).map((m) => makeEntry(m, 'Shaders')),
 ]
 type Entry = (typeof entries)[number]
@@ -136,8 +139,9 @@ let playing = flag('play') ?? (time === undefined || time < 0)
 let span = 1
 
 function mount(entry: Loaded) {
-  const sample = entry.catalog !== 'Models' && !entry.instance.render
-  modelLights.visible = !sample
+  const world = entry.catalog === 'Scenes'
+  const sample = !world && entry.catalog !== 'Models' && !entry.instance.render
+  modelLights.visible = !sample && !world
   softbox.visible = sample
   stage.clear().add(entry.instance.root)
   stage.position.copy(entry.instance.center).negate()
@@ -173,6 +177,11 @@ function fitDistance(entry: Loaded, aspect: number) {
     if (size.y < size.z * 0.1) return Math.max(size.x / aspect, size.z) * 2.48
     return distance * 1.43
   }
+  if (entry.catalog === 'Scenes') {
+    const halfFov = T.MathUtils.degToRad(camera.fov / 2)
+    const horizontal = Math.atan(Math.tan(halfFov) * aspect)
+    return size.length() / (2 * Math.sin(Math.min(halfFov, horizontal)))
+  }
   if (entry.catalog === 'Materials') return distance * 1.43
   return distance * 1.35 + size.z / 2
 }
@@ -181,6 +190,9 @@ function reset() {
   invalidate()
   span = selected.instance.size.length()
   controls.reset()
+  const world = selected.catalog === 'Scenes'
+  controls.minDistance = world ? 2 : 0
+  controls.maxDistance = world ? span * 8 : Infinity
   frame(selected, camera)
   controls.update()
 }
@@ -206,11 +218,36 @@ function updateModelStats(entry: Loaded) {
     `${countFormat.format(triangles)} triangles · ${countFormat.format(vertices)} vertices`
 }
 
+let sceneLoad: ReturnType<Entry['load']> | undefined
+let selectionRevision = 0
+
 async function select(item: Entry) {
+  if (selected?.button === item.button && requested === item) return
+  const revision = ++selectionRevision
   requested = item
-  const entry = await item.load()
+  const world = item.catalog === 'Scenes'
+  if (world) ui.sceneStatus.textContent = `Loading ${item.name}…`
+  ui.sceneStatus.hidden = !world
+  if (world && sceneLoad) await sceneLoad
+  if (revision !== selectionRevision) return
+  if (world && selected?.catalog === 'Scenes') {
+    flight.unlock()
+    stage.clear()
+    selected.release()
+    selected.button.removeAttribute('aria-current')
+    selected = undefined
+    invalidate()
+  }
+  const pendingLoad = item.load()
+  if (world) sceneLoad = pendingLoad
+  const entry = await pendingLoad
+  if (sceneLoad === pendingLoad) sceneLoad = undefined
+  if (revision !== selectionRevision) return entry?.release()
+  if (world) {
+    ui.sceneStatus.hidden = !!entry
+    if (!entry) ui.sceneStatus.textContent = `Could not load ${item.name}. Select it to retry.`
+  }
   if (!entry) return
-  if (requested !== item) return entry.release()
   selected?.release()
   selected?.button.removeAttribute('aria-current')
   selected = entry
@@ -241,10 +278,11 @@ async function select(item: Entry) {
     (entry.catalog === 'Materials' ||
       entry.id === 'volumetric-clouds' ||
       entry.id === 'mountain-ring')
+  if (world) setFlight(false)
   setRotate(
     controls.enabled &&
       (rotateOverride ??
-        (!flat && localStorage.getItem('autoRotate') !== 'false')),
+        (!world && !flat && localStorage.getItem('autoRotate') !== 'false')),
   )
   if (
     time !== undefined &&
@@ -311,11 +349,15 @@ function render(entry: Loaded, view: T.PerspectiveCamera) {
   // Preserve depth precision on distant models without clipping close inspections.
   const clearance = view.position.length() - entry.instance.size.length() / 2
   const near =
-    entry.catalog === 'Models'
+    entry.catalog === 'Scenes'
+      ? T.MathUtils.clamp(view.position.distanceTo(controls.target) * 0.001, 0.1, 10)
+      : entry.catalog === 'Models'
       ? T.MathUtils.clamp(clearance * 0.01, 0.01, 1)
       : 0.01
-  if (view.near !== near) {
+  const far = entry.catalog === 'Scenes' ? Math.max(20000, span * 10) : 500
+  if (view.near !== near || view.far !== far) {
     view.near = near
+    view.far = far
     view.updateProjectionMatrix()
   }
   entry.instance.prepare?.(renderer)
@@ -398,13 +440,19 @@ const observer = new IntersectionObserver((changes) => {
     void loadThumbnail(entry)
   }
 })
-for (const entry of entries) observer.observe(entry.button)
+for (const entry of entries) {
+  const track = entry.catalog === 'Scenes' && trackScenes.find(({ id }) => id === entry.id)
+  if (track) track.drawThumbnail(entry.thumbnail)
+  else observer.observe(entry.button)
+}
 resize()
 const catalog: Catalog = params.has('shader')
   ? 'Shaders'
   : params.has('material')
     ? 'Materials'
-    : 'Models'
+    : params.has('scene')
+      ? 'Scenes'
+      : 'Models'
 const query = params
   .get(catalog.slice(0, -1).toLowerCase())
   ?.trim()

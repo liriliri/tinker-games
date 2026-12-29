@@ -5,6 +5,7 @@ import { models, type Model, type ModelOptions } from './models'
 import { makeRng } from '../lib/textures/noise'
 
 export interface Preview extends ModelInstance {
+  bounds?: T.Box3
   parameters?: ModelParameters
   applyParameters?(options: ModelOptions): void
   prepare?(renderer: T.WebGLRenderer): void

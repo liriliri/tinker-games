@@ -1,7 +1,7 @@
 import Component from 'licia/Component'
 import type { Model } from './models'
 
-export type Catalog = 'Models' | 'Materials' | 'Shaders'
+export type Catalog = 'Models' | 'Materials' | 'Shaders' | 'Scenes'
 type Item = Model & { button: HTMLButtonElement; catalog: Catalog }
 
 function branch(parent: HTMLElement, label: string) {
@@ -36,10 +36,11 @@ export class Library<T extends Item> extends Component {
     super(nav)
     this.setHtml(`
       <header>
-        <div id="catalog" role="group" aria-label="Asset type">
+        <div id="catalog" role="group" aria-label="Catalog">
           <button aria-pressed="true">Models</button>
           <button aria-pressed="false">Materials</button>
           <button aria-pressed="false">Shaders</button>
+          <button aria-pressed="false">Scenes</button>
         </div>
         <input
           type="search"
@@ -86,6 +87,11 @@ export class Library<T extends Item> extends Component {
       empty.textContent = 'No matching ' + label
       input.value = ''
       filter()
+      let group = current.button.closest('details')
+      while (group) {
+        group.open = true
+        group = group.parentElement?.closest('details') ?? null
+      }
       current.button.scrollIntoView({ block: 'nearest' })
     }
     for (const tab of tabs) {
@@ -129,11 +135,6 @@ export class Library<T extends Item> extends Component {
       },
     )
     this.listen('input', 'input', filter)
-    let group = initial.button.closest('details')
-    while (group) {
-      group.open = true
-      group = group.parentElement?.closest('details') ?? null
-    }
     switchTo()
   }
 }

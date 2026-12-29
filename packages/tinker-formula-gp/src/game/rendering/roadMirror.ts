@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import { crossSlope } from '../circuit/layout'
-import { emptySample } from '../circuit/sample'
-import type { Circuit } from '../circuit'
+import { crossSlope } from 'tinker-share/scenes/track/circuit/layout'
+import { emptySample } from 'tinker-share/scenes/track/circuit/sample'
+import type { Circuit } from 'tinker-share/scenes/track/circuit'
 
 // A local tangent plane is sufficient around the camera. The composite fades
 // back to the material's environment as the road departs from this plane.

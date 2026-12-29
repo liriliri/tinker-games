@@ -4,15 +4,15 @@
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
-import { surfaceOptions, trackAsphalt } from '../rendering/textures/surfaceOptions'
+import { surfaceOptions, trackAsphalt } from '../textures/surfaceOptions'
 import { paintedLine } from 'tinker-share/textures/road/paintedLine'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 import isFn from 'licia/isFn'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 
 import { UP, VERGE, vergeDroop } from './layout'
-import { appendGridIndices, ribbonGeometry, stripGeometry } from '../rendering/track/geometry'
-import { tiledMaps } from '../rendering/track/materials'
+import { appendGridIndices, ribbonGeometry, stripGeometry } from '../world/geometry'
+import { tiledMaps } from '../world/materials'
 import {
   ASPHALT_FRAG_AO,
   ASPHALT_FRAG_MAIN,
@@ -22,7 +22,7 @@ import {
   ASPHALT_FRAG_ROUGH,
   ASPHALT_VERT_BEGIN,
   ASPHALT_VERT_HEAD,
-} from '../rendering/shaders/track/asphalt'
+} from '../shaders/asphalt'
 
 import {
   DETAIL_WORLD_SIZE,

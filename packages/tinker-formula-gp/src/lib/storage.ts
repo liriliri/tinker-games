@@ -6,7 +6,7 @@ import { DEFAULT_WEATHER_ID, isWeatherId } from '../game/rendering/weather'
 import {
   DEFAULT_TRACK_ID,
   TRACKS,
-} from '../game/circuit/tracks'
+} from 'tinker-share/scenes/track'
 import {
   CAR_PALETTES,
   DIFFICULTIES,

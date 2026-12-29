@@ -58,6 +58,8 @@ aside {
   background-color: var(--blue);
 }
 nav {
+  width: min(280px, calc(100% - 48px));
+  flex-shrink: 0;
   border-right: 1px solid var(--line);
 }
 h2 {
@@ -318,7 +320,8 @@ section button[aria-current='true'],
 }
 #catalog button {
   flex: 1;
-  padding-inline: 4px;
+  padding-inline: 2px;
+  font-size: 11px;
   justify-content: center;
   margin: 0;
   border-radius: 5px;
@@ -329,4 +332,16 @@ section button[aria-current='true'],
   background: var(--window);
   box-shadow: 0 1px 3px #0002;
   color: var(--ink);
+}
+
+#scene-status {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--window);
+  pointer-events: none;
 }

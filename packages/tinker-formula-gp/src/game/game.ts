@@ -1,14 +1,14 @@
 import type { GpuProfile } from 'tinker-share/lib/debug'
 import { addBodyRain } from './rendering/weather/bodyRain'
 import { carPaintId } from './rules'
-import { DrivingGuide } from './rendering/track/drivingGuide'
+import { DrivingGuide } from './rendering/drivingGuide'
 import type { FrontEndConfig } from './types'
 import {
   sceneryLevels,
   sceneryRule,
   updateSceneryLevel,
   type SceneryLevels,
-} from './rendering/track/sceneryLod'
+} from 'tinker-share/scenes/track/world/sceneryLod'
 import { CarLOD, SHADOW_CAST_RANGE } from './rendering/lod/carLod'
 import {
   CHUNK_PAD,
@@ -40,9 +40,9 @@ import {
   type WeatherId,
 } from './rendering/weather'
 import { PostFX } from './rendering/postfx'
-import { Circuit } from './circuit'
-import { resolveTrackEnvironment } from './circuit/environment'
-import { getTrackDefinition } from './circuit/tracks'
+import { Circuit } from 'tinker-share/scenes/track/circuit'
+import { resolveTrackEnvironment } from 'tinker-share/scenes/track/circuit/environment'
+import { getTrackDefinition } from 'tinker-share/scenes/track'
 import {
   prewarmTextures,
   prewarmPlayerLivery,
@@ -50,7 +50,7 @@ import {
 import {
   Environment,
   type EnvironmentDetail,
-} from './rendering/track/environment'
+} from 'tinker-share/scenes/track/world/environment'
 
 import { OpponentField, type OpponentCar } from './car/opponents'
 

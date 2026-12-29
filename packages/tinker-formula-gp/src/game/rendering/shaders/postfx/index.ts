@@ -12,7 +12,7 @@ import {
 import quadVert from './quad.vert?raw'
 import gbufferVert from './gbuffer.vert?raw'
 import gbufferFrag from './gbuffer.frag?raw'
-import roadPuddles from '../track/roadPuddles.glsl?raw'
+import roadPuddles from 'tinker-share/scenes/track/shaders/roadPuddles.glsl?raw'
 import resolveFrag from './resolve.frag?raw'
 import cocFrag from './coc.frag?raw'
 import bokehFrag from './bokeh.frag?raw'

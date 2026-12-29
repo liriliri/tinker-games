@@ -18,11 +18,8 @@ export default defineConfig({
             { name: 'three-core', test: /\/three\/build\/three\.core/ },
             { name: 'three-renderer', test: /\/three\/build\// },
             { name: 'three-addons', test: /\/three\/examples\// },
+            { name: 'track', test: /\/share\/src\/scenes\/track\// },
             { name: 'shared', test: /\/share\/src\// },
-            {
-              name: 'track',
-              test: /\/tinker-formula-gp\/src\/game\/(rendering\/track|circuit)\/|\/rendering\/textures\/(boardOptions|surfaceOptions|vegetationOptions)\.ts$/,
-            },
           ],
         },
       },

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Ctx2D } from 'tinker-share/lib/textures/canvas'
-import type { TrackDefinition } from '../../../circuit/types'
+import type { TrackDefinition } from '../../circuit/types'
 
 /** Clip to a rectangle and move the origin to its top-left for panel-local drawing. */
 export function clipTo(
@@ -79,6 +79,7 @@ export interface EnvironmentCircuit {
   length: number
   halfWidth: number
   drsZones: EnvironmentDrsZone[]
+  getCoreBounds(): Bounds2D
   wrapS(s: number): number
   sampleIndex(s: number): number
   sampleAt(s: number, out?: EnvironmentCircuitSample): EnvironmentCircuitSample

@@ -6,62 +6,39 @@
  * start/finish line, and `curvature` is positive when the track turns right.
  */
 import * as THREE from 'three'
-import { TRACK_WIDTH } from './layout'
-import { getTrackDefinition } from './tracks'
+import { getTrackDefinition, TrackLayout } from 'tinker-share/scenes/track'
 import type {
   CircuitOptions,
-  CornerInfo,
   DrsZone,
-  FilletCorner,
   GridSlot,
   NearestResult,
   Sample,
-  TrackDefinition,
 } from './types'
-import { circuitPathPart } from './path'
 import { circuitRacingPart } from './racing'
 import { circuitSurfacePart } from './surface'
 import { circuitKerbsPart } from './kerbs'
 import { circuitQueryPart } from './query'
 
-export class Circuit {
-  track: TrackDefinition
+export class Circuit extends TrackLayout {
   id: string
   nameKey: string
-  halfWidth: number
-  group: THREE.Group
-  samples: Sample[]
-  corners: CornerInfo[]
-  length: number
-  step!: number
-  drsZones: DrsZone[]
-  sectorStarts!: number[]
+  group = new THREE.Group()
+  drsZones: DrsZone[] = []
   brakeProfile?: Float32Array
-  _grid: Map<string, number[]>
-  _cell!: number
-  _built: boolean
+  _built = false
   _repaveA?: number
   _repaveB?: number
 
   constructor(opts: CircuitOptions = {}) {
-    this.track = opts.track ?? getTrackDefinition(opts.trackId)
+    super(opts.track ?? getTrackDefinition(opts.trackId), opts.width)
     this.id = this.track.id
     this.nameKey = this.track.nameKey
-    this.halfWidth =
-      (opts.width ?? this.track.reference?.roadWidthM?.max ?? TRACK_WIDTH) / 2
-    this.group = new THREE.Group()
     this.group.name = 'Circuit'
-    this.samples = []
-    this.corners = []
-    this.length = 0
-    this.drsZones = []
-    this._grid = new Map<string, number[]>()
-    this._built = false
   }
 
   prepareLayout(): void {
     if (this.samples.length) return
-    this._buildPath()
+    super.prepareLayout()
     this._findDrsZones()
   }
 
@@ -80,21 +57,6 @@ export class Circuit {
 }
 
 interface CircuitParts {
-  _buildPath(): void
-  _assignCorners(
-    samples: Sample[],
-    pts: THREE.Vector2[],
-    owner: number[],
-    cum: Float32Array,
-    perimeter: number,
-  ): void
-  _buildElevation(samples: Sample[]): void
-  _buildFrames(samples: Sample[]): void
-  _buildWidthAndBanking(samples: Sample[], corners: FilletCorner[]): void
-  _rotateStart(): void
-  _buildCornerTable(corners: FilletCorner[]): void
-  _buildSpatialIndex(): void
-  _crossSlope(sample: Sample, lateral: number): number
   _computeRacingLine(): void
   _computeSpeedProfile(): void
   _findDrsZones(): void
@@ -103,7 +65,6 @@ interface CircuitParts {
   _buildLines(): THREE.Mesh
   _buildStartLine(): THREE.Group
   _buildKerbs(): THREE.Group
-  wrapS(s: number): number
   sampleIndex(s: number): number
   sampleAt(s: number, out?: Sample): Sample
   pointAt(
@@ -125,7 +86,6 @@ export interface Circuit extends CircuitParts {}
 
 Object.assign(
   Circuit.prototype,
-  circuitPathPart,
   circuitRacingPart,
   circuitSurfacePart,
   circuitKerbsPart,

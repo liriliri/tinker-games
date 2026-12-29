@@ -6,7 +6,7 @@ import { RainLights } from './rainLights'
 import { BodySplashes } from './bodySplashes'
 import rainStreaksVert from '../shaders/rain/rainStreaks.vert?raw'
 import rainStreaksFrag from '../shaders/rain/rainStreaks.frag?raw'
-import roadPuddles from '../shaders/track/roadPuddles.glsl?raw'
+import roadPuddles from 'tinker-share/scenes/track/shaders/roadPuddles.glsl?raw'
 import tyreSprayVert from '../shaders/rain/tyreSpray.vert?raw'
 import tyreSprayFrag from '../shaders/rain/tyreSpray.frag?raw'
 

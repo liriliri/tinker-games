@@ -34,10 +34,6 @@ function closestSample(
 export const circuitQueryPart = {
   /** Wrap arc length into [0, length). */
 
-  wrapS(this: Circuit, s: number): number {
-    const L = this.length
-    return ((s % L) + L) % L
-  },
   /** Nearest stored sample, without interpolation. */
 
   sampleIndex(this: Circuit, s: number): number {

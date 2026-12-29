@@ -34,8 +34,8 @@ import { trackAsphalt } from '../../textures/surfaceOptions'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 
-import type { BarrierContacts } from '../../../car/contact'
-import { TEAMS } from '../../../car/teams'
+import type { BarrierContacts } from '../contact'
+import { TEAMS } from '../../teams'
 import {
   type EnvironmentCircuitSample,
   instancedMesh,
@@ -50,7 +50,7 @@ import {
   _v2,
   _v3,
 } from '../environment/common'
-import { UP, VERGE, crossSlope, vergeDroop } from '../../../circuit/layout'
+import { UP, VERGE, crossSlope, vergeDroop } from '../../circuit/layout'
 import { appendGridIndices, ribbonGeometry, stripGeometry } from '../geometry'
 import { tiledMaps } from '../materials'
 

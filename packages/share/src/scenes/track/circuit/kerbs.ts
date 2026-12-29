@@ -1,7 +1,7 @@
 import {
   surfaceOptions,
   trackKerbs,
-} from '../rendering/textures/surfaceOptions'
+} from '../textures/surfaceOptions'
 /** Painted, sausage, negative and astroturf kerbs along the track edge. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
@@ -13,8 +13,8 @@ import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 
 import { KERB_TILE, VERGE, vergeDroop } from './layout'
-import { appendGridIndices, ribbonGeometry } from '../rendering/track/geometry'
-import { tiledMaps } from '../rendering/track/materials'
+import { appendGridIndices, ribbonGeometry } from '../world/geometry'
+import { tiledMaps } from '../world/materials'
 import { emptySample } from './sample'
 import type {
   KerbProfilePoint,

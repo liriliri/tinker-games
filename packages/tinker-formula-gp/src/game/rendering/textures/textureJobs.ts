@@ -1,9 +1,9 @@
-import { garageSignTexture } from '../track/environment/garage'
+import { garageSignTexture } from 'tinker-share/scenes/track/world/environment/garage'
 import {
   hoardBackTexture,
   pitBoxTexture,
   screenFeedTexture,
-} from '../track/environment/staticTextures'
+} from 'tinker-share/scenes/track/world/environment/staticTextures'
 import * as THREE from 'three'
 import {
   assets,
@@ -53,24 +53,24 @@ import {
   flagTexture,
   trackPaintTexture,
   SPONSORS,
-} from '../track/environment/textures'
+} from 'tinker-share/scenes/track/world/environment/textures'
 import type {
   BoardTexturesOptions,
   BoardTexturesResult,
-} from '../track/environment/common'
+} from 'tinker-share/scenes/track/world/environment/common'
 import {
   brakingDistances,
   detectionSign,
   startSign,
   distanceSign,
-} from '../track/environment/signTextures'
-import { boardOptions } from './boardOptions'
+} from 'tinker-share/scenes/track/world/environment/signTextures'
+import { boardOptions } from 'tinker-share/scenes/track/textures/boardOptions'
+import { createGradeLut } from './lookOptions'
 import {
-  createGradeLut,
   trackAsphalt,
   trackKerbs,
   surfaceOptions,
-} from './surfaceOptions'
+} from 'tinker-share/scenes/track/textures/surfaceOptions'
 import {
   packTexture,
   unpackTexture,

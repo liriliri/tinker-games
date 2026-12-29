@@ -1,17 +1,50 @@
-/** Resampled centreline, corner attribution, elevation, banking and spatial index. */
 import * as THREE from 'three'
-import { clamp, lerp, smoothLoop } from 'tinker-share/lib/math'
-import {
-  SAMPLE_STEP,
-  TRACK_WIDTH,
-  UP,
-  crossSlope,
-  filletPolygon,
-} from './layout'
-import type { FilletCorner, Sample } from './types'
-import type { Circuit } from '.'
-export const circuitPathPart = {
-  _buildPath(this: Circuit): void {
+import { clamp, lerp, smoothLoop } from '../../lib/math'
+import { boundsOfXZ } from '../../lib/bounds'
+import { filletPolygon } from './layout'
+import type { CornerInfo, FilletCorner, Sample, TrackDefinition } from './types'
+
+export const UP = new THREE.Vector3(0, 1, 0)
+export const TRACK_WIDTH = 15.2
+export const VERGE = 1.1
+const SAMPLE_STEP = 2
+
+export class TrackLayout {
+  readonly track: TrackDefinition
+  halfWidth: number
+  samples: Sample[] = []
+  corners: CornerInfo[] = []
+  length = 0
+  step!: number
+  sectorStarts!: number[]
+  _grid = new Map<string, number[]>()
+  _cell!: number
+
+  constructor(track: TrackDefinition, width?: number) {
+    this.track = track
+    this.halfWidth =
+      (width ?? track.reference?.roadWidthM?.max ?? TRACK_WIDTH) / 2
+  }
+
+  getCoreBounds() {
+    const { minX, maxX, minZ, maxZ } = boundsOfXZ(
+      this.samples,
+      (sample) => sample.position,
+    )
+    const pad = 300
+    return {
+      minX: minX - pad,
+      maxX: maxX + pad,
+      minZ: minZ - pad,
+      maxZ: maxZ + pad,
+    }
+  }
+
+  wrapS(s: number): number {
+    return ((s % this.length) + this.length) % this.length
+  }
+  prepareLayout(): void {
+    if (this.samples.length) return
     const { pts, owner, corners, cum, perimeter } = filletPolygon(
       this.track.vertices,
     )
@@ -78,15 +111,14 @@ export const circuitPathPart = {
     this._buildSpatialIndex()
 
     this.sectorStarts = [0, this.length / 3, (2 * this.length) / 3]
-  },
+  }
   /**
-   * Tag each sample with its LAYOUT corner; the spline stays within a fraction
+   * Tag each sample with its authored corner; the spline stays within a fraction
    * of a percent of the source polyline's parametrisation, so a proportional
    * guess refined locally is exact enough.
    */
 
   _assignCorners(
-    this: Circuit,
     samples: Sample[],
     pts: THREE.Vector2[],
     owner: number[],
@@ -114,13 +146,13 @@ export const circuitPathPart = {
       }
       samples[i].corner = owner[best]
     }
-  },
+  }
   /**
    * Piecewise-linear elevation through corner heights, blurred over ~60 m so
    * authored gradients survive while crests and compressions round like earthworks.
    */
 
-  _buildElevation(this: Circuit, samples: Sample[]): void {
+  _buildElevation(samples: Sample[]): void {
     const n = samples.length
     const layout = this.track.vertices
     // Each corner key sits at the arc midpoint of the samples it owns.
@@ -173,8 +205,8 @@ export const circuitPathPart = {
     }
     for (let i = 0; i < n; i++)
       samples[i].position.y = base + (blurred[i] - base) * scale
-  },
-  _buildFrames(this: Circuit, samples: Sample[]): void {
+  }
+  _buildFrames(samples: Sample[]): void {
     const n = samples.length
     for (let i = 0; i < n; i++) {
       const p0 = samples[(i - 1 + n) % n].position
@@ -194,12 +226,8 @@ export const circuitPathPart = {
     // entry and exit of constant-radius arcs.
     const ks = smoothLoop(k, Math.round(6 / this.step), 2)
     for (let i = 0; i < n; i++) samples[i].curvature = ks[i]
-  },
-  _buildWidthAndBanking(
-    this: Circuit,
-    samples: Sample[],
-    corners: FilletCorner[],
-  ): void {
+  }
+  _buildWidthAndBanking(samples: Sample[], corners: FilletCorner[]): void {
     const n = samples.length
     const halfRaw = new Float32Array(n)
     const bankRaw = new Float32Array(n)
@@ -237,14 +265,14 @@ export const circuitPathPart = {
         .addScaledVector(samples[i].right, -bankS[i] * 0.5)
         .normalize()
     }
-  },
+  }
   /**
-   * Rotate samples so s = 0 sits START_BEFORE metres before START_CORNER;
+   * Rotate samples so s = 0 sits the authored distance before the start corner;
    * authored rather than detected so the grid, pit lane and first braking zone
    * land where the layout intends.
    */
 
-  _rotateStart(this: Circuit): void {
+  _rotateStart(): void {
     const s = this.samples
     const n = s.length
     let first = -1
@@ -260,10 +288,10 @@ export const circuitPathPart = {
     const rotated = s.slice(offset).concat(s.slice(0, offset))
     for (let i = 0; i < n; i++) rotated[i].s = i * this.step
     this.samples = rotated
-  },
+  }
   /** Named corner table: arc extents, apex, radius and turn direction. */
 
-  _buildCornerTable(this: Circuit, corners: FilletCorner[]): void {
+  _buildCornerTable(corners: FilletCorner[]): void {
     const s = this.samples
     const n = s.length
     const layout = this.track.vertices
@@ -312,8 +340,8 @@ export const circuitPathPart = {
       c.index = i
       c.number = i + 1
     })
-  },
-  _buildSpatialIndex(this: Circuit): void {
+  }
+  _buildSpatialIndex(): void {
     this._cell = 40
     this._grid.clear()
     for (let i = 0; i < this.samples.length; i++) {
@@ -323,10 +351,27 @@ export const circuitPathPart = {
       if (!arr) this._grid.set(key, (arr = []))
       arr.push(i)
     }
-  },
+  }
   /** Racing-surface height at a lateral offset relative to the centreline. */
 
-  _crossSlope(this: Circuit, sample: Sample, lateral: number): number {
+  _crossSlope(sample: Sample, lateral: number): number {
     return crossSlope(this.halfWidth, sample.banking, lateral)
-  },
+  }
 }
+
+/**
+ * Racing-surface height relative to the centreline:
+ * `-|lateral| / halfWidth * 0.1 + banking * lateral * 0.5`.
+ * `banking` is negative in a right-hand corner so the outside edge rises, and
+ * road, kerbs and terrain all read the surface through this expression.
+ */
+export function crossSlope(
+  halfWidth: number,
+  banking: number,
+  lateral: number,
+): number {
+  return -Math.abs(lateral / halfWidth) * 0.1 + banking * lateral * 0.5
+}
+
+export * from './tracks'
+export type { Sample, TrackDefinition } from './types'

@@ -23,7 +23,7 @@ import {
   _v,
   _v2,
 } from '../environment/common'
-import { UP } from '../../../circuit/layout'
+import { UP } from '../../circuit/layout'
 import { tiledMaps } from '../materials'
 
 import { addTrees, treeFoliage } from '../environment/trees'

@@ -1,5 +1,12 @@
 import { clamp } from 'tinker-share/lib/math'
-import type { Vehicle } from './vehicle'
+interface BarrierBody {
+  position: { x: number; z: number }
+  yaw: number
+  yawRate: number
+  u: number
+  v: number
+  displace(dx: number, dz: number): void
+}
 
 export const HULL = [
   { z: -2.05, r: 0.82 },
@@ -60,7 +67,7 @@ export class BarrierContacts {
   }
 
   resolve(
-    car: Vehicle,
+    car: BarrierBody,
     previousX: number,
     previousZ: number,
     previousYaw = car.yaw,

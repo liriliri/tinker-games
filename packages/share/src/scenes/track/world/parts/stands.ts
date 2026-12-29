@@ -43,7 +43,7 @@ import {
   _v,
   _v2,
 } from '../environment/common'
-import { UP } from '../../../circuit/layout'
+import { UP } from '../../circuit/layout'
 
 import {
   CREW_STYLES,

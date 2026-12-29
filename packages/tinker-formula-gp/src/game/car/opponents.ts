@@ -17,7 +17,7 @@ import {
 } from './vehicle'
 import { wrapDelta } from '../rules'
 
-import { HULL, circleHit, type BarrierContacts } from './contact'
+import { HULL, circleHit, type BarrierContacts } from 'tinker-share/scenes/track/world/contact'
 
 const CAR_HALF_WIDTH = 1.0
 const PASS_PREDICTION_TIMES = [0, 0.5, 1] as const

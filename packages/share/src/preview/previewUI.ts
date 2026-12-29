@@ -9,6 +9,7 @@ export class PreviewUI extends Component {
   readonly library: HTMLElement
   readonly inspector: HTMLElement
   readonly parameterHost: HTMLElement
+  readonly sceneStatus: HTMLOutputElement
   readonly modelStats: HTMLOutputElement
   private readonly narrow = matchMedia('(max-width:720px)')
 
@@ -19,6 +20,7 @@ export class PreviewUI extends Component {
     <nav aria-label="Asset library"></nav>
     <main>
       <canvas id="view" aria-label="3D preview"></canvas>
+      <output id="scene-status" role="status" hidden></output>
       <output id="model-stats" aria-label="Model geometry" hidden></output>
       <div id="model-parameters" role="region" aria-label="Model parameters" hidden></div>
       <div role="toolbar" aria-label="Viewer controls">
@@ -76,6 +78,7 @@ export class PreviewUI extends Component {
     this.library = this.find('nav').get(0) as HTMLElement
     this.inspector = this.find('aside').get(0) as HTMLElement
     this.parameterHost = this.find('#model-parameters').get(0) as HTMLElement
+    this.sceneStatus = this.find('#scene-status').get(0) as HTMLOutputElement
     this.modelStats = this.find('#model-stats').get(0) as HTMLOutputElement
     this.listen('click', '#library', () => {
       this.closeInspector()

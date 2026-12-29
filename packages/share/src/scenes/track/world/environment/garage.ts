@@ -2,7 +2,7 @@ import type { Ctx2D } from 'tinker-share/lib/textures/canvas'
 import * as THREE from 'three'
 import lpad from 'licia/lpad'
 import { clamp } from 'tinker-share/lib/math'
-import { TEAMS } from '../../../car/teams'
+import { TEAMS } from '../../teams'
 import { _col } from './common'
 import {
   DISPLAY,

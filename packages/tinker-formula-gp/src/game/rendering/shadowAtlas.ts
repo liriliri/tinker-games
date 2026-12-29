@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { VergeShadow } from './vergeShadow'
-import type { Environment } from './track/environment'
+import type { Environment } from 'tinker-share/scenes/track/world/environment'
 
 // Reserve the lower-left corner for scenery outside the circuit corridor.
 // Each detail tile includes neighbours for the bilinear tent filter.

@@ -109,6 +109,36 @@ function figureCell(
   return geo
 }
 
+function compactGeometry(mesh: THREE.Mesh, rule?: SceneryRule) {
+  const build = rule?.compact
+  if (!build) return
+  return assets.geometry('env/distant/' + mesh.name, () => build(mesh.name))
+}
+
+/** Pin the scene to its compact variants even when inspecting it up close. */
+export function useCompactScenery(root: THREE.Object3D): void {
+  root.traverse((object) => {
+    if (object instanceof THREE.LOD) {
+      object.autoUpdate = false
+      const last = object.levels.length - 1
+      object.levels.forEach(({ object: level }, index) => {
+        level.visible = index === last
+      })
+      return
+    }
+    if (!(object instanceof THREE.Mesh)) return
+    const rule = sceneryRule(object)
+    const compact = compactGeometry(object, rule)
+    if (!compact) return
+    object.geometry =
+      rule === rules.People ? figureCell(compact, object.geometry) : compact
+    if (object instanceof THREE.InstancedMesh) {
+      object.boundingBox = null
+      object.boundingSphere = null
+    }
+  })
+}
+
 export interface SceneryLevels {
   distances: number[]
   geometries: THREE.BufferGeometry[]
@@ -131,11 +161,9 @@ export function sceneryLevels(
       level: 1,
     }
   }
-  const build = rule?.compact
-  if (!build || !rule.detail) return
-  const far = assets.geometry('env/distant/' + mesh.name, () =>
-    build(mesh.name),
-  )
+  if (!rule?.detail) return
+  const far = compactGeometry(mesh, rule)
+  if (!far) return
   const low = mesh.geometry
   if (rule !== rules.People)
     return { distances: [rule.detail], geometries: [low, far], level: 0 }

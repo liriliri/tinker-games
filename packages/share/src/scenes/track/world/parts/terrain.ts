@@ -3,8 +3,8 @@ import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { GRANDSTAND_WIDTH } from 'tinker-share/models/environments/trackside/grandstandModule'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
-import runoffReliefGLSL from '../../shaders/track/runoffRelief.glsl?raw'
-import shoulderJoinGLSL from '../../shaders/track/shoulderJoin.glsl?raw'
+import runoffReliefGLSL from '../../shaders/runoffRelief.glsl?raw'
+import shoulderJoinGLSL from '../../shaders/shoulderJoin.glsl?raw'
 import { trackAsphalt } from '../../textures/surfaceOptions'
 import { gravel } from 'tinker-share/textures/terrain/gravel'
 import { turf } from 'tinker-share/textures/terrain/turf'
@@ -30,16 +30,16 @@ import {
   _m2,
   _v,
 } from '../environment/common'
-import { UP, VERGE, crossSlope, vergeDroop } from '../../../circuit/layout'
+import { UP, VERGE, crossSlope, vergeDroop } from '../../circuit/layout'
 import { appendGridIndices, ribbonGeometry, stripGeometry } from '../geometry'
 import { tiledMaps } from '../materials'
-import { emptySample } from '../../../circuit/sample'
+import { emptySample } from '../../circuit/sample'
 import { boundsOfXZ } from 'tinker-share/lib/bounds'
 
 import { turfGrade } from 'tinker-share/shaders/surfaces/turfGrade'
 import { SPONSORS, trackPaintTexture } from '../environment/textures'
 import type { Environment } from '../environment'
-import type { VehicleGroundSample } from '../../../car/vehicle'
+import type { VehicleGroundSample } from '../ground'
 import {
   laneLength,
   pitStart,
@@ -249,13 +249,7 @@ export const terrainPart = {
       (s) => s.position,
     )
     this.trackBox = { minX, maxX, minZ, maxZ }
-    const pad = 300
-    this.bounds = {
-      minX: minX - pad,
-      maxX: maxX + pad,
-      minZ: minZ - pad,
-      maxZ: maxZ + pad,
-    }
+    this.bounds = this.circuit.getCoreBounds()
     this.centre = new THREE.Vector3((minX + maxX) / 2, 0, (minZ + maxZ) / 2)
     this.radius = Math.hypot(maxX - minX, maxZ - minZ) * 0.5
   },

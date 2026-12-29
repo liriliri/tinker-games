@@ -8,9 +8,9 @@
 import * as THREE from 'three'
 import { loadBroadleafTextures } from 'tinker-share/models/environments/tree/broadleafTree'
 import { loadPineTextures } from 'tinker-share/models/environments/tree/pineTree'
-import { resolveTrackEnvironment } from '../../../circuit/environment'
-import { BarrierContacts } from '../../../car/contact'
-import type { VehicleGroundSample } from '../../../car/vehicle'
+import { resolveTrackEnvironment } from '../../circuit/environment'
+import { BarrierContacts } from '../contact'
+import type { VehicleGroundSample } from '../ground'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
 
 import type {
