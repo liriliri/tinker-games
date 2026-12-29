@@ -6,7 +6,7 @@ import {
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { concrete } from 'tinker-share/textures/road/concrete'
-import { grass } from 'tinker-share/textures/terrain/grass'
+import { turf } from 'tinker-share/textures/terrain/turf'
 import { hashSeed, makeRng } from 'tinker-share/lib/textures/noise'
 import { kerbStripe } from 'tinker-share/textures/road/kerbStripe'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
@@ -506,12 +506,9 @@ export const circuitKerbsPart = {
     })
 
     const astroMat = assets.material('track/astroturf', () => {
-      const maps = tiledMaps('track/astroMaps', () =>
-        grass.create(surfaceOptions.astro),
-      )
       // Real kerb astroturf is a dull, blue-shifted synthetic green, nothing like mown grass.
       const mat = new THREE.MeshStandardMaterial({
-        ...mapsToMaterial(maps),
+        ...mapsToMaterial(turf.create()),
         vertexColors: true,
         color: 0x3c5a34,
         roughness: 1,

@@ -25,6 +25,10 @@ void main() {
   vec4 objectPos = vec4(position, 1.0);
   vec3 objectNormal = normal;
   #ifdef USE_INSTANCING
+  #ifdef SHORT_GRASS
+  vec3 root = (modelMatrix * instanceMatrix[3]).xyz;
+  objectPos.xyz *= shortGrassScale(root, cameraPosition);
+  #endif
   objectPos = instanceMatrix * objectPos;
   objectNormal = mat3(instanceMatrix) * objectNormal;
   #endif

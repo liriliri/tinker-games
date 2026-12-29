@@ -1,3 +1,4 @@
+import { SHORT_GRASS_LOD_GLSL } from 'tinker-share/scenes/track/world/parts/vergeGrass'
 import { TERRAIN_DETAIL_DISTANCE } from 'tinker-share/scenes/track/world/terrainLod'
 import type { GpuProfile } from 'tinker-share/lib/debug'
 import { createGradeLut } from './textures/lookOptions'
@@ -1133,10 +1134,11 @@ export class PostFX {
     const maskable = source as AlphaMaskedMaterial
     const maskTex = maskable.alphaMap || maskable.map
     const masked = source.alphaTest > 0 && !!maskTex
+    const shortGrass = mesh.userData.shortGrass === true
     const ground = source.userData.wetGround
     const road = !!source.userData.rainUniforms || !!ground
     const key = isStatic
-      ? `static:${source.side}:${masked ? `${maskTex!.uuid}:${source.alphaTest}` : 'solid'}:${ground ?? (road ? 'road' : 'other')}`
+      ? `static:${source.side}:${masked ? `${maskTex!.uuid}:${source.alphaTest}` : 'solid'}:${ground ?? (shortGrass ? 'short-grass' : road ? 'road' : 'other')}`
       : mesh.uuid
     let m = this._gbMaterials.get(key)
     if (m) return m
@@ -1168,12 +1170,15 @@ export class PostFX {
       },
       defines: {
         ...(isStatic ? { STATIC_WORLD: '' } : {}),
+        ...(shortGrass ? { SHORT_GRASS: '' } : {}),
         ...(masked ? { USE_MASK: '' } : {}),
         ...(road ? { REFLECTIVE_ROAD: '' } : {}),
         ...(ground === 'runoff' ? { WET_RUNOFF: '' } : {}),
         ...(ground === 'grass' ? { WET_GRASS: '' } : {}),
       },
-      vertexShader: GBUFFER_VERT,
+      vertexShader: shortGrass
+        ? SHORT_GRASS_LOD_GLSL + GBUFFER_VERT
+        : GBUFFER_VERT,
       fragmentShader: GBUFFER_FRAG,
       glslVersion: THREE.GLSL3,
       side: source.side,

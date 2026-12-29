@@ -30,7 +30,7 @@ import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { concrete } from 'tinker-share/textures/road/concrete'
 import { kerbStripe } from 'tinker-share/textures/road/kerbStripe'
 import { paintedLine } from 'tinker-share/textures/road/paintedLine'
-import { grass } from 'tinker-share/textures/terrain/grass'
+import { turf } from 'tinker-share/textures/terrain/turf'
 import { gravel } from 'tinker-share/textures/terrain/gravel'
 import { fabric } from 'tinker-share/textures/materials/fabric'
 import { rubber } from 'tinker-share/textures/materials/rubber'
@@ -316,7 +316,7 @@ export const fixedTextureJobs: TextureJob[] = [
   ...Object.entries(trackAsphalt).map(([name, options]) =>
     surface(asphalt, options, `asphalt/${name}`),
   ),
-  surface(grass, surfaceOptions.astro, 'astroturf'),
+  surface(turf, {}, 'trackside turf'),
   surface(gravel, {}, 'gravel'),
   surface(concrete, surfaceOptions.city, 'city'),
   surface(concrete, surfaceOptions.negativeKerb, 'negative kerb'),

@@ -13,12 +13,10 @@ const species = createTreeSpecies(models.pineTree, {
   },
   height: 14,
   leaves: 'pine',
-  barkColor: new URL('./assets/pine_bark_color.webp', import.meta.url).href,
-  barkNormal: new URL('./assets/pine_bark_normal.webp', import.meta.url).href,
+  bark: 'pine',
 })
 
 export const pineTree = species.model
 export const pineTreeGeometry = species.geometries
 export const pineBarkMaterial = species.barkMaterial
 export const pineLeafMaterial = species.leafMaterial
-export const loadPineTextures = species.ready

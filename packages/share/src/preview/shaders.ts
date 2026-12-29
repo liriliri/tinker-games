@@ -144,8 +144,8 @@ async function canopy() {
 
 async function surface(id: string, environment: () => T.Texture) {
   if (id === 'break-tiling' || id === 'turf-grade') {
-    const { grass } = await import('../textures/terrain/grass')
-    const map = grass.create({ size: 128 }).map.clone()
+    const { turf } = await import('../textures/terrain/turf')
+    const map = turf.create().map.clone()
     map.repeat.set(12, 12)
     const mat = new T.MeshStandardMaterial({ map, envMap: environment() })
     if (id === 'break-tiling') {

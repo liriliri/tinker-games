@@ -6,8 +6,6 @@
  * silently corrupts `setFromRotationMatrix`.
  */
 import * as THREE from 'three'
-import { loadBroadleafTextures } from 'tinker-share/models/environments/tree/broadleafTree'
-import { loadPineTextures } from 'tinker-share/models/environments/tree/pineTree'
 import { resolveTrackEnvironment } from '../../circuit/environment'
 import { BarrierContacts } from '../contact'
 import type { VehicleGroundSample } from '../ground'
@@ -36,12 +34,15 @@ import { tracksidePart } from '../parts/trackside'
 import { standsPart } from '../parts/stands'
 import { pitlanePart } from '../parts/pitlane'
 import { signagePart } from '../parts/signage'
+import type { VergeGrass } from '../parts/vergeGrass'
 import { sceneryPart } from '../parts/scenery'
 export class Environment {
   circuit: EnvironmentCircuit
   readonly landscape: ReturnType<typeof resolveTrackEnvironment>
   detail: EnvironmentDetail
   readonly showPeople: boolean
+  readonly showShortGrass: boolean
+  shortGrass?: VergeGrass
   readonly vegetationFraction: number
   group: THREE.Group
   readonly densityFields: ReturnType<typeof createDensityFields>
@@ -79,6 +80,7 @@ export class Environment {
     this.landscape = resolveTrackEnvironment(circuit.track)
     this.detail = o.detail ?? circuit.detail ?? 'high'
     this.showPeople = o.showPeople ?? true
+    this.showShortGrass = o.showShortGrass ?? false
     this.vegetationFraction = o.vegetationFraction ?? 1
     this.group = new THREE.Group()
     this.group.name = 'Environment'
@@ -135,11 +137,6 @@ export class Environment {
     addAccessRoads(this, serviceRoad.material)
     this.group.add(this._buildTracksideFurniture())
     await step('loadingScenery')
-    if (this.landscape.vegetationDensity > 0) {
-      const treeTextures = [loadBroadleafTextures('oak', 'ash')]
-      if (this.landscape.trees === 'pine') treeTextures.push(loadPineTextures())
-      await Promise.all(treeTextures)
-    }
     this.group.add(this._buildDistantBuildings(terrain))
     this.group.add(this._buildTrees())
     this.group.add(this._buildFarLandscape())
@@ -150,6 +147,7 @@ export class Environment {
   dispose(): void {
     for (const gantry of this.gantries) gantry.dispose()
     this.gantries.length = 0
+    this.shortGrass?.dispose()
     this.setStartLights = undefined
   }
 

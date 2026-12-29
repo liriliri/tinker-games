@@ -29,7 +29,6 @@ export const trackKerbs = {
 } satisfies Record<string, KerbStripeOptions>
 
 export const surfaceOptions = {
-  astro: { size: 512, dry: 0.02, key: 'track/astro' },
   city: { stain: 0.4, key: 'city' },
   negativeKerb: { size: 512, stain: 0.6, key: 'track/neg-concrete' },
   lines: { size: 512, wear: 0.58, edgeDirt: 1, key: 'track/line-worn' },

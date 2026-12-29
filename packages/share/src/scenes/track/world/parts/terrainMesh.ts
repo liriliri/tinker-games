@@ -630,6 +630,7 @@ export const terrainMeshPart = {
           {
             key: 'field',
             albedoRetention: 0.48,
+            stochasticTiling: true,
             shadow: 0x1f251d,
             mid: 0x374032,
             dry: 0x5c5e4b,

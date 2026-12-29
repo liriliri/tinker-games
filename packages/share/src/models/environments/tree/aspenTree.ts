@@ -12,6 +12,5 @@ export const aspenTree = createTreeSpecies(models.aspenTree, {
   },
   height: 13,
   leaves: 'aspen',
-  barkColor: new URL('./assets/birch_bark_color.webp', import.meta.url).href,
-  barkNormal: new URL('./assets/birch_bark_normal.webp', import.meta.url).href,
+  bark: 'aspen',
 }).model

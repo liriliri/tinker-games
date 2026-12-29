@@ -6,6 +6,7 @@ import { makeRng } from '../../../lib/textures/noise'
 import { createInstance, defineModel } from '../../defineModel'
 import type { ModelInfo } from '../../types'
 import { leafTexture, type LeafKind } from './leafTexture'
+import { createBarkMaterial, type BarkKind } from './bark'
 
 interface TreeProfile {
   seed: number
@@ -333,34 +334,11 @@ function heightScale(geometry: ReturnType<typeof bakeTree>, height: number) {
   return height / geometry.leaves.boundingBox!.max.y
 }
 
-function treeTexture(
-  url: string,
-  colorSpace: THREE.ColorSpace,
-  repeat = false,
-) {
-  return assets.get(
-    `model/tree/texture/${url}`,
-    () => {
-      const loader = new THREE.TextureLoader()
-      let map!: THREE.Texture
-      const ready = new Promise<void>((resolve, reject) => {
-        map = loader.load(url, () => resolve(), undefined, reject)
-      })
-      map.colorSpace = colorSpace
-      map.anisotropy = 4
-      if (repeat) map.wrapS = map.wrapT = THREE.RepeatWrapping
-      return { map, ready }
-    },
-    ({ map }) => map.dispose(),
-  )
-}
-
 interface TreeSpeciesOptions {
   profile: TreeProfile
   height?: number
   leaves: LeafKind
-  barkColor: string
-  barkNormal: string
+  bark: BarkKind
   solidClose?: boolean
 }
 
@@ -370,28 +348,12 @@ export function createTreeSpecies(
     profile,
     height = 10,
     leaves,
-    barkColor,
-    barkNormal,
+    bark,
     solidClose,
   }: TreeSpeciesOptions,
 ) {
   const leafMap = () => leafTexture(leaves)
-  const barkMap = () => treeTexture(barkColor, THREE.SRGBColorSpace, true)
-  const barkNormals = () => treeTexture(barkNormal, THREE.NoColorSpace, true)
-
-  async function ready() {
-    leafMap()
-    await Promise.all([barkMap().ready, barkNormals().ready])
-  }
-
-  function barkMaterial() {
-    return new THREE.MeshStandardMaterial({
-      map: barkMap().map,
-      normalMap: barkNormals().map,
-      normalScale: new THREE.Vector2(0.8, 0.8),
-      roughness: 0.96,
-    })
-  }
+  const barkMaterial = () => createBarkMaterial(bark)
 
   function leafMaterial() {
     const pine = leaves === 'pine'
@@ -496,7 +458,7 @@ void treeLeafDirect(
         : geometries().near
     const branches = new THREE.Mesh(
       geometry.branches,
-      assets.material(`model/tree/bark/${barkColor}`, barkMaterial),
+      assets.material(`model/tree/bark/${bark}`, barkMaterial),
     )
     const leaves = new THREE.Mesh(
       geometry.leaves,
@@ -563,13 +525,10 @@ void treeLeafDirect(
         step: 1,
       },
     },
-    get ready() {
-      return ready()
-    },
     create: createTree,
     createPreview: (options?: PreviewOptions) => createTree(options, true),
   })
-  return { model, geometries, ready, barkMaterial, leafMaterial }
+  return { model, geometries, barkMaterial, leafMaterial }
 }
 
 function buildTree(

@@ -383,12 +383,15 @@ export class Engine {
     await this.ui.loadingStep('buildingCircuit')
     this.environment = new Environment(this.circuit, {
       detail: this.opts.detail ?? 'high',
+      showShortGrass: true,
     })
     this.scene.add(this.circuit.build())
     const envGroup = await this.environment.build((step) =>
       this.ui.loadingStep(step),
     )
     this.scene.add(envGroup)
+    if (this.environment.shortGrass)
+      this.scene.add(this.environment.shortGrass.group)
     this.lighting.setTowerLights(
       this.environment.floodlightSpots,
       this.environment.floodlightMats,
@@ -897,6 +900,7 @@ export class Engine {
     )
     // `project()` and the shadow cascade fit read `matrixWorldInverse`, which three only refreshes during render; without this they lag the camera by a frame.
     this.camera.updateMatrixWorld(true)
+    this.environment.shortGrass?.update(this.camera.position)
 
     // Car LOD is the largest frame-budget item: it must run after the camera is final (the tier is a pixel size) and before shadow cascades are fitted.
     this.carLod.update(

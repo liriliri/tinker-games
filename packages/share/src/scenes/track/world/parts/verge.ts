@@ -16,6 +16,7 @@ import { tiledMaps } from '../materials'
 import type { Environment } from '../environment'
 import { pitSurfaceY, pitDepth, pitWidth, pitTaper } from './pitlane'
 import { terrainCell } from './terrainMesh'
+import { VergeGrass } from './vergeGrass'
 import {
   TURF_ALBEDO_TRIM,
   cornerRows,
@@ -36,6 +37,7 @@ export const vergePart = {
     const col: number[] = []
     const vergeDistance: number[] = []
     const idx: number[] = []
+    const grassIndices: number[] = []
     let base = 0
 
     const sideEdges: { side: number; edge: number; rows: number }[] = []
@@ -136,7 +138,16 @@ export const vergePart = {
           )
         }
       }
+      const sideStart = idx.length
       appendGridIndices(idx, rowList.length, COLS, base)
+      if (this.showShortGrass) {
+        // Only sample the two strips between the runoff and the barrier.
+        const innerColumn = side < 0 ? COLS - 3 : 0
+        for (let row = 0; row < rowList.length - 1; row++) {
+          const first = sideStart + (row * (COLS - 1) + innerColumn) * 6
+          for (let i = first; i < first + 12; i++) grassIndices.push(idx[i])
+        }
+      }
       base += rowList.length * COLS
     }
 
@@ -188,6 +199,14 @@ export const vergePart = {
       new THREE.Float32BufferAttribute(vergeDistance, 1),
     )
 
+    if (grassIndices.length) {
+      this.shortGrass = new VergeGrass(
+        g,
+        grassIndices,
+        this.seedFor('shortGrass'),
+      )
+    }
+
     const mat = assets.material('env/verge', () => {
       const material = matteTurf(
         turfGrade.apply(
@@ -206,6 +225,7 @@ export const vergePart = {
           {
             key: 'verge',
             albedoRetention: 0.48,
+            stochasticTiling: true,
             shadow: 0x1e251d,
             mid: 0x364032,
             dry: 0x5a5e4a,
@@ -252,16 +272,15 @@ export const vergePart = {
             float fringeGrass = 1.0;
             if (fringeAmount > 0.001) {
               vec4 stones = texture2D(uVergeGravel, vMapUv * 2.0);
-              vec3 grass = texture2D(map, vMapUv).rgb * uVergeTurfTrim;
+              vec3 grass = turfTileColor.rgb * uVergeTurfTrim;
               vec4 edge = grassFringe(vMapUv * 3.0, vVergeDistance, stones, grass);
               fringeGrass = edge.a;
               diffuseColor.rgb = mix(diffuseColor.rgb, edge.rgb, fringeAmount);
             }`,
           )
           .replace(
-            '#include <normal_fragment_maps>',
-            `#include <normal_fragment_maps>
-            normal = normalize(mix(normal, nonPerturbedNormal, fringeAmount * (1.0 - fringeGrass) * 0.65));`,
+            '// TURF_NORMAL_MAPPED',
+            'normal = normalize(mix(normal, nonPerturbedNormal, fringeAmount * (1.0 - fringeGrass) * 0.65));',
           )
       })
       return material

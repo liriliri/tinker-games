@@ -8,13 +8,6 @@ export default {
     type: 'sprite',
     ownership: 'owned',
   },
-  grass: {
-    id: 'grass',
-    name: 'Grass',
-    category: 'terrain',
-    type: 'surface',
-    ownership: 'shared',
-  },
   grassGround: {
     id: 'grass-ground',
     name: 'Grass Ground',
@@ -58,7 +51,7 @@ export default {
     id: 'turf',
     name: 'Turf',
     category: 'terrain',
-    type: 'photo',
+    type: 'surface',
     ownership: 'owned',
     preview: { normalScale: 1, tiles: 2 },
   },

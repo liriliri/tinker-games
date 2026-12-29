@@ -148,7 +148,10 @@ export function cornerRows(env: Environment, side: number): number[] {
 }
 
 export function turfMaps() {
-  return assets.maps('env/turfMaps', () => turf.create({ anisotropy: 8 }))
+  return assets.maps('env/turfMaps', () => {
+    const { map, normalMap } = turf.create()
+    return { map, normalMap }
+  })
 }
 
 function surroundGrassMap() {
@@ -233,9 +236,8 @@ export function blendSurroundTurf(
           }`,
           )
           .replace(
-            '#include <normal_fragment_maps>',
-            `#include <normal_fragment_maps>
-            normal = normalize(mix(nonPerturbedNormal, normal, vTurfDetail));`,
+            '// TURF_NORMAL_MAPPED',
+            'normal = normalize(mix(nonPerturbedNormal, normal, vTurfDetail));',
           )
       } else {
         shader.fragmentShader = shader.fragmentShader
@@ -259,33 +261,12 @@ export function blendSurroundTurf(
 // polished-looking specular lobe on soil, stone and short grass.
 export function matteTurf(material: THREE.MeshStandardMaterial) {
   chainCompile(material, 'matte-turf-detail', (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        float turfDetailFade = 1.0 - smoothstep(16.0, 65.0, length(vTurfW - cameraPosition));
-        #ifdef TURF_SURROUND_TRANSITION
-          turfDetailFade *= vTurfDetail;
-        #endif
-        if (turfDetailFade > 0.001) {
-          vec3 tuftTex = texture2D(map, vMapUv * 2.35 + vec2(0.29, 0.47)).rgb;
-          float tuftDetail = dot(tuftTex, vec3(0.26, 0.62, 0.12));
-          // Break up the mown surface with small clumps and larger dry patches.
-          float patchiness = turfNoise(vTurfW.xz * 0.64 + 8.3);
-          float clumps = turfNoise(vTurfW.xz * 4.8 + 1.7);
-          float dry = smoothstep(0.56, 0.88, patchiness * 0.62 + clumps * 0.38);
-          vec3 straw = vec3(1.13, 0.97, 0.91);
-          float blades = clamp((tuftDetail - 0.18) * 1.4, -0.14, 0.14);
-          diffuseColor.rgb *= mix(vec3(1.0), straw, dry * turfDetailFade);
-          diffuseColor.rgb *= 1.0 + turfDetailFade * (blades + (clumps - 0.5) * 0.14);
-        }`,
-      )
-      .replace(
-        '#include <lights_fragment_end>',
-        `#include <lights_fragment_end>
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
         reflectedLight.directSpecular *= 0.28;
         reflectedLight.indirectSpecular *= 0.32;`,
-      )
+    )
   })
   return material
 }

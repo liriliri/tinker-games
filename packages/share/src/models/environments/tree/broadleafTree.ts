@@ -20,20 +20,15 @@ const profiles = {
   },
 }
 
-const bark = {
-  barkColor: new URL('./assets/oak_bark_color.webp', import.meta.url).href,
-  barkNormal: new URL('./assets/oak_bark_normal.webp', import.meta.url).href,
-}
-
 const species = {
   oak: createTreeSpecies(models.oakTree, {
-    ...bark,
+    bark: 'oak',
     profile: profiles.oak,
     leaves: 'oak',
     solidClose: true,
   }),
   ash: createTreeSpecies(models.ashTree, {
-    ...bark,
+    bark: 'oak',
     profile: profiles.ash,
     leaves: 'ash',
     solidClose: true,
@@ -51,8 +46,4 @@ export function broadleafTree(kind: BroadleafSpecies) {
 
 export function broadleafLeafMaterial(kind: BroadleafSpecies) {
   return species[kind].leafMaterial()
-}
-
-export async function loadBroadleafTextures(...kinds: BroadleafSpecies[]) {
-  await Promise.all(kinds.map((kind) => species[kind].ready()))
 }

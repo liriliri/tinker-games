@@ -19,14 +19,39 @@ export interface TurfGradeOptions {
   parcelAmount?: number
   fine?: number
   albedoRetention?: number
+  stochasticTiling?: boolean
   key?: string
 }
+// Triangle-grid offset blending, adapted for a single tile without a histogram LUT.
+const STOCHASTIC_TURF = `
+vec2 turfTileOffset(vec2 cell) {
+  return fract(sin(vec2(dot(cell, vec2(127.1, 311.7)),
+                       dot(cell, vec2(269.5, 183.3)))) * 43758.5453);
+}
+vec4 sampleTurfTile(sampler2D tile, vec2 uv) {
+  vec2 grid = mat2(1.0, 0.0, -0.577350, 1.154701) * uv * 1.45;
+  vec2 cell = floor(grid);
+  vec2 f = fract(grid);
+  float third = 1.0 - f.x - f.y;
+  bool upper = third < 0.0;
+  vec2 corner = cell + (upper ? vec2(1.0) : vec2(0.0));
+  vec3 weights = upper ? vec3(-third, 1.0 - f.y, 1.0 - f.x)
+                       : vec3(third, f.x, f.y);
+  weights *= weights;
+  weights /= dot(weights, vec3(1.0));
+  vec2 dx = dFdx(uv);
+  vec2 dy = dFdy(uv);
+  return weights.x * textureGrad(tile, uv + turfTileOffset(corner), dx, dy)
+       + weights.y * textureGrad(tile, uv + turfTileOffset(cell + vec2(1.0, 0.0)), dx, dy)
+       + weights.z * textureGrad(tile, uv + turfTileOffset(cell + vec2(0.0, 1.0)), dx, dy);
+}
+`
+
 /**
  * Turf grade — the single most important thing in the whole trackside frame.
  *
- * The shared `grass()` generator bakes a saturated primary green; this throws
- * the baked albedo's *luminance* through a three-stop turf ramp and keeps only
- * its spatial detail.
+ * The baked albedo's luminance drives a three-stop turf ramp, with optional
+ * blending of the original albedo.
  *
  * THE BLUE CHANNEL IS THE WHOLE ARGUMENT. Every stop of every ramp sits at
  * B/G 0.66-0.72, because a real diffuse turf albedo (R 0.05 : G 0.10 : B 0.045
@@ -53,7 +78,8 @@ function apply<T extends THREE.Material>(mat: T, o: TurfGradeOptions = {}): T {
   const parcelAmt = o.parcelAmount ?? 0.0
   const fine = o.fine ?? 0.1
   const albedoRetention = THREE.MathUtils.clamp(o.albedoRetention ?? 0, 0, 1)
-  const key = `turf-${o.key ?? 'a'}-${albedoRetention}`
+  const stochastic = o.stochasticTiling ?? false
+  const key = `turf-${o.key ?? 'a'}-${albedoRetention}-${stochastic}`
 
   chainCompile(mat, key, (shader) => {
     shader.uniforms.uTurfShadow = { value: shadow }
@@ -70,6 +96,7 @@ function apply<T extends THREE.Material>(mat: T, o: TurfGradeOptions = {}): T {
       .replace(
         '#include <common>',
         `#include <common>
+${stochastic ? STOCHASTIC_TURF : ''}
 uniform vec3 uTurfShadow;
 uniform vec3 uTurfMid;
 uniform vec3 uTurfDry;
@@ -91,12 +118,16 @@ float turfNoise( vec2 p ) {
       )
       .replace(
         '#include <map_fragment>',
-        `#include <map_fragment>
+        `${stochastic ? 'vec4 turfTileColor = sampleTurfTile(map, vMapUv); diffuseColor *= turfTileColor;' : '#include <map_fragment>'}
 {
-  // Spatial detail only — the baked hue is thrown away.
   float turfL = dot( diffuseColor.rgb, vec3( 0.32, 0.55, 0.13 ) );
+  ${
+    stochastic
+      ? ''
+      : `
   turfL = mix( turfL, dot( texture2D( map, vMapUv * 0.1730 ).rgb, vec3( 0.32, 0.55, 0.13 ) ), 0.42 );
-  turfL *= 0.80 + 0.40 * dot( texture2D( map, vMapUv * 0.0410 ).rgb, vec3( 0.32, 0.55, 0.13 ) ) * 3.0;
+  turfL *= 0.80 + 0.40 * dot( texture2D( map, vMapUv * 0.0410 ).rgb, vec3( 0.32, 0.55, 0.13 ) ) * 3.0;`
+  }
   float t = clamp( 0.5 + ( turfL - 0.092 ) * 4.6, 0.0, 1.0 );
   vec3 turf = t < 0.5
     ? mix( uTurfShadow, uTurfMid, t * 2.0 )
@@ -160,6 +191,15 @@ ${
 }
 }`,
       )
+    if (stochastic) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        THREE.ShaderChunk.normal_fragment_maps.replace(
+          'vec3 mapN = texture2D( normalMap, vNormalMapUv )',
+          'vec3 mapN = sampleTurfTile( normalMap, vNormalMapUv )',
+        ) + '\n// TURF_NORMAL_MAPPED',
+      )
+    }
   })
   return mat
 }

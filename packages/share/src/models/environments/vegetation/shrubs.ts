@@ -1,15 +1,8 @@
 import { createTreeSpecies } from '../tree/treeSpecies'
 import models from './models'
 
-const bark = {
-  barkColor: new URL('../tree/assets/oak_bark_color.webp', import.meta.url)
-    .href,
-  barkNormal: new URL('../tree/assets/oak_bark_normal.webp', import.meta.url)
-    .href,
-}
-
 const ash = createTreeSpecies(models.ashShrub, {
-  ...bark,
+  bark: 'oak',
   height: 1.35,
   profile: {
     shrub: true,
@@ -26,7 +19,7 @@ export const ashShrub = ash.model
 export const ashShrubGeometry = ash.geometries
 
 export const aspenShrub = createTreeSpecies(models.aspenShrub, {
-  ...bark,
+  bark: 'oak',
   height: 1.85,
   profile: {
     shrub: true,
@@ -41,7 +34,7 @@ export const aspenShrub = createTreeSpecies(models.aspenShrub, {
 }).model
 
 export const pineShrub = createTreeSpecies(models.pineShrub, {
-  ...bark,
+  bark: 'oak',
   height: 1.1,
   profile: {
     shrub: true,

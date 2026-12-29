@@ -53,7 +53,9 @@ void main() {
   if (texture(tMask, vMaskUv).a < uAlphaTest) discard;
   #endif
   vec3 n = normalize(vViewNormal);
+  #ifndef SHORT_GRASS
   if (!gl_FrontFacing) n = -n;
+  #endif
   #ifdef REFLECTIVE_ROAD
   #if defined(WET_RUNOFF) || defined(WET_GRASS)
   float puddle = uWetRoad ? groundPool(n) : 0.0;
