@@ -9,6 +9,12 @@ const trackside = {
 }
 
 export default {
+  parkingLot: {
+    ...trackside,
+    id: 'parking-lot',
+    name: 'Parking Lot',
+    preview: { yaw: -0.55, elevation: 0.55 },
+  },
   armcoPost: {
     ...trackside,
     id: 'armco-post',

@@ -28,6 +28,7 @@ import type {
   TecproPlacement,
   TracksidePost,
 } from './common'
+import { infieldTest } from './infield'
 import { createDensityFields } from './forestField'
 import { terrainPart, type TerrainGrid } from '../parts/terrain'
 import { tracksidePart } from '../parts/trackside'
@@ -64,11 +65,14 @@ export class Environment {
   terrain?: TerrainGrid
   _surfaceMeshes: THREE.Mesh[]
   _stands?: StandPlacement[]
+  readonly infield: ReturnType<typeof infieldTest>
+  parkingBounds?: THREE.Box3
   _people: PersonPlacement[]
   _time: number
 
   constructor(circuit: EnvironmentCircuit, o: EnvironmentOptions = {}) {
     this.circuit = circuit
+    this.infield = infieldTest(circuit)
     this.landscape = resolveTrackEnvironment(circuit.track)
     this.detail = o.detail ?? 'high'
     this.group = new THREE.Group()

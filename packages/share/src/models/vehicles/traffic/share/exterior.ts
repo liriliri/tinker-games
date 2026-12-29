@@ -5,6 +5,7 @@ import {
   Mesh,
   type MeshStandardMaterial,
 } from 'three'
+import { lowWheel } from './lowWheel'
 import { contourEnds } from './contour'
 import { batch, skin } from './geometry'
 import type { TrafficMaterials } from './materials/createMaterials'
@@ -32,7 +33,7 @@ export function buildExterior(
     false,
     (points, indices, start) => {
       const rows = last / 2
-      const n = low ? 6 : 12
+      const n = low ? 4 : 12
       let previous: number[] = []
       for (let i = 0; i <= rows; i++) {
         const [x, y, z] = points[start + i]
@@ -73,7 +74,7 @@ export function buildExterior(
     if (low) {
       // Follow the bumper sweep even when adaptive subdivision is disabled.
       const bumper = new Mesh(
-        new BoxGeometry(d.width - 0.33, 0.105, 0.11, 6),
+        new BoxGeometry(d.width - 0.33, 0.105, 0.11, 3),
         trim,
       )
       bumper.position.set(0, d.clearance + 0.082, z)
@@ -146,7 +147,7 @@ export function buildExterior(
       x + side * 0.11,
       d.belt + 0.112,
       d.windshield,
-      0.04,
+      low ? 0 : 0.04,
     )
     for (const z of [-0.06, 0.73])
       box(root, alloy, 0.04, 0.032, 0.15, x - side * 0.01, d.belt - 0.156, z, 0)
@@ -181,30 +182,34 @@ export function buildExterior(
       x: number,
     ) {
       const mesh = new Mesh(
-        new CylinderGeometry(radius, radius, depth, low ? 16 : 32),
+        new CylinderGeometry(radius, radius, depth, 32),
         material,
       )
       mesh.rotation.z = Math.PI / 2
       mesh.position.x = side * x
       wheel.add(mesh)
     }
-    disc(tyre, d.radius, 0.212, 0)
-    disc(alloy, d.radius * 0.69, 0.018, 0.107)
-    disc(trim, d.radius * 0.59, 0.012, 0.115)
-    disc(alloy, d.radius * 0.21, 0.014, 0.121)
-    for (let i = 0; i < 5; i++) {
-      const angle = i * Math.PI * 0.4
-      box(
-        wheel,
-        alloy,
-        0.022,
-        d.radius * 0.52,
-        0.047,
-        side * 0.123,
-        d.radius * 0.39 * Math.cos(angle),
-        d.radius * 0.39 * Math.sin(angle),
-        bevel,
-      ).rotation.x = angle
+    if (low) {
+      wheel.add(lowWheel(d.radius, side))
+    } else {
+      disc(tyre, d.radius, 0.212, 0)
+      disc(alloy, d.radius * 0.69, 0.018, 0.107)
+      disc(trim, d.radius * 0.59, 0.012, 0.115)
+      disc(alloy, d.radius * 0.21, 0.014, 0.121)
+      for (let i = 0; i < 5; i++) {
+        const angle = i * Math.PI * 0.4
+        box(
+          wheel,
+          alloy,
+          0.022,
+          d.radius * 0.52,
+          0.047,
+          side * 0.123,
+          d.radius * 0.39 * Math.cos(angle),
+          d.radius * 0.39 * Math.sin(angle),
+          bevel,
+        ).rotation.x = angle
+      }
     }
     batch(wheel)
     for (const end of [-1, 1]) {

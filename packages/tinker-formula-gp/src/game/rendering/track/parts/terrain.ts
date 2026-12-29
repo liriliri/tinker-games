@@ -661,6 +661,15 @@ export const terrainPart = {
     this._field = { x0, z0, step, nx, nz, y, d }
   },
   _inStructure(this: Environment, x: number, z: number, margin = 0): boolean {
+    const lot = this.parkingBounds
+    if (
+      lot &&
+      x >= lot.min.x - margin &&
+      x <= lot.max.x + margin &&
+      z >= lot.min.z - margin &&
+      z <= lot.max.z + margin
+    )
+      return true
     const list = this._stands
     if (!list) return false
     for (let i = 0; i < list.length; i++) {

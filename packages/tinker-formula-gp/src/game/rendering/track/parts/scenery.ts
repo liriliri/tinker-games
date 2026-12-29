@@ -38,6 +38,7 @@ import {
   type TerrainGrid,
 } from './terrain'
 
+const INFIELD_DENSITY = 0.64
 const MAX_PLOT_EARTHWORK = 2.5 // metres, skip sites that would cut deeply into a hillside
 
 export const sceneryPart = {
@@ -160,6 +161,7 @@ export const sceneryPart = {
         const dens =
           this.densityFields.forestDensity(x, z) *
           outer(i, side) *
+          (this.infield(x, z) ? INFIELD_DENSITY : 1) *
           (1 - 0.75 * clamp((out - 60) / 110, 0, 1))
         if (treeRng() > dens) continue
         const r = R_MIN + (1 - dens) ** 1.5 * (R_MAX - R_MIN)
@@ -341,6 +343,7 @@ export const sceneryPart = {
       const cx = sm.position.x + sm.right.x * side * out
       const cz = sm.position.z + sm.right.z * side * out
       if (rng() > 0.3 + 0.7 * this.densityFields.forestDensity(cx, cz)) continue
+      if (this.infield(cx, cz) && rng() > INFIELD_DENSITY) continue
       const size = lerp(1.25, 2.15, rng())
       const density = 16 + Math.floor(rng() * 15)
       for (let j = 0; j < density; j++) {

@@ -1,3 +1,4 @@
+import { lowCanopy } from './lowCanopy'
 import { DEFAULT_DETAIL } from '../../../../lib/models/detail'
 import { buildExterior } from './exterior'
 import {
@@ -104,20 +105,19 @@ export function buildTrafficCar(
   const doors = [-span, 0.094, span]
   const handles = [-0.06, van ? 0.24 : span - 0.16]
   const landmarks = [
-    dashZ - 0.1,
-    cabinRear,
-    ...doors,
-    ...handles,
+    ...(detail === 'low'
+      ? [-half + 0.13, half - 0.13, -half + 0.34, half - 0.34, 0]
+      : [dashZ - 0.1, cabinRear, ...doors, ...handles]),
     -half,
     half,
     ...axles.flatMap((z) => [
       z - arch - 0.012,
-      ...sample(detail === 'low' ? 10 : 16, (t) => z - arch * Math.cos(t * Math.PI)),
+      ...sample(detail === 'low' ? 6 : 16, (t) => z - arch * Math.cos(t * Math.PI)),
       z + arch + 0.012,
     ]),
   ]
   // The wheel arcs supply their own evenly spaced angular samples.
-  const regular = sample(68, (t) => half * (2 * t - 1)).filter((z) =>
+  const regular = detail === 'low' ? [] : sample(68, (t) => half * (2 * t - 1)).filter((z) =>
     axles.every((axle) => Math.abs(z - axle) > arch) &&
     landmarks.every((point) => Math.abs(z - point) > 0.015),
   )
@@ -181,6 +181,8 @@ export function buildTrafficCar(
   // Keep the sill edges sharp while rounding the shoulder and bonnet creases.
   const deckTransitionStrips = 2
   const contours = body.map((ring) => {
+    if (detail === 'low')
+      return [0, 2, 4, 6, 10, 14, 16, 18, 20].map((i) => ring[i])
     const shoulder = new CatmullRomCurve3(
       ring.slice(4, 17).map((point) => new Vector3(...point)),
     )
@@ -230,7 +232,7 @@ export function buildTrafficCar(
   const shellRows = [0]
   for (let start = 0; start < stations.length - 1; ) {
     let end = start + 1
-    while (end + 1 < stations.length && canSpan(start, end + 1)) end++
+    while (detail !== 'low' && end + 1 < stations.length && canSpan(start, end + 1)) end++
     shellRows.push(end)
     start = end
   }
@@ -416,18 +418,15 @@ export function buildTrafficCar(
       : 1
   }
   if (detail !== 'high') {
-    const rings = detail === 'medium'
-      ? shellContours
-      : body
-          .filter((_, i) => required.has(stations[i]) || Math.abs(stations[i]) > half - 0.34)
-          .map((ring) => ring.filter((_, i) => ![1, 5, 8, 12, 15, 19].includes(i)))
     glass.transparent = false
     glass.opacity = 1
     glass.depthWrite = true
     glass.color.setHex(0x203441)
-    const canopy = skin(cabin, [paint, glass, trim], cabinFinish, true, roofGrid(false))
+    const canopy = detail === 'low'
+      ? lowCanopy(cabin, [paint, glass, trim], cabinFinish, kind === 'wagon')
+      : skin(cabin, [paint, glass, trim], cabinFinish, true, roofGrid(false))
     root.add(canopy)
-    const parts = buildExterior(d, detail, root, rings, canopy, materials, box)
+    const parts = buildExterior(d, detail, root, shellContours, canopy, materials, box)
     return finishCar(d, parts)
   }
 

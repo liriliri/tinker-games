@@ -1,3 +1,4 @@
+import { addParkingLot } from './parking'
 import {
   screenFeedTexture,
   timingBoardTexture,
@@ -178,6 +179,7 @@ export const standsPart = {
     const mat = assets.material('env/stand', grandstandMaterial)
 
     this._stands = this._standPlacements()
+    addParkingLot(this, group)
     // Audio keeps one invisible proxy per stand while the renderer partitions
     // the visible instances into cells.
     const stands = new THREE.InstancedMesh(geo, mat, this._stands.length)
