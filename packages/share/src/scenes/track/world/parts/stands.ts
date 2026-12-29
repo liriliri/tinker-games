@@ -658,7 +658,7 @@ export const standsPart = {
     style = CREW_STYLES[this._people.length % CREW_STYLES.length],
     dryOnly = false,
   ): void {
-    if (this.circuit.compactMesh) return
+    if (this.circuit.detail === 'low') return
     this._people.push({
       style,
       p: p.clone(),
@@ -687,7 +687,7 @@ export const standsPart = {
       const { pose, style, dryOnly } = list[0]
       const geo = assets
         .geometry(`env/figure-${pose}-${style}`, () =>
-          figureGeometry(pose, false, 'low', style),
+          figureGeometry(pose, 'medium', style),
         )
         .clone()
       const inst = new THREE.InstancedMesh(geo, mat, list.length)

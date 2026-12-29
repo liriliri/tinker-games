@@ -18,6 +18,7 @@ import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 import { concreteMaps, railMaps } from 'tinker-share/lib/models/surfaces'
 
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
+import { decimateSpan } from '../../layout'
 import {
   type EmitColumn,
   type MeshBucket,
@@ -90,10 +91,10 @@ function addTyreLod(
   const shadow = { name, castShadow: true, receiveShadow: true }
   const low = new THREE.Group()
   const high = new THREE.Group()
-  const compact = tyreStackPart('compact')
+  const minimal = tyreStackPart('minimal')
   const detailed = tyreStackPart(bands ? 'detailedUnpaintedTyres' : 'detailed')
   low.add(
-    instancedMesh(compact.geometry, compact.material, localStacks, shadow),
+    instancedMesh(minimal.geometry, minimal.material, localStacks, shadow),
   )
   high.add(
     instancedMesh(detailed.geometry, detailed.material, localStacks, shadow),
@@ -406,12 +407,44 @@ export const tracksidePart = {
           })
         }
 
+        const previewRows = (
+          list: TrackRibbonRow[],
+          mustKeep?: Set<TrackRibbonRow>,
+        ): TrackRibbonRow[] => {
+          if (this.circuit.detail !== 'low' || list.length <= 2) return list
+          const maxSpan = Math.max(1, Math.floor(24 / c.step))
+          return decimateSpan(list.length - 1, maxSpan, (start, k, end) => {
+            const a = list[start]
+            const b = list[end]
+            const row = list[k]
+            if (mustKeep?.has(row)) return Infinity
+            const span = b.sa - a.sa
+            const t = span > 1e-6 ? (row.sa - a.sa) / span : 0
+            const posError = Math.hypot(
+              row.p.x - lerp(a.p.x, b.p.x, t),
+              row.p.z - lerp(a.p.z, b.p.z, t),
+            )
+            const heightError = Math.abs(row.p.y - lerp(a.p.y, b.p.y, t))
+            const dirError = Math.hypot(
+              row.r.x - lerp(a.r.x, b.r.x, t),
+              row.r.z - lerp(a.r.z, b.r.z, t),
+            )
+            return Math.max(
+              posError / 0.15,
+              heightError / 0.05,
+              dirError / 0.04,
+            )
+          }).map((k) => list[k])
+        }
+
         const emit = (
           target: MeshBucket,
           rows: TrackRibbonRow[],
           colsFor: (row: TrackRibbonRow) => EmitColumn[],
           withColour: boolean,
+          mustKeep?: Set<TrackRibbonRow>,
         ): void => {
+          rows = previewRows(rows, mustKeep)
           if (rows.length < 2) return
           const b0 = target.base
           const nc = colsFor(rows[0]).length
@@ -456,16 +489,26 @@ export const tracksidePart = {
         const wall = CONCRETE_WALL_PROFILE
         const [back, top] = wall[wall.length - 1]
         const [lip, lipHeight] = wall[wall.length - 2]
-        const steel: EmitColumn[] = ARMCO_PROFILE.map(([o, h], k) => [
-          o,
-          k === 0 ? -0.12 : h,
-          1.6,
-          h * 3.2,
-          true,
-        ])
-        const face: EmitColumn[] = wall
-          .slice(0, -1)
-          .map(([o, h], k) => [o, k === 0 ? -0.12 : h, 0.5, h * 0.5, true])
+        const steel: EmitColumn[] = this.circuit.detail === 'low'
+          ? [
+              [0.11, -0.12, 1.6, 0, true],
+              [0.11, 1.19, 1.6, 1.19 * 3.2, true],
+            ]
+          : ARMCO_PROFILE.map(([o, h], k) => [
+              o,
+              k === 0 ? -0.12 : h,
+              1.6,
+              h * 3.2,
+              true,
+            ])
+        const face: EmitColumn[] = this.circuit.detail === 'low'
+          ? [
+              [0.0, -0.12, 0.5, 0, true],
+              [lip, lipHeight, 0.5, lipHeight * 0.5, true],
+            ]
+          : wall
+              .slice(0, -1)
+              .map(([o, h], k) => [o, k === 0 ? -0.12 : h, 0.5, h * 0.5, true])
         const terminal: EmitColumn[] = face.map(([, h, u, v, abs]) => [
           0,
           h,
@@ -492,7 +535,13 @@ export const tracksidePart = {
             emit(rail, run, () => steel, true)
             return
           }
-          emit(concrete, run, (row) => (ends.has(row) ? terminal : face), false)
+          emit(
+            concrete,
+            run,
+            (row) => (ends.has(row) ? terminal : face),
+            false,
+            ends,
+          )
           // Duplicate the top corners for a crisp break in the normals.
           emit(
             concrete,
@@ -502,6 +551,7 @@ export const tracksidePart = {
               [back, top, 0.5, 0.22, true],
             ],
             false,
+            ends,
           )
           emit(
             concrete,
@@ -676,7 +726,7 @@ export const tracksidePart = {
    */
 
   _railPosts(this: Environment, list: RailPostPlacement[]): THREE.Group {
-    const detail = this.circuit.compactMesh ? 'compact' : 'full'
+    const detail = this.circuit.detail ?? 'high'
     const { geometry: geo, material: mat } = tracksidePostParts({
       type: 'armco',
       detail,
@@ -723,6 +773,7 @@ export const tracksidePart = {
   _fencePosts(this: Environment, list: TracksidePost[]): THREE.InstancedMesh {
     const { geometry: geo, material: mat } = tracksidePostParts({
       type: 'debris-fence',
+      detail: this.circuit.detail ?? 'high',
     })
     const inst = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length))
     inst.castShadow = true
@@ -740,9 +791,9 @@ export const tracksidePart = {
     return inst
   },
   _tecpro(this: Environment, list: TecproPlacement[]): THREE.InstancedMesh {
-    const geo = this.circuit.compactMesh
-      ? tecProBlockGeometry(true)
-      : assets.geometry('env/tecpro', tecProBlockGeometry)
+    const geo = this.circuit.detail === 'low'
+      ? tecProBlockGeometry('low')
+      : assets.geometry('env/tecpro', () => tecProBlockGeometry('high'))
     const mat = assets.material('env/tecproMat', tecProMaterial)
     const inst = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length))
     const tecCol = new Float32Array(Math.max(1, list.length) * 3)
@@ -857,6 +908,7 @@ export const tracksidePart = {
     const cols: number[] = []
     const BELT = [0x2a568f, 0x9e3335, 0xb9bcb8, 0xb3872a]
     const PITCH = 88 // metres between clumps
+    const q = new THREE.Quaternion()
     for (const side of [-1, 1]) {
       for (let s = 0; s < c.length; s += PITCH) {
         const sj = c.wrapS(
@@ -871,7 +923,7 @@ export const tracksidePart = {
         )
           continue
         const sm = c.samples[i]
-        const q = this._faceTrack(sm, side, new THREE.Quaternion())
+        this._faceTrack(sm, side, q)
         const cell = Math.floor(rng() * BELT.length)
         const rows = 2,
           per = 3 + Math.floor(rng() * 3)
@@ -903,9 +955,9 @@ export const tracksidePart = {
     if (stacks.length) {
       // Batch all spare tyre clumps so chunkWorld buckets them by sceneryLod's 240 m cell size
       // instead of emitting one LOD group (4 draw calls) per clump.
-      const compact = tyreStackPart('compact')
+      const minimal = tyreStackPart('minimal')
       group.add(
-        instancedMesh(compact.geometry, compact.material, stacks, {
+        instancedMesh(minimal.geometry, minimal.material, stacks, {
           name: 'StagedTyreStacks',
           castShadow: true,
           receiveShadow: true,

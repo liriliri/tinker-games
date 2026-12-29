@@ -62,8 +62,10 @@ function cap(outline: Outline, y: number, hole?: Outline) {
   return new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2).translate(0, y, 0)
 }
 
-export function tecProBlockGeometry(compact = false): THREE.BufferGeometry {
-  if (compact) {
+export function tecProBlockGeometry(
+  detail: 'high' | 'low' = 'high',
+): THREE.BufferGeometry {
+  if (detail === 'low') {
     const outline = [
       ...arc(NOSE_CENTER, HALF_WIDTH, false, -1, 4),
       ...arc(TAIL, HALF_WIDTH, true, -1, 4),

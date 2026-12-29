@@ -7,8 +7,10 @@ import { armcoPostMaterial } from './armcoPost'
 
 export const ARMCO_GATE_HEIGHT = 1.62
 
-export function armcoGateGeometry(compact = false): THREE.BufferGeometry {
-  if (compact) {
+export function armcoGateGeometry(
+  detail: 'high' | 'low' = 'high',
+): THREE.BufferGeometry {
+  if (detail === 'low') {
     return new Kit(0.8)
       .box(0.19, ARMCO_GATE_HEIGHT, 0.11, {
         y: ARMCO_GATE_HEIGHT / 2,

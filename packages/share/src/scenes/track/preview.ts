@@ -3,7 +3,7 @@ import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
 import type { TrackDefinition } from 'tinker-share/scenes/track'
 import { Circuit } from './circuit'
 import { Environment } from './world/environment'
-import { useCompactScenery } from './world/sceneryLod'
+import { useLowDetailScenery } from './world/sceneryLod'
 
 async function simplifyTerrain(environment: Environment): Promise<void> {
   const mesh = environment.terrain?.mesh
@@ -59,7 +59,7 @@ async function simplifyTerrain(environment: Environment): Promise<void> {
 }
 
 export async function createTrackPreview(track: TrackDefinition) {
-  const circuit = new Circuit({ track, compactMesh: true })
+  const circuit = new Circuit({ track, detail: 'low' })
   circuit.prepareLayout()
   const environment = new Environment(circuit, { detail: 'low' })
   const root = new THREE.Group()
@@ -99,7 +99,7 @@ export async function createTrackPreview(track: TrackDefinition) {
     await environment.build(nextFrame)
     // Keep the regular grid until buildings and vegetation are placed.
     await simplifyTerrain(environment)
-    useCompactScenery(environment.group)
+    useLowDetailScenery(environment.group)
     const { minX, maxX, minZ, maxZ } = environment.bounds
     const roadBounds = new THREE.Box3().setFromPoints(
       circuit.samples.map(({ position }) => position),

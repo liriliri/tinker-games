@@ -9,11 +9,13 @@ export const DEBRIS_FENCE_POST_HEIGHT =
   HEAD.y +
   (HEAD.height * Math.cos(HEAD.rx) - HEAD.depth * Math.sin(HEAD.rx)) / 2
 
-export function debrisFencePostGeometry(compact = false): THREE.BufferGeometry {
+export function debrisFencePostGeometry(
+  detail: 'high' | 'low' = 'high',
+): THREE.BufferGeometry {
   const mast = new Kit(0.6)
     .box(0.09, 4.62, 0.075, { y: 2.31 }) // mast
     .box(0.075, HEAD.height, HEAD.depth, HEAD) // cranked head
-  if (compact) return mast.build()
+  if (detail === 'low') return mast.build()
   const stayTop = 1.44
   const stayFootY = 0.08
   const stayFootZ = 0.64

@@ -191,8 +191,9 @@ function addCanopy(k: Kit, compact: boolean) {
 }
 
 export function grandstandModuleGeometry(
-  compact = false,
+  detail: 'high' | 'low' = 'high',
 ): THREE.BufferGeometry {
+  const compact = detail === 'low'
   const k = new Kit(0)
   addTier(k, 0, compact)
   addTier(k, split, compact)
@@ -321,13 +322,12 @@ export const grandstandModule = defineModel({
     detail = 'high',
     modules = 3,
   }: { detail?: 'high' | 'low'; modules?: number } = {}) {
-    const compact = detail === 'low'
     const count = Number.isFinite(modules)
       ? THREE.MathUtils.clamp(Math.round(modules), 1, 10)
       : 3
     const mesh = new THREE.InstancedMesh(
-      assets.geometry(compact ? 'env/standModuleLow' : 'env/standModule', () =>
-        grandstandModuleGeometry(compact),
+      assets.geometry(detail === 'low' ? 'env/standModuleLow' : 'env/standModule', () =>
+        grandstandModuleGeometry(detail),
       ),
       assets.material('env/stand', grandstandMaterial),
       count,

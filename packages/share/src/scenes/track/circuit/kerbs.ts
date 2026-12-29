@@ -206,7 +206,7 @@ export const circuitKerbsPart = {
         const settle = 1 + (rng() - 0.5) * 0.035
         // Weathering: bleach each unit differently or the red/white alternation reads as printed.
         const bleach = 0.86 + rng() * 0.2
-        if (this.compactMesh) {
+        if (this.detail === 'low') {
           // One strip per painted block keeps its hard colour boundary.
           const row = { d: d0, drop: 0, m: settle, col, shade: bleach, dirt: 0.06 }
           rows.push(row, { ...row, d: d0 + PITCH })
@@ -257,7 +257,7 @@ export const circuitKerbsPart = {
           dirt: 0.55,
         })
       }
-      if (!this.compactMesh) {
+      if (this.detail !== 'low') {
         rows.push({
           d: total,
           drop: 0,
@@ -268,7 +268,7 @@ export const circuitKerbsPart = {
         })
       }
 
-      const columns = this.compactMesh
+      const columns = this.detail === 'low'
         ? [0, 2, 4, 6]
         : [0, 1, 2, 3, 4, 5, 6]
       const pc = columns.length
@@ -319,7 +319,7 @@ export const circuitKerbsPart = {
           }
         }
       }
-      if (this.compactMesh) {
+      if (this.detail === 'low') {
         for (let r = 0; r < rows.length; r += 2) {
           emitRow(rows[r])
           emitRow(rows[r + 1])

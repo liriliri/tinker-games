@@ -207,11 +207,11 @@ export const sceneryPart = {
       }
     }
     const previewRng = this.rngFor('preview-vegetation')
-    const visibleTrees = c.compactMesh
+    const visibleTrees = c.detail === 'low'
       ? trees.filter(() => previewRng() < 0.5)
       : trees
     addTrees(group, visibleTrees, low)
-    const bushGeo = assets.geometry('env/bush', () => bushGeometry(true))
+    const bushGeo = assets.geometry('env/bush', () => bushGeometry('low'))
     const bushMat = treeFoliage('oak')
     const n = c.samples.length
     for (let clump = 0; clump < Math.round(70 * vegetationDensity); clump++) {
@@ -243,7 +243,7 @@ export const sceneryPart = {
         bushes.push(_m.clone())
       }
     }
-    const visibleBushes = c.compactMesh
+    const visibleBushes = c.detail === 'low'
       ? bushes.filter(() => previewRng() < 0.5)
       : bushes
     if (visibleBushes.length) {
@@ -271,7 +271,7 @@ export const sceneryPart = {
     const rng = this.rngFor('farland')
 
     // --- hedgerow field boundaries on the parcel grid ---
-    const hedgeGeo = assets.geometry('env/hedgeSeg', () => hedgeGeometry(true))
+    const hedgeGeo = assets.geometry('env/hedgeSeg', () => hedgeGeometry('low'))
     const hedgeMat = treeFoliage('oak')
     const P = FIELD_PITCH
     const b = this.bounds

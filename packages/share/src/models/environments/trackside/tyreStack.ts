@@ -139,8 +139,8 @@ const parts = {
     () => detailedTyreStackGeometry('painted-tyre'),
     tyreBandMaterial,
   ],
-  compact: [
-    'env/tyrestack/compact',
+  minimal: [
+    'env/tyrestack/minimal',
     'env/tyrewall',
     () => tyreStackGeometry(true),
     tyreWallMaterial,

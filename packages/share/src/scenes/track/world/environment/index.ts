@@ -75,7 +75,7 @@ export class Environment {
     this.circuit = circuit
     this.infield = infieldTest(circuit)
     this.landscape = resolveTrackEnvironment(circuit.track)
-    this.detail = o.detail ?? 'high'
+    this.detail = o.detail ?? circuit.detail ?? 'high'
     this.group = new THREE.Group()
     this.group.name = 'Environment'
     this.dryWeatherSpectators.name = 'DryWeatherSpectators'
@@ -97,7 +97,7 @@ export class Environment {
   }
 
   async build(step: (message: string) => Promise<void>): Promise<THREE.Group> {
-    const showTracksideDetails = !this.circuit.compactMesh
+    const showTracksideDetails = this.circuit.detail !== 'low'
     await step('loadingTerrain')
     this._computeBounds()
     this._computeCorridor()

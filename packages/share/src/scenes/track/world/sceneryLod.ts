@@ -15,7 +15,7 @@ interface SceneryRule {
   shadow: number
   range?: number
   detail?: number
-  compact?: (name: string) => THREE.BufferGeometry
+  low?: (name: string) => THREE.BufferGeometry
 }
 
 const rules: Record<string, SceneryRule> = {
@@ -23,13 +23,13 @@ const rules: Record<string, SceneryRule> = {
     cell: 96,
     shadow: 140,
     detail: 90,
-    compact: () => marshalPostGeometry('low'),
+    low: () => marshalPostGeometry('low'),
   },
   StandModules: {
     cell: 120,
     shadow: 320,
     detail: 300,
-    compact: () => grandstandModuleGeometry(true),
+    low: () => grandstandModuleGeometry('low'),
   },
   Spectators: { cell: 180, shadow: 0, range: 620 },
   People: {
@@ -37,9 +37,9 @@ const rules: Record<string, SceneryRule> = {
     shadow: 75,
     range: 350,
     detail: 90,
-    compact: (name) => {
+    low: (name) => {
       const [, pose, style] = name.split('-')
-      return figureGeometry(Number(pose), true, 'low', Number(style))
+      return figureGeometry(Number(pose), 'low', Number(style))
     },
   },
   FencePosts: {
@@ -47,7 +47,7 @@ const rules: Record<string, SceneryRule> = {
     shadow: 80,
     range: 460,
     detail: 90,
-    compact: () => debrisFencePostGeometry(true),
+    low: () => debrisFencePostGeometry('low'),
   },
   BarrierPosts: { cell: 300, shadow: 75, range: 380 },
   BarrierGates: { cell: 320, shadow: 90, range: 450 },
@@ -60,7 +60,7 @@ const rules: Record<string, SceneryRule> = {
     cell: 120,
     shadow: 230,
     detail: 150,
-    compact: () => recoveryCraneGeometry({ detail: 'low' }),
+    low: () => recoveryCraneGeometry({ detail: 'low' }),
   },
   Towers: { cell: 420, shadow: 230 },
   Hedgerows: { cell: 192, shadow: 0, range: 780 },
@@ -69,14 +69,14 @@ const rules: Record<string, SceneryRule> = {
     shadow: 140,
     range: 650,
     detail: 90,
-    compact: () => marqueeGeometry({ detail: 'low' }),
+    low: () => marqueeGeometry({ detail: 'low' }),
   },
   'Furniture-cabin': {
     cell: 96,
     shadow: 140,
     range: 650,
     detail: 90,
-    compact: () => marshalCabinGeometry({ detail: 'low' }),
+    low: () => marshalCabinGeometry({ detail: 'low' }),
   },
   Furniture: { cell: 300, shadow: 140, range: 650 },
   ParkedCars: { cell: 250, shadow: 120, range: 600 },
@@ -109,14 +109,14 @@ function figureCell(
   return geo
 }
 
-function compactGeometry(mesh: THREE.Mesh, rule?: SceneryRule) {
-  const build = rule?.compact
+function lowGeometry(mesh: THREE.Mesh, rule?: SceneryRule) {
+  const build = rule?.low
   if (!build) return
   return assets.geometry('env/distant/' + mesh.name, () => build(mesh.name))
 }
 
-/** Pin the scene to its compact variants even when inspecting it up close. */
-export function useCompactScenery(root: THREE.Object3D): void {
+/** Pin the scene to its low-detail variants even when inspecting it up close. */
+export function useLowDetailScenery(root: THREE.Object3D): void {
   root.traverse((object) => {
     if (object instanceof THREE.LOD) {
       object.autoUpdate = false
@@ -128,10 +128,10 @@ export function useCompactScenery(root: THREE.Object3D): void {
     }
     if (!(object instanceof THREE.Mesh)) return
     const rule = sceneryRule(object)
-    const compact = compactGeometry(object, rule)
-    if (!compact) return
+    const low = lowGeometry(object, rule)
+    if (!low) return
     object.geometry =
-      rule === rules.People ? figureCell(compact, object.geometry) : compact
+      rule === rules.People ? figureCell(low, object.geometry) : low
     if (object instanceof THREE.InstancedMesh) {
       object.boundingBox = null
       object.boundingSphere = null
@@ -162,27 +162,19 @@ export function sceneryLevels(
     }
   }
   if (!rule?.detail) return
-  const far = compactGeometry(mesh, rule)
+  const far = lowGeometry(mesh, rule)
   if (!far) return
   const low = mesh.geometry
   if (rule !== rules.People)
     return { distances: [rule.detail], geometries: [low, far], level: 0 }
   const [, pose, style] = mesh.name.split('-')
-  function detailed(detail: 'high' | 'medium') {
-    const base = assets.geometry(`env/figure-${pose}-${style}/${detail}`, () =>
-      figureGeometry(Number(pose), false, detail, Number(style)),
-    )
-    return figureCell(base, low)
-  }
+  const high = assets.geometry(`env/figure-${pose}-${style}/high`, () =>
+    figureGeometry(Number(pose), 'high', Number(style)),
+  )
   return {
-    distances: [12, 35, rule.detail],
-    geometries: [
-      detailed('high'),
-      detailed('medium'),
-      low,
-      figureCell(far, low),
-    ],
-    level: 2,
+    distances: [12, rule.detail],
+    geometries: [figureCell(high, low), low, figureCell(far, low)],
+    level: 1,
   }
 }
 

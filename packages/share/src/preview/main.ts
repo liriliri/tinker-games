@@ -198,7 +198,8 @@ function reset() {
 }
 const countFormat = new Intl.NumberFormat()
 function updateModelStats(entry: Loaded) {
-  ui.modelStats.hidden = clean || entry.catalog !== 'Models'
+  ui.modelStats.hidden =
+    clean || (entry.catalog !== 'Models' && entry.catalog !== 'Scenes')
   if (ui.modelStats.hidden) return
 
   let vertices = 0

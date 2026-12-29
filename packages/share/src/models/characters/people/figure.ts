@@ -37,10 +37,10 @@ export const CREW_STYLES = FIGURE_STYLES.flatMap((style, i) =>
 )
 export function figureGeometry(
   pose: number,
-  compact = false,
   detail: DetailLevel = 'low',
   styleIndex = 0,
 ): THREE.BufferGeometry {
+  const compact = detail === 'low'
   const style = FIGURE_STYLES[styleIndex]
   const { body } = style
   const female = body === 'female'
@@ -364,7 +364,12 @@ export function figureGeometry(
       pants,
     )
   const bodyStart = k.pos.length
-  const headStart = spectatorUpperBody(k, detail, style, female)
+  const headStart = spectatorUpperBody(
+    k,
+    detail === 'high' ? 'high' : 'medium',
+    style,
+    female,
+  )
   attach(bodyStart, rig.spine, new V(), headStart)
   attach(headStart, rig.head, rig.neck.position.clone().add(rig.head.position))
   function finger(
@@ -705,7 +710,7 @@ function defineFigure(body: BodyType) {
     build: ({ pose = 0, detail = DEFAULT_DETAIL, style }) => {
       const index = resolveStyle(style)
       const look = FIGURE_STYLES[index]
-      const geo = figureGeometry(pose, false, detail, index)
+      const geo = figureGeometry(pose, detail, index)
       const count = geo.attributes.position.count
       for (const [name, color] of [
         ['aKit', 'tint' in look ? look.tint : 0x2065bd],

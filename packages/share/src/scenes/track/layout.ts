@@ -78,3 +78,34 @@ export function filletPolygon(verts: readonly LayoutVertex[]): FilletResult {
     cum[i] = cum[i - 1] + pts[i - 1].distanceTo(pts[i % pts.length])
   return { pts, owner, corners, cum, perimeter: cum[pts.length] }
 }
+
+/** Subdivide `[0, lastIndex]` recursively, keeping endpoints and any index where `errorAt` exceeds 1. */
+export function decimateSpan(
+  lastIndex: number,
+  maxSpan: number,
+  errorAt: (start: number, index: number, end: number) => number,
+): number[] {
+  if (lastIndex <= 1) return lastIndex === 1 ? [0, 1] : [0]
+  const kept = [0]
+  const appendSpan = (start: number, end: number): void => {
+    let split = -1
+    let worstError = 1
+    for (let i = start + 1; i < end; i++) {
+      const error = errorAt(start, i, end)
+      if (error > worstError) {
+        worstError = error
+        split = i
+      }
+    }
+    if (split < 0) {
+      kept.push(end)
+      return
+    }
+    appendSpan(start, split)
+    appendSpan(split, end)
+  }
+  for (let start = 0; start < lastIndex; start += maxSpan) {
+    appendSpan(start, Math.min(start + maxSpan, lastIndex))
+  }
+  return kept
+}
