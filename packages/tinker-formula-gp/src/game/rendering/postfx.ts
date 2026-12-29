@@ -1,3 +1,4 @@
+import { TERRAIN_DETAIL_DISTANCE } from 'tinker-share/scenes/track/world/terrainLod'
 import type { GpuProfile } from 'tinker-share/lib/debug'
 import { createGradeLut } from './textures/lookOptions'
 import { assets } from 'tinker-share/lib/models/assets'
@@ -218,6 +219,53 @@ export class PostFX {
   width: number
   height: number
   settings: PostFXSettings
+
+  readonly terrainBounds: {
+    mesh: THREE.Mesh
+    box: THREE.Box3
+    fine: THREE.BufferGeometry
+    coarse?: THREE.BufferGeometry
+  }[] = []
+  private readonly terrainFrustum = new THREE.Frustum()
+  private readonly terrainViewProjection = new THREE.Matrix4()
+  private readonly hiddenTerrain: THREE.Mesh[] = []
+  private readonly coarseTerrain: {
+    mesh: THREE.Mesh
+    fine: THREE.BufferGeometry
+  }[] = []
+
+  private cullTerrain(): void {
+    if (this.terrainBounds.length === 0) return
+    this.terrainViewProjection.multiplyMatrices(
+      this.camera.projectionMatrix,
+      this.camera.matrixWorldInverse,
+    )
+    this.terrainFrustum.setFromProjectionMatrix(
+      this.terrainViewProjection,
+      this.camera.coordinateSystem,
+    )
+    for (const tile of this.terrainBounds) {
+      const { mesh, box, coarse } = tile
+      if (!mesh.visible) continue
+      if (!this.terrainFrustum.intersectsBox(box)) {
+        mesh.visible = false
+        this.hiddenTerrain.push(mesh)
+      } else if (
+        coarse &&
+        box.distanceToPoint(this.camera.position) > TERRAIN_DETAIL_DISTANCE
+      ) {
+        mesh.geometry = coarse
+        this.coarseTerrain.push(tile)
+      }
+    }
+  }
+
+  private restoreTerrain(): void {
+    for (const mesh of this.hiddenTerrain) mesh.visible = true
+    this.hiddenTerrain.length = 0
+    for (const { mesh, fine } of this.coarseTerrain) mesh.geometry = fine
+    this.coarseTerrain.length = 0
+  }
 
   depthTexture!: THREE.DepthTexture
   gbuffer!: THREE.WebGLRenderTarget
@@ -1311,6 +1359,7 @@ export class PostFX {
     if (autoUpdateWorld) this.scene.updateMatrixWorld()
     this.scene.matrixWorldAutoUpdate = false
     try {
+      this.cullTerrain()
       // Geometry prepass.
       if (needsGBuffer) {
         profile?.stage('G-buffer')
@@ -1339,6 +1388,7 @@ export class PostFX {
         r.render(this.scene, cam)
       }
       if (this.rainGrade) {
+        this.restoreTerrain()
         profile?.stage('Wet-road reflections')
         mirrorReady = this.roadMirror.render(
           r,
@@ -1350,6 +1400,7 @@ export class PostFX {
         )
       }
     } finally {
+      this.restoreTerrain()
       this.scene.matrixWorldAutoUpdate = autoUpdateWorld
     }
 
@@ -1502,6 +1553,7 @@ export class PostFX {
   }
 
   dispose(): void {
+    for (const { coarse } of this.terrainBounds) coarse?.dispose()
     this.quad.dispose()
     this.resolveMat.dispose()
     this.cocMat.dispose()

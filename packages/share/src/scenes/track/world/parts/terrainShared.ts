@@ -2,20 +2,19 @@
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { turf } from 'tinker-share/textures/terrain/turf'
-import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 import { clamp, lerp } from 'tinker-share/lib/math'
+import { seamlessFbm } from 'tinker-share/lib/textures/noise'
 import { decimateSpan } from '../../layout'
 import { emptySample } from '../../circuit/sample'
-import { tiledMaps } from '../materials'
 import type { Environment } from '../environment'
 import { pitDepth } from './pitlane'
 
 export const rowSample = emptySample()
 export const _siteProbe = new THREE.Vector3()
 export const TURF_ALBEDO_TRIM = 0x8587a2
-export const PREVIEW_BERM = { innerToe: 8, crest: 18, outerToe: 36, height: 7 }
 export const FIELD_PITCH = 158
+export const FAR_TERRAIN_REACH = 800
 
 function previewCorridorRows(env: Environment, side: number): number[] {
   const c = env.circuit
@@ -80,7 +79,6 @@ function previewCorridorRows(env: Environment, side: number): number[] {
   })
 }
 
-
 export function previewServiceRoadRun(
   env: Environment,
   side: number,
@@ -125,7 +123,6 @@ export function previewServiceRoadRun(
   }).map((k) => run[k])
 }
 
-
 export function cornerRows(env: Environment, side: number): number[] {
   const c = env.circuit
   if (c.detail === 'low') return previewCorridorRows(env, side)
@@ -154,6 +151,110 @@ export function turfMaps() {
   return assets.maps('env/turfMaps', () => turf.create({ anisotropy: 8 }))
 }
 
+function surroundGrassMap() {
+  return assets.texture('env/grass-surround-map', () => {
+    const size = 128
+    const pixels = new Uint8Array(size * size)
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        pixels[y * size + x] = Math.round(
+          255 *
+            seamlessFbm(x / size, y / size, { freq: 4, octaves: 5, seed: 173 }),
+        )
+      }
+    }
+    const map = new THREE.DataTexture(pixels, size, size, THREE.RedFormat)
+    map.wrapS = map.wrapT = THREE.RepeatWrapping
+    map.magFilter = THREE.LinearFilter
+    map.minFilter = THREE.LinearMipmapLinearFilter
+    map.generateMipmaps = true
+    map.needsUpdate = true
+    return map
+  })
+}
+
+const SURROUND_GRASS_SHADER = `
+varying vec2 vSurroundGroundXZ;
+vec3 surroundGrass(sampler2D grass, vec2 dx, vec2 dy) {
+  mat2 worldToGrass = mat2(0.80, 0.60, -0.60, 0.80) / 540.0;
+  float meadowTone = textureGrad(grass, worldToGrass * vSurroundGroundXZ, worldToGrass * dx, worldToGrass * dy).r;
+  return mix(vec3(0.026, 0.045, 0.016), vec3(0.100, 0.140, 0.051), meadowTone);
+}
+`
+
+/** Share the inexpensive outer grass colour with the detailed transition. */
+export function blendSurroundTurf(
+  material: THREE.MeshStandardMaterial,
+  detailed: boolean,
+) {
+  const grass = surroundGrassMap()
+  if (!detailed) material.map = grass
+  chainCompile(
+    material,
+    detailed ? 'turf-surround-transition' : 'turf-surround',
+    (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying vec2 vSurroundGroundXZ;',
+        )
+        .replace(
+          '#include <project_vertex>',
+          '#include <project_vertex>\nvSurroundGroundXZ = (modelMatrix * vec4(transformed, 1.0)).xz;',
+        )
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <common>',
+        '#include <common>\n' + SURROUND_GRASS_SHADER,
+      )
+      if (detailed) {
+        shader.uniforms.uSurroundGrass = { value: grass }
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            '#include <common>\nattribute float aTurfDetail;\nvarying float vTurfDetail;',
+          )
+          .replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\nvTurfDetail = aTurfDetail;',
+          )
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            '#include <common>\n#define TURF_SURROUND_TRANSITION\nvarying float vTurfDetail;\nuniform sampler2D uSurroundGrass;',
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+          vec2 groundDx = dFdx(vSurroundGroundXZ);
+          vec2 groundDy = dFdy(vSurroundGroundXZ);
+          if (vTurfDetail < 0.999) {
+            vec3 surround = surroundGrass(uSurroundGrass, groundDx, groundDy);
+            diffuseColor.rgb = mix(surround, diffuseColor.rgb, vTurfDetail);
+          }`,
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            `#include <normal_fragment_maps>
+            normal = normalize(mix(nonPerturbedNormal, normal, vTurfDetail));`,
+          )
+      } else {
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            'diffuseColor.rgb = surroundGrass(map, dFdx(vSurroundGroundXZ), dFdy(vSurroundGroundXZ));',
+          )
+          .replace(
+            '#include <lights_fragment_end>',
+            `#include <lights_fragment_end>
+          reflectedLight.directSpecular *= 0.28;
+          reflectedLight.indirectSpecular *= 0.32;`,
+          )
+      }
+    },
+  )
+  return material
+}
+
 // Keep the diffuse response to sky and floodlights while suppressing the
 // polished-looking specular lobe on soil, stone and short grass.
 export function matteTurf(material: THREE.MeshStandardMaterial) {
@@ -163,6 +264,9 @@ export function matteTurf(material: THREE.MeshStandardMaterial) {
         '#include <color_fragment>',
         `#include <color_fragment>
         float turfDetailFade = 1.0 - smoothstep(16.0, 65.0, length(vTurfW - cameraPosition));
+        #ifdef TURF_SURROUND_TRANSITION
+          turfDetailFade *= vTurfDetail;
+        #endif
         if (turfDetailFade > 0.001) {
           vec3 tuftTex = texture2D(map, vMapUv * 2.35 + vec2(0.29, 0.47)).rgb;
           float tuftDetail = dot(tuftTex, vec3(0.26, 0.62, 0.12));
@@ -185,4 +289,3 @@ export function matteTurf(material: THREE.MeshStandardMaterial) {
   })
   return material
 }
-

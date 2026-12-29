@@ -15,7 +15,6 @@
   "loadingLighting": "正在准备天空、光照和阴影…",
   "loadingTextures": "正在准备贴图…",
   "loadingTextureCount": "已处理 {{completed}} / {{total}} 项",
-  "loadingLayout": "正在计算赛道布局…",
   "buildingCircuit": "正在生成路面、路肩和标线…",
   "loadingTerrain": "正在生成地形和缓冲区…",
   "loadingTrackside": "正在搭建护栏、看台和观众席…",

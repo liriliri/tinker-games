@@ -345,7 +345,7 @@ export const standsPart = {
     const c = this.circuit
     const rng = this.rngFor('crowd')
     const ROWS = STAND_ROWS
-    const perRow = this.detail === 'low' ? 24 : 38
+    const perRow = 38
     const attendance = this.rngFor('rain-attendance')
     const seats: CrowdSeat[] = []
 
@@ -388,8 +388,8 @@ export const standsPart = {
       0xd93829, 0x2c5aa0, 0x2f7d4a, 0xe8b923, 0x6b4c9a, 0xd8dade, 0x4b5563,
       0xc2652a, 0x3b6e8c, 0x8f3a4a,
     ]
-    const targetCount = this.detail === 'low' ? 220 : 480
-    const anchorCount = this.detail === 'low' ? 16 : 30
+    const targetCount = 480
+    const anchorCount = 30
 
     // Score candidate viewing spots along both sides of the circuit: outside of
     // corners and elevated verges draw denser crowds than flat straights.
@@ -658,7 +658,7 @@ export const standsPart = {
     style = CREW_STYLES[this._people.length % CREW_STYLES.length],
     dryOnly = false,
   ): void {
-    if (this.circuit.detail === 'low') return
+    if (!this.showPeople) return
     this._people.push({
       style,
       p: p.clone(),

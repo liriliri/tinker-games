@@ -1,7 +1,7 @@
 /** Corridor bounds, layout offsets and terrain height field sampling. */
 import * as THREE from 'three'
 import { GRANDSTAND_WIDTH } from 'tinker-share/models/environments/trackside/grandstandModule'
-import { hashSeed, seamlessFbm, ridged } from 'tinker-share/lib/textures/noise'
+import { seamlessFbm, ridged } from 'tinker-share/lib/textures/noise'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { boundsOfXZ } from 'tinker-share/lib/bounds'
 import {
@@ -32,7 +32,7 @@ import {
   pitWidth,
   pitTaper,
 } from './pitlane'
-import { PREVIEW_BERM, _siteProbe } from './terrainShared'
+import { FAR_TERRAIN_REACH, _siteProbe } from './terrainShared'
 import { sampleTerrainHeight } from './terrainMesh'
 
 const drivingSample = emptySample()
@@ -41,7 +41,6 @@ const _surfaceRay = new THREE.Raycaster()
 const _surfaceRayOrigin = new THREE.Vector3()
 const _surfaceRayDown = new THREE.Vector3(0, -1, 0)
 const _surfaceHits: THREE.Intersection[] = []
-
 
 export const terrainFieldPart = {
   /**
@@ -455,8 +454,9 @@ export const terrainFieldPart = {
       z0 = b.minZ - pad
     const nx = Math.ceil((b.maxX - b.minX + pad * 2) / step) + 1
     const nz = Math.ceil((b.maxZ - b.minZ + pad * 2) / step) + 1
-    const y = new Float32Array(nx * nz)
+    let y = new Float32Array(nx * nz)
     const d = new Float32Array(nx * nz)
+    const blend = new Float64Array(nx * nz)
     for (let j = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++) {
         const near = this.circuit.nearest(
@@ -464,21 +464,25 @@ export const terrainFieldPart = {
         )
         // Banking belongs to the road, not to the surrounding valley.
         y[j * nx + i] = this.circuit.sampleAt(near.s, terrainSample).position.y
-        d[j * nx + i] = Math.abs(near.lateral)
+        const k = j * nx + i
+        d[k] = Math.abs(near.lateral)
+        blend[k] = 0.7 * smoothstep(10, 60, d[k])
       }
     }
     // Diffuse the boundary between neighbouring stretches of road at different
     // elevations. Keep samples close to the centreline anchored.
-    const next = y.slice()
+    let next = y.slice()
     for (let pass = 0; pass < 16; pass++) {
       for (let j = 1; j < nz - 1; j++) {
         for (let i = 1; i < nx - 1; i++) {
           const k = j * nx + i
           const mean = (y[k - 1] + y[k + 1] + y[k - nx] + y[k + nx]) * 0.25
-          next[k] = lerp(y[k], mean, 0.7 * smoothstep(10, 60, d[k]))
+          next[k] = lerp(y[k], mean, blend[k])
         }
       }
-      y.set(next)
+      const previous = y
+      y = next
+      next = previous
     }
     this._field = { x0, z0, step, nx, nz, y, d }
   },
@@ -628,39 +632,25 @@ export const terrainFieldPart = {
       ),
     )
   },
-  _axis(this: Environment, minV: number, maxV: number): number[] {
+  _axis(
+    this: Environment,
+    minV: number,
+    maxV: number,
+    trackMin: number,
+    trackMax: number,
+  ): number[] {
     const roadGridStep = this.circuit.track?.street ? 6 : 9
-    const CORE = this.circuit.detail === 'low' ? roadGridStep * 1.5 : roadGridStep
-    const arr: number[] = []
-    for (let v = minV; v <= maxV + CORE; v += CORE) arr.push(v)
-    if (this.circuit.detail === 'low') {
-      const core = arr.filter((v) => v < maxV)
-      // Three rows beyond the core form the toes and crest of the preview berm.
-      const { innerToe, crest, outerToe } = PREVIEW_BERM
-      const berm = [innerToe, crest, outerToe]
-      const left = berm.map((offset) => minV - offset).reverse()
-      const right = berm.map((offset) => maxV + offset)
-      return [...left, ...core, maxV, ...right]
+    const margin = 260
+    // The flat surround only needs its outer endpoints.
+    const axis = [minV - FAR_TERRAIN_REACH]
+    let i = 0
+    for (let v = minV; v < maxV; v += roadGridStep) {
+      if (i % 2 === 0 || (v >= trackMin - margin && v <= trackMax + margin)) {
+        axis.push(v)
+      }
+      i++
     }
-    const lo = arr[0],
-      hi = arr[arr.length - 1]
-    const left = []
-    let s = CORE,
-      v = lo
-    while (v > lo - 6500) {
-      s *= 1.27
-      v -= s
-      left.push(v)
-    }
-    left.reverse()
-    const right = []
-    s = CORE
-    v = hi
-    while (v < hi + 6500) {
-      s *= 1.27
-      v += s
-      right.push(v)
-    }
-    return left.concat(arr, right)
+    axis.push(maxV, maxV + FAR_TERRAIN_REACH)
+    return axis
   },
 }

@@ -6,6 +6,19 @@ import * as THREE from 'three'
  */
 
 /** A vertex-coloured strip: position, uv and colour over one index list. */
+/** Use a different index buffer without duplicating the vertex attributes. */
+export function geometryWithIndex(
+  source: THREE.BufferGeometry,
+  index: THREE.BufferAttribute | number[],
+): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry()
+  for (const [name, attribute] of Object.entries(source.attributes)) {
+    geometry.setAttribute(name, attribute)
+  }
+  geometry.setIndex(index)
+  return geometry
+}
+
 export function ribbonGeometry(
   pos: number[] | Float32Array,
   uv: number[] | Float32Array,

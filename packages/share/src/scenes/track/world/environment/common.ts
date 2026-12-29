@@ -74,6 +74,7 @@ interface EnvironmentDrsZone {
 export interface EnvironmentCircuit {
   id: string
   readonly detail?: 'high' | 'low'
+  readonly siteDepression?: number
   track?: Pick<TrackDefinition, 'street' | 'category' | 'environment'>
   samples: EnvironmentCircuitSample[]
   step: number
@@ -91,6 +92,8 @@ export type EnvironmentDetail = 'low' | 'medium' | 'high'
 
 export interface EnvironmentOptions {
   detail?: EnvironmentDetail
+  showPeople?: boolean
+  vegetationFraction?: number
 }
 
 export interface Sponsor {

@@ -23,6 +23,7 @@ export class Circuit extends TrackLayout {
   id: string
   nameKey: string
   readonly detail: 'high' | 'low'
+  readonly siteDepression = 6
   group = new THREE.Group()
   drsZones: DrsZone[] = []
   brakeProfile?: Float32Array
@@ -41,6 +42,7 @@ export class Circuit extends TrackLayout {
   prepareLayout(): void {
     if (this.samples.length) return
     super.prepareLayout()
+    for (const sample of this.samples) sample.position.y -= this.siteDepression
     this._findDrsZones()
   }
 

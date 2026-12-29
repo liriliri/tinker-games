@@ -31,6 +31,46 @@ function closestSample(
   return best
 }
 
+const samplesByX = new WeakMap<Sample[], number[]>()
+
+function closestSampleInTrack(samples: Sample[], p: THREE.Vector3): number {
+  let sorted = samplesByX.get(samples)
+  if (!sorted) {
+    sorted = samples.map((_, i) => i)
+    sorted.sort((a, b) => samples[a].position.x - samples[b].position.x)
+    samplesByX.set(samples, sorted)
+  }
+
+  let lo = 0
+  let hi = sorted.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (samples[sorted[mid]].position.x < p.x) lo = mid + 1
+    else hi = mid
+  }
+
+  let left = lo - 1
+  let right = lo
+  let best = 0
+  let bestD = Infinity
+  // Visit samples in order of X distance. Once that distance alone exceeds
+  // the best XZ distance, neither side can contain a closer sample.
+  while (left >= 0 || right < sorted.length) {
+    const dxLeft = left >= 0 ? p.x - samples[sorted[left]].position.x : Infinity
+    const dxRight =
+      right < sorted.length ? samples[sorted[right]].position.x - p.x : Infinity
+    const dx = Math.min(dxLeft, dxRight)
+    if (dx * dx > bestD) break
+    const i = dxLeft <= dxRight ? sorted[left--] : sorted[right++]
+    const distance = sampleDist2(samples, i, p)
+    if (distance < bestD || (distance === bestD && i < best)) {
+      bestD = distance
+      best = i
+    }
+  }
+  return best
+}
+
 export const circuitQueryPart = {
   /** Wrap arc length into [0, length). */
 
@@ -91,7 +131,6 @@ export const circuitQueryPart = {
    */
 
   nearest(this: Circuit, p: THREE.Vector3, hintS?: number): NearestResult {
-    const n = this.samples.length
     let bestI = 0
 
     if (hintS !== undefined) {
@@ -120,7 +159,7 @@ export const circuitQueryPart = {
           }
         }
       }
-      if (!found) bestI = closestSample(this.samples, 0, n, p)
+      if (!found) bestI = closestSampleInTrack(this.samples, p)
     }
 
     // Refine within the segment for a continuous s.

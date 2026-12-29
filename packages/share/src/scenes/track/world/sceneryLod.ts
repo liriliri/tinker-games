@@ -7,6 +7,7 @@ import { marshalCabinGeometry } from 'tinker-share/models/environments/signage/m
 import { marshalPostGeometry } from 'tinker-share/models/environments/signage/marshalPost'
 import { recoveryCraneGeometry } from 'tinker-share/models/environments/trackside/recoveryCrane'
 import { treeLevels } from './environment/trees'
+import { woodlandCanopy } from './environment/woodland'
 import { figureGeometry } from 'tinker-share/models/characters/people'
 
 // Cell width, detail and shadow distances are in track metres.
@@ -55,7 +56,7 @@ const rules: Record<string, SceneryRule> = {
   Canopy: { cell: 144, shadow: 145, range: 640 },
   Understory: { cell: 80, shadow: 65, range: 210 },
   Woodland: { cell: 480, shadow: 0, range: 1550 },
-  Bushes: { cell: 320, shadow: 110, range: 560 },
+  Bushes: { cell: 240, shadow: 110, range: 380 },
   'Towers-recoveryCrane': {
     cell: 120,
     shadow: 230,
@@ -117,7 +118,7 @@ function lowGeometry(mesh: THREE.Mesh, rule?: SceneryRule) {
 
 /** Pin the scene to its low-detail variants even when inspecting it up close. */
 export function useLowDetailScenery(root: THREE.Object3D): void {
-  root.traverse((object) => {
+  root.traverseVisible((object) => {
     if (object instanceof THREE.LOD) {
       object.autoUpdate = false
       const last = object.levels.length - 1
@@ -128,10 +129,16 @@ export function useLowDetailScenery(root: THREE.Object3D): void {
     }
     if (!(object instanceof THREE.Mesh)) return
     const rule = sceneryRule(object)
-    const low = lowGeometry(object, rule)
-    if (!low) return
-    object.geometry =
-      rule === rules.People ? figureCell(low, object.geometry) : low
+    const tree = /^(Canopy|TreeTrunks)-/.test(object.name)
+    const levels = tree ? sceneryLevels(object, rule) : undefined
+    if (levels) {
+      applySceneryLevel(object, levels, levels.geometries.length - 1)
+    } else {
+      const low = lowGeometry(object, rule)
+      if (!low) return
+      object.geometry =
+        rule === rules.People ? figureCell(low, object.geometry) : low
+    }
     if (object instanceof THREE.InstancedMesh) {
       object.boundingBox = null
       object.boundingSphere = null
@@ -142,6 +149,7 @@ export function useLowDetailScenery(root: THREE.Object3D): void {
 export interface SceneryLevels {
   distances: number[]
   geometries: THREE.BufferGeometry[]
+  materials?: (THREE.Material | THREE.Material[])[]
   level: number
 }
 
@@ -149,7 +157,35 @@ export function sceneryLevels(
   mesh: THREE.Mesh,
   rule?: SceneryRule,
 ): SceneryLevels | undefined {
-  if (mesh.name.endsWith('-low')) return
+  const [part, species] = mesh.name.split('-')
+  const back = mesh.name.endsWith('-low')
+  if (
+    part === 'Canopy' &&
+    (species === 'oak' ||
+      species === 'ash' ||
+      species === 'pine' ||
+      species === 'shrub')
+  ) {
+    const distant = woodlandCanopy(species, false)
+    const material = mesh.material
+    const switchDistance = species === 'shrub' ? 105 : 265
+    if (back) {
+      return {
+        distances: [switchDistance],
+        geometries: [mesh.geometry, distant.geometry],
+        materials: [material, distant.material],
+        level: 0,
+      }
+    }
+    const [close, near] = treeLevels(mesh.name)
+    return {
+      distances: [species === 'shrub' ? 40 : 235, switchDistance],
+      geometries: [close, near, distant.geometry],
+      materials: [material, material, distant.material],
+      level: 1,
+    }
+  }
+  if (back) return
   if (
     rule === rules.TreeTrunks ||
     rule === rules.Canopy ||
@@ -178,17 +214,26 @@ export function sceneryLevels(
   }
 }
 
+export function applySceneryLevel(
+  mesh: THREE.Mesh,
+  lod: SceneryLevels,
+  level: number,
+): void {
+  mesh.geometry = lod.geometries[level]
+  if (lod.materials) mesh.material = lod.materials[level]
+}
+
 // Cross multiple thresholds on camera cuts. Keep a dead band around each boundary.
 export function updateSceneryLevel(
   mesh: THREE.Mesh,
   lod: SceneryLevels,
   distance: number,
 ) {
-  const { distances, geometries } = lod
+  const { distances } = lod
   let level = lod.level
   while (level < distances.length && distance > distances[level] * 1.1) level++
   while (level > 0 && distance < distances[level - 1] * 0.9) level--
   if (level === lod.level) return
   lod.level = level
-  mesh.geometry = geometries[level]
+  applySceneryLevel(mesh, lod, level)
 }

@@ -51,7 +51,6 @@ export const sceneryPart = {
     const pine = treeKind === 'pine'
     const rng = this.rngFor('hedgerow-scrub')
 
-    const low = this.detail === 'low'
     const trees: Parameters<typeof addTrees>[1] = []
     const treeRng = this.rngFor('trackside-groves')
     const bushes: THREE.Matrix4[] = []
@@ -143,9 +142,7 @@ export const sceneryPart = {
     const FAR = 170
     const grid = new DiscGrid(R_MAX)
     const treeDensity = treeKind === 'none' ? 0 : vegetationDensity
-    const attempts = Math.round(
-      (c.length * (FAR - NEAR) * treeDensity) / (low ? 22 : 11),
-    )
+    const attempts = Math.round((c.length * (FAR - NEAR) * treeDensity) / 11)
     for (const side of [-1, 1]) {
       for (let n = 0; n < attempts; n++) {
         const s = treeRng() * c.length
@@ -179,7 +176,7 @@ export const sceneryPart = {
         if (trees.length === before) continue
         grid.add(x, z, r)
         // Understory: dense woods get shrubs and thickets under the crowns.
-        if (!low && treeRng() < 0.15 + 0.6 * dens) {
+        if (treeRng() < 0.15 + 0.6 * dens) {
           const a = treeRng() * Math.PI * 2
           const d = 3 + treeRng() * 4
           plant(
@@ -207,10 +204,11 @@ export const sceneryPart = {
       }
     }
     const previewRng = this.rngFor('preview-vegetation')
-    const visibleTrees = c.detail === 'low'
-      ? trees.filter(() => previewRng() < 0.5)
-      : trees
-    addTrees(group, visibleTrees, low)
+    const visibleTrees =
+      this.vegetationFraction < 1
+        ? trees.filter(() => previewRng() < this.vegetationFraction)
+        : trees
+    addTrees(group, visibleTrees, this.detail === 'low')
     const bushGeo = assets.geometry('env/bush', () => bushGeometry('low'))
     const bushMat = treeFoliage('oak')
     const n = c.samples.length
@@ -243,9 +241,10 @@ export const sceneryPart = {
         bushes.push(_m.clone())
       }
     }
-    const visibleBushes = c.detail === 'low'
-      ? bushes.filter(() => previewRng() < 0.5)
-      : bushes
+    const visibleBushes =
+      this.vegetationFraction < 1
+        ? bushes.filter(() => previewRng() < this.vegetationFraction)
+        : bushes
     if (visibleBushes.length) {
       const bush = instancedMesh(bushGeo, bushMat, visibleBushes, {
         name: 'Bushes',
@@ -269,6 +268,7 @@ export const sceneryPart = {
     if (vegetationDensity === 0) return group
     const pine = treeKind === 'pine'
     const rng = this.rngFor('farland')
+    const previewRng = this.rngFor('preview-woodland')
 
     // --- hedgerow field boundaries on the parcel grid ---
     const hedgeGeo = assets.geometry('env/hedgeSeg', () => hedgeGeometry('low'))
@@ -338,10 +338,7 @@ export const sceneryPart = {
       c.samples.reduce((sum, sm) => sum + sm.position.y, 0) / c.samples.length
     const trees: THREE.Matrix4[] = []
     const colours: number[] = []
-    const count =
-      treeKind === 'none'
-        ? 0
-        : Math.round((this.detail === 'low' ? 280 : 500) * vegetationDensity)
+    const count = treeKind === 'none' ? 0 : Math.round(500 * vegetationDensity)
     for (let i = 0; i < count; i++) {
       const si = Math.floor(((i + rng()) / count) * c.samples.length)
       const sm = c.samples[si]
@@ -369,7 +366,6 @@ export const sceneryPart = {
           _q,
           _v2.set(w, h, w),
         )
-        trees.push(_m.clone())
         const light = lerp(0.45, 0.8, rng())
         const warm = lerp(-0.1, 0.14, rng())
         const tint = _col.setRGB(
@@ -382,6 +378,12 @@ export const sceneryPart = {
           tint.g *= 0.72
           tint.b *= 0.55
         }
+        if (
+          this.vegetationFraction < 1 &&
+          previewRng() >= this.vegetationFraction
+        )
+          continue
+        trees.push(_m.clone())
         colours.push(tint.r, tint.g, tint.b)
       }
     }
@@ -399,15 +401,10 @@ export const sceneryPart = {
         () => new THREE.MeshLambertMaterial({ color: 0x45382c }),
       )
       group.add(
-        instancedMesh(
-          canopy.geometry,
-          canopy.material,
-          trees,
-          {
-            name: 'Woodland-leaves',
-            colours,
-          },
-        ),
+        instancedMesh(canopy.geometry, canopy.material, trees, {
+          name: 'Woodland-leaves',
+          colours,
+        }),
         instancedMesh(trunk, bark, trees, { name: 'Woodland-trunks' }),
       )
     }

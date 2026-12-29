@@ -41,6 +41,8 @@ export class Environment {
   circuit: EnvironmentCircuit
   readonly landscape: ReturnType<typeof resolveTrackEnvironment>
   detail: EnvironmentDetail
+  readonly showPeople: boolean
+  readonly vegetationFraction: number
   group: THREE.Group
   readonly densityFields: ReturnType<typeof createDensityFields>
   grandstands: THREE.Object3D[]
@@ -76,6 +78,8 @@ export class Environment {
     this.infield = infieldTest(circuit)
     this.landscape = resolveTrackEnvironment(circuit.track)
     this.detail = o.detail ?? circuit.detail ?? 'high'
+    this.showPeople = o.showPeople ?? true
+    this.vegetationFraction = o.vegetationFraction ?? 1
     this.group = new THREE.Group()
     this.group.name = 'Environment'
     this.dryWeatherSpectators.name = 'DryWeatherSpectators'
@@ -97,15 +101,19 @@ export class Environment {
   }
 
   async build(step: (message: string) => Promise<void>): Promise<THREE.Group> {
-    const showTracksideDetails = this.circuit.detail !== 'low'
     await step('loadingTerrain')
+    const terrainStart = performance.now()
     this._computeBounds()
     this._computeCorridor()
+    const baseFieldStart = performance.now()
     this._buildBaseField()
+    performance.measure('track:terrain:base-field', { start: baseFieldStart })
 
     const terrain = this._buildTerrain()
+    performance.measure('track:terrain', { start: terrainStart })
     this.terrain = terrain
     this.group.add(terrain.mesh)
+    this.group.add(terrain.surround)
     this.group.add(this._buildRunOff())
     const verge = this._buildVerge()
     const serviceRoad = this._buildServiceRoad()
@@ -117,27 +125,25 @@ export class Environment {
     this.group.add(this._buildTrackside())
     this.group.add(this._buildTyreWalls())
     this.group.add(this._buildGrandstands())
-    if (showTracksideDetails) this.group.add(this._buildCrowd())
+    if (this.showPeople) this.group.add(this._buildCrowd())
     await step('loadingPitLane')
     this.group.add(this._buildPitLane())
     this.group.add(this._buildGantries())
     this.group.add(this._buildSignage())
-    if (showTracksideDetails) this.group.add(this._buildMarshalPosts())
+    this.group.add(this._buildMarshalPosts())
     this.group.add(this._buildTowers())
     addAccessRoads(this, serviceRoad.material)
-    if (showTracksideDetails) this.group.add(this._buildTracksideFurniture())
+    this.group.add(this._buildTracksideFurniture())
     await step('loadingScenery')
     if (this.landscape.vegetationDensity > 0) {
       const treeTextures = [loadBroadleafTextures('oak', 'ash')]
       if (this.landscape.trees === 'pine') treeTextures.push(loadPineTextures())
       await Promise.all(treeTextures)
     }
-    if (showTracksideDetails) this.group.add(this._buildDistantBuildings(terrain))
+    this.group.add(this._buildDistantBuildings(terrain))
     this.group.add(this._buildTrees())
-    if (showTracksideDetails) {
-      this.group.add(this._buildFarLandscape())
-      this.group.add(this._buildPeople())
-    }
+    this.group.add(this._buildFarLandscape())
+    if (this.showPeople) this.group.add(this._buildPeople())
     return this.group
   }
 
@@ -183,7 +189,12 @@ interface EnvironmentParts {
     lateral: number,
     out: VehicleGroundSample,
   ): void
-  _axis(minV: number, maxV: number): number[]
+  _axis(
+    minV: number,
+    maxV: number,
+    trackMin: number,
+    trackMax: number,
+  ): number[]
   _buildTerrain(): TerrainGrid
   _buildRunOff(): THREE.Mesh
   _buildVerge(): THREE.Mesh

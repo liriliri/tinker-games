@@ -15,7 +15,6 @@
   "loadingLighting": "PREPARING SKY, LIGHTING AND SHADOWS…",
   "loadingTextures": "PREPARING TEXTURES…",
   "loadingTextureCount": "{{completed}} / {{total}} PROCESSED",
-  "loadingLayout": "CALCULATING CIRCUIT LAYOUT…",
   "buildingCircuit": "BUILDING ROAD, KERBS AND MARKINGS…",
   "loadingTerrain": "BUILDING TERRAIN AND RUNOFF…",
   "loadingTrackside": "BUILDING BARRIERS AND GRANDSTANDS…",

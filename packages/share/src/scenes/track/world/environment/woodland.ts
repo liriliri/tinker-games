@@ -1,24 +1,64 @@
 import * as THREE from 'three'
 import { assets } from 'tinker-share/lib/models/assets'
 import { mergeGeometries } from 'tinker-share/lib/models/geometry'
-import { broadleafTree } from 'tinker-share/models/environments/tree/broadleafTree'
+import {
+  broadleafTree,
+  type BroadleafSpecies,
+} from 'tinker-share/models/environments/tree/broadleafTree'
 import { pineTreeGeometry } from 'tinker-share/models/environments/tree/pineTree'
+import { ashShrubGeometry } from 'tinker-share/models/environments/vegetation/shrubs'
 import { aerialPerspective } from './foliage'
 import { treeFoliage } from './trees'
 
 const TILE_SIZE = 256
 
-export function woodlandCanopy(kind: 'oak' | 'pine') {
+function canopyTileBounds(ctx: CanvasRenderingContext2D, tile: number) {
+  const { data } = ctx.getImageData(tile * TILE_SIZE, 0, TILE_SIZE, TILE_SIZE)
+  let left = TILE_SIZE
+  let top = TILE_SIZE
+  let right = 0
+  let bottom = 0
+  for (let y = 0; y < TILE_SIZE; y++) {
+    for (let x = 0; x < TILE_SIZE; x++) {
+      if (data[(y * TILE_SIZE + x) * 4 + 3] === 0) continue
+      left = Math.min(left, x)
+      top = Math.min(top, y)
+      right = Math.max(right, x + 1)
+      bottom = Math.max(bottom, y + 1)
+    }
+  }
+  if (right <= left || bottom <= top) {
+    return { left: 0, top: 0, right: TILE_SIZE, bottom: TILE_SIZE }
+  }
+  const padding = 4
+  return {
+    left: Math.max(0, left - padding),
+    top: Math.max(0, top - padding),
+    right: Math.min(TILE_SIZE, right + padding),
+    bottom: Math.min(TILE_SIZE, bottom + padding),
+  }
+}
+
+export function woodlandCanopy(
+  kind: BroadleafSpecies | 'pine' | 'shrub',
+  grove = true,
+) {
   return assets.get(
-    `env/woodland-canopy/${kind}`,
+    `env/woodland-canopy/${kind}/${grove ? 'grove' : 'tree'}`,
     () => {
-      const model = kind === 'pine' ? pineTreeGeometry() : broadleafTree(kind)
+      const model =
+        kind === 'pine'
+          ? pineTreeGeometry()
+          : kind === 'shrub'
+            ? ashShrubGeometry()
+            : broadleafTree(kind)
       const { position, color } = model.far.leaves.attributes
       const canvas = document.createElement('canvas')
       canvas.width = TILE_SIZE * 2
       canvas.height = TILE_SIZE
       const ctx = canvas.getContext('2d')!
-      const source = treeFoliage(kind).map!.image as HTMLCanvasElement
+      const source = treeFoliage(kind === 'shrub' ? 'ash' : kind).map!
+        .image as HTMLCanvasElement
       const cards: {
         corners: THREE.Vector3[]
         centre: THREE.Vector3
@@ -34,7 +74,7 @@ export function woodlandCanopy(kind: 'oak' | 'pine') {
         const centre = new THREE.Vector3()
         for (const corner of corners) centre.add(corner)
         centre.multiplyScalar(0.25)
-        if (kind === 'oak') {
+        if (grove && kind === 'oak') {
           for (const corner of corners)
             corner.sub(centre).multiplyScalar(1.85).add(centre)
         }
@@ -53,7 +93,6 @@ export function woodlandCanopy(kind: 'oak' | 'pine') {
         ),
       )
       const scale = (TILE_SIZE - 12) / Math.max(2 * radius, top - bottom)
-      const span = TILE_SIZE / scale
       const panels = [0, Math.PI / 2].map((angle, tile) => {
         const right = new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle))
         const view = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle))
@@ -82,11 +121,23 @@ export function woodlandCanopy(kind: 'oak' | 'pine') {
           ctx.drawImage(source, 0, 0)
         }
 
-        const panel = new THREE.PlaneGeometry(span, span)
+        const bounds = canopyTileBounds(ctx, tile)
+        const width = bounds.right - bounds.left
+        const height = bounds.bottom - bounds.top
+        const offset = (bounds.left + bounds.right - TILE_SIZE) / 2 / scale
+        const y =
+          (top + bottom) / 2 +
+          (TILE_SIZE - bounds.top - bounds.bottom) / 2 / scale
+        const panel = new THREE.PlaneGeometry(width / scale, height / scale)
           .rotateY(angle)
-          .translate(0, (top + bottom) / 2, 0)
+          .translate(right.x * offset, y, right.z * offset)
         const uv = panel.attributes.uv
-        for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + tile) / 2)
+        for (let i = 0; i < uv.count; i++) {
+          const u =
+            (tile * TILE_SIZE + bounds.left + uv.getX(i) * width) / canvas.width
+          const v = 1 - (bounds.bottom - uv.getY(i) * height) / TILE_SIZE
+          uv.setXY(i, u, v)
+        }
         return panel
       })
       const geometry = mergeGeometries(panels)

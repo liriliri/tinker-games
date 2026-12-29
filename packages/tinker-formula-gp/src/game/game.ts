@@ -4,11 +4,13 @@ import { carPaintId } from './rules'
 import { DrivingGuide } from './rendering/drivingGuide'
 import type { FrontEndConfig } from './types'
 import {
+  applySceneryLevel,
   sceneryLevels,
   sceneryRule,
   updateSceneryLevel,
   type SceneryLevels,
 } from 'tinker-share/scenes/track/world/sceneryLod'
+import { createTerrainLod } from 'tinker-share/scenes/track/world/terrainLod'
 import { CarLOD, SHADOW_CAST_RANGE } from './rendering/lod/carLod'
 import {
   CHUNK_PAD,
@@ -216,6 +218,7 @@ export class Engine {
   private reflectionLodChanges: {
     mesh: THREE.Mesh
     geometry: THREE.BufferGeometry
+    material: THREE.Material | THREE.Material[]
   }[] = []
   /** Latched by the first manual shift. */
   /** `?fogk=` extinction scale. */
@@ -363,14 +366,20 @@ export class Engine {
       driver: config?.driver ?? 0,
       livery: config ? carPaintId(config.livery, config.palette) : 0,
     }
-    await prewarmTextures(player, (completed, total) =>
-      this.ui.loadingProgress(completed, total),
-    )
+    const [circuit] = await Promise.all([
+      Promise.resolve().then(() => {
+        this.lifetime.signal.throwIfAborted()
+        const circuit = new Circuit({ track })
+        circuit.prepareLayout()
+        return circuit
+      }),
+      prewarmTextures(player, (completed, total) =>
+        this.ui.loadingProgress(completed, total),
+      ),
+    ])
     this.lifetime.signal.throwIfAborted()
+    this.circuit = circuit
 
-    await this.ui.loadingStep('loadingLayout')
-    this.circuit = new Circuit({ track })
-    this.circuit.prepareLayout()
     await this.ui.loadingStep('buildingCircuit')
     this.environment = new Environment(this.circuit, {
       detail: this.opts.detail ?? 'high',
@@ -498,6 +507,20 @@ export class Engine {
     this.postfx = new PostFX(this.renderer, this.scene, this.camera, {
       circuit: this.circuit,
       quality: this.quality,
+    })
+    const terrainColumns = this.environment.terrain?.x.length
+    envGroup.traverse((object) => {
+      if (!(object instanceof THREE.Mesh) || object.name !== 'Terrain') return
+      const bounds = object.geometry.boundingBox
+      if (!bounds) return
+      this.postfx.terrainBounds.push({
+        mesh: object,
+        fine: object.geometry,
+        coarse: terrainColumns
+          ? createTerrainLod(object.geometry, terrainColumns)
+          : undefined,
+        box: bounds.clone().applyMatrix4(object.matrixWorld).expandByScalar(CHUNK_PAD),
+      })
     })
     this.postfx.setAntiAliasing(config?.antiAliasing ?? 'auto')
     this.postfx.rainGrade = this.weather.isWet
@@ -1074,13 +1097,14 @@ export class Engine {
           level++
         }
         if (level === lod.level) continue
-        reduced.push({ mesh, geometry: mesh.geometry })
-        mesh.geometry = lod.geometries[level]
+        reduced.push({ mesh, geometry: mesh.geometry, material: mesh.material })
+        applySceneryLevel(mesh, lod, level)
       }
       this.renderer.render(this.scene, camera)
     } finally {
-      for (const { mesh, geometry } of reduced) {
+      for (const { mesh, geometry, material } of reduced) {
         mesh.geometry = geometry
+        mesh.material = material
       }
       reduced.length = 0
     }
