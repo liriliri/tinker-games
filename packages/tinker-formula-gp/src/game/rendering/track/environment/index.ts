@@ -28,6 +28,7 @@ import type {
   TecproPlacement,
   TracksidePost,
 } from './common'
+import { addAccessRoads } from '../parts/accessRoads'
 import { infieldTest } from './infield'
 import { createDensityFields } from './forestField'
 import { terrainPart, type TerrainGrid } from '../parts/terrain'
@@ -66,7 +67,7 @@ export class Environment {
   _surfaceMeshes: THREE.Mesh[]
   _stands?: StandPlacement[]
   readonly infield: ReturnType<typeof infieldTest>
-  parkingBounds?: THREE.Box3
+  readonly accessBounds: THREE.Box3[] = []
   _people: PersonPlacement[]
   _time: number
 
@@ -122,6 +123,7 @@ export class Environment {
     this.group.add(this._buildSignage())
     this.group.add(this._buildMarshalPosts())
     this.group.add(this._buildTowers())
+    addAccessRoads(this, serviceRoad.material)
     this.group.add(this._buildTracksideFurniture())
     await step('loadingScenery')
     if (this.landscape.vegetationDensity > 0) {

@@ -567,8 +567,7 @@ export const terrainPart = {
       return
     }
 
-    const depth =
-      lateral < 0 ? pitDepth(c.wrapS(s), c.length) : -pitTaper
+    const depth = lateral < 0 ? pitDepth(c.wrapS(s), c.length) : -pitTaper
     const pit = depth > -pitTaper
     const pavement = pit ? hw + pitWidth(depth) : 0
     if (pit && a <= pavement) {
@@ -661,15 +660,15 @@ export const terrainPart = {
     this._field = { x0, z0, step, nx, nz, y, d }
   },
   _inStructure(this: Environment, x: number, z: number, margin = 0): boolean {
-    const lot = this.parkingBounds
-    if (
-      lot &&
-      x >= lot.min.x - margin &&
-      x <= lot.max.x + margin &&
-      z >= lot.min.z - margin &&
-      z <= lot.max.z + margin
-    )
-      return true
+    for (const lot of this.accessBounds) {
+      if (
+        x >= lot.min.x - margin &&
+        x <= lot.max.x + margin &&
+        z >= lot.min.z - margin &&
+        z <= lot.max.z + margin
+      )
+        return true
+    }
     const list = this._stands
     if (!list) return false
     for (let i = 0; i < list.length; i++) {
@@ -784,7 +783,7 @@ export const terrainPart = {
     z: number,
   ): number {
     const fieldY = f.y - CARVE_DEPTH
-    const relief = smoothstep(65, 350, f.d)
+    const relief = smoothstep(100, 350, f.d)
     const ground =
       relief > 0 ? fieldY + relief * (this._relief(x, z) + CARVE_DEPTH) : fieldY
     if (f.d >= 150) return ground

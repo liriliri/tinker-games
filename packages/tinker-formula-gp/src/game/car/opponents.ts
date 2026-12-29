@@ -1018,6 +1018,7 @@ interface OpponentFieldOptions {
 export class OpponentField {
   private readonly barriers?: BarrierContacts
   private readonly contacts = new Set<Vehicle>()
+  playerImpactSpeed = 0
   circuit: AICircuit
   scene: THREE.Object3D
   cars: OpponentCar[]
@@ -1176,6 +1177,7 @@ export class OpponentField {
     }
 
     this.contacts.clear()
+    this.playerImpactSpeed = 0
     this._resolveBarriers()
     this._separate()
     this._resolveBarriers()
@@ -1231,8 +1233,11 @@ export class OpponentField {
     if (!this.barriers) return
     for (const car of this.activeCars) {
       const { x, z } = car.previousPosition
-      if (this.barriers.resolve(car.vehicle, x, z, car.previousYaw))
-        this.contacts.add(car.vehicle)
+      const speed = this.barriers.resolve(car.vehicle, x, z, car.previousYaw)
+      if (speed === null) continue
+      this.contacts.add(car.vehicle)
+      if (car.index === this.playerIndex)
+        this.playerImpactSpeed = Math.max(this.playerImpactSpeed, speed)
     }
   }
 
@@ -1304,6 +1309,8 @@ export class OpponentField {
         const bvz = -cb * B.u - sb * B.v
         const vn = (bvx - avx) * nx + (bvz - avz) * nz
         if (vn >= 0) continue
+        if (a.index === this.playerIndex || b.index === this.playerIndex)
+          this.playerImpactSpeed = Math.max(this.playerImpactSpeed, -vn)
         const impulse = -1.08 * vn * 0.5
         const drag = clamp(0.1 + -vn * 0.015, 0.1, 0.45)
         A.u += (sa * nx + ca * nz) * impulse

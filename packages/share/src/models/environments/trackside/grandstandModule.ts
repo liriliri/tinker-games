@@ -1,219 +1,347 @@
 import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
-import { mapsToMaterial } from '../../../lib/textures/surface'
-
+import { assets } from '../../../lib/models/assets'
+import { drawCanvasTexture } from '../../../lib/textures/canvas'
+import { makeRng } from '../../../lib/textures/noise'
 import models from './models'
-import { defineProp } from '../../defineModel'
-import { concreteMaps } from '../../../lib/models/surfaces'
+import { createInstance, defineModel } from '../../defineModel'
 
 export const GRANDSTAND_WIDTH = 30
+export const STAND_ROWS = 20
+export const STAND_TREAD = 0.92
+const rise = 0.48
+const split = 10
+const steel = 0x465565
+const trim = 0xcbd4db
+const roofY = 18
+export const STAND_BANNER_Y = roofY + 0.95
+const aisles = [-7.5, 7.5]
+
+export function standRowY(row: number) {
+  return 2.2 + row * rise + (row >= split ? 3 : 0)
+}
+
+// The bottom strip stays white for vertex-coloured steel and concrete.
+const atlasRows = STAND_ROWS + 1
+function seatTexture() {
+  return drawCanvasTexture(
+    'env/standSeats',
+    1536,
+    atlasRows * 32,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, w, h)
+      const random = makeRng(746)
+      const colours = [
+        '#f7fafb',
+        '#e6eaef',
+        '#fcf8e8',
+        '#eff4fc',
+        '#426bb0',
+        '#224984',
+        '#008b84',
+        '#e04a39',
+        '#ffb630',
+      ]
+      for (let row = 0; row < STAND_ROWS; row++) {
+        const y = row * 32
+        ctx.fillStyle = '#384454'
+        ctx.fillRect(0, y, w, 32)
+        for (let seat = 0; seat < 48; seat++) {
+          const x = seat * 32
+          const shade = ctx.createLinearGradient(0, y, 0, y + 32)
+          const colour = colours[Math.floor(random() * colours.length)]
+          shade.addColorStop(0, '#ffffff')
+          shade.addColorStop(0.13, colour)
+          shade.addColorStop(0.8, colour)
+          shade.addColorStop(1, '#273447')
+          ctx.fillStyle = shade
+          ctx.beginPath()
+          ctx.roundRect(x + 1, y + 1, 30, 30, 6)
+          ctx.fill()
+          ctx.fillStyle = 'rgba(0,0,0,.24)'
+          ctx.fillRect(x + 4, y + 22, 24, 2)
+        }
+      }
+    },
+    { wrapT: THREE.ClampToEdgeWrapping },
+  )
+}
+
+function addTier(k: Kit, first: number, compact: boolean) {
+  const rows = STAND_ROWS / 2
+  const depth = rows * STAND_TREAD
+  const height = rows * rise
+  const front = -0.65 - first * STAND_TREAD + STAND_TREAD / 2
+  const y = standRowY(first)
+  const angle = Math.atan2(height, depth)
+  const length = Math.hypot(height, depth)
+  const centreZ = front - depth / 2
+  const centreY = y + height / 2
+  // A continuous sloping slab carries the steps and closes the underside.
+  k.box(29.96, 0.55, length, {
+    y: centreY - 0.49,
+    z: centreZ,
+    rx: angle,
+    colour: 0x82909d,
+  })
+  const bands = compact ? 1 : rows
+  for (let i = 0; i < bands; i++) {
+    const row = first + i
+    const z = -0.65 - row * STAND_TREAD
+    const base = standRowY(row)
+    if (!compact) {
+      k.box(29.94, 0.55, STAND_TREAD, { y: base - 0.035, z, colour: 0xa8b1ba })
+      for (const x of aisles) {
+        k.box(2.04, 0.24, 0.46, {
+          x,
+          y: base + 0.36,
+          z: z - 0.23,
+          colour: trim,
+        })
+      }
+    }
+    for (const [x, width, seats] of [
+      [-11.65, 6.16, 12],
+      [0, 12.8, 24],
+      [11.65, 6.16, 12],
+    ]) {
+      const start = x < 0 ? 0 : x === 0 ? 12 : 36
+      const plane = new THREE.PlaneGeometry(width, compact ? length : 0.61)
+      k.add(plane, {
+        x,
+        y: compact ? centreY + 0.42 : base + 0.53,
+        z: compact ? centreZ : z - 0.32,
+        rx: compact ? angle - Math.PI / 2 : -0.18,
+        uv: [seats / 48, (compact ? rows : 1) / atlasRows],
+        uvo: [
+          start / 48,
+          (STAND_ROWS - row - (compact ? rows : 1) + 1) / atlasRows,
+        ],
+        colour: first === 0 ? 0xedeff4 : 0xb1bdcb,
+        dispose: true,
+      })
+      if (!compact)
+        k.box(width, 0.105, 0.46, {
+          x,
+          y: base + 0.31,
+          z: z - 0.1,
+          colour: 0x344c68,
+        })
+    }
+  }
+  for (const x of aisles) {
+    k.box(0.065, 0.07, length, {
+      x,
+      y: centreY + 1.04,
+      z: centreZ,
+      rx: angle,
+      colour: trim,
+    })
+    for (let i = 0; i <= rows; i += compact ? 10 : 2) {
+      k.box(0.06, 1, 0.06, {
+        x,
+        y: y + i * rise + 0.55,
+        z: front - i * STAND_TREAD,
+        colour: steel,
+      })
+    }
+  }
+}
+
+function addCanopy(k: Kit, compact: boolean) {
+  const back = -21.9
+  const front = 1.1
+  const depth = front - back
+  const z = (front + back) / 2
+  k.box(30, 0.32, depth, { y: roofY, z, colour: 0x9eaab5 })
+  k.box(29.98, 1.6, 0.48, { y: STAND_BANNER_Y, z: front, colour: 0xbec9d0 })
+  k.box(29.96, 0.16, 0.58, { y: 18.08, z: front, colour: steel })
+  k.box(29.98, 0.09, 0.55, { y: 19.78, z: front, colour: trim })
+  for (const x of [-14.5, -5, 5, 14.5]) {
+    k.box(0.44, 17.5, 0.48, { x, y: 8.75, z: -20.2, colour: steel })
+    k.box(0.32, 0.55, depth, { x, y: 17.56, z, colour: steel })
+    if (compact) continue
+    k.box(0.46, 0.08, depth, { x, y: 17.27, z, colour: 0x83919e })
+    k.box(0.23, 0.25, Math.hypot(4, 1.72), {
+      x,
+      y: 16.43,
+      z: -18.2,
+      rx: -Math.atan2(1.72, 4),
+      colour: steel,
+    })
+    for (const lightZ of [-1, -8, -15]) {
+      k.box(1.28, 0.16, 0.5, { x, y: 17.16, z: lightZ, colour: steel })
+      for (const offset of [-0.34, 0.34])
+        k.box(0.54, 0.07, 0.42, {
+          x: x + offset,
+          y: 17.06,
+          z: lightZ,
+          colour: 0xfff2cd,
+        })
+    }
+  }
+  if (!compact)
+    for (let i = 0; i < 12; i++)
+      k.box(29.96, 0.15, 0.14, {
+        y: 17.77,
+        z: front - 0.6 - i * 1.95,
+        colour: 0x687685,
+      })
+}
 
 export function grandstandModuleGeometry(
   compact = false,
 ): THREE.BufferGeometry {
-  const k = new Kit(0.45)
-  const W = GRANDSTAND_WIDTH,
-    ROWS = 20,
-    RISE = 0.48,
-    TREAD = 0.92
-  const H = ROWS * RISE,
-    D = ROWS * TREAD
-  const roofY = 2.2 + H * 1.5 + 1.4
-  const zFront = 1.1
-  const zBack = -0.65 - D - 2.9
-  const roofDepth = zFront - zBack
-  const roofCentre = (zFront + zBack) / 2
-  const roofUnderside = roofY - 0.225
-  const trimWidth = W - 0.12
-  const beamHeight = 0.62
-  const beamY = roofUnderside - beamHeight / 2 + 0.025
-  const crossBeamDepth = 0.55
-  const columnTop = roofUnderside - beamHeight + 0.05
-  const frontColumnZ = 1
-  const rearColumnZ = zBack + 1.2
-  const frameXs = [-W / 2 + 1.5, 0, W / 2 - 1.5]
-  const steel = 0x939da6
-  const deckY = 2.2 + H - RISE / 2 - 0.025
-  const deckFront = -0.65 - D + TREAD / 2 + 0.03
-  const deckBack = zBack + 0.45
-  const deckDepth = deckFront - deckBack
-
-  k.box(W, 0.45, roofDepth, { y: roofY, z: roofCentre, colour: 0x9aa0a6 })
-  k.box(trimWidth, 1.6, 0.5, { y: roofY + 0.95, z: zFront, colour: 0x8f959b })
-  k.box(W, 0.55, deckDepth, {
-    y: deckY - 0.275,
-    z: (deckFront + deckBack) / 2,
-    colour: 0xaeb5bb,
-  })
-  // The two rows of columns terminate at the same roof beams in both LODs.
-  for (const z of [frontColumnZ, rearColumnZ]) {
-    k.box(W - 0.24, beamHeight, crossBeamDepth, { y: beamY, z, colour: steel })
-    for (const x of frameXs) {
-      k.box(0.52, columnTop, 0.52, { x, y: columnTop / 2, z, colour: steel })
+  const k = new Kit(0)
+  addTier(k, 0, compact)
+  addTier(k, split, compact)
+  addCanopy(k, compact)
+  // Trackside boards attach to the front parapet and canopy fascia.
+  k.box(30, 2.2, 0.7, { y: 1.1, colour: 0x8694a1 })
+  k.box(30, 1.05, 0.26, { y: 2.72, z: 0.28, colour: trim })
+  k.box(30, 0.09, 0.35, { y: 3.28, z: 0.28, colour: steel })
+  for (const x of [-10, 0, 10]) {
+    k.box(4.8, 2.08, 0.14, { x, y: 1.04, z: 0.4, colour: 0x192938 })
+    for (const side of [-1, 1]) {
+      k.box(0.38, 2.18, 0.35, {
+        x: x + side * 2.47,
+        y: 1.09,
+        z: 0.47,
+        colour: trim,
+      })
       if (!compact) {
-        k.box(0.84, 0.28, 0.84, { x, y: 0.14, z, colour: 0xaab0b5 })
-        k.box(0.66, 0.12, 0.66, { x, y: columnTop - 0.035, z, colour: 0x747e87 })
+        k.box(1.98, 1.37, 0.08, {
+          x: x + side * 1.11,
+          y: 1.15,
+          z: 0.49,
+          colour: 0x344e61,
+        })
+        k.box(1.8, 0.05, 0.12, {
+          x: x + side * 1.11,
+          y: 1.97,
+          z: 0.54,
+          colour: 0xffedce,
+        })
       }
     }
   }
-  if (compact) {
-    k.box(W, 2.2, 0.7, { y: 1.1, colour: 0xc9cdd2 })
-    k.box(W, 1, Math.hypot(H, D), {
-      y: 2.2 + H / 2 - 0.5,
-      z: -0.65 - D / 2,
-      rx: Math.atan2(H, D),
-      colour: 0x43567a,
-    })
-    k.box(W, 1.08, 0.12, { y: deckY + 0.54, z: deckBack + 0.1, colour: steel })
-    return k.build()
-  }
-  k.box(W, 2.2, 0.7, { y: 1.1, colour: 0xc9cdd2 })
-  k.box(W, 1.05, 0.26, { y: 2.72, z: 0.28, colour: 0xd4d8dc })
-  k.box(W, 0.09, 0.36, { y: 3.28, z: 0.28, colour: 0x9ba1a7 })
-  for (let i = -6; i <= 6; i++)
-    k.box(0.1, 1.02, 0.1, {
-      x: i * (W / 13),
-      y: 2.7,
-      z: 0.14,
-      colour: 0xaeb4ba,
-    })
-  const aisleWidth = 2.1
-  const centreWidth = W / 2 - aisleWidth
-  const sideWidth = W / 4 - aisleWidth / 2 - 0.4
-  const sideCentre = W / 4 + aisleWidth / 2 + sideWidth / 2
-  for (let r = 0; r < ROWS; r++) {
-    k.box(W, RISE + 0.18, TREAD, {
-      y: 2.2 + r * RISE - 0.09,
-      z: -0.65 - r * TREAD,
-      colour: 0xbfc4c9,
-    })
-    k.box(W, RISE * 0.92, 0.06, {
-      y: 2.2 + r * RISE + RISE * 0.1,
-      z: -0.65 - r * TREAD + TREAD / 2,
-      colour: 0x8b9298,
-    })
-    const band = Math.floor(r / 4) % 2
-    // Leave room for the two stair aisles at x = ±W/4.
-    for (const x of [-sideCentre, 0, sideCentre]) {
-      k.box(x === 0 ? centreWidth : sideWidth, 0.44, 0.4, {
-        x,
-        y: 2.2 + r * RISE + 0.32,
-        z: -0.65 - r * TREAD - 0.22,
-        colour: band ? 0x2f548f : 0x203a6a,
-      })
-    }
-  }
-  for (const ax of [-W / 4, W / 4]) {
-    for (let r = 0; r < ROWS; r++) {
-      k.box(aisleWidth, RISE + 0.2, TREAD * 0.96, {
-        x: ax,
-        y: 2.2 + r * RISE + 0.02,
-        z: -0.65 - r * TREAD,
-        colour: 0x9aa0a6,
-      })
-      k.box(aisleWidth, 0.05, TREAD * 0.5, {
-        x: ax,
-        y: 2.2 + r * RISE + 0.26,
-        z: -0.65 - r * TREAD - TREAD * 0.25,
-        colour: 0xdfe3e7,
-      })
-    }
-  }
-  const rearRailZ = deckBack + 0.1
-  k.box(W, 0.18, 0.13, { y: deckY + 0.09, z: rearRailZ, colour: 0xbfc4c9 })
-  for (const height of [0.56, 1.08])
-    k.box(W, 0.07, 0.09, { y: deckY + height, z: rearRailZ, colour: steel })
-  for (let i = 0; i < 19; i++) {
-    const x = ((i + 0.5) / 19 - 0.5) * W
-    k.box(0.085, 1.08, 0.085, {
-      x,
-      y: deckY + 0.54,
-      z: rearRailZ,
-      colour: steel,
-    })
-  }
-  const concourseWallZ = deckFront + 0.33
-  k.box(W, deckY, 0.52, { y: deckY / 2, z: concourseWallZ, colour: 0x858e96 })
-  for (const x of [-W / 4, W / 4]) {
-    k.box(3.4, 3.35, 0.35, {
-      x,
-      y: 1.675,
-      z: concourseWallZ - 0.28,
-      colour: 0xb2b9bf,
-    })
-    k.box(2.72, 2.86, 0.12, {
-      x,
-      y: 1.43,
-      z: concourseWallZ - 0.48,
-      colour: 0x3f4c57,
-    })
-    k.box(0.06, 2.86, 0.07, {
-      x,
-      y: 1.43,
-      z: concourseWallZ - 0.56,
-      colour: 0x89949c,
-    })
-  }
-  for (const x of frameXs) {
-    // Seat the ends inside the cross beams and stagger the lower faces.
-    k.box(
-      0.46,
-      beamHeight - 0.12,
-      frontColumnZ - rearColumnZ - crossBeamDepth + 0.04,
-      {
-        x,
-        y: beamY + 0.055,
-        z: (frontColumnZ + rearColumnZ) / 2,
+  k.box(29.96, 0.13, 0.44, { y: 2.13, z: 0.44, colour: steel })
+  if (!compact) {
+    k.box(29.98, 0.055, 0.06, { y: 3.65, z: 0.24, colour: steel })
+    for (let i = -9; i <= 9; i++)
+      k.box(0.055, 0.36, 0.055, {
+        x: i * 1.64,
+        y: 3.47,
+        z: 0.24,
         colour: steel,
-      },
-    )
+      })
   }
-  for (const u of [0.2, 0.4, 0.6, 0.8]) {
-    k.box(W - 0.48, 0.17, 0.23, {
-      y: roofUnderside - 0.075,
-      z: zBack + roofDepth * u,
-      colour: 0x858f98,
+  // Hospitality gallery between the tiers.
+  // Terminate the gallery and its trim inside the rear wall.
+  const wallZ = -18.92
+  const galleryBack = wallZ + 0.1
+  for (const [width, height, y, front, colour] of [
+    [29.96, 2.88, 8.22, -9.6, 0x223746],
+    [29.98, 0.55, 9.54, -9, trim],
+    [29.98, 0.26, 6.94, -9.1, steel],
+  ]) {
+    k.box(width, height, front - galleryBack, {
+      y,
+      z: (front + galleryBack) / 2,
+      colour,
     })
   }
-  // Front gutter and a fascia shadow gap, so the leading edge has a value break.
-  k.box(trimWidth, 0.22, 0.34, {
-    y: roofY - 0.3,
-    z: zFront + 0.12,
-    colour: 0x6f757b,
-  })
+  for (let i = 0; i < 6; i++) {
+    const x = (i - 2.5) * 5
+    k.box(4.76, 2.12, 0.12, { x, y: 8.16, z: -9.55, colour: 0x305c71 })
+    if (!compact) {
+      k.box(4.74, 0.44, 0.05, { x, y: 8.91, z: -9.47, colour: 0x598096 })
+      k.box(0.1, 2.16, 0.18, { x, y: 8.16, z: -9.42, colour: steel })
+      k.box(1.82, 0.055, 0.14, { x, y: 9.21, z: -9.26, colour: 0xffefcd })
+    }
+  }
+  for (let i = 0; i <= 6; i++)
+    k.box(0.31, 9.26, 0.55, {
+      x: (i - 3) * 4.94,
+      y: 4.63,
+      z: -9.5,
+      colour: 0x8996a1,
+    })
+  k.box(30, 0.46, 3.15, { y: 14.33, z: -20.14, colour: trim })
+  k.box(30, 14.1, 0.48, { y: 7.05, z: wallZ, colour: 0x627382 })
+  for (const x of [-12, -6, 0, 6, 12]) {
+    k.box(0.48, 14.12, 0.62, { x, y: 7.06, z: -18.97, colour: steel })
+    k.box(0.42, 6.34, 0.44, { x, y: 3.17, z: -8.9, colour: steel })
+  }
+  for (const [y, z] of [
+    [10.67, -9.07],
+    [15.56, -21.58],
+  ]) {
+    k.box(29.98, 0.075, 0.08, { y, z, colour: steel })
+    for (let i = 0; i <= 12; i++)
+      k.box(0.065, 1, 0.065, {
+        x: (i - 6) * 2.48,
+        y: y - 0.5,
+        z,
+        colour: steel,
+      })
+  }
   return k.build()
 }
 
-export function grandstandMaterial(): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({
-    ...mapsToMaterial(concreteMaps()),
+export function grandstandMaterial() {
+  const material = new THREE.MeshStandardMaterial({
+    map: assets.texture('env/standSeats', seatTexture),
     vertexColors: true,
-    color: 0xffffff,
-    roughness: 1,
-    metalness: 0,
-    envMapIntensity: 1.05,
-    emissive: 0xffffff,
-    emissiveIntensity: 1.0,
+    roughness: 0.74,
+    metalness: 0.08,
   })
-  m.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      // riser at ~0.17 scene-referred: two and a half stops under the sunlit
-      .replace(
-        '#include <emissivemap_fragment>',
-        `
-            #include <emissivemap_fragment>
-            totalEmissiveRadiance = diffuseColor.rgb * vec3( 0.380, 0.384, 0.401 )
-                                  + vec3( 0.0230, 0.0242, 0.0272 );`,
-      )
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      'totalEmissiveRadiance = diffuseColor.rgb * vec3(0.38, 0.384, 0.401) + vec3(0.012);',
+    )
   }
-  m.customProgramCacheKey = () => 'apex-stand-bounce'
-  return m
+  material.customProgramCacheKey = () => 'apex-stand-bounce'
+  return material
 }
 
-/** Grandstand module — a 30 m run of twenty tiers under a cantilever roof. */
-export const grandstandModule = defineProp(models.grandstandModule, {
-  geometryKey: 'env/standModule',
-  materialKey: 'env/stand',
-  build: () => grandstandModuleGeometry(),
-  surface: grandstandMaterial,
+export const grandstandModule = defineModel({
+  ...models.grandstandModule,
+  parameters: {
+    detail: {
+      label: 'Detail',
+      initial: 'High',
+      choices: { High: 'high', Low: 'low' },
+    },
+    modules: { label: 'Modules', initial: 3, min: 1, max: 10, step: 1 },
+  },
+  create({
+    detail = 'high',
+    modules = 3,
+  }: { detail?: 'high' | 'low'; modules?: number } = {}) {
+    const compact = detail === 'low'
+    const count = Number.isFinite(modules)
+      ? THREE.MathUtils.clamp(Math.round(modules), 1, 10)
+      : 3
+    const mesh = new THREE.InstancedMesh(
+      assets.geometry(compact ? 'env/standModuleLow' : 'env/standModule', () =>
+        grandstandModuleGeometry(compact),
+      ),
+      assets.material('env/stand', grandstandMaterial),
+      count,
+    )
+    for (let i = 0; i < count; i++)
+      mesh.setMatrixAt(
+        i,
+        new THREE.Matrix4().makeTranslation(
+          (i - (count - 1) / 2) * GRANDSTAND_WIDTH,
+          0,
+          0,
+        ),
+      )
+    mesh.castShadow = mesh.receiveShadow = true
+    return createInstance(mesh, { origin: 'ground', owned: () => [] })
+  },
 })

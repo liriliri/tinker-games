@@ -1,4 +1,3 @@
-import { addParkingLot } from './parking'
 import {
   screenFeedTexture,
   timingBoardTexture,
@@ -11,6 +10,10 @@ import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import {
   GRANDSTAND_WIDTH,
+  STAND_BANNER_Y,
+  STAND_ROWS,
+  STAND_TREAD,
+  standRowY,
   grandstandMaterial,
   grandstandModuleGeometry,
 } from 'tinker-share/models/environments/trackside/grandstandModule'
@@ -179,7 +182,6 @@ export const standsPart = {
     const mat = assets.material('env/stand', grandstandMaterial)
 
     this._stands = this._standPlacements()
-    addParkingLot(this, group)
     // Audio keeps one invisible proxy per stand while the renderer partitions
     // the visible instances into cells.
     const stands = new THREE.InstancedMesh(geo, mat, this._stands.length)
@@ -221,9 +223,6 @@ export const standsPart = {
     foundations.instanceMatrix.needsUpdate = true
     group.add(stands, foundations)
 
-    const ROWS = 20,
-      RISE = 0.48
-    const roofY = 2.2 + ROWS * RISE * 1.5 + 1.4 + 0.95
     const bannerGeo = new THREE.PlaneGeometry(GRANDSTAND_WIDTH - 0.16, 1.56)
     const advertSurface = {
       roughness: 0.55,
@@ -259,7 +258,7 @@ export const standsPart = {
       mesh.receiveShadow = true
       group.add(mesh)
     }
-    placeAdverts(banners, roofY, 1.4)
+    placeAdverts(banners, STAND_BANNER_Y, 1.4)
 
     const frontGeo = new THREE.PlaneGeometry(GRANDSTAND_WIDTH, 1.02)
     const frontMat = boardMaterial(
@@ -345,9 +344,7 @@ export const standsPart = {
     group.name = 'Crowd'
     const c = this.circuit
     const rng = this.rngFor('crowd')
-    const ROWS = 20,
-      RISE = 0.48,
-      TREAD = 0.92
+    const ROWS = STAND_ROWS
     const perRow = this.detail === 'low' ? 24 : 38
     const attendance = this.rngFor('rain-attendance')
     const seats: CrowdSeat[] = []
@@ -365,9 +362,9 @@ export const standsPart = {
           const rowT = r / (ROWS - 1)
           const local = new THREE.Vector3(
             seatX,
-            2.2 + r * RISE + 0.74,
+            standRowY(r) + 0.74,
             -0.65 -
-              r * TREAD -
+              r * STAND_TREAD -
               0.14 +
               (rng() - 0.5) * 0.1 +
               (standing ? 0.3 : 0),

@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import {
   GARAGE,
+  GARAGE_FASCIA,
   createGarageInstances,
 } from 'tinker-share/models/environments/pitlane/garage'
 import {
@@ -362,16 +363,16 @@ export const pitlanePart = {
       const b = sp.length / 3
       const v0 = 1 - (i + 1) / GARAGE_SIGN_ROWS,
         v1 = 1 - i / GARAGE_SIGN_ROWS
-      const yb = origin.y + GARAGE.eaves + 0.2,
-        yt = origin.y + GARAGE.eaves + 1.46
+      const yb = origin.y + GARAGE_FASCIA.bottom,
+        yt = origin.y + GARAGE_FASCIA.top
       for (const [ex, u] of [
-        [-GARAGE.width / 2, 0],
-        [GARAGE.width / 2, 1],
+        [-GARAGE.width / 2 + 0.06, 0],
+        [GARAGE.width / 2 - 0.06, 1],
       ]) {
         _v2
           .copy(origin)
           .addScaledVector(sm.tangent, ex)
-          .addScaledVector(sm.right, 0.28)
+          .addScaledVector(sm.right, GARAGE_FASCIA.front + 0.015)
         sp.push(_v2.x, yb, _v2.z, _v2.x, yt, _v2.z)
         suv.push(u, v0, u, v1)
       }

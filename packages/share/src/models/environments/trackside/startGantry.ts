@@ -1,12 +1,10 @@
 import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
-import { mapsToMaterial } from '../../../lib/textures/surface'
 
 import { addStartLights, columns } from './share/startLights'
 import models from './models'
 import { createInstance, defineModel } from '../../defineModel'
 import { assets } from '../../../lib/models/assets'
-import { railMaps } from '../../../lib/models/surfaces'
 
 const trussY = 9.8
 const railOffset = 0.55
@@ -55,7 +53,8 @@ function startGantryGeometry(
       })
     }
     k.box(0.13, 0.13, 1.12, { x, y: trussY - sign * railOffset })
-    if (i % 4 === 0) {
+    const baysFromEnd = Math.min(i, bays - i)
+    if (baysFromEnd % 4 === 0) {
       for (const z of [-0.5, 0.5])
         k.box(0.11, rise, 0.11, { x, y: trussY, z, colour: steel })
     }
@@ -138,12 +137,10 @@ function startGantryGeometry(
 
 function startGantryMaterial(): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
-    ...mapsToMaterial(railMaps()),
     vertexColors: true,
     color: 0xd2d6da,
-    roughness: 0.8,
-    metalness: 0.85,
-    envMapIntensity: 1.2,
+    roughness: 0.68,
+    metalness: 0.3,
   })
 }
 

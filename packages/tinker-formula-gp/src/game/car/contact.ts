@@ -64,7 +64,7 @@ export class BarrierContacts {
     previousX: number,
     previousZ: number,
     previousYaw = car.yaw,
-  ): boolean {
+  ): number | null {
     const sa = Math.sin(car.yaw)
     const ca = Math.cos(car.yaw)
     const previousSin = Math.sin(previousYaw)
@@ -101,7 +101,7 @@ export class BarrierContacts {
         }
       }
     }
-    if (!hit) return false
+    if (!hit) return null
 
     const { nx, nz, depth } = hit
     car.displace(nx * (depth + 0.01), nz * (depth + 0.01))
@@ -118,7 +118,7 @@ export class BarrierContacts {
       car.v = ca * nextX - sa * nextZ
       car.yawRate = clamp(car.yawRate * (1 - drag), -2.5, 2.5)
     }
-    return true
+    return Math.max(0, -normalSpeed)
   }
 
   /** Whether a disc `(x, z, radius)` overlaps any registered barrier segment. */

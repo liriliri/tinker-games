@@ -129,11 +129,27 @@ export function garageInteriorTexture() {
             ctx.fill()
             ctx.fillStyle = '#343839'
             ctx.beginPath()
-            ctx.ellipse(tx, ty - S * 0.056, S * 0.048, S * 0.018, 0, 0, Math.PI * 2)
+            ctx.ellipse(
+              tx,
+              ty - S * 0.056,
+              S * 0.048,
+              S * 0.018,
+              0,
+              0,
+              Math.PI * 2,
+            )
             ctx.fill()
             ctx.fillStyle = '#1b1e20'
             ctx.beginPath()
-            ctx.ellipse(tx, ty - S * 0.054, S * 0.027, S * 0.01, 0, 0, Math.PI * 2)
+            ctx.ellipse(
+              tx,
+              ty - S * 0.054,
+              S * 0.027,
+              S * 0.01,
+              0,
+              0,
+              Math.PI * 2,
+            )
             ctx.fill()
             ctx.fillStyle = '#778c97'
             ctx.fillRect(tx + S * 0.012, ty - S * 0.038, S * 0.022, S * 0.012)
@@ -146,7 +162,15 @@ export function garageInteriorTexture() {
           const my = S * (0.66 + rng() * 0.06)
           ctx.fillStyle = 'rgba(18,24,30,0.42)'
           ctx.beginPath()
-          ctx.ellipse(mx, my + S * 0.27, S * 0.048, S * 0.016, 0, 0, Math.PI * 2)
+          ctx.ellipse(
+            mx,
+            my + S * 0.27,
+            S * 0.048,
+            S * 0.016,
+            0,
+            0,
+            Math.PI * 2,
+          )
           ctx.fill()
           ctx.save()
           ctx.translate(mx, my)
@@ -164,10 +188,26 @@ export function garageInteriorTexture() {
           for (const side of [-1, 1]) {
             ctx.fillStyle = '#171b22'
             ctx.beginPath()
-            ctx.ellipse(side * S * 0.022, S * 0.165, S * 0.018, S * 0.09, 0, 0, Math.PI * 2)
+            ctx.ellipse(
+              side * S * 0.022,
+              S * 0.165,
+              S * 0.018,
+              S * 0.09,
+              0,
+              0,
+              Math.PI * 2,
+            )
             ctx.fill()
             ctx.beginPath()
-            ctx.ellipse(side * S * 0.042, S * 0.045, S * 0.013, S * 0.048, 0, 0, Math.PI * 2)
+            ctx.ellipse(
+              side * S * 0.042,
+              S * 0.045,
+              S * 0.013,
+              S * 0.048,
+              0,
+              0,
+              Math.PI * 2,
+            )
             ctx.fill()
           }
           ctx.restore()
@@ -312,11 +352,33 @@ export function garageInteriorTexture() {
         ctx.fillText('T E A M   O P E R A T I O N S', S * 0.035, S * 0.274)
       })
       cell(0, S, () => {
-        ctx.fillStyle = '#b9bdc1'
+        const floor = ctx.createLinearGradient(0, 0, S, 0)
+        floor.addColorStop(0, '#596977')
+        floor.addColorStop(0.18, '#a7b4bd')
+        floor.addColorStop(0.5, '#899ba6')
+        floor.addColorStop(0.82, '#a7b4bd')
+        floor.addColorStop(1, '#596977')
+        ctx.fillStyle = floor
         ctx.fillRect(0, 0, S, S)
         for (let i = 0; i < 900; i++) {
           ctx.fillStyle = `rgba(${(120 + rng() * 60) | 0},${(124 + rng() * 60) | 0},${(128 + rng() * 60) | 0},0.30)`
           ctx.fillRect(rng() * S, rng() * S, 2 + rng() * 5, 2 + rng() * 5)
+        }
+        ctx.fillStyle = 'rgba(38,50,60,0.32)'
+        for (let i = 1; i < 12; i++) ctx.fillRect((i * S) / 12, 0, 1, S)
+        for (let i = 1; i < 7; i++) ctx.fillRect(0, (i * S) / 7, S, 1)
+        for (const x of [0.35, 0.65]) {
+          const track = ctx.createLinearGradient(
+            S * (x - 0.04),
+            0,
+            S * (x + 0.04),
+            0,
+          )
+          track.addColorStop(0, 'transparent')
+          track.addColorStop(0.5, 'rgba(22,32,41,0.25)')
+          track.addColorStop(1, 'transparent')
+          ctx.fillStyle = track
+          ctx.fillRect(S * (x - 0.04), S * 0.32, S * 0.08, S * 0.62)
         }
         ctx.fillStyle = 'rgba(60,66,72,0.55)'
         ctx.fillRect(0, S * 0.94, S, S * 0.03)

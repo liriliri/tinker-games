@@ -771,8 +771,15 @@ export class Engine {
     if (!staged) {
       applyWakes(this.field.activeCars, this.circuit)
       this.field.update(dt)
+      this.audio.playImpact(this.field.playerImpactSpeed)
     }
+    const { lights, phase } = this.session
     this.session.update(dt)
+    if (this.session.phase === 'countdown' && this.session.lights > lights) {
+      this.audio.playStartSignal(false)
+    } else if (phase === 'countdown' && this.session.phase === 'green') {
+      this.audio.playStartSignal(true)
+    }
 
     for (const c of this.field.activeCars)
       this.particles.driveFromCar(c, dt, this.circuit)
