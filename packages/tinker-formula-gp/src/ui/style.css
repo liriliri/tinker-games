@@ -5,6 +5,8 @@ body {
   height: 100%;
   overflow: hidden;
   background: #05070c;
+  -webkit-user-select: none;
+  user-select: none;
 }
 #game {
   position: fixed;
@@ -194,7 +196,6 @@ canvas {
   font-family: var(--formula-ui-font);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
-  user-select: none;
   pointer-events: none;
 }
 #formula-frontend.hidden {
@@ -437,24 +438,24 @@ canvas {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  scrollbar-width: thin;
-  scrollbar-color: #70747c transparent;
 }
-@supports not (scrollbar-color: auto) {
-  #formula-frontend .sheet > :is(.body, .scroll)::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+@supports not selector(::-webkit-scrollbar) {
+  #formula-frontend * {
+    scrollbar-width: thin;
+    scrollbar-color: #70747c transparent;
   }
-  #formula-frontend .sheet > :is(.body, .scroll)::-webkit-scrollbar-thumb {
-    border: 2px solid transparent;
-    border-radius: 8px;
-    background: #70747c padding-box;
-  }
-  #formula-frontend
-    .sheet
-    > :is(.body, .scroll)::-webkit-scrollbar-thumb:hover {
-    background-color: #a0a4ac;
-  }
+}
+#formula-frontend ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+#formula-frontend ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: #70747c padding-box;
+}
+#formula-frontend ::-webkit-scrollbar-thumb:hover {
+  background-color: #a0a4ac;
 }
 #formula-frontend .head {
   display: flex;

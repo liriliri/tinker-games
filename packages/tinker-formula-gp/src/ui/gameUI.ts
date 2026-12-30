@@ -408,9 +408,9 @@ export class GameUI extends Component {
         )
         await this.loadingStep('loadingSession')
         this.session.beginConfiguredSession(c)
-        // The car was just restaged on the grid: cut the camera there instead of
-        // letting it glide over from wherever the last session left it.
-        engine.rig.snap()
+        // The car was just restaged on the grid: cut the camera there and render
+        // one fresh frame before revealing the canvas so the old race frame never flashes.
+        engine.prepareSessionFrame()
         this.hideLoading()
       }
       this.hide()

@@ -88,7 +88,7 @@ export class Environment {
     mainRoad?: boolean
   }[] = []
   readonly accessBounds: THREE.Box3[] = []
-  pedestrianBridgeS?: number
+  readonly pedestrianBridgeS: number[] = []
   _people: PersonPlacement[]
   _time: number
 

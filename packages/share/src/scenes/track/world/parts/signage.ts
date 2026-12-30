@@ -109,7 +109,11 @@ export const signagePart = {
       )
         return
       _v.y = this._vergeY(i, side, lat)
-      const q = this._faceTrack(sm, side, new THREE.Quaternion())
+      // Face oncoming drivers (-tangent) while staying upright on slopes.
+      const q = new THREE.Quaternion().setFromAxisAngle(
+        UP,
+        Math.atan2(-sm.tangent.x, -sm.tangent.z),
+      )
       let g = groups.get(key)
       if (!g) groups.set(key, (g = { tex, wide, list: [] }))
       g.list.push({ p: _v.clone(), q })

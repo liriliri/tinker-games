@@ -1280,6 +1280,18 @@ export class Engine {
     return this.stats.fps
   }
 
+  /** Reset frame state and draw the newly staged session before revealing the canvas. */
+  prepareSessionFrame(): void {
+    this.accumulator = 0
+    this._camCut = true
+    this.field.syncModels()
+    this._target.speed = this.player.vehicle.speed
+    this._target.formation = this.session.phase === 'formation'
+    this.rig.snap()
+    this.updateVisuals(FIXED_DT, 1)
+    this.render(FIXED_DT)
+  }
+
   /** Await pending PMREM work and force shader compilation. */
   async settle(step?: (message: string) => Promise<void>): Promise<void> {
     if (this.staticShadows) {

@@ -9,13 +9,13 @@ export class MainMenu extends MenuPanel {
   constructor(
     container: HTMLElement,
     _circuit: Circuit,
-    config: FrontEndConfig,
+    _config: FrontEndConfig,
     actions: MenuActions,
   ) {
     const items = [
-      ['quickRace', `${config.laps} ${t('laps')}`, 'quick'],
-      ['timeTrial', t('solo'), 'timeTrial'],
-      ['settings', '', 'settings'],
+      ['quickRace', 'quick'],
+      ['timeTrial', 'timeTrial'],
+      ['settings', 'settings'],
     ]
     super(
       container,
@@ -26,8 +26,8 @@ export class MainMenu extends MenuPanel {
       <div class="menu">
         ${items
           .map(
-            ([title, d, act], i) => `
-          ${renderMenuItem(t(title), act, d, i === 0)}`,
+            ([title, act], i) => `
+          ${renderMenuItem(t(title), act, '', i === 0)}`,
           )
           .join('')}
       </div>`,

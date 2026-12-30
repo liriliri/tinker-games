@@ -695,11 +695,11 @@ export const pitlanePart = {
       mount.add(banner)
       group.add(mount)
     }
-    const nearPedestrianBridge = (s: number) => {
-      if (this.pedestrianBridgeS === undefined) return false
-      const distance = c.wrapS(s - this.pedestrianBridgeS)
-      return Math.min(distance, c.length - distance) < 28
-    }
+    const nearPedestrianBridge = (s: number) =>
+      this.pedestrianBridgeS.some((bridgeS) => {
+        const distance = c.wrapS(s - bridgeS)
+        return Math.min(distance, c.length - distance) < 28
+      })
     place(0, false)
     for (const zone of c.drsZones) {
       if (

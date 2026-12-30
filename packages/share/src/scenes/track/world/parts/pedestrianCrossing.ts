@@ -27,9 +27,20 @@ export function buildPedestrianCrossing(env: Environment): THREE.Group {
   const rotation = new THREE.Quaternion()
   const direction = new THREE.Vector3()
   const ground = { height: 0, grass: 0, gravel: 0 }
+  const targetCount = Math.max(1, Math.min(4, Math.floor(c.length / 1300)))
+  const minSpacing = Math.max(550, c.length / (targetCount + 1.2))
+  const foundations = new Foundations()
 
   for (const s of candidates) {
+    if (env.pedestrianBridgeS.length >= targetCount) break
     if (Math.min(s, c.length - s) < 95 || pitDepth(c, s) > -pit.taper - 15)
+      continue
+    if (
+      env.pedestrianBridgeS.some((otherS) => {
+        const d = c.wrapS(s - otherS)
+        return Math.min(d, c.length - d) < minSpacing
+      })
+    )
       continue
     const sample = c.sampleAt(s)
     if (Math.abs(sample.curvature) > 0.004) continue
@@ -74,7 +85,6 @@ export function buildPedestrianCrossing(env: Environment): THREE.Group {
     bridge.name = 'PedestrianBridge'
     bridge.position.copy(origin)
     bridge.quaternion.copy(rotation)
-    const foundations = new Foundations()
     const bottoms = [left.bottom, right.bottom]
     pads.forEach(({ width, depth, x, z }, i) => {
       const platform = origin.clone()
@@ -91,10 +101,9 @@ export function buildPedestrianCrossing(env: Environment): THREE.Group {
       bounds.applyMatrix4(basis).translate(center)
       env.accessBounds.push(bounds)
     })
-    env.pedestrianBridgeS = s
+    env.pedestrianBridgeS.push(s)
     group.add(bridge)
-    foundations.attach(group)
-    break
   }
+  foundations.attach(group)
   return group
 }
