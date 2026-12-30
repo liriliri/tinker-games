@@ -237,7 +237,7 @@ export const terrainMeshPart = {
             const near =
               f.d < 100 ? c.nearest(_siteProbe.set(x, 0, z)) : undefined
             let height = this._analyticHeight(f, x, z, near)
-            smoothMask[k] = interior * (1 - smoothstep(150, 260, f.d))
+            smoothMask[k] = interior * (1 - smoothstep(180, 290, f.d))
             if (near) {
               const sampleIndex = c.sampleIndex(near.s)
               const lateral = Math.abs(near.lateral)
@@ -282,7 +282,7 @@ export const terrainMeshPart = {
       }
     }
     let yTmp = yCur.slice()
-    for (let pass = 0; pass < 12; pass++) {
+    for (let pass = 0; pass < 28; pass++) {
       for (let i = 0; i < activeCount; i++) {
         const k = active[i]
         const mean =
@@ -349,7 +349,8 @@ export const terrainMeshPart = {
         }
         const y = yCur[k]
         const distance = fieldDistance[k]
-        const wild = clamp((distance - 90) / 340, 0, 1)
+        const infield = this.infield(x, z)
+        const wild = infield ? 0 : clamp((distance - 90) / 340, 0, 1)
         const far = clamp((distance - 750) / 2400, 0, 1)
         const left = Math.max(0, i - 1),
           right = Math.min(nx - 1, i + 1)
@@ -375,13 +376,14 @@ export const terrainMeshPart = {
         // Blend dry meadow patches, lush hollows, elevated scrub and exposed slopes into vertex colour.
         const shade =
           (0.58 + patch * 0.52) * (0.76 + patch2 * 0.46) * (0.88 + patch3 * 0.2)
-        const pasture = smoothstep(48, 135, distance)
+        const pasture = (infield ? 0.22 : 1) * smoothstep(48, 135, distance)
         const dry = smoothstep(
           0.36,
           0.68,
           patch2 + (patch - 0.5) * 0.23 + highMix * 0.15,
         )
-        const base = shade * lerp(0.95, 1.08, wild)
+        const base =
+          lerp(shade, 0.95, infield ? 0.62 : 0) * lerp(0.95, 1.08, wild)
         const cr =
           base * lerp(lerp(0.96, lerp(0.72, 1.82, dry), pasture), 1.36, rockMix)
         const cg =

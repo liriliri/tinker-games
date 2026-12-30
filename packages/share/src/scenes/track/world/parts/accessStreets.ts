@@ -1,0 +1,342 @@
+import * as THREE from 'three'
+import { Kit } from 'tinker-share/lib/models/kit'
+import type { Environment } from '../environment'
+import { appendGridIndices, ribbonGeometry } from '../geometry'
+
+export const streetColour = 0x8e8980
+const laneColour = new THREE.Color(streetColour)
+const halfLane = 3.2
+const edgeOffsets = [halfLane, 0, -halfLane]
+
+export interface StreetEnd {
+  position: THREE.Vector3
+  outward: THREE.Vector3
+}
+
+function exceedsGrade(a: THREE.Vector3, b: THREE.Vector3, limit: number) {
+  return Math.abs(a.y - b.y) > Math.hypot(a.x - b.x, a.z - b.z) * limit
+}
+
+/** Grow local street blocks off the approach, shrinking the grid to fit. */
+export function addAccessStreets(
+  env: Environment,
+  group: THREE.Group,
+  material: THREE.Material,
+  roadStart: number,
+  plots: { left: number; right: number; halfDepth: number; paddock?: unknown },
+) {
+  const { left, right, halfDepth } = plots
+  const infield = !!plots.paddock
+  const rng = env.rngFor(
+    infield ? 'access/infield/streets' : 'access/exterior/streets',
+  )
+  const spacing = 34 + rng() * 16
+  const toWorld = (x: number, z: number) =>
+    new THREE.Vector3(x, 0, z)
+      .applyQuaternion(group.quaternion)
+      .add(group.position)
+
+  for (const blocks of [2, 1, 0]) {
+    const nearZ = -halfDepth - 9
+    const farZ = nearZ - blocks * spacing
+    const minX = Math.min(left, blocks ? -22 : 0)
+    const maxX = Math.max(right, blocks ? 22 : 0)
+    const line = (x0: number, z0: number, x1: number, z1: number) =>
+      new THREE.LineCurve(new THREE.Vector2(x0, z0), new THREE.Vector2(x1, z1))
+    const streets = [line(0, roadStart, 0, farZ - halfLane)]
+    for (let i = 0; i <= blocks; i++) {
+      const z = nearZ - i * spacing
+      streets.push(line(minX, z, maxX, z))
+    }
+    if (blocks) {
+      const crossX = (right > -left ? maxX : minX) * 0.75
+      streets.push(line(crossX, nearZ + halfLane, crossX, farZ - halfLane))
+    }
+    const position: number[] = []
+    const uv: number[] = []
+    const colour: number[] = []
+    const indices: number[] = []
+    const bounds: THREE.Box3[] = []
+    let clear = true
+    const ends: StreetEnd[] = []
+    for (const curve of streets) {
+      const divisions = Math.ceil(curve.getLength() / 2)
+      const base = position.length / 3
+      const surveyed: THREE.Vector3[][] = []
+      for (let i = 0; i <= divisions; i++) {
+        const previous = surveyed[i - 1]
+        // Five samples cover about 10 m. Check both sustained grades and
+        // short terrain breaks, since an average can hide a sharp step.
+        const upstream = surveyed[i - 5]
+        const t = i / divisions
+        const p = curve.getPointAt(t)
+        const tangent = curve.getTangentAt(t)
+        const row = edgeOffsets.map((offset) =>
+          toWorld(p.x + tangent.y * offset, p.y - tangent.x * offset),
+        )
+        const flatApron =
+          !blocks || (p.y >= nearZ && p.x >= left && p.x <= right)
+        const ground = row.map(({ x, z }) => env.terrainHeightAt(x, z))
+        const crown = flatApron ? group.position.y : Math.max(...ground) + 0.07
+        if (!flatApron && crown - Math.min(...ground) > 1.1) {
+          clear = false
+          break
+        }
+        for (const [column, vertex] of row.entries()) {
+          if (
+            env.infield(vertex.x, vertex.z) !== infield ||
+            !env.isSiteClear(vertex.x, vertex.z, 6)
+          ) {
+            clear = false
+            break
+          }
+          vertex.y = crown
+          if (
+            (previous && exceedsGrade(vertex, previous[column], 0.24)) ||
+            (upstream && exceedsGrade(vertex, upstream[column], 0.16))
+          ) {
+            clear = false
+            break
+          }
+          const shade = column === 1 ? 1 : 0.87
+          position.push(vertex.x, vertex.y, vertex.z)
+          uv.push(vertex.x / 4, vertex.z / 4)
+          colour.push(
+            laneColour.r * shade,
+            laneColour.g * shade,
+            laneColour.b * shade,
+          )
+        }
+        if (!clear) break
+        if (previous)
+          bounds.push(new THREE.Box3().setFromPoints([...previous, ...row]))
+        surveyed.push(row)
+      }
+      if (!clear) break
+      if (curve === streets[0]) {
+        ends.push({
+          position: surveyed[divisions][1],
+          outward: toWorld(0, -1).sub(group.position).normalize(),
+        })
+      } else if (curve.getTangent(0).x !== 0) {
+        const direction = toWorld(1, 0).sub(group.position).normalize()
+        ends.push(
+          { position: surveyed[0][1], outward: direction.clone().negate() },
+          { position: surveyed[divisions][1], outward: direction },
+        )
+      }
+      appendGridIndices(indices, divisions + 1, edgeOffsets.length, base)
+    }
+    if (!clear) continue
+    const mesh = new THREE.Mesh(
+      ribbonGeometry(position, uv, colour, indices),
+      material,
+    )
+    mesh.name = infield ? 'InfieldStreets' : 'ExteriorStreets'
+    mesh.receiveShadow = true
+    env.group.add(mesh)
+    env.accessBounds.push(...bounds)
+    for (const street of streets) {
+      const direction = street.getTangent(0)
+      for (const side of [-1, 1]) {
+        for (
+          let distance = 13;
+          distance < street.getLength() - 9;
+          distance += 15
+        ) {
+          const p = street.getPoint(distance / street.getLength())
+          const facing = toWorld(-direction.y * side, direction.x * side).sub(
+            group.position,
+          )
+          const edge = toWorld(p.x, p.y).addScaledVector(
+            facing,
+            -(halfLane + 8),
+          )
+          env.streetFrontages.push({ position: edge, facing })
+        }
+      }
+    }
+    return ends
+  }
+  return []
+}
+
+/** Connect the closest districts first, trying different street ends at each. */
+export function connectInfieldStreets(
+  env: Environment,
+  districts: StreetEnd[][],
+) {
+  if (districts.length < 2) return
+  const edges = districts
+    .flatMap((ends, from) =>
+      ends.flatMap((a) =>
+        districts.slice(from + 1).flatMap((other, index) =>
+          other.map((b) => ({
+            from,
+            to: from + 1 + index,
+            a,
+            b,
+            length: a.position.distanceTo(b.position),
+          })),
+        ),
+      ),
+    )
+    .sort((a, b) => a.length - b.length)
+  const groups = districts.map((_, i) => i)
+  let material: THREE.MeshStandardMaterial | undefined
+  for (const { from, to, a, b, length } of edges) {
+    if (groups[from] === groups[to] || length < 32 || length > 780) continue
+    const direction = b.position.clone().sub(a.position).setY(0).normalize()
+    if (a.outward.dot(direction) < -0.25 || b.outward.dot(direction) > 0.25)
+      continue
+    const handle = Math.min(length * 0.34, 90)
+    const normal = new THREE.Vector3(-direction.z, 0, direction.x)
+    for (const offset of [0, 45, -45, 90, -90]) {
+      const start = a.position.clone().addScaledVector(a.outward, handle * 0.55)
+      const finish = b.position
+        .clone()
+        .addScaledVector(b.outward, handle * 0.55)
+      const curve =
+        offset === 0
+          ? new THREE.CubicBezierCurve3(
+              a.position,
+              a.position.clone().addScaledVector(a.outward, handle),
+              b.position.clone().addScaledVector(b.outward, handle),
+              b.position,
+            )
+          : new THREE.CatmullRomCurve3([
+              a.position,
+              start,
+              a.position
+                .clone()
+                .lerp(b.position, 0.5)
+                .addScaledVector(normal, offset),
+              finish,
+              b.position,
+            ])
+      const steps = Math.ceil(curve.getLength() / 3)
+      const positions: number[] = [],
+        uv: number[] = [],
+        colours: number[] = [],
+        indices: number[] = []
+      const bounds: THREE.Box3[] = []
+      let previous: THREE.Vector3[] | undefined
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps
+        const center = curve.getPointAt(t)
+        const tangent = curve.getTangentAt(t).setY(0).normalize()
+        const row = edgeOffsets.map(
+          (offset) =>
+            new THREE.Vector3(
+              center.x + tangent.z * offset,
+              0,
+              center.z - tangent.x * offset,
+            ),
+        )
+        if (
+          row.some(
+            ({ x, z }) =>
+              !env.infield(x, z) ||
+              (i > 2 && i < steps - 2 && !env.isSiteClear(x, z, 3)),
+          )
+        )
+          break
+        const ground = row.map(({ x, z }) => env.terrainHeightAt(x, z))
+        const grade = Math.max(...ground) + 0.08
+        const join = THREE.MathUtils.smoothstep(Math.min(i, steps - i), 0, 3)
+        const y = THREE.MathUtils.lerp(center.y, grade, join)
+        row.forEach((vertex) => {
+          vertex.y = y
+        })
+        if (
+          grade - Math.min(...ground) > 1.15 ||
+          (previous && exceedsGrade(row[1], previous[1], 0.15))
+        )
+          break
+        for (const vertex of row) {
+          positions.push(vertex.x, vertex.y, vertex.z)
+          uv.push(vertex.x / 4, vertex.z / 4)
+          colours.push(laneColour.r, laneColour.g, laneColour.b)
+        }
+        if (previous)
+          bounds.push(new THREE.Box3().setFromPoints([...previous, ...row]))
+        previous = row
+      }
+      if (bounds.length !== steps) continue
+      appendGridIndices(indices, steps + 1, edgeOffsets.length)
+      material ??= new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.92,
+      })
+      const mesh = new THREE.Mesh(
+        ribbonGeometry(positions, uv, colours, indices),
+        material,
+      )
+      mesh.name = 'InfieldStreetConnector'
+      mesh.receiveShadow = true
+      env.group.add(mesh)
+      env.accessBounds.push(...bounds)
+      const removed = groups[to]
+      groups.forEach((group, index) => {
+        if (group === removed) groups[index] = groups[from]
+      })
+      for (let i = 12; i < steps - 12; i += 15) {
+        const point = curve.getPointAt(i / steps)
+        const tangent = curve
+          .getTangentAt(i / steps)
+          .setY(0)
+          .normalize()
+        for (const side of [-1, 1]) {
+          const facing = new THREE.Vector3(
+            tangent.z * side,
+            0,
+            -tangent.x * side,
+          )
+          const position = point
+            .clone()
+            .addScaledVector(facing, -(halfLane + 8))
+          env.streetFrontages.push({ position, facing })
+        }
+      }
+      break
+    }
+  }
+}
+
+/** Small service buildings occupy selected street-facing sites. */
+export function addStreetBuildings(env: Environment) {
+  const rng = env.rngFor('access/streetBuildings')
+  const kit = new Kit()
+  kit.box(9, 3.1, 6, { y: 1.55, colour: 0xbab5a8 })
+  kit.box(9.4, 0.28, 6.4, { y: 3.22, colour: 0x5a615e })
+  kit.box(2.8, 2.35, 0.06, { x: -1.8, y: 1.17, z: 3.02, colour: 0x626865 })
+  kit.box(1.8, 1.1, 0.07, { x: 2.2, y: 1.9, z: 3.03, colour: 0x4b5b61 })
+  kit.box(9.6, 0.7, 6.6, { y: -0.35, colour: 0x989387 })
+  const group = new THREE.Group()
+  group.name = 'StreetBuildings'
+  const geometry = kit.build()
+  geometry.computeBoundingBox()
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.85,
+  })
+  for (const { position, facing } of env.streetFrontages) {
+    if (group.children.length && rng() > 0.26) continue
+    const { x, z } = position
+    if (!env.isSiteClear(x, z, 7) || env.terrainSlopeAt(x, z, 4) > 0.1) continue
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.rotation.y = Math.atan2(facing.x, facing.z)
+    mesh.position.set(x, env.terrainHeightAt(x, z) + 0.12, z)
+    mesh.castShadow = mesh.receiveShadow = true
+    mesh.updateMatrix()
+    env.accessBounds.push(
+      geometry.boundingBox!.clone().applyMatrix4(mesh.matrix),
+    )
+    group.add(mesh)
+  }
+  if (group.children.length) env.group.add(group)
+  else {
+    geometry.dispose()
+    material.dispose()
+  }
+}

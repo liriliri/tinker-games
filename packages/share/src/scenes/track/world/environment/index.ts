@@ -73,6 +73,11 @@ export class Environment {
   _surfaceMeshes: THREE.Mesh[]
   _stands?: StandPlacement[]
   readonly infield: ReturnType<typeof infieldTest>
+  readonly infieldDevelopment: THREE.Vector3[] = []
+  readonly streetFrontages: {
+    position: THREE.Vector3
+    facing: THREE.Vector3
+  }[] = []
   readonly accessBounds: THREE.Box3[] = []
   _people: PersonPlacement[]
   _time: number
@@ -138,7 +143,7 @@ export class Environment {
     this.group.add(this._buildSignage())
     this.group.add(this._buildMarshalPosts())
     this.group.add(this._buildTowers())
-    addAccessRoads(this, serviceRoad.material)
+    addAccessRoads(this)
     this.group.add(this._buildTracksideFurniture())
     await step('loadingScenery')
     this.group.add(this._buildDistantBuildings(terrain))

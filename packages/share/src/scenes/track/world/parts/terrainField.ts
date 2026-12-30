@@ -39,6 +39,10 @@ import { sampleTerrainHeight } from './terrainMesh'
 
 const valleyNoise = createFbm({ freq: 4, octaves: 4, seed: 555 })
 const ridgeNoise = createFbm({ freq: 5, octaves: 4, seed: 217 })
+// Leave the runoff, verge and service-road shelf tied to the circuit.
+const SITE_GRADE_START = 55
+const SITE_GRADE_RUN = 100
+const SITE_GRADE_TARGET = 0.065
 const drivingSample = emptySample()
 const terrainSample = emptySample()
 const _surfaceRay = new THREE.Raycaster()
@@ -458,6 +462,10 @@ export const terrainFieldPart = {
       z0 = b.minZ - pad
     const nx = Math.ceil((b.maxX - b.minX + pad * 2) / step) + 1
     const nz = Math.ceil((b.maxZ - b.minZ + pad * 2) / step) + 1
+    const elevations = this.circuit.samples
+      .map(({ position }) => position.y)
+      .sort((a, b) => a - b)
+    const siteLevel = elevations[Math.floor(elevations.length / 2)]
     let y = new Float32Array(nx * nz)
     const d = new Float32Array(nx * nz)
     const blend = new Float64Array(nx * nz)
@@ -466,11 +474,23 @@ export const terrainFieldPart = {
         const near = this.circuit.nearest(
           _v.set(x0 + i * step, 0, z0 + j * step),
         )
-        // Banking belongs to the road, not to the surrounding valley.
-        y[j * nx + i] = this.circuit.sampleAt(near.s, terrainSample).position.y
+        const roadHeight = this.circuit.sampleAt(near.s, terrainSample).position
+          .y
         const k = j * nx + i
-        d[k] = Math.abs(near.lateral)
-        blend[k] = 0.7 * smoothstep(10, 60, d[k])
+        const distance = Math.abs(near.lateral)
+        d[k] = distance
+        // Smoothstep's peak slope is 1.5 times its average. Give larger
+        // elevation changes a longer approach to the common site level.
+        const run = Math.max(
+          SITE_GRADE_RUN,
+          (1.5 * Math.abs(siteLevel - roadHeight)) / SITE_GRADE_TARGET,
+        )
+        y[k] = lerp(
+          roadHeight,
+          siteLevel,
+          smoothstep(SITE_GRADE_START, SITE_GRADE_START + run, distance),
+        )
+        blend[k] = 0.7 * smoothstep(10, 60, distance)
       }
     }
     // Diffuse the boundary between neighbouring stretches of road at different
@@ -615,7 +635,10 @@ export const terrainFieldPart = {
     nearest?: EnvironmentCircuitNearest,
   ): number {
     const fieldY = f.y - CARVE_DEPTH
-    const relief = smoothstep(100, 350, f.d)
+    // Keep the whole infield and the near exterior free of procedural hills.
+    // The distant exterior blends back into the natural terrain.
+    const relief =
+      f.d > 240 && !this.infield(x, z) ? smoothstep(240, 480, f.d) : 0
     const ground =
       relief > 0 ? fieldY + relief * (this._relief(x, z) + CARVE_DEPTH) : fieldY
     if (f.d >= 150) return ground
