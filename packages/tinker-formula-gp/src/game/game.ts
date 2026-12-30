@@ -137,6 +137,8 @@ interface EngineStats {
   castersGated: number
 }
 
+const RESOLUTION_STEP = 0.05
+
 export class Engine {
   container: HTMLElement
   opts: EngineOptions
@@ -654,6 +656,9 @@ export class Engine {
   private ultraResolutionScale = 1
   private ultraResolutionTime = 0
   private ultraResolutionFrames = 0
+  private resolutionGoodWindows = 0
+  private resolutionCeiling = 1
+  private resolutionProbing = false
 
   get qualityTier(): QualityTier {
     return this.quality
@@ -667,9 +672,7 @@ export class Engine {
       ratio,
       Math.sqrt(pixels / (width * height)),
     )
-    return this.quality === 'ultra'
-      ? ratioLimit * this.ultraResolutionScale
-      : ratioLimit
+    return ratioLimit * this.ultraResolutionScale
   }
 
   setWeather(weather: WeatherId): void {
@@ -709,6 +712,9 @@ export class Engine {
       this.ultraResolutionScale = 1
       this.ultraResolutionTime = 0
       this.ultraResolutionFrames = 0
+      this.resolutionGoodWindows = 0
+      this.resolutionCeiling = 1
+      this.resolutionProbing = false
     }
     this.quality = name
     if (this.staticShadows?.setPrecision(QUALITY[name].staticShadowSize)) {
@@ -734,7 +740,6 @@ export class Engine {
   }
 
   private adjustUltraResolution(dt: number): void {
-    if (this.quality !== 'ultra' || this.ultraResolutionScale <= 0.75) return
     this.ultraResolutionTime += dt
     this.ultraResolutionFrames++
     if (this.ultraResolutionTime < 3) return
@@ -742,9 +747,34 @@ export class Engine {
     const fps = this.ultraResolutionFrames / this.ultraResolutionTime
     this.ultraResolutionTime = 0
     this.ultraResolutionFrames = 0
+    const floor = this.quality === 'ultra' ? 0.75 : 0.7
+    const scale = this.ultraResolutionScale
     // Leave room for normal frame pacing variation on a 60 Hz display.
-    if (fps >= 58.5) return
-    this.ultraResolutionScale = Math.max(0.75, this.ultraResolutionScale - 0.1)
+    if (fps < 58.5) {
+      this.resolutionGoodWindows = 0
+      if (scale <= floor) return
+      // A step up that immediately fails marks that level as unaffordable.
+      if (this.resolutionProbing)
+        this.resolutionCeiling = Math.max(floor, scale - RESOLUTION_STEP)
+      this.resolutionProbing = false
+      this.setResolutionScale(Math.max(floor, scale - RESOLUTION_STEP))
+      return
+    }
+    this.resolutionProbing = false
+    if (scale >= this.resolutionCeiling) return
+    // Recover only after sustained headroom so a loading hitch cannot pin the scale low.
+    if (++this.resolutionGoodWindows < 2) return
+    this.resolutionGoodWindows = 0
+    this.resolutionProbing = true
+    this.setResolutionScale(
+      Math.min(this.resolutionCeiling, scale + RESOLUTION_STEP),
+    )
+  }
+
+  private setResolutionScale(scale: number): void {
+    // Round to the step grid so float drift never produces a new render-target size.
+    this.ultraResolutionScale =
+      Math.round(scale / RESOLUTION_STEP) * RESOLUTION_STEP
     this.resize()
   }
 
