@@ -84,6 +84,13 @@ export const terrainFieldPart = {
       this.circuit.samples,
       (s) => s.position,
     )
+    let minY = Infinity
+    let maxY = -Infinity
+    for (const { position } of this.circuit.samples) {
+      minY = Math.min(minY, position.y)
+      maxY = Math.max(maxY, position.y)
+    }
+    this.elevationRange = maxY - minY
     this.trackBox = { minX, maxX, minZ, maxZ }
     this.bounds = this.circuit.getCoreBounds()
     this.centre = new THREE.Vector3((minX + maxX) / 2, 0, (minZ + maxZ) / 2)
@@ -572,10 +579,9 @@ export const terrainFieldPart = {
       v2 = (((z * 0.0019 + 5) % 1) + 1) % 1
     const broad = valleyNoise(u1, v1) - 0.5
     const ridge = 1 - Math.abs(ridgeNoise(u2, v2) * 2 - 1)
-    // Gentle enclosing valley bowl: rises modestly above the circuit to seat
-    // mid-ring trees and buildings without blocking the distant mountain skyline.
-    const bowl = smoothstep(this.radius * 0.78, this.radius * 1.55, dist)
-    return broad * (8 + 8 * bowl) + ridge * (2 + 3 * bowl) + bowl * 12
+    const relief = smoothstep(5, 65, this.elevationRange)
+    const edge = smoothstep(this.radius * 0.78, this.radius * 1.55, dist)
+    return broad * lerp(5, 30, relief) + ridge * lerp(1, 14, relief) * edge
   },
   terrainHeightAt(this: Environment, x: number, z: number): number {
     if (this.terrain) return sampleTerrainHeight(this.terrain, x, z)

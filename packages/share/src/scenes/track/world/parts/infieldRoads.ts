@@ -1,0 +1,345 @@
+import * as THREE from 'three'
+import { parkingLot } from 'tinker-share/models/environments/trackside/parkingLot'
+import type { Environment } from '../environment'
+import { addServiceRoadMesh, surveyRoadSection } from './exteriorRoad'
+
+type ParcelUse = 'service' | 'parking' | 'meadow' | 'woodland'
+export type InfieldZone = ParcelUse | 'paddock'
+
+interface Parcel {
+  start: number
+  end: number
+  side: number
+  depth: number
+  startLean: number
+  endLean: number
+  use: ParcelUse
+}
+
+const groundTint: Record<ParcelUse, [number, number, number]> = {
+  service: [1.14, 1.02, 0.9],
+  parking: [0.93, 0.88, 0.86],
+  meadow: [1.12, 1.16, 1.02],
+  woodland: [0.84, 0.93, 0.82],
+}
+
+const pitch = 4
+const up = new THREE.Vector3(0, 1, 0)
+
+function roadShift(offset: number, lean: number) {
+  return 100 * lean * Math.tanh(offset / 100)
+}
+
+function surveyLine(
+  env: Environment,
+  center: THREE.Vector3,
+  direction: THREE.Vector3,
+  width: number,
+  reach: number,
+  bend?: { axis: THREE.Vector3; lean: number },
+) {
+  const sample = (offset: number) => {
+    let x = center.x + direction.x * offset
+    let z = center.z + direction.z * offset
+    let dx = direction.x
+    let dz = direction.z
+    if (bend) {
+      const shift = roadShift(offset, bend.lean)
+      const gradient = bend.lean * (1 - Math.tanh(offset / 100) ** 2)
+      x += bend.axis.x * shift
+      z += bend.axis.z * shift
+      dx += bend.axis.x * gradient
+      dz += bend.axis.z * gradient
+    }
+    const scale = Math.hypot(dx, dz)
+    return surveyRoadSection(env, x, z, dx / scale, dz / scale, true, width)
+  }
+  const middle = sample(0)
+  if (!middle) return
+  function extend(side: number) {
+    const rows: THREE.Vector3[][] = []
+    let previous = middle!
+    for (let offset = pitch; offset <= reach; offset += pitch) {
+      const row = sample(offset * side)
+      if (!row || Math.abs(row[1].y - previous[1].y) > pitch * 0.13) break
+      rows.push(row)
+      previous = row
+    }
+    return rows
+  }
+  const before = extend(-1)
+  const after = extend(1)
+  return {
+    rows: [...before.reverse(), middle, ...after],
+    junction: middle[1],
+    before: before.length * pitch,
+    after: after.length * pitch,
+  }
+}
+
+/** Lay out the service spine and transverse roads before assigning infield land use. */
+export function planInfieldRoads(
+  env: Environment,
+  junction: THREE.Vector3,
+  tangent: THREE.Vector3,
+) {
+  const plans = [0, -20, 20, -40, 40].flatMap((angle) => {
+    const direction = tangent
+      .clone()
+      .applyAxisAngle(up, THREE.MathUtils.degToRad(angle))
+    const spine = surveyLine(env, junction, direction, 4.2, env.radius * 2)
+    if (!spine || spine.rows.length * pitch < 108) return []
+    const across = direction.clone().applyAxisAngle(up, Math.PI / 2)
+    const crosses = []
+    const rng = env.rngFor('access/infield/junctions')
+    let nextJunction = 10 + Math.floor(rng() * 5)
+    const targetCrosses = THREE.MathUtils.clamp(
+      Math.round((spine.rows.length * pitch) / 180),
+      2,
+      6,
+    )
+    const junctionSpacing = Math.max(
+      21,
+      Math.ceil((spine.rows.length - 20) / targetCrosses),
+    )
+    // Survey multiple potential junctions in order along the spine.
+    for (let i = 10; i < spine.rows.length - 10; i += 6) {
+      const center = spine.rows[i][1]
+      if (i < nextJunction || center.distanceTo(spine.junction) < 28) continue
+      const preferred = rng() < 0.5 ? 0.3 : -0.3
+      const variants = [preferred, -preferred, 0].flatMap((lean) => {
+        const road = surveyLine(env, center, across, 3.2, 280, {
+          axis: direction,
+          lean,
+        })
+        if (
+          !road ||
+          Math.min(road.before, road.after) < 17 ||
+          road.before + road.after < 70
+        )
+          return []
+        return [{ ...road, lean }]
+      })
+      const score = ({ before, after, lean }: (typeof variants)[number]) =>
+        before + after + (lean === preferred ? 18 : 0)
+      const cross = variants.sort((a, b) => score(b) - score(a))[0]
+      if (!cross) continue
+      // Match the road crown at the junction and let the spine carry the crossing.
+      for (const row of cross.rows) {
+        const d = Math.hypot(row[1].x - center.x, row[1].z - center.z)
+        for (const point of row)
+          point.y = THREE.MathUtils.lerp(
+            center.y + 0.012,
+            point.y,
+            THREE.MathUtils.smoothstep(d, 4.2, 12),
+          )
+      }
+      crosses.push({ index: i, ...cross })
+      if (crosses.length === targetCrosses) break
+      nextJunction =
+        i + Math.max(21, junctionSpacing + Math.round((rng() - 0.5) * 10))
+    }
+    return [{ direction, across, spine, crosses }]
+  })
+  const score = (plan: (typeof plans)[number]) =>
+    plan.spine.rows.length * pitch +
+    plan.crosses.reduce(
+      (sum, cross) => sum + (cross.before + cross.after) * 0.6,
+      0,
+    )
+  return plans.sort((a, b) => score(b) - score(a))[0]
+}
+
+export function buildInfieldRoads(
+  env: Environment,
+  plan: NonNullable<ReturnType<typeof planInfieldRoads>>,
+  paddock: {
+    origin: THREE.Vector3
+    yaw: THREE.Quaternion
+    plots: { left: number; right: number; halfDepth: number }
+  },
+) {
+  const { spine, crosses, direction, across } = plan
+  addServiceRoadMesh(env, spine.rows, 'InfieldServiceSpine', 0.22)
+  for (const cross of crosses)
+    addServiceRoadMesh(env, cross.rows, 'InfieldCrossRoad', 0.22)
+
+  const terrain = env.terrain!.mesh.geometry
+  const position = terrain.getAttribute('position')
+  const colour = terrain.getAttribute('color')
+  const start = spine.rows[0][1]
+  const length = (spine.rows.length - 1) * pitch
+  const boundaries = [0, ...crosses.map(({ index }) => index * pitch), length]
+  const edge = { before: 0, after: 0, lean: 0 }
+  const rows = [edge, ...crosses, edge]
+  const parcels: Parcel[] = []
+  for (let i = 1; i < boundaries.length; i++) {
+    const begin = boundaries[i - 1]
+    const end = boundaries[i]
+    for (const side of [-1, 1]) {
+      const key = side < 0 ? 'before' : 'after'
+      const depth = Math.max(rows[i - 1][key], rows[i][key])
+      if (end - begin < 32 || depth < 19) continue
+      parcels.push({
+        start: begin,
+        end,
+        side,
+        depth,
+        startLean: rows[i - 1].lean,
+        endLean: rows[i].lean,
+        use: 'meadow',
+      })
+    }
+  }
+
+  const at = (along: number, offset: number) =>
+    start
+      .clone()
+      .addScaledVector(direction, along)
+      .addScaledVector(across, offset)
+  const withinParcel = (parcel: Parcel, along: number, offset: number) =>
+    along >= parcel.start + roadShift(offset, parcel.startLean) &&
+    along < parcel.end + roadShift(offset, parcel.endLean) &&
+    offset * parcel.side >= 5 &&
+    Math.abs(offset) <= parcel.depth
+  const parcelCoordinates = (x: number, z: number) => ({
+    along: (x - start.x) * direction.x + (z - start.z) * direction.z,
+    offset: (x - start.x) * across.x + (z - start.z) * across.z,
+  })
+  const drivePosition =
+    (spine.junction.x - start.x) * direction.x +
+    (spine.junction.z - start.z) * direction.z
+  const priority = (parcel: Parcel) =>
+    Math.abs((parcel.start + parcel.end) / 2 - drivePosition)
+  const accessOrder = [...parcels].sort((a, b) => priority(a) - priority(b))
+
+  // Reserve the first usable flat area beside the spine for an actual parking lot.
+  for (const parcel of accessOrder) {
+    const width = Math.min(34, parcel.depth - 9)
+    if (parcel.end - parcel.start < 38) continue
+    if (width < 20) continue
+    const along = (parcel.start + parcel.end) / 2
+    const offset = parcel.side * (6 + width / 2)
+    const center = at(along, offset)
+    const depths = [-9, -4.5, 0, 4.5, 9]
+    const columns = Math.ceil(width / 4)
+    const samples: THREE.Vector3[] = []
+    for (let i = 0; i <= columns; i++)
+      for (const z of depths)
+        samples.push(at(along + z, offset - width / 2 + (i * width) / columns))
+    if (
+      samples.some(({ x, z }) => {
+        const { along, offset } = parcelCoordinates(x, z)
+        return (
+          !withinParcel(parcel, along, offset) ||
+          !env.infield(x, z) ||
+          !env.isSiteClear(x, z, 1.2)
+        )
+      })
+    )
+      continue
+    for (const point of samples) point.y = env.terrainHeightAt(point.x, point.z)
+    const heights = samples.map(({ y }) => y)
+    if (Math.max(...heights) - Math.min(...heights) > 0.45) continue
+    const group = parkingLot.create({ width, depth: 18 }).root
+    center.y = Math.max(...heights) - 0.04
+    group.position.copy(center)
+    group.rotation.y = Math.atan2(
+      -across.z * parcel.side,
+      across.x * parcel.side,
+    )
+    group.name = 'InfieldVisitorParking'
+    env.group.add(group)
+    env.accessBounds.push(new THREE.Box3().setFromPoints(samples))
+    // Bridge the short verge between the parking aisle and the service spine.
+    const drive = []
+    for (const distance of [4, 5, 6.1]) {
+      const row = [3.2, 0, -3.2].map((lane) => {
+        const point = at(along + lane * parcel.side, distance * parcel.side)
+        point.y = Math.max(
+          center.y + 0.12,
+          env.terrainHeightAt(point.x, point.z) + 0.11,
+        )
+        return point
+      })
+      drive.push(row)
+    }
+    addServiceRoadMesh(env, drive, 'InfieldParkingDrive', 0.22)
+    parcel.use = 'parking'
+    break
+  }
+
+  // Use road frontage near the paddock, and leave the distant parcels open or wooded.
+  for (const parcel of accessOrder) {
+    if (
+      parcel.use !== 'meadow' ||
+      parcel.end - parcel.start < 43 ||
+      parcel.depth < 29
+    )
+      continue
+    const facing = across.clone().multiplyScalar(-parcel.side)
+    const frontages = []
+    for (let along = parcel.start + 15; along < parcel.end - 12; along += 16) {
+      const position = at(along, parcel.side * 15)
+      if (
+        !withinParcel(parcel, along, parcel.side * 15) ||
+        !env.infield(position.x, position.z) ||
+        !env.isSiteClear(position.x, position.z, 8, 0.08)
+      )
+        continue
+      frontages.push({ position, facing, mainRoad: true })
+    }
+    if (!frontages.length) continue
+    env.streetFrontages.push(...frontages)
+    parcel.use = 'service'
+    break
+  }
+  const rng = env.rngFor('access/infield/parcels')
+  if (env.landscape.trees !== 'none') {
+    const open = accessOrder.filter(
+      ({ use, depth }) => use === 'meadow' && depth >= 30,
+    )
+    for (const parcel of open.slice(Math.ceil(open.length / 2)))
+      if (rng() < 0.7 || parcel === open.at(-1)) parcel.use = 'woodland'
+  }
+
+  const parcelAt = (x: number, z: number) => {
+    const { along, offset } = parcelCoordinates(x, z)
+    const parcel = parcels.find((p) => withinParcel(p, along, offset))
+    return parcel && { parcel, offset }
+  }
+  const local = new THREE.Vector3()
+  const inverse = paddock.yaw.clone().invert()
+  env.infieldZoneAt = (x, z) => {
+    local
+      .set(x - paddock.origin.x, 0, z - paddock.origin.z)
+      .applyQuaternion(inverse)
+    const { left, right, halfDepth } = paddock.plots
+    if (local.x >= left && local.x <= right && Math.abs(local.z) <= halfDepth)
+      return 'paddock'
+    return parcelAt(x, z)?.parcel.use
+  }
+
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i)
+    const z = position.getZ(i)
+    const hit = parcelAt(x, z)
+    if (!hit || !env.infield(x, z) || !env.isSiteClear(x, z, 3)) continue
+    const { parcel, offset } = hit
+    const factor =
+      1 -
+      THREE.MathUtils.smoothstep(
+        Math.abs(offset),
+        parcel.depth * 0.78,
+        parcel.depth,
+      )
+    const [r, g, b] = groundTint[parcel.use]
+    colour.setXYZ(
+      i,
+      colour.getX(i) * THREE.MathUtils.lerp(1, r, factor),
+      colour.getY(i) * THREE.MathUtils.lerp(1, g, factor),
+      colour.getZ(i) * THREE.MathUtils.lerp(1, b, factor),
+    )
+  }
+  colour.needsUpdate = true
+}

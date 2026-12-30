@@ -4,10 +4,12 @@ import type { Environment } from '../environment'
 import {
   addAccessStreets,
   addStreetBuildings,
-  connectInfieldStreets,
+  connectAccessStreets,
   type StreetEnd,
   streetColour,
 } from './accessStreets'
+import { buildExteriorRoad, planExteriorRoad } from './exteriorRoad'
+import { buildInfieldRoads, planInfieldRoads } from './infieldRoads'
 import { pitDepth, pitTaper } from './pitlane'
 import { addRoadsidePlots, halfRoad, roadsidePlots } from './parking'
 
@@ -136,7 +138,7 @@ function gradeBlock(env: Environment, site: Site) {
   geometry.computeBoundingSphere()
 }
 
-function buildBlock(env: Environment, site: Site) {
+function buildBlock(env: Environment, site: Site, junction?: THREE.Vector3) {
   const { origin, yaw, plots, entrance } = site
   const { left, right, halfDepth } = plots
   gradeBlock(env, site)
@@ -153,11 +155,14 @@ function buildBlock(env: Environment, site: Site) {
   const paint = 0xe3dfcf
   addRoadsidePlots(group, plots, asphalt, paving, env)
   const point = new THREE.Vector3()
-  const segments = Math.ceil((entrance - roadStart) / 3)
-  let start = roadStart
-  let y = 0
+  const startZ = junction
+    ? -junction.distanceTo(origin.clone().setY(junction.y))
+    : roadStart
+  const segments = Math.ceil((entrance - startZ) / 3)
+  let start = startZ
+  let y = junction ? junction.y - origin.y : 0
   for (let i = 1; i <= segments; i++) {
-    const end = THREE.MathUtils.lerp(roadStart, entrance, i / segments)
+    const end = THREE.MathUtils.lerp(startZ, entrance, i / segments)
     let next = -Infinity
     for (const x of [-halfRoad, 0, halfRoad]) {
       point.set(x, 0, end).applyQuaternion(yaw).add(origin)
@@ -166,7 +171,8 @@ function buildBlock(env: Environment, site: Site) {
         env.surfaceHeightAt(point.x, point.z, origin.y) - origin.y,
       )
     }
-    next = end <= halfDepth ? 0 : next + (i === segments ? 0.02 : 0.09)
+    next =
+      Math.abs(end) <= halfDepth ? 0 : next + (i === segments ? 0.02 : 0.09)
     // Shear the slab instead of rotating it: neighbouring end faces meet
     // exactly even where the slope changes at the verge.
     const gradient = (next - y) / (end - start)
@@ -215,10 +221,12 @@ function buildBlock(env: Environment, site: Site) {
   group.add(roads, sidewalks)
   env.group.add(group)
   group.updateMatrixWorld()
-  const ends = addAccessStreets(env, group, pavingMaterial, roadStart, plots)
+  const ends = junction
+    ? []
+    : addAccessStreets(env, group, pavingMaterial, roadStart, plots)
   for (const [x, z, w, d] of [
     [(left + right) / 2, 0, right - left, 2 * halfDepth],
-    [0, (entrance + roadStart) / 2, roadWidth, entrance - roadStart],
+    [0, (entrance + startZ) / 2, roadWidth, entrance - startZ],
   ]) {
     const bounds = new THREE.Box3().setFromCenterAndSize(
       new THREE.Vector3(x, 0, z),
@@ -238,6 +246,31 @@ export function addAccessRoads(env: Environment) {
     const roll = rng()
     const extra = roll < 0.2 ? 'hotel' : roll < 0.5 ? 'parking' : 'none'
     if (!exterior) {
+      const primaryPlots = roadsidePlots(side, 'none', { width: 72, depth: 44 })
+      let planned = false
+      for (const sector of [0, 0.33, 0.67]) {
+        const site =
+          findSite(env, false, primaryPlots, sector) ??
+          findSite(
+            env,
+            false,
+            roadsidePlots(side, 'none', { width: 42, depth: 28 }),
+            sector,
+          )
+        if (!site) continue
+        const junction = new THREE.Vector3(0, 0, -site.plots.halfDepth - 38)
+          .applyQuaternion(site.yaw)
+          .add(site.origin)
+        const tangent = new THREE.Vector3(1, 0, 0).applyQuaternion(site.yaw)
+        const plan = planInfieldRoads(env, junction, tangent)
+        if (!plan) continue
+        env.infieldDevelopment.push(site.origin)
+        buildBlock(env, site, plan.spine.junction)
+        buildInfieldRoads(env, plan, site)
+        planned = true
+        break
+      }
+      if (planned) continue
       const occupied = env.infieldDevelopment
       const streetEnds: StreetEnd[][] = []
       const districts = THREE.MathUtils.clamp(
@@ -277,15 +310,33 @@ export function addAccessRoads(env: Environment) {
         occupied.push(site.origin)
         streetEnds.push(buildBlock(env, site))
       }
-      connectInfieldStreets(env, streetEnds)
+      connectAccessStreets(env, streetEnds, true)
       continue
     }
-    const site =
-      findSite(env, exterior, roadsidePlots(side, extra)) ??
-      (extra !== 'none'
-        ? findSite(env, exterior, roadsidePlots(side, 'none'))
-        : undefined)
-    if (site) buildBlock(env, site)
+    for (const sector of [0, 0.5, 0.25]) {
+      const site =
+        findSite(env, true, roadsidePlots(side, extra), sector) ??
+        findSite(env, true, roadsidePlots(side, 'none'), sector)
+      if (!site) continue
+      const junction = new THREE.Vector3(0, 0, -site.plots.halfDepth - 42)
+        .applyQuaternion(site.yaw)
+        .add(site.origin)
+      const tangent = new THREE.Vector3(1, 0, 0).applyQuaternion(site.yaw)
+      const main = planExteriorRoad(env, junction, tangent)
+      if (!main) continue
+      const join = main.reduce((a, b) =>
+        Math.hypot(a[1].x - junction.x, a[1].z - junction.z) <
+        Math.hypot(b[1].x - junction.x, b[1].z - junction.z)
+          ? a
+          : b,
+      )[1]
+      if (Math.hypot(join.x - junction.x, join.z - junction.z) > 2) continue
+      // Reserve the surveyed access before assigning lots along the main road.
+      buildBlock(env, site, join)
+      buildExteriorRoad(env, main, join)
+      env.exteriorDevelopment.push({ origin: site.origin, yaw: site.yaw })
+      break
+    }
   }
   addStreetBuildings(env)
 }

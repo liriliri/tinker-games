@@ -28,6 +28,7 @@ import type {
   TracksidePost,
 } from './common'
 import { surfaceSections } from '../geometry'
+import type { InfieldZone } from '../parts/infieldRoads'
 import { addAccessRoads } from '../parts/accessRoads'
 import { infieldTest } from './infield'
 import { createDensityFields } from './forestField'
@@ -74,9 +75,16 @@ export class Environment {
   _stands?: StandPlacement[]
   readonly infield: ReturnType<typeof infieldTest>
   readonly infieldDevelopment: THREE.Vector3[] = []
+  infieldZoneAt?: (x: number, z: number) => InfieldZone | undefined
+  readonly exteriorDevelopment: {
+    origin: THREE.Vector3
+    yaw: THREE.Quaternion
+  }[] = []
+  elevationRange = 0
   readonly streetFrontages: {
     position: THREE.Vector3
     facing: THREE.Vector3
+    mainRoad?: boolean
   }[] = []
   readonly accessBounds: THREE.Box3[] = []
   _people: PersonPlacement[]

@@ -162,9 +162,10 @@ export function addAccessStreets(
 }
 
 /** Connect the closest districts first, trying different street ends at each. */
-export function connectInfieldStreets(
+export function connectAccessStreets(
   env: Environment,
   districts: StreetEnd[][],
+  infield: boolean,
 ) {
   if (districts.length < 2) return
   const edges = districts
@@ -236,7 +237,7 @@ export function connectInfieldStreets(
         if (
           row.some(
             ({ x, z }) =>
-              !env.infield(x, z) ||
+              env.infield(x, z) !== infield ||
               (i > 2 && i < steps - 2 && !env.isSiteClear(x, z, 3)),
           )
         )
@@ -272,7 +273,7 @@ export function connectInfieldStreets(
         ribbonGeometry(positions, uv, colours, indices),
         material,
       )
-      mesh.name = 'InfieldStreetConnector'
+      mesh.name = infield ? 'InfieldStreetConnector' : 'ExteriorStreetConnector'
       mesh.receiveShadow = true
       env.group.add(mesh)
       env.accessBounds.push(...bounds)
@@ -320,8 +321,8 @@ export function addStreetBuildings(env: Environment) {
     vertexColors: true,
     roughness: 0.85,
   })
-  for (const { position, facing } of env.streetFrontages) {
-    if (group.children.length && rng() > 0.26) continue
+  for (const { position, facing, mainRoad } of env.streetFrontages) {
+    if (group.children.length && rng() > (mainRoad ? 0.72 : 0.26)) continue
     const { x, z } = position
     if (!env.isSiteClear(x, z, 7) || env.terrainSlopeAt(x, z, 4) > 0.1) continue
     const mesh = new THREE.Mesh(geometry, material)

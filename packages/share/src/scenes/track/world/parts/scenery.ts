@@ -37,7 +37,16 @@ import {
 } from './terrain'
 
 function woodlandChance(env: Environment, x: number, z: number) {
-  if (!env.infield(x, z)) return 1
+  if (!env.infield(x, z)) {
+    let distance = Infinity
+    for (const { origin } of env.exteriorDevelopment)
+      distance = Math.min(distance, Math.hypot(origin.x - x, origin.z - z))
+    return lerp(0.18, 1, THREE.MathUtils.smoothstep(distance, 55, 235))
+  }
+  const zone = env.infieldZoneAt?.(x, z)
+  if (zone === 'woodland') return 0.87
+  if (zone === 'meadow') return 0.08
+  if (zone) return 0.025
   const developed = env.infieldDevelopment.some(
     (site) => (site.x - x) ** 2 + (site.z - z) ** 2 < 245 ** 2,
   )
@@ -64,7 +73,7 @@ export const sceneryPart = {
     this.group.traverse((obj) => {
       if (
         !(obj instanceof THREE.InstancedMesh) ||
-        !(obj.name.endsWith('Foundations') || obj.name.startsWith('City'))
+        !obj.name.endsWith('Foundations')
       )
         return
       if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox()
@@ -310,7 +319,8 @@ export const sceneryPart = {
       )
         continue
       const density = this.densityFields.forestDensity(cx, cz)
-      if (scrub() > 0.35 + 0.6 * density) continue
+      if (scrub() > (0.35 + 0.6 * density) * woodlandChance(this, cx, cz))
+        continue
       const angle = scrub() * Math.PI * 2
       const dx = Math.cos(angle),
         dz = Math.sin(angle)
@@ -376,7 +386,7 @@ export const sceneryPart = {
         if (this._sampleField(x, z).d < 205 || this._inStructure(x, z, 8))
           continue
         const y = this.terrainHeightAt(x, z)
-        if (y > valleyY + 68) continue
+        if (y > valleyY + 68 || this.terrainSlopeAt(x, z, 8) > 0.46) continue
         const h = size * lerp(0.5, 1.45, rng()) * (1 - (0.23 * j) / density)
         const w = size * lerp(0.85, 1.3, rng()) * (pine ? 0.72 : 1)
         _q.setFromAxisAngle(UP, rng() * Math.PI * 2)
@@ -518,6 +528,7 @@ export const sceneryPart = {
     const positions = mesh.geometry.getAttribute('position')
     const reserved = new Uint8Array(positions.count)
     const footprint = new THREE.Box3()
+    const buildingBounds: THREE.Box3[] = []
 
     const levelPlot = (bounds: THREE.Box3): number | undefined => {
       // Level every triangle under the footprint; adjacent triangles transition
@@ -588,11 +599,25 @@ export const sceneryPart = {
             this.centre.z + Math.sin(a) * r,
           )
         }
-        const town = this.densityFields.townDensity(
+        let district: (typeof this.exteriorDevelopment)[number] | undefined
+        let distance = 340
+        if (b.mode === 'track' && !this.infield(_v.x, _v.z)) {
+          for (const site of this.exteriorDevelopment) {
+            const d = Math.hypot(site.origin.x - _v.x, site.origin.z - _v.z)
+            if (d >= distance) continue
+            district = site
+            distance = d
+          }
+        }
+        const settlement = district
+          ? 1 - THREE.MathUtils.smoothstep(distance, 100, 340)
+          : 0
+        const density = this.densityFields.townDensity(
           _v.x,
           _v.z,
           urban ? 0.45 : 0.04,
         )
+        const town = lerp(density, 1, settlement * 0.65)
         if (rng() > town) continue
         const spacing = 28 + (1 - town) * 60
         if (!lots.fits(_v.x, _v.z, spacing)) continue
@@ -602,7 +627,13 @@ export const sceneryPart = {
           s * (0.78 + rng() * 0.55),
           s * (0.82 + rng() * 0.42),
         )
-        _q.setFromAxisAngle(UP, rng() * Math.PI * 2)
+        const orientation = rng()
+        if (district) {
+          _q.setFromAxisAngle(UP, (Math.floor(orientation * 4) * Math.PI) / 2)
+          _q.premultiply(district.yaw)
+        } else {
+          _q.setFromAxisAngle(UP, orientation * Math.PI * 2)
+        }
         _m.compose(_v, _q, _v2)
         const g = b.tone[0] + rng() * b.tone[1]
         const cool = 0.94 + rng() * 0.16
@@ -615,6 +646,7 @@ export const sceneryPart = {
         lots.add(_v.x, _v.z, spacing)
         _v.y = height - 0.03
         _m.setPosition(_v)
+        buildingBounds.push(bounds.clone().applyMatrix4(_m))
         let list = buckets.get(kind)
         if (!list) buckets.set(kind, (list = { m: [], c: [] }))
         list.m.push(_m.clone())
@@ -634,6 +666,7 @@ export const sceneryPart = {
       }
     }
     positions.needsUpdate = true
+    this.accessBounds.push(...buildingBounds)
     terrain.finishGrading?.(reserved)
     delete terrain.finishGrading
     mesh.geometry.computeBoundingBox()
