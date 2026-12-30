@@ -1,4 +1,4 @@
-import { broadleafLeafMaterial } from '../../tree/broadleafTree'
+import { broadleafLeafMaterial } from '../broadleafTree'
 
 export function foliageMaterial() {
   return broadleafLeafMaterial('oak')

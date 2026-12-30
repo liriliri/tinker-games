@@ -12,7 +12,7 @@ import {
   pitWallGeometry,
   pitWallMaterial,
 } from 'tinker-share/models/environments/pitlane/pitWall'
-import { pitStackGeometry } from 'tinker-share/models/environments/pitlane/pitStack'
+import { tyreStackPart } from 'tinker-share/models/environments/barriers/tyreStack'
 import { trolleyGeometry } from 'tinker-share/models/environments/pitlane/trolley'
 import {
   tyreBlanketGeometry,
@@ -525,7 +525,9 @@ export const pitlanePart = {
     wallAd.receiveShadow = true
     group.add(wall, wallAd)
 
-    const stackGeo = assets.geometry('env/pitstack', pitStackGeometry)
+    const { geometry: stackGeo, material: stackMat } = tyreStackPart(
+      this.detail === 'low' ? 'plain' : 'detailed',
+    )
     const trolleyGeo = assets.geometry('env/trolley', trolleyGeometry)
     const kitMat = assets.material('env/pitkit', pitKitMaterial)
     const blanketMat = assets.material('env/pitblanket', pitBlanketMaterial)
@@ -577,7 +579,7 @@ export const pitlanePart = {
     addEquipmentContacts(this.barrierContacts, stackGeo, outdoorStacks)
     addEquipmentContacts(this.barrierContacts, trolleyGeo, trolleyM)
     addEquipmentContacts(this.barrierContacts, blanketGeo, blanketM)
-    const stacks = instancedMesh(stackGeo, kitMat, stackM, {
+    const stacks = instancedMesh(stackGeo, stackMat, stackM, {
       castShadow: true,
       receiveShadow: true,
     })

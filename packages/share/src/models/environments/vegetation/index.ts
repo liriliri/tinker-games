@@ -1,3 +1,6 @@
+export { oakTree, ashTree } from './broadleafTree'
+export { aspenTree } from './aspenTree'
+export { pineTree } from './pineTree'
 export { bush } from './bush'
 export { hedge } from './hedge'
 export { woodland } from './woodland'

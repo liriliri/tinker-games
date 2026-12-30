@@ -25,7 +25,7 @@ import {
 } from 'tinker-share/models/vehicles/formula1'
 import { facadeTexture } from 'tinker-share/models/environments/city'
 import { garageInteriorTexture } from 'tinker-share/models/environments/pitlane'
-import { chainLinkTexture } from 'tinker-share/models/environments/trackside'
+import { chainLinkTexture } from 'tinker-share/models/environments/barriers'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { concrete } from 'tinker-share/textures/road/concrete'
 import { kerbStripe } from 'tinker-share/textures/road/kerbStripe'

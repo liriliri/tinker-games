@@ -1,7 +1,5 @@
 import type { ModelInfo } from '../../types'
 
-const barrierView = { yaw: -0.3, elevation: 0.16 }
-
 const trackside = {
   category: 'Environments',
   group: 'Trackside',
@@ -9,43 +7,6 @@ const trackside = {
 }
 
 export default {
-  parkingLot: {
-    ...trackside,
-    id: 'parking-lot',
-    name: 'Parking Lot',
-    preview: { yaw: -0.55, elevation: 0.55 },
-  },
-  armcoPost: {
-    ...trackside,
-    id: 'armco-post',
-    name: 'Armco Post',
-    preview: barrierView,
-  },
-  armcoGate: {
-    ...trackside,
-    id: 'armco-gate',
-    name: 'Armco Gate Post',
-    preview: barrierView,
-  },
-  debrisFencePost: {
-    ...trackside,
-    id: 'debris-fence-post',
-    name: 'Debris Fence Post',
-    preview: barrierView,
-  },
-  concreteWall: {
-    ...trackside,
-    id: 'concrete-wall',
-    name: 'Concrete Wall',
-    preview: barrierView,
-  },
-  tecProBlock: {
-    ...trackside,
-    id: 'tecpro-block',
-    name: 'TecPro Block',
-    preview: { yaw: -0.55, elevation: 0.28 },
-  },
-  tyreStack: { ...trackside, id: 'tyre-stack', name: 'Tyre Stack' },
   grandstandModule: {
     ...trackside,
     id: 'grandstand-module',
@@ -80,4 +41,10 @@ export default {
     name: 'Recovery Crane',
     tags: [...trackside.tags, 'crane', 'marshal', 'recovery'],
   },
+  signPost: { ...trackside, id: 'sign-post', name: 'Trackside Signpost' },
+  marshalPost: { ...trackside, id: 'marshal-post', name: 'Marshal Post' },
+  timingTower: { ...trackside, id: 'timing-tower', name: 'Timing Tower' },
+  pylon: { ...trackside, id: 'camera-pylon', name: 'Camera Pylon' },
+  marshalCabin: { ...trackside, id: 'marshal-cabin', name: 'Marshal Cabin' },
+  marquee: { ...trackside, id: 'sponsor-marquee', name: 'Sponsor Marquee' },
 } satisfies Record<string, ModelInfo>

@@ -43,12 +43,12 @@
     "./models/animals/fish/*": "./src/models/animals/fish/*.ts",
     "./models/environments/reef/*": "./src/models/environments/reef/*.ts",
     "./models/environments/trackside/*": "./src/models/environments/trackside/*.ts",
-    "./models/environments/signage/*": "./src/models/environments/signage/*.ts",
     "./models/environments/pitlane/*": "./src/models/environments/pitlane/*.ts",
     "./models/characters/people/*": "./src/models/characters/people/*.ts",
     "./models/vehicles/traffic/*": "./src/models/vehicles/traffic/*.ts",
+    "./models/environments/barriers/*": "./src/models/environments/barriers/*.ts",
+    "./models/environments/buildings/*": "./src/models/environments/buildings/*.ts",
     "./models/environments/city/*": "./src/models/environments/city/*.ts",
-    "./models/environments/tree/*": "./src/models/environments/tree/*.ts",
     "./models/environments/vegetation/*": "./src/models/environments/vegetation/*.ts"
   },
   "dependencies": {

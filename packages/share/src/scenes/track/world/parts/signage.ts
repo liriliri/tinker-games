@@ -4,13 +4,13 @@ import { assets } from 'tinker-share/models/vehicles/formula1'
 import {
   signPostGeometry,
   signPostMaterial,
-} from 'tinker-share/models/environments/signage/signPost'
+} from 'tinker-share/models/environments/trackside/signPost'
 import {
   marshalPostGeometry,
   marshalPostMaterial,
-} from 'tinker-share/models/environments/signage/marshalPost'
-import { timingTowerGeometry } from 'tinker-share/models/environments/signage/timingTower'
-import { pylonGeometry } from 'tinker-share/models/environments/signage/pylon'
+} from 'tinker-share/models/environments/trackside/marshalPost'
+import { timingTowerGeometry } from 'tinker-share/models/environments/trackside/timingTower'
+import { pylonGeometry } from 'tinker-share/models/environments/trackside/pylon'
 import {
   floodlightHaloGeometry,
   floodlightHaloMaterial,
@@ -23,17 +23,16 @@ import {
   recoveryCraneGeometry,
   recoveryCraneMaterial,
 } from 'tinker-share/models/environments/trackside/recoveryCrane'
-import { marshalCabinGeometry } from 'tinker-share/models/environments/signage/marshalCabin'
+import { marshalCabinGeometry } from 'tinker-share/models/environments/trackside/marshalCabin'
 import {
   marqueeGeometry,
   marqueeMaterial,
-} from 'tinker-share/models/environments/signage/marquee'
-import { pitStackGeometry } from 'tinker-share/models/environments/pitlane/pitStack'
-import { pitKitMaterial } from 'tinker-share/models/environments/pitlane/share/materials'
+} from 'tinker-share/models/environments/trackside/marquee'
+import { tyreStackPart } from 'tinker-share/models/environments/barriers/tyreStack'
 import {
   furnitureMaterial,
   towerMaterial,
-} from 'tinker-share/models/environments/signage/share/materials'
+} from 'tinker-share/models/environments/trackside/share/materials'
 
 import {
   type FlagPlacement,
@@ -409,7 +408,9 @@ export const signagePart = {
 
     const marquee = assets.geometry('env/marquee/high', marqueeGeometry)
 
-    const stack = assets.geometry('env/pitstack', pitStackGeometry)
+    const { geometry: stack, material: stackMat } = tyreStackPart(
+      this.detail === 'low' ? 'plain' : 'detailed',
+    )
 
     const mat = assets.material('env/furniture', furnitureMaterial)
 
@@ -504,7 +505,7 @@ export const signagePart = {
     for (const [name, geo, material = mat] of [
       ['cabin', cabin],
       ['marquee', marquee, assets.material('env/marqueeMat', marqueeMaterial)],
-      ['stack', stack, assets.material('env/pitkit', pitKitMaterial)],
+      ['stack', stack, stackMat],
     ] as const) {
       const list = sets[name]
       if (!list.length) continue

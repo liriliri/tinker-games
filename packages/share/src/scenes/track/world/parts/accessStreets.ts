@@ -1,7 +1,15 @@
 import * as THREE from 'three'
-import { Kit } from 'tinker-share/lib/models/kit'
+import {
+  campServiceStation,
+  concessionKiosk,
+  guardBooth,
+  logisticsWarehouse,
+  publicRestroom,
+} from 'tinker-share/models/environments/buildings'
+import { teamReception } from 'tinker-share/models/environments/pitlane'
 import type { Environment } from '../environment'
 import { appendGridIndices, ribbonGeometry } from '../geometry'
+import { Foundations, type Footprint } from './foundations'
 
 export const streetColour = 0x8e8980
 const laneColour = new THREE.Color(streetColour)
@@ -304,40 +312,105 @@ export function connectAccessStreets(
   }
 }
 
-/** Small service buildings occupy selected street-facing sites. */
+/** Pitlane/service buildings occupy selected street-facing sites. */
 export function addStreetBuildings(env: Environment) {
   const rng = env.rngFor('access/streetBuildings')
-  const kit = new Kit()
-  kit.box(9, 3.1, 6, { y: 1.55, colour: 0xbab5a8 })
-  kit.box(9.4, 0.28, 6.4, { y: 3.22, colour: 0x5a615e })
-  kit.box(2.8, 2.35, 0.06, { x: -1.8, y: 1.17, z: 3.02, colour: 0x626865 })
-  kit.box(1.8, 1.1, 0.07, { x: 2.2, y: 1.9, z: 3.03, colour: 0x4b5b61 })
-  kit.box(9.6, 0.7, 6.6, { y: -0.35, colour: 0x989387 })
+  const up = new THREE.Vector3(0, 1, 0)
+  const mainPool: {
+    name: string
+    footprint: Footprint
+    clearance: number
+    build: () => THREE.Object3D
+  }[] = [
+    {
+      name: 'StreetLogisticsWarehouse',
+      footprint: { width: 28, depth: 18.4 },
+      clearance: 2.5,
+      build: () => logisticsWarehouse.create({ detail: env.detail }).root,
+    },
+    {
+      name: 'StreetTeamReception',
+      footprint: { width: 18.6, depth: 20.1 },
+      clearance: 2.5,
+      build: () => teamReception.create({ detail: env.detail }).root,
+    },
+    {
+      name: 'StreetConcessionKiosk',
+      footprint: { width: 8, depth: 5.8 },
+      clearance: 1.5,
+      build: () => concessionKiosk.create().root,
+    },
+    {
+      name: 'StreetPublicRestroom',
+      footprint: { width: 7.4, depth: 4.6 },
+      clearance: 1.5,
+      build: () => publicRestroom.create().root,
+    },
+  ]
+  const sidePool: typeof mainPool = [
+    {
+      name: 'StreetConcessionKiosk',
+      footprint: { width: 8, depth: 5.8 },
+      clearance: 1.5,
+      build: () => concessionKiosk.create().root,
+    },
+    {
+      name: 'StreetPublicRestroom',
+      footprint: { width: 7.4, depth: 4.6 },
+      clearance: 1.5,
+      build: () => publicRestroom.create().root,
+    },
+    {
+      name: 'StreetCampServiceStation',
+      footprint: { width: 9, depth: 5.8 },
+      clearance: 1.5,
+      build: () => campServiceStation.create().root,
+    },
+    {
+      name: 'StreetGuardBooth',
+      footprint: { width: 4.6, depth: 4.1 },
+      clearance: 1.2,
+      build: () => guardBooth.create().root,
+    },
+  ]
   const group = new THREE.Group()
   group.name = 'StreetBuildings'
-  const geometry = kit.build()
-  geometry.computeBoundingBox()
-  const material = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.85,
-  })
+  const foundations = new Foundations()
+  const forward = new THREE.Vector3()
   for (const { position, facing, mainRoad } of env.streetFrontages) {
-    if (group.children.length && rng() > (mainRoad ? 0.72 : 0.26)) continue
+    if (group.children.length && rng() > (mainRoad ? 0.55 : 0.34)) continue
     const { x, z } = position
-    if (!env.isSiteClear(x, z, 7) || env.terrainSlopeAt(x, z, 4) > 0.1) continue
-    const mesh = new THREE.Mesh(geometry, material)
-    mesh.rotation.y = Math.atan2(facing.x, facing.z)
-    mesh.position.set(x, env.terrainHeightAt(x, z) + 0.12, z)
-    mesh.castShadow = mesh.receiveShadow = true
-    mesh.updateMatrix()
-    env.accessBounds.push(
-      geometry.boundingBox!.clone().applyMatrix4(mesh.matrix),
-    )
-    group.add(mesh)
+    if (env.terrainSlopeAt(x, z, 4) > 0.1) continue
+    forward.copy(facing).setY(0).normalize()
+    const pool = mainRoad ? mainPool : sidePool
+    const start = Math.floor(rng() * pool.length)
+    for (let i = 0; i < pool.length; i++) {
+      const spec = pool[(start + i) % pool.length]
+      // Set deeper buildings back from the road edge so their front sits on the frontage line.
+      const pushBack = Math.max(0, spec.footprint.depth / 2 - 4)
+      const origin = new THREE.Vector3(
+        x - forward.x * pushBack,
+        0,
+        z - forward.z * pushBack,
+      )
+      const yaw = new THREE.Quaternion().setFromAxisAngle(
+        up,
+        Math.atan2(forward.x, forward.z),
+      )
+      if (!foundations.place(env, origin, yaw, spec.footprint, spec.clearance))
+        continue
+      const root = spec.build()
+      root.name = spec.name
+      root.position.copy(origin)
+      root.quaternion.copy(yaw)
+      root.updateMatrixWorld(true)
+      env.accessBounds.push(
+        new THREE.Box3().setFromObject(root).expandByScalar(1),
+      )
+      group.add(root)
+      break
+    }
   }
+  foundations.attach(group)
   if (group.children.length) env.group.add(group)
-  else {
-    geometry.dispose()
-    material.dispose()
-  }
 }

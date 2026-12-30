@@ -6,6 +6,10 @@ const vegetation = {
 }
 
 export default {
+  oakTree: { ...vegetation, id: 'oak-tree', name: 'Oak Tree' },
+  ashTree: { ...vegetation, id: 'ash-tree', name: 'Ash Tree' },
+  aspenTree: { ...vegetation, id: 'aspen-tree', name: 'Aspen Tree' },
+  pineTree: { ...vegetation, id: 'pine-tree', name: 'Pine Tree' },
   bush: { ...vegetation, name: 'Bush', id: 'bush' },
   ashShrub: { ...vegetation, name: 'Ash-leaf Shrub', id: 'ash-shrub' },
   aspenShrub: { ...vegetation, name: 'Aspen-leaf Shrub', id: 'aspen-shrub' },

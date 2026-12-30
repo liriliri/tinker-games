@@ -1,7 +1,19 @@
 import * as THREE from 'three'
-import { parkingLot } from 'tinker-share/models/environments/trackside/parkingLot'
+import {
+  campServiceStation,
+  concessionKiosk,
+  guardBooth,
+  logisticsWarehouse,
+  publicRestroom,
+} from 'tinker-share/models/environments/buildings'
+import {
+  teamGarage,
+  teamReception,
+} from 'tinker-share/models/environments/pitlane'
+import { parkingLot } from 'tinker-share/models/environments/city/parkingLot'
 import type { Environment } from '../environment'
 import { addServiceRoadMesh, surveyRoadSection } from './exteriorRoad'
+import { Foundations, type Footprint } from './foundations'
 
 type ParcelUse = 'service' | 'parking' | 'meadow' | 'woodland'
 export type InfieldZone = ParcelUse | 'paddock'
@@ -212,6 +224,53 @@ export function buildInfieldRoads(
   const priority = (parcel: Parcel) =>
     Math.abs((parcel.start + parcel.end) / 2 - drivePosition)
   const accessOrder = [...parcels].sort((a, b) => priority(a) - priority(b))
+  const buildings = new THREE.Group()
+  buildings.name = 'InfieldBuildings'
+  const foundations = new Foundations()
+
+  const placeInParcel = (
+    parcel: Parcel,
+    along: number,
+    offset: number,
+    name: string,
+    footprint: Footprint,
+    build: () => THREE.Object3D,
+    setbackClearance = 1.2,
+  ) => {
+    const halfW = footprint.width / 2
+    const halfD = footprint.depth / 2
+    const corners = [
+      [along - halfW, offset - parcel.side * halfD],
+      [along + halfW, offset - parcel.side * halfD],
+      [along - halfW, offset + parcel.side * halfD],
+      [along + halfW, offset + parcel.side * halfD],
+    ]
+    if (
+      corners.some(([a, o]) => {
+        const pt = at(a, o)
+        return !withinParcel(parcel, a, o) || !env.infield(pt.x, pt.z)
+      })
+    )
+      return false
+    const origin = at(along, offset)
+    const facing = across.clone().multiplyScalar(-parcel.side)
+    const yaw = new THREE.Quaternion().setFromAxisAngle(
+      up,
+      Math.atan2(facing.x, facing.z),
+    )
+    if (!foundations.place(env, origin, yaw, footprint, setbackClearance))
+      return false
+    const root = build()
+    root.name = name
+    root.position.copy(origin)
+    root.quaternion.copy(yaw)
+    root.updateMatrixWorld(true)
+    buildings.add(root)
+    env.accessBounds.push(
+      new THREE.Box3().setFromObject(root).expandByScalar(1),
+    )
+    return true
+  }
 
   // Reserve the first usable flat area beside the spine for an actual parking lot.
   for (const parcel of accessOrder) {
@@ -265,36 +324,330 @@ export function buildInfieldRoads(
       drive.push(row)
     }
     addServiceRoadMesh(env, drive, 'InfieldParkingDrive', 0.22)
+    // Add gatehouse and spectator amenities beside the visitor parking lot.
+    placeInParcel(
+      parcel,
+      along + 13.5,
+      parcel.side * 8.2,
+      'ParkingGuardBooth',
+      { width: 4.6, depth: 4.1 },
+      () => guardBooth.create().root,
+      0.8,
+    )
+    placeInParcel(
+      parcel,
+      along - 16.5,
+      parcel.side * 10.6,
+      'ParkingConcessionKiosk',
+      { width: 8, depth: 5.8 },
+      () => concessionKiosk.create().root,
+      0.8,
+    )
+    placeInParcel(
+      parcel,
+      along + 22,
+      parcel.side * 10.2,
+      'ParkingPublicRestroom',
+      { width: 7.4, depth: 4.6 },
+      () => publicRestroom.create().root,
+      0.8,
+    )
     parcel.use = 'parking'
     break
   }
 
-  // Use road frontage near the paddock, and leave the distant parcels open or wooded.
-  for (const parcel of accessOrder) {
-    if (
-      parcel.use !== 'meadow' ||
-      parcel.end - parcel.start < 43 ||
-      parcel.depth < 29
-    )
-      continue
-    const facing = across.clone().multiplyScalar(-parcel.side)
-    const frontages = []
-    for (let along = parcel.start + 15; along < parcel.end - 12; along += 16) {
-      const position = at(along, parcel.side * 15)
+  // Place core paddock/service clusters across eligible parcels along the spine.
+  const usedCursor = new Map<Parcel, number>()
+  const counts = new Map<string, number>()
+  const bump = (name: string) => counts.set(name, (counts.get(name) ?? 0) + 1)
+  const rng = env.rngFor('access/infield/parcels')
+
+  const tryPlaceOnParcel = (
+    parcel: Parcel,
+    along: number,
+    name: string,
+    width: number,
+    depth: number,
+    setbacks: number[],
+    build: () => THREE.Object3D,
+    clearance = 0.7,
+  ) => {
+    const candidates = [along, (parcel.start + parcel.end) / 2]
+    for (const target of candidates) {
       if (
-        !withinParcel(parcel, along, parcel.side * 15) ||
-        !env.infield(position.x, position.z) ||
-        !env.isSiteClear(position.x, position.z, 8, 0.08)
+        target - width / 2 < parcel.start + 2 ||
+        target + width / 2 > parcel.end - 2
       )
         continue
-      frontages.push({ position, facing, mainRoad: true })
+      for (const setback of setbacks) {
+        if (
+          placeInParcel(
+            parcel,
+            target,
+            parcel.side * setback,
+            name,
+            { width, depth },
+            build,
+            clearance,
+          )
+        )
+          return target + width / 2
+      }
     }
-    if (!frontages.length) continue
-    env.streetFrontages.push(...frontages)
-    parcel.use = 'service'
-    break
+    return undefined
   }
-  const rng = env.rngFor('access/infield/parcels')
+
+  // 1) Fill up to 3 service/paddock parcels with rows of garages, warehouses, and receptions.
+  const serviceParcelLimit = 3
+  let serviceParcels = 0
+  for (const parcel of accessOrder) {
+    if (parcel.use !== 'meadow') continue
+    const span = parcel.end - parcel.start
+    if (span < 30 || parcel.depth < 20) continue
+    if (serviceParcels >= serviceParcelLimit) break
+
+    let cursor = usedCursor.get(parcel) ?? parcel.start + 4
+    let placedHere = 0
+    const order =
+      serviceParcels === 0
+        ? (['garage', 'reception', 'warehouse', 'garage'] as const)
+        : (['warehouse', 'garage', 'reception', 'kiosk'] as const)
+
+    for (const kind of order) {
+      if (kind === 'garage') {
+        const remaining = parcel.end - cursor - 3
+        const bayCount = remaining >= 31 ? 5 : remaining >= 25 ? 4 : 3
+        const width = bayCount * 5.8 + 0.62
+        const right = tryPlaceOnParcel(
+          parcel,
+          cursor + width / 2,
+          'InfieldTeamGarage',
+          width,
+          12,
+          [14, 16.5, 19],
+          () => teamGarage.create({ bayCount, detail: env.detail }).root,
+        )
+        if (right !== undefined) {
+          cursor = Math.max(cursor, right) + 5.5
+          placedHere++
+          bump('garage')
+        }
+      } else if (kind === 'warehouse' && parcel.depth >= 25) {
+        const width = 28
+        const right = tryPlaceOnParcel(
+          parcel,
+          cursor + width / 2,
+          'InfieldLogisticsWarehouse',
+          width,
+          18.4,
+          [17.5, 20, 22.5],
+          () => logisticsWarehouse.create({ detail: env.detail }).root,
+        )
+        if (right !== undefined) {
+          cursor = Math.max(cursor, right) + 6
+          placedHere++
+          bump('warehouse')
+        }
+      } else if (kind === 'reception' && parcel.depth >= 26) {
+        const width = 18.6
+        const right = tryPlaceOnParcel(
+          parcel,
+          cursor + width / 2,
+          'InfieldTeamReception',
+          width,
+          20.1,
+          [18.5, 21, 23.5],
+          () => teamReception.create({ detail: env.detail }).root,
+        )
+        if (right !== undefined) {
+          cursor = Math.max(cursor, right) + 5.5
+          placedHere++
+          bump('reception')
+        }
+      } else if (kind === 'kiosk') {
+        const width = 8
+        const right = tryPlaceOnParcel(
+          parcel,
+          cursor + width / 2,
+          'InfieldConcessionKiosk',
+          width,
+          5.8,
+          [10.6, 12.5],
+          () => concessionKiosk.create().root,
+        )
+        if (right !== undefined) {
+          cursor = Math.max(cursor, right) + 4.5
+          placedHere++
+          bump('kiosk')
+        }
+      }
+    }
+
+    // If the parcel still has room at the far end, add a small support building.
+    if (placedHere && cursor + 9 < parcel.end - 2) {
+      const right = tryPlaceOnParcel(
+        parcel,
+        cursor + 3.7,
+        'InfieldPublicRestroom',
+        7.4,
+        4.6,
+        [10.2, 12.5],
+        () => publicRestroom.create().root,
+      )
+      if (right !== undefined) {
+        cursor = Math.max(cursor, right) + 4
+        bump('restroom')
+      }
+    }
+
+    if (placedHere) {
+      usedCursor.set(parcel, cursor)
+      parcel.use = 'service'
+      serviceParcels++
+    }
+  }
+
+  // Fallback to streetFrontages only if no paddock buildings could be placed.
+  if (!serviceParcels) {
+    for (const parcel of accessOrder) {
+      if (
+        parcel.use !== 'meadow' ||
+        parcel.end - parcel.start < 43 ||
+        parcel.depth < 29
+      )
+        continue
+      const facing = across.clone().multiplyScalar(-parcel.side)
+      const frontages = []
+      for (let along = parcel.start + 15; along < parcel.end - 12; along += 16) {
+        const position = at(along, parcel.side * 15)
+        if (
+          !withinParcel(parcel, along, parcel.side * 15) ||
+          !env.infield(position.x, position.z) ||
+          !env.isSiteClear(position.x, position.z, 8, 0.08)
+        )
+          continue
+        frontages.push({ position, facing, mainRoad: true })
+      }
+      if (!frontages.length) continue
+      env.streetFrontages.push(...frontages)
+      parcel.use = 'service'
+      break
+    }
+  }
+
+  // 2) Add guard booths near the spine junction / cross-road entries (up to 2 total).
+  let booths = buildings.getObjectByName('ParkingGuardBooth') ? 1 : 0
+  if (booths < 2) {
+    for (const parcel of accessOrder) {
+      if (booths >= 2) break
+      if (parcel.use === 'woodland' || parcel.end - parcel.start < 16) continue
+      const cursor = usedCursor.get(parcel)
+      const along =
+        cursor !== undefined
+          ? cursor + 3
+          : Math.min(parcel.end - 5, Math.max(parcel.start + 5, drivePosition + 8))
+      const right = tryPlaceOnParcel(
+        parcel,
+        along,
+        'InfieldGuardBooth',
+        4.6,
+        4.1,
+        [8.5, 10.5],
+        () => guardBooth.create().root,
+      )
+      if (right !== undefined) {
+        usedCursor.set(parcel, right + 4)
+        booths++
+      }
+    }
+  }
+
+  // 3) Populate remaining meadow parcels with camp hubs & fan service kiosks,
+  //    while leaving at least 1-2 open meadow parcels for visual breathing room.
+  const openMeadows = accessOrder.filter(
+    (p) => p.use === 'meadow' && p.end - p.start >= 28,
+  )
+  const reserveMeadows = openMeadows.length > 3 ? 2 : openMeadows.length > 1 ? 1 : 0
+  const activeMeadows = openMeadows.slice(0, openMeadows.length - reserveMeadows)
+  for (const [idx, parcel] of activeMeadows.entries()) {
+    let cursor = usedCursor.get(parcel) ?? parcel.start + 5
+    const placed: {
+      name: string
+      width: number
+      depth: number
+      setbacks: number[]
+      build: () => THREE.Object3D
+    }[] =
+      idx % 2 === 0
+        ? [
+            {
+              name: 'InfieldCampServiceStation',
+              width: 9,
+              depth: 5.8,
+              setbacks: [10.6, 13],
+              build: () => campServiceStation.create().root,
+            },
+            {
+              name: 'CampPublicRestroom',
+              width: 7.4,
+              depth: 4.6,
+              setbacks: [10.2, 12.5],
+              build: () => publicRestroom.create().root,
+            },
+            {
+              name: 'InfieldConcessionKiosk',
+              width: 8,
+              depth: 5.8,
+              setbacks: [10.6, 13],
+              build: () => concessionKiosk.create().root,
+            },
+          ]
+        : [
+            {
+              name: 'InfieldConcessionKiosk',
+              width: 8,
+              depth: 5.8,
+              setbacks: [10.6, 13],
+              build: () => concessionKiosk.create().root,
+            },
+            {
+              name: 'InfieldPublicRestroom',
+              width: 7.4,
+              depth: 4.6,
+              setbacks: [10.2, 12.5],
+              build: () => publicRestroom.create().root,
+            },
+            {
+              name: 'InfieldCampServiceStation',
+              width: 9,
+              depth: 5.8,
+              setbacks: [10.6, 13],
+              build: () => campServiceStation.create().root,
+            },
+          ]
+    for (const item of placed) {
+      const right = tryPlaceOnParcel(
+        parcel,
+        cursor + item.width / 2,
+        item.name,
+        item.width,
+        item.depth,
+        item.setbacks,
+        item.build,
+        0.8,
+      )
+      if (right !== undefined) {
+        cursor = Math.max(cursor, right) + 4
+        bump(item.name)
+      }
+    }
+    usedCursor.set(parcel, cursor)
+  }
+
+  foundations.attach(buildings)
+  if (buildings.children.length) env.group.add(buildings)
+
+  // Reserve distant untouched deep parcels as woodland.
   if (env.landscape.trees !== 'none') {
     const open = accessOrder.filter(
       ({ use, depth }) => use === 'meadow' && depth >= 30,

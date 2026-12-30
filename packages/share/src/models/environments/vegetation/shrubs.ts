@@ -1,4 +1,4 @@
-import { createTreeSpecies } from '../tree/treeSpecies'
+import { createTreeSpecies } from './treeSpecies'
 import models from './models'
 
 const ash = createTreeSpecies(models.ashShrub, {

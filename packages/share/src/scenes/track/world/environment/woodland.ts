@@ -4,8 +4,8 @@ import { mergeGeometries } from 'tinker-share/lib/models/geometry'
 import {
   broadleafTree,
   type BroadleafSpecies,
-} from 'tinker-share/models/environments/tree/broadleafTree'
-import { pineTreeGeometry } from 'tinker-share/models/environments/tree/pineTree'
+} from 'tinker-share/models/environments/vegetation/broadleafTree'
+import { pineTreeGeometry } from 'tinker-share/models/environments/vegetation/pineTree'
 import { ashShrubGeometry } from 'tinker-share/models/environments/vegetation/shrubs'
 import { aerialPerspective } from './foliage'
 import { treeFoliage } from './trees'

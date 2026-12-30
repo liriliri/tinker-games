@@ -1,15 +1,16 @@
 import type { ModelInfo } from '../../types'
 export default {
-  hotel: {
-    name: 'Circuit Hotel',
-    id: 'circuit-hotel',
-    category: 'Environments',
-    group: 'City',
-  },
   building: {
     name: 'City Building',
     id: 'city-building',
     category: 'Environments',
     group: 'City',
+  },
+  parkingLot: {
+    name: 'Parking Lot',
+    id: 'parking-lot',
+    category: 'Environments',
+    group: 'City',
+    preview: { yaw: -0.55, elevation: 0.55 },
   },
 } satisfies Record<string, ModelInfo>

@@ -1,3 +1,7 @@
 export * from './building'
 export { facadeTexture } from './facade'
-export { hotel, hotelFootprint } from './hotel'
+export {
+  parkingLot,
+  parkingFootprint,
+  type ParkingLotOptions,
+} from './parkingLot'

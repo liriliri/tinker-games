@@ -6,14 +6,14 @@ import { assets } from 'tinker-share/models/vehicles/formula1'
 import {
   ARMCO_PROFILE,
   CONCRETE_WALL_PROFILE,
-} from 'tinker-share/models/environments/trackside/share/barrierProfiles'
-import { tracksidePostParts } from 'tinker-share/models/environments/trackside/share/tracksidePost'
+} from 'tinker-share/models/environments/barriers/share/barrierProfiles'
+import { tracksidePostParts } from 'tinker-share/models/environments/barriers/share/tracksidePost'
 import {
   TECPRO_BLOCK_PITCH,
   tecProBlockGeometry,
   tecProMaterial,
-} from 'tinker-share/models/environments/trackside/tecProBlock'
-import { tyreStackPart } from 'tinker-share/models/environments/trackside/tyreStack'
+} from 'tinker-share/models/environments/barriers/tecProBlock'
+import { tyreStackPart } from 'tinker-share/models/environments/barriers/tyreStack'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 import { concreteMaps, railMaps } from 'tinker-share/lib/models/surfaces'
 

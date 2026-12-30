@@ -2,13 +2,13 @@ import * as THREE from 'three'
 import {
   parkingLot,
   parkingFootprint,
-} from 'tinker-share/models/environments/trackside/parkingLot'
+} from 'tinker-share/models/environments/city/parkingLot'
 import {
   hotel,
   hotelFootprint,
   hotelKindCount,
   hotelPaletteCount,
-} from 'tinker-share/models/environments/city/hotel'
+} from 'tinker-share/models/environments/buildings/hotel'
 import type { Environment } from '../environment'
 import { setSceneryLevels } from '../sceneryLod'
 import { streetColour } from './accessStreets'

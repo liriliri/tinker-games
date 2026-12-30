@@ -5,23 +5,31 @@ import { Kit } from '../../../lib/models/kit'
 import models from './models'
 import { createInstance, defineModel } from '../../defineModel'
 
-function tyreStackGeometry(compact = false): THREE.BufferGeometry {
+const DEFAULT_TYRE_COUNT = 4
+const TYRE_STEP = 0.25
+
+function tyreStackGeometry(
+  compact = false,
+  count = DEFAULT_TYRE_COUNT,
+): THREE.BufferGeometry {
   const k = new Kit(1.2)
   if (compact) {
-    return k.cyl(0.365, 1, 8, { y: 0.5, colour: 0x242428 }).build()
+    const height = count * TYRE_STEP
+    return k.cyl(0.365, height, 8, { y: height / 2, colour: 0x242428 }).build()
   }
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < count; i++) {
     k.cyl(0.365, 0.155, 12, {
-      y: 0.09 + i * 0.25,
+      y: 0.09 + i * TYRE_STEP,
       colour: i % 2 ? 0x2c2c2e : 0x232326,
     })
-    k.cyl(0.315, 0.105, 12, { y: 0.215 + i * 0.25, colour: 0x18191c })
+    k.cyl(0.315, 0.105, 12, { y: 0.215 + i * TYRE_STEP, colour: 0x18191c })
   }
   return k.build()
 }
 
 function detailedTyreStackGeometry(
   style: 'plain' | 'painted' | 'unpainted-tyres' | 'painted-tyre',
+  count = DEFAULT_TYRE_COUNT,
 ): THREE.BufferGeometry {
   // Trace the bottom sidewall, shoulder, tread, top sidewall and inner bead.
   const profile = [
@@ -40,15 +48,16 @@ function detailedTyreStackGeometry(
   ].map(([radius, height]) => new THREE.Vector2(radius, height))
   const tyre = new THREE.LatheGeometry(profile, 16)
   const kit = new Kit(1.2)
-  for (let i = 0; i < 4; i++) {
-    if (style === 'unpainted-tyres' && i === 2) continue
-    if (style === 'painted-tyre' && i !== 2) continue
+  const bandIndex = Math.min(2, count - 1)
+  for (let i = 0; i < count; i++) {
+    if (style === 'unpainted-tyres' && i === bandIndex) continue
+    if (style === 'painted-tyre' && i !== bandIndex) continue
     kit.add(tyre, {
-      y: 0.125 + i * 0.25,
+      y: 0.125 + i * TYRE_STEP,
       colour:
         style === 'painted-tyre'
           ? 0xffffff
-          : style === 'painted' && i === 2
+          : style === 'painted' && i === bandIndex
             ? 0xd9dad5
             : i % 2
               ? 0x303034
@@ -69,9 +78,10 @@ function tyreWallMaterial(): THREE.MeshStandardMaterial {
   })
 }
 
-function tyreBeltGeometry(): THREE.BufferGeometry {
+function tyreBeltGeometry(count = DEFAULT_TYRE_COUNT): THREE.BufferGeometry {
+  const height = count * TYRE_STEP + 0.1
   return new Kit(0.5)
-    .box(0.84, 1.1, 0.06, { y: 0.56, z: -0.4, colour: 0xf2f3f0 })
+    .box(0.84, height, 0.06, { y: height / 2 + 0.01, z: -0.4, colour: 0xf2f3f0 })
     .build()
 }
 
@@ -85,9 +95,10 @@ function tyreBeltMaterial(): THREE.MeshStandardMaterial {
   })
 }
 
-function tyreBandGeometry(): THREE.BufferGeometry {
+function tyreBandGeometry(count = DEFAULT_TYRE_COUNT): THREE.BufferGeometry {
+  const bandIndex = Math.min(2, count - 1)
   return new Kit(1.0)
-    .cyl(0.378, 0.145, 12, { y: 0.585, colour: 0xffffff })
+    .cyl(0.378, 0.145, 12, { y: 0.085 + bandIndex * TYRE_STEP, colour: 0xffffff })
     .build()
 }
 
@@ -106,6 +117,7 @@ type TyreStackVariant = 'plain' | 'belt' | 'band'
 interface TyreStackOptions {
   variant?: TyreStackVariant
   detail?: 'high' | 'low'
+  count?: number
 }
 
 const parts = {
@@ -171,8 +183,22 @@ export const tyreStack = defineModel({
       initial: 'High',
       choices: { High: 'high', Low: 'low' },
     },
+    count: {
+      label: 'Tyres',
+      initial: DEFAULT_TYRE_COUNT,
+      min: 1,
+      max: 8,
+      step: 1,
+    },
   },
-  create({ variant = 'plain', detail = 'high' }: TyreStackOptions = {}) {
+  create({
+    variant = 'plain',
+    detail = 'high',
+    count: requested = DEFAULT_TYRE_COUNT,
+  }: TyreStackOptions = {}) {
+    const count = Number.isFinite(requested)
+      ? THREE.MathUtils.clamp(Math.round(requested), 1, 8)
+      : DEFAULT_TYRE_COUNT
     const stack = new THREE.Group()
     const stackParts: (keyof typeof parts)[] = []
     if (detail === 'high') {
@@ -183,15 +209,33 @@ export const tyreStack = defineModel({
     }
     if (variant === 'belt') stackParts.push('belt')
 
+    const ownedGeometries: THREE.BufferGeometry[] = []
     for (const part of stackParts) {
-      const { geometry, material } = tyreStackPart(part)
+      const { geometry: sharedGeo, material } = tyreStackPart(part)
+      let geometry = sharedGeo
+      if (count !== DEFAULT_TYRE_COUNT) {
+        geometry =
+          part === 'detailed'
+            ? detailedTyreStackGeometry('plain', count)
+            : part === 'detailedBand'
+              ? detailedTyreStackGeometry('painted', count)
+              : part === 'belt'
+                ? tyreBeltGeometry(count)
+                : part === 'band'
+                  ? tyreBandGeometry(count)
+                  : tyreStackGeometry(false, count)
+        ownedGeometries.push(geometry)
+      }
       const mesh = new THREE.Mesh(geometry, material)
-      // Separate the band cap from the third tyre’s bottom face.
+      // Separate the band cap from the banded tyre’s bottom face.
       if (part === 'band') mesh.position.y = -0.005
       mesh.castShadow = true
       mesh.receiveShadow = true
       stack.add(mesh)
     }
-    return createInstance(stack, { origin: 'ground', owned: () => [] })
+    return createInstance(stack, {
+      origin: 'ground',
+      owned: () => ownedGeometries,
+    })
   },
 })
