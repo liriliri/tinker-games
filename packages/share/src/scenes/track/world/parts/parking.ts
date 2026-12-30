@@ -49,67 +49,16 @@ export function roadsidePlots(
   }
 }
 
-function addPaddock(
-  paving: Kit,
-  { width, depth, side }: { width: number; depth: number; side: number },
+function addParkingLot(
+  group: THREE.Group,
+  side: number,
+  footprint = parkingFootprint,
+  gap = 0,
 ) {
-  const centre = side * (halfRoad + width / 2)
-  paving.box(width, 0.24, depth, { x: centre, y: -0.12, colour: 0xaaa59a })
-  const columns = Math.ceil(width / 7)
-  const rows = Math.ceil(depth / 7)
-  const panelWidth = width / columns
-  const panelDepth = depth / rows
-  const tones = [0xc2bfb5, 0xc9c6bd, 0xbab8ae, 0xc4c1b7]
-  for (let row = 0; row < rows; row++) {
-    const z = (row + 0.5) * panelDepth - depth / 2
-    for (let column = 0; column < columns; column++) {
-      paving.box(panelWidth - 0.035, 0.025, panelDepth - 0.035, {
-        x: centre + (column + 0.5) * panelWidth - width / 2,
-        y: 0.0125,
-        z,
-        colour: tones[(row * 7 + column * 5 + row * column) % tones.length],
-      })
-    }
-  }
-
-  // Leave a central drive aisle and room to turn at the far end.
-  const bayStart = 4
-  const bays = Math.floor((width - bayStart - 7) / 4.5)
-  const bayWidth = 4.5
-  const bayDepth = depth / 2 - 7
-  const paint = 0xe9e7de
-  for (const sign of [-1, 1]) {
-    const z = sign * (4.5 + bayDepth / 2)
-    for (let i = 0; i <= bays; i++) {
-      paving.box(0.13, 0.009, bayDepth, {
-        x: side * (halfRoad + bayStart + i * bayWidth),
-        y: 0.031,
-        z,
-        colour: paint,
-      })
-    }
-    paving.box(bays * bayWidth, 0.009, 0.13, {
-      x: side * (halfRoad + bayStart + (bays * bayWidth) / 2),
-      y: 0.031,
-      z: sign * 4.5,
-      colour: paint,
-    })
-    // A continuous pedestrian strip runs behind each row of service bays.
-    paving.box(width - 2, 0.014, 1.65, {
-      x: centre,
-      y: 0.033,
-      z: sign * (depth / 2 - 1.25),
-      colour: 0x85877e,
-    })
-  }
-  for (let i = -4; i <= 4; i++) {
-    paving.box(1.8, 0.009, 0.42, {
-      x: side * (halfRoad + 2.3),
-      y: 0.031,
-      z: i * 0.92,
-      colour: paint,
-    })
-  }
+  const lot = parkingLot.create(footprint).root
+  lot.name = 'SpectatorParking'
+  lot.position.set(side * (halfRoad + gap + footprint.width / 2), -0.12, 0)
+  group.add(lot)
 }
 
 export function addRoadsidePlots(
@@ -119,16 +68,9 @@ export function addRoadsidePlots(
   paving: Kit,
   env: Environment,
 ) {
-  if (plots.paddock) addPaddock(paving, plots.paddock)
+  if (plots.paddock) addParkingLot(group, plots.paddock.side, plots.paddock)
   for (const side of plots.parkingSides) {
-    const lot = parkingLot.create().root
-    lot.name = 'SpectatorParking'
-    lot.position.set(
-      side * (halfRoad + parkingGap + parkingFootprint.width / 2),
-      -0.12,
-      0,
-    )
-    group.add(lot)
+    addParkingLot(group, side, parkingFootprint, parkingGap)
     asphalt.box(parkingGap, 0.24, 6, {
       x: side * (halfRoad + parkingGap / 2),
       colour: streetColour,

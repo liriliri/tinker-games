@@ -19,4 +19,8 @@ export { floodlight } from './floodlight'
 export { sponsorBridge } from './sponsorBridge'
 export { recoveryCrane } from './recoveryCrane'
 export { chainLinkTexture } from './share/chainLink'
-export { parkingLot, parkingFootprint } from './parkingLot'
+export {
+  parkingLot,
+  parkingFootprint,
+  type ParkingLotOptions,
+} from './parkingLot'
