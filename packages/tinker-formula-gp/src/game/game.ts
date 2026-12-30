@@ -28,7 +28,7 @@ import { applyDebugFlags } from '../lib/debug'
 
 import * as THREE from 'three'
 
-import { assets, type CarModel } from 'tinker-share/models/vehicles/formula1'
+import { assets } from 'tinker-share/models/vehicles/formula1'
 import { Input } from '../lib/input'
 import { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
 import { installAerialPerspective } from 'tinker-share/shaders/environment/aerialFog'
@@ -114,17 +114,6 @@ const MOUNTAIN_BY_WEATHER: Record<
   rain: { haze: 1.85, overcast: 0.96 },
 }
 
-const CAR_CUBE_KEYS = [
-  'paint',
-  'paintSecondary',
-  'accent',
-  'carbon',
-  'metal',
-  'darkMetal',
-  'titanium',
-  'decal',
-] as const
-
 interface EngineOptions {
   maxPixelRatio?: number
   timeOfDay?: number
@@ -196,11 +185,6 @@ export class Engine {
   private staticShadows?: StaticShadows
   private mirrorTarget?: THREE.WebGLRenderTarget
   private readonly mirrorCamera = new THREE.PerspectiveCamera(18, 6, 0.4, 1500)
-  private carCubeRT?: THREE.WebGLCubeRenderTarget
-  private carCubeCam?: THREE.CubeCamera
-  private carCubeLastS = -999
-  private carCubeWeather = ''
-  private carCubeModel?: CarModel
   private readonly hudRows: SessionRaceSnapshot['standings'] = []
   private readonly hudDots: CarDot[] = []
   readonly lifetime = new AbortController()
@@ -541,6 +525,8 @@ export class Engine {
     this.resize()
 
     this.field.syncModels()
+    this._target.speed = this.player.vehicle.speed
+    this._target.formation = this.session.phase === 'formation'
     this.rig.snap()
     this.rig.update(FIXED_DT)
     await this.settle((step) => this.ui.loadingStep(step))
@@ -828,6 +814,7 @@ export class Engine {
     const rear = !this.frozen && this.input.state.lookBack
     if (this.rig.lookBack !== rear) this._camCut = true
     this.rig.lookBack = rear
+    this._target.formation = this.session.phase === 'formation'
     this._target.speed = THREE.MathUtils.lerp(
       this.player.previousSpeed,
       player.speed,
@@ -1174,62 +1161,6 @@ export class Engine {
     }
   }
 
-  private updateCarEnvProbe(): void {
-    const model = this.player?.model
-    if (!model) return
-
-    if (!this.carCubeRT || !this.carCubeCam) {
-      this.carCubeRT = new THREE.WebGLCubeRenderTarget(192, {
-        type: THREE.HalfFloatType,
-        generateMipmaps: true,
-        minFilter: THREE.LinearMipmapLinearFilter,
-        magFilter: THREE.LinearFilter,
-      })
-      this.carCubeCam = new THREE.CubeCamera(0.46, 700, this.carCubeRT)
-    }
-
-    const modelChanged = this.carCubeModel !== model
-    const trackS = this.player.vehicle.trackS
-    const jumped = Math.abs(trackS - this.carCubeLastS) > 90
-    const weatherId = this.weather.id
-    this.carCubeLastS = trackS
-    // MeshStandardMaterial samples the cached PMREM. Rendering individual faces
-    // without invalidating that cache never updates the visible reflection.
-    if (!modelChanged && !jumped && this.carCubeWeather === weatherId) return
-
-    if (modelChanged) {
-      const tex = this.carCubeRT.texture
-      for (const key of CAR_CUBE_KEYS) {
-        const mat = model.materials[key]
-        if (mat instanceof THREE.MeshStandardMaterial) {
-          mat.envMap = tex
-          mat.needsUpdate = true
-        }
-      }
-    }
-
-    const cubeCam = this.carCubeCam
-    const carGroup = model.group
-    cubeCam.position.copy(carGroup.position)
-    cubeCam.position.y += 1.04
-
-    const renderer = this.renderer
-    const prevTarget = renderer.getRenderTarget()
-    const prevShadows = renderer.shadowMap.autoUpdate
-    const prevCarVis = carGroup.visible
-    try {
-      carGroup.visible = false
-      renderer.shadowMap.autoUpdate = false
-      cubeCam.update(renderer, this.scene)
-    } finally {
-      renderer.setRenderTarget(prevTarget)
-      renderer.shadowMap.autoUpdate = prevShadows
-      carGroup.visible = prevCarVis
-    }
-    this.carCubeModel = model
-    this.carCubeWeather = weatherId
-  }
-
   render(dt: number): void {
     const t0 = performance.now()
     this.renderer.info.reset()
@@ -1253,7 +1184,6 @@ export class Engine {
       const sample = profile?.sampling ? profile : undefined
       sample?.stage('Reflections & mirrors')
       this.updateMirrors()
-      this.updateCarEnvProbe()
       this.weather.beforeRender(this.renderer, dt)
       this.postfx.setLensRain(this.rig.mode === 'cockpit', this._target.speed)
       this.postfx.render(dt, sample)
@@ -1361,7 +1291,6 @@ export class Engine {
     this.lifetime.abort()
     if (window.FORMULA_ENGINE === this) delete window.FORMULA_ENGINE
     this.mirrorTarget?.dispose()
-    this.carCubeRT?.dispose()
     this.rig.dispose()
     window.removeEventListener('resize', this._onResize)
     this.resizeObserver?.disconnect()

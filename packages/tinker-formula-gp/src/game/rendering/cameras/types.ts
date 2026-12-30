@@ -29,6 +29,7 @@ export interface CameraTelemetry {
 }
 
 export interface FollowTarget {
+  formation?: boolean
   driver?: CarModel['driver']
   position: THREE.Vector3
   quaternion: THREE.Quaternion

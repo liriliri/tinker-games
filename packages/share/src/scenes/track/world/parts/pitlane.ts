@@ -29,8 +29,6 @@ import {
   bridgeFootingX,
   sponsorBridge,
 } from 'tinker-share/models/environments/trackside/sponsorBridge'
-import { asphalt } from 'tinker-share/textures/road/asphalt'
-import { trackAsphalt } from '../../textures/surfaceOptions'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 
@@ -52,7 +50,7 @@ import {
 } from '../environment/common'
 import { UP, VERGE, crossSlope, vergeDroop } from '../../circuit/layout'
 import { appendGridIndices, ribbonGeometry, stripGeometry } from '../geometry'
-import { tiledMaps } from '../materials'
+import { trackAsphaltMaps } from '../materials'
 
 import { GARAGE_SIGN_ROWS, garageSignTexture } from '../environment/garage'
 import { breakTiling } from 'tinker-share/shaders/surfaces/breakTiling'
@@ -185,10 +183,10 @@ export const pitlanePart = {
     appendGridIndices(idx, steps + 1, columns)
     const g = ribbonGeometry(pos, uv, col, idx)
 
-    const maps = tiledMaps('env/pitMaps', () =>
-      asphalt.create(trackAsphalt.pit),
-    )
-    const laneMat = assets.material('env/pitlane', () =>
+    const preview = c.detail === 'low'
+    const materialKey = 'env/pitlane' + (preview ? '/preview' : '')
+    const maps = trackAsphaltMaps('pit', preview)
+    const laneMat = assets.material(materialKey, () =>
       breakTiling.apply(
         new THREE.MeshStandardMaterial({
           ...mapsToMaterial(maps),

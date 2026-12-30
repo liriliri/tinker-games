@@ -187,7 +187,7 @@ function buildBlock(
       })
     }
   }
-  addRoadsidePlots(group, exterior, paving)
+  addRoadsidePlots(group, exterior, paving, env)
   const point = new THREE.Vector3()
   const segments = Math.ceil((entrance - halfDepth) / 3)
   let start = halfDepth

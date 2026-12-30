@@ -1,4 +1,4 @@
-import { defineTexture } from '../defineTexture'
+import { defineTexture, type TextureOptions } from '../defineTexture'
 import textures from './textures'
 import type * as THREE from 'three'
 import { makeRng, hashSeed } from '../../lib/textures/noise'
@@ -29,9 +29,10 @@ function wrap(
 // Tile in world XZ. R = crack seal, G = patches, B = tone.
 export const DETAIL_WORLD_SIZE = 48
 
-function create(): THREE.CanvasTexture<Canvas2D> {
-  // About 23 mm per pixel to resolve narrow crack seals.
-  const S = 2048
+// Full resolution gives about 23 mm per pixel for narrow crack seals.
+function create({
+  size: S = 2048,
+}: TextureOptions = {}): THREE.CanvasTexture<Canvas2D> {
   const cv = makeCanvas(S, S)
   const g = ctx2d(cv)
   const rng = makeRng(hashSeed('track/detail'))

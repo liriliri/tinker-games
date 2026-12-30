@@ -24,6 +24,7 @@ const _dirC = new THREE.Vector3()
 const _m = new THREE.Matrix4()
 const _q = new THREE.Quaternion()
 const _basis = new THREE.Vector3()
+const _up = new THREE.Vector3(0, 1, 0)
 
 const CAMERA_MODES = [
   'highChase',
@@ -455,7 +456,8 @@ export class CameraRig {
     this.time += dt
 
     this._carFrame(t)
-    this._roadNoise(t, dt)
+    if (t.formation) this.roadShake = 0
+    else this._roadNoise(t, dt)
 
     const snap = this.needsSnap
     const A = this._solve(this.mode, t, dt, snap, this._poseA)
@@ -568,12 +570,9 @@ export class CameraRig {
     }
     const speed = t.speed ?? 0
     const speedN = clamp(speed / this.topSpeed, 0, 1)
-    // Fade road vibration with speed even if suspension still twitches or
-    // telemetry still flags off-track.
+    // Suspension already reflects the roughness of grass and gravel.
     const suspension = this._suspRate * 0.65 * smoothstep(0.5, 2, speed)
-    const offTrack =
-      t.telemetry?.onTrack === false ? 0.32 * smoothstep(0.5, 8, speed) : 0
-    const excite = suspension + offTrack + speedN * speedN * 0.16
+    const excite = suspension + speedN * speedN * 0.16
     this.roadShake = lerp(
       this.roadShake,
       clamp(excite, 0, 1.2),
@@ -757,6 +756,7 @@ export class CameraRig {
     // Spring yaw, not position: a damped spring lags by `a / k` (3.2 m sideways
     // at k = 11, 3.5 g), so feed-forward the yaw rate for zero lag on a
     // constant-radius corner.
+    const previousYaw = st.yaw.x
     const yawRate = first ? 0 : wrapAngle(carYaw - st.prevYaw) / dt
     st.prevYaw = carYaw
     const k = 34 - speedN * 10 // looser at speed gives more sweep
@@ -805,6 +805,15 @@ export class CameraRig {
     if (first) {
       st.body.set(_pos)
       st.carMoved = false
+    } else if (t.formation) {
+      // The grid approach is scripted. Carry both springs with the interpolated
+      // car, so braking and lateral weaving cannot pull the aim behind it.
+      _q.setFromAxisAngle(_up, st.yaw.x - previousYaw)
+      for (const spring of [st.body, st.lookS]) {
+        spring.x.sub(st.prevCarPosition).applyQuaternion(_q).add(t.position)
+        spring.v.applyQuaternion(_q)
+      }
+      st.body.step(_pos, 260, 46, dt)
     } else {
       // Feed forward the car's motion. Changes in the mount and sampled
       // road height should pass through the spring.

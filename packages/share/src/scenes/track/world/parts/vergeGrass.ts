@@ -88,7 +88,7 @@ export class VergeGrass {
     const rng = makeRng(seed)
     const position = surface.getAttribute('position')
     const color = surface.getAttribute('color')
-    const distance = surface.getAttribute('aVergeDistance')
+    const shoulder = surface.getAttribute('aShoulder')
     const cells = new Map<string, GrassRoot[]>()
     const a = new THREE.Vector3()
     const b = new THREE.Vector3()
@@ -112,7 +112,7 @@ export class VergeGrass {
         const v = r * rng()
         const w = r - v
         const edge =
-          u * distance.getX(ia) + v * distance.getX(ib) + w * distance.getX(ic)
+          u * shoulder.getX(ia) + v * shoulder.getX(ib) + w * shoulder.getX(ic)
         if (
           rng() >
           smoothstep(0.18, 0.6, edge) * (1 - smoothstep(2.5, 4, edge))

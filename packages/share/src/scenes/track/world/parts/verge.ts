@@ -1,33 +1,76 @@
 /** Mown grass verge and service road ribbons. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
-import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { gravel } from 'tinker-share/textures/terrain/gravel'
 import shoulderJoinGLSL from '../../shaders/shoulderJoin.glsl?raw'
-import { turfGrade } from 'tinker-share/shaders/surfaces/turfGrade'
-import { trackAsphalt } from '../../textures/surfaceOptions'
-import { seamlessFbm } from 'tinker-share/lib/textures/noise'
+import { createFbm } from 'tinker-share/lib/textures/noise'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { VERGE_DROP, _v } from '../environment/common'
 import { appendGridIndices, ribbonGeometry } from '../geometry'
-import { tiledMaps } from '../materials'
+import { tiledMaps, trackAsphaltMaps } from '../materials'
 import type { Environment } from '../environment'
 import { pitSurfaceY, pitDepth, pitWidth, pitTaper } from './pitlane'
-import { terrainCell } from './terrainMesh'
+import { terrainCell, type TerrainGrid } from './terrainMesh'
 import { VergeGrass } from './vergeGrass'
 import {
   TURF_ALBEDO_TRIM,
   cornerRows,
-  matteTurf,
+  createTrackTurf,
   previewServiceRoadRun,
   rowSample,
-  turfMaps,
 } from './terrainShared'
 
+const vergeNoise = createFbm({ freq: 6, octaves: 3, seed: 211 })
+const fringeNoise = createFbm({ freq: 11, octaves: 2, seed: 823 })
+const serviceNoise = createFbm({ freq: 5, octaves: 3, seed: 617 })
+// Sample the same triangle as sampleTerrainHeight, after building pads and
+// woodland shading have finalised the field normals and colours.
+function blendFieldEdge(
+  g: THREE.BufferGeometry,
+  weights: number[],
+  grid: TerrainGrid,
+) {
+  const field = grid.mesh.geometry.attributes
+  const { position, color, normal } = g.attributes
+  const stride = grid.x.length
+  const sample = new THREE.Vector3()
+  const value = new THREE.Vector3()
+  const tmp = new THREE.Vector3()
+  for (let k = 0; k < weights.length; k++) {
+    const weight = weights[k]
+    if (!weight) continue
+    const x = position.getX(k),
+      z = position.getZ(k)
+    const i = terrainCell(grid.x, x),
+      j = terrainCell(grid.z, z)
+    const u = clamp((x - grid.x[i]) / (grid.x[i + 1] - grid.x[i]), 0, 1)
+    const v = clamp((z - grid.z[j]) / (grid.z[j + 1] - grid.z[j]), 0, 1)
+    const a = j * stride + i
+    const lower = u + v <= 1
+    for (const attr of [color, normal]) {
+      const src = attr === color ? field.color : field.normal
+      sample
+        .fromBufferAttribute(src, lower ? a : a + stride + 1)
+        .multiplyScalar(Math.abs(1 - u - v))
+      sample.addScaledVector(
+        tmp.fromBufferAttribute(src, a + 1),
+        lower ? u : 1 - v,
+      )
+      sample.addScaledVector(
+        tmp.fromBufferAttribute(src, a + stride),
+        lower ? v : 1 - u,
+      )
+      value.fromBufferAttribute(attr, k).lerp(sample, weight)
+      if (attr === normal) value.normalize()
+      attr.setXYZ(k, value.x, value.y, value.z)
+    }
+  }
+}
+
 export const vergePart = {
-  _buildVerge(this: Environment): THREE.Mesh {
+  _buildVerge(this: Environment) {
     const c = this.circuit
     const n = c.samples.length
     const hw = c.halfWidth
@@ -35,7 +78,8 @@ export const vergePart = {
     const pos: number[] = []
     const uv: number[] = []
     const col: number[] = []
-    const vergeDistance: number[] = []
+    const shoulder: number[] = []
+    const fieldBlend: number[] = []
     const idx: number[] = []
     const grassIndices: number[] = []
     let base = 0
@@ -70,10 +114,9 @@ export const vergePart = {
         // Mown in 41 m bands, so reflectance flips at that pitch, which broadcast
         // cameras pick up.
         const stripe = 0.985 + 0.03 * (Math.floor(sm.s / 41) % 2)
-        const macro = seamlessFbm(
+        const macro = vergeNoise(
           (((sm.position.x * 0.011) % 1) + 1) % 1,
           (((sm.position.z * 0.011) % 1) + 1) % 1,
-          { freq: 6, octaves: 3, seed: 211 },
         )
         // The verge must not end exactly at `barrier + tail` all lap, or a hard
         // tonal cut leaves no terrain underneath in the fringe; `fray` only eats
@@ -81,10 +124,9 @@ export const vergePart = {
         const fray =
           0.55 +
           2.5 *
-            seamlessFbm(
+            fringeNoise(
               (((sm.position.x * 0.028) % 1) + 1) % 1,
               (((sm.position.z * 0.028) % 1) + 1) % 1,
-              { freq: 11, octaves: 2, seed: 823 },
             )
         const frayScale = clamp((tail - 2.0) / 6.0, 0, 1)
         const end = outer - fray * frayScale
@@ -120,17 +162,16 @@ export const vergePart = {
             _v.y = lerp(_v.y, Math.min(_v.y, ground - 0.03), blend)
           }
           pos.push(_v.x, _v.y, _v.z)
-          uv.push(lat / 3, (r * c.step) / 3)
-          vergeDistance.push(distance - inner)
+          // Match terrain UVs across the join. The gravel fringe still uses
+          // the road-relative coordinates shared with the run-off apron.
+          uv.push(_v.x / 3, _v.z / 3)
+          shoulder.push(distance - inner, lat / 3, (r * c.step) / 3)
+          fieldBlend.push(smoothstep(1, COLS - 2, column))
           const dirt = 1 - smoothstep(0.0, 0.18, t)
-          const shadowed = smoothstep(0.62, 1.0, t)
-          // Matched to the open field's vertex-colour mean (~0.86); sitting ~13 %
-          // brighter put a hard bright band along the track.
           const shade =
             stripe *
             (0.7 + macro * 0.36) *
-            lerp(1.06, 0.93, clamp(t * 1.4, 0, 1)) *
-            lerp(1.0, 0.74, shadowed)
+            lerp(1.06, 0.93, clamp(t * 1.4, 0, 1))
           col.push(
             shade * lerp(1.0, 1.37, dirt),
             shade * lerp(1.0, 1.24, dirt),
@@ -164,7 +205,14 @@ export const vergePart = {
             y = pos[k * 3 + 1],
             z = pos[k * 3 + 2]
           pos.push(x, y, z, x, y, z)
-          vergeDistance.push(vergeDistance[k], vergeDistance[k])
+          for (let v = 0; v < 2; v++) {
+            shoulder.push(
+              shoulder[3 * k],
+              shoulder[3 * k + 1],
+              shoulder[3 * k + 2],
+            )
+            fieldBlend.push(1)
+          }
           uv.push(uv[2 * k], uv[2 * k + 1], uv[2 * k], uv[2 * k + 1])
           for (let v = 0; v < 2; v++)
             col.push(col[3 * k], col[3 * k + 1], col[3 * k + 2])
@@ -194,10 +242,7 @@ export const vergePart = {
     }
 
     const g = ribbonGeometry(pos, uv, col, idx)
-    g.setAttribute(
-      'aVergeDistance',
-      new THREE.Float32BufferAttribute(vergeDistance, 1),
-    )
+    g.setAttribute('aShoulder', new THREE.Float32BufferAttribute(shoulder, 3))
 
     if (grassIndices.length) {
       this.shortGrass = new VergeGrass(
@@ -208,39 +253,10 @@ export const vergePart = {
     }
 
     const mat = assets.material('env/verge', () => {
-      const material = matteTurf(
-        turfGrade.apply(
-          new THREE.MeshStandardMaterial({
-            ...turfMaps(),
-            color: TURF_ALBEDO_TRIM,
-            vertexColors: true,
-            roughness: 1,
-            metalness: 0,
-            envMapIntensity: 0.5,
-            polygonOffset: true,
-            polygonOffsetFactor: 1,
-            polygonOffsetUnits: 1,
-            dithering: true,
-          }),
-          {
-            key: 'verge',
-            albedoRetention: 0.48,
-            stochasticTiling: true,
-            shadow: 0x1e251d,
-            mid: 0x364032,
-            dry: 0x5a5e4a,
-            dirt: 0x655840,
-            // The mown stripes are the track a ride-on mower leaves behind.
-            stripeMetres: 2.9,
-            stripeAxis: 1,
-            stripeAmount: 0.055,
-            uvPerMetre: 1 / 3,
-            macroA: 0.021,
-            macroB: 0.0028,
-            fine: 0.09,
-          },
-        ),
-      )
+      const material = createTrackTurf()
+      material.polygonOffset = true
+      material.polygonOffsetFactor = 1
+      material.polygonOffsetUnits = 1
       const gravelMaps = tiledMaps('env/gravelMaps', () => gravel.create({}))
       chainCompile(material, 'verge-height-blend', (shader) => {
         shader.uniforms.uVergeGravel = { value: gravelMaps.map }
@@ -250,17 +266,17 @@ export const vergePart = {
         shader.vertexShader = shader.vertexShader
           .replace(
             '#include <common>',
-            '#include <common>\nattribute float aVergeDistance;\nvarying float vVergeDistance;',
+            '#include <common>\nattribute vec3 aShoulder;\nvarying vec3 vShoulder;',
           )
           .replace(
             '#include <begin_vertex>',
-            '#include <begin_vertex>\nvVergeDistance = aVergeDistance;',
+            '#include <begin_vertex>\nvShoulder = aShoulder;',
           )
         shader.fragmentShader = shader.fragmentShader
           .replace(
             '#include <common>',
             `#include <common>
-            varying float vVergeDistance;
+            varying vec3 vShoulder;
             uniform sampler2D uVergeGravel;
             uniform vec3 uVergeTurfTrim;
             ${shoulderJoinGLSL}`,
@@ -268,12 +284,12 @@ export const vergePart = {
           .replace(
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
-            float fringeAmount = fringeAmountAt(vVergeDistance);
+            float fringeAmount = fringeAmountAt(vShoulder.x);
             float fringeGrass = 1.0;
             if (fringeAmount > 0.001) {
-              vec4 stones = texture2D(uVergeGravel, vMapUv * 2.0);
+              vec4 stones = texture2D(uVergeGravel, vShoulder.yz * 2.0);
               vec3 grass = turfTileColor.rgb * uVergeTurfTrim;
-              vec4 edge = grassFringe(vMapUv * 3.0, vVergeDistance, stones, grass);
+              vec4 edge = grassFringe(vShoulder.yz * 3.0, vShoulder.x, stones, grass);
               fringeGrass = edge.a;
               diffuseColor.rgb = mix(diffuseColor.rgb, edge.rgb, fringeAmount);
             }`,
@@ -285,12 +301,14 @@ export const vergePart = {
       })
       return material
     })
-    mat.normalScale.set(1.4, 1.4)
     const mesh = new THREE.Mesh(g, mat)
     mat.userData.wetGround = 'grass'
     mesh.name = 'Verge'
     mesh.receiveShadow = true
-    return mesh
+    return {
+      mesh,
+      finish: (terrain: TerrainGrid) => blendFieldEdge(g, fieldBlend, terrain),
+    }
   },
   _buildServiceRoad(this: Environment): THREE.Mesh {
     const c = this.circuit
@@ -323,17 +341,17 @@ export const vergePart = {
       }
       for (const fullRun of runs) {
         if (fullRun.length < 3) continue
-        const run = c.detail === 'low'
-          ? previewServiceRoadRun(this, side, fullRun)
-          : fullRun
+        const run =
+          c.detail === 'low'
+            ? previewServiceRoadRun(this, side, fullRun)
+            : fullRun
         const b0 = base
         for (const i of run) {
           const sm = c.samples[i]
           const ix = this._ci(i, side)
-          const macro = seamlessFbm(
+          const macro = serviceNoise(
             (((sm.position.x * 0.008) % 1) + 1) % 1,
             (((sm.position.z * 0.008) % 1) + 1) % 1,
-            { freq: 5, octaves: 3, seed: 617 },
           )
           for (let cix = 0; cix < COLS; cix++) {
             const t = side < 0 ? 1 - cix / (COLS - 1) : cix / (COLS - 1)
@@ -354,10 +372,10 @@ export const vergePart = {
 
     const g = ribbonGeometry(pos, uv, col, idx)
 
-    const maps = tiledMaps('env/runoffMaps', () =>
-      asphalt.create(trackAsphalt.runoff),
-    )
-    const mat = assets.material('env/serviceRoad', () => {
+    const preview = c.detail === 'low'
+    const materialKey = 'env/serviceRoad' + (preview ? '/preview' : '')
+    const maps = trackAsphaltMaps('runoff', preview)
+    const mat = assets.material(materialKey, () => {
       const m = new THREE.MeshStandardMaterial({
         ...mapsToMaterial(maps),
         vertexColors: true,

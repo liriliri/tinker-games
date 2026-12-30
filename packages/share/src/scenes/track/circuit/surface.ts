@@ -12,8 +12,12 @@ import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 
 import { UP, VERGE, vergeDroop } from './layout'
 import { decimateSpan } from '../layout'
-import { appendGridIndices, ribbonGeometry, stripGeometry } from '../world/geometry'
-import { tiledMaps } from '../world/materials'
+import {
+  appendGridIndices,
+  ribbonGeometry,
+  stripGeometry,
+} from '../world/geometry'
+import { tiledMaps, trackAsphaltMaps } from '../world/materials'
 import {
   ASPHALT_FRAG_AO,
   ASPHALT_FRAG_MAIN,
@@ -102,10 +106,10 @@ export const circuitSurfacePart = {
             : race,
         ),
       )
-      const runoff = tiledMaps('env/runoffMaps', () =>
-        asphalt.create(trackAsphalt.runoff),
+      const runoff = trackAsphaltMaps('runoff', this.detail === 'low')
+      const detail = assets.texture('track/detail' + suffix, () =>
+        asphaltDetail.create(this.detail === 'low' ? { size: 512 } : undefined),
       )
-      const detail = assets.texture('track/detail', asphaltDetail.create)
       const noise = assets.texture('track/noiseLattice', asphaltNoiseLattice)
 
       const mat = new THREE.MeshStandardMaterial({

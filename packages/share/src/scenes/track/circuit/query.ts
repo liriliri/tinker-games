@@ -5,6 +5,12 @@ import type { DrsZone, GridSlot, NearestResult, Sample } from './types'
 import type { Circuit } from '.'
 import { emptySample } from './sample'
 
+function alongTrack(sm: Sample, p: THREE.Vector3): number {
+  return (
+    (p.x - sm.position.x) * sm.tangent.x + (p.z - sm.position.z) * sm.tangent.z
+  )
+}
+
 function sampleDist2(samples: Sample[], i: number, p: THREE.Vector3): number {
   const q = samples[i].position
   return (q.x - p.x) ** 2 + (q.z - p.z) ** 2
@@ -31,44 +37,66 @@ function closestSample(
   return best
 }
 
-const samplesByX = new WeakMap<Sample[], number[]>()
+// Consecutive samples form short stretches of road. For distant queries,
+// reject whole stretches by their XZ bounds before testing individual points.
+const BLOCK_SIZE = 32
+const trackBlocks = new WeakMap<Sample[], THREE.Box2[]>()
 
 function closestSampleInTrack(samples: Sample[], p: THREE.Vector3): number {
-  let sorted = samplesByX.get(samples)
-  if (!sorted) {
-    sorted = samples.map((_, i) => i)
-    sorted.sort((a, b) => samples[a].position.x - samples[b].position.x)
-    samplesByX.set(samples, sorted)
+  let blocks = trackBlocks.get(samples)
+  if (!blocks) {
+    blocks = []
+    const point = new THREE.Vector2()
+    for (let i = 0; i < samples.length; i += BLOCK_SIZE) {
+      const box = new THREE.Box2()
+      for (let j = i; j < Math.min(i + BLOCK_SIZE, samples.length); j++) {
+        const { x, z } = samples[j].position
+        box.expandByPoint(point.set(x, z))
+      }
+      blocks.push(box)
+    }
+    trackBlocks.set(samples, blocks)
   }
-
-  let lo = 0
-  let hi = sorted.length
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1
-    if (samples[sorted[mid]].position.x < p.x) lo = mid + 1
-    else hi = mid
-  }
-
-  let left = lo - 1
-  let right = lo
   let best = 0
   let bestD = Infinity
-  // Visit samples in order of X distance. Once that distance alone exceeds
-  // the best XZ distance, neither side can contain a closer sample.
-  while (left >= 0 || right < sorted.length) {
-    const dxLeft = left >= 0 ? p.x - samples[sorted[left]].position.x : Infinity
-    const dxRight =
-      right < sorted.length ? samples[sorted[right]].position.x - p.x : Infinity
-    const dx = Math.min(dxLeft, dxRight)
-    if (dx * dx > bestD) break
-    const i = dxLeft <= dxRight ? sorted[left--] : sorted[right++]
-    const distance = sampleDist2(samples, i, p)
-    if (distance < bestD || (distance === bestD && i < best)) {
-      bestD = distance
-      best = i
+  for (let b = 0; b < blocks.length; b++) {
+    const { min, max } = blocks[b]
+    const dx = Math.max(min.x - p.x, p.x - max.x, 0)
+    const dz = Math.max(min.y - p.z, p.z - max.y, 0)
+    if (dx * dx + dz * dz >= bestD) continue
+    const end = Math.min((b + 1) * BLOCK_SIZE, samples.length)
+    for (let i = b * BLOCK_SIZE; i < end; i++) {
+      const distance = sampleDist2(samples, i, p)
+      if (distance < bestD) {
+        bestD = distance
+        best = i
+      }
     }
   }
   return best
+}
+
+// All points in a cell search the same first occupied ring. Keep its traversal
+// order so that equidistant samples still resolve to the same road segment.
+function nearbySamples(c: Circuit, cx: number, cz: number) {
+  const key = `${cx},${cz}`
+  const cached = c._grid.get(cz)?.get(cx) ?? c._nearby.get(key)
+  if (cached) return cached
+  const indices: number[] = []
+  for (let r = 1; r <= 4 && !indices.length; r++) {
+    for (let dz = -r; dz <= r; dz++) {
+      const row = c._grid.get(cz + dz)
+      if (!row) continue
+      // Only the top and bottom rows span the full ring.
+      const stride = Math.abs(dz) === r ? 1 : 2 * r
+      for (let dx = -r; dx <= r; dx += stride) {
+        const bucket = row.get(cx + dx)
+        if (bucket) indices.push(...bucket)
+      }
+    }
+  }
+  if (indices.length) c._nearby.set(key, indices)
+  return indices
 }
 
 export const circuitQueryPart = {
@@ -140,40 +168,39 @@ export const circuitQueryPart = {
     } else {
       const cx = Math.floor(p.x / this._cell),
         cz = Math.floor(p.z / this._cell)
-      let found = false
+      const indices = nearbySamples(this, cx, cz)
       let bestD = Infinity
-      for (let r = 0; r <= 4 && !found; r++) {
-        for (let dz = -r; dz <= r; dz++) {
-          for (let dx = -r; dx <= r; dx++) {
-            if (r > 0 && Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue
-            const arr = this._grid.get(`${cx + dx},${cz + dz}`)
-            if (!arr) continue
-            for (const i of arr) {
-              const dd = sampleDist2(this.samples, i, p)
-              if (dd < bestD) {
-                bestD = dd
-                bestI = i
-                found = true
-              }
-            }
-          }
+      for (const i of indices) {
+        const dd = sampleDist2(this.samples, i, p)
+        if (dd < bestD) {
+          bestD = dd
+          bestI = i
         }
       }
-      if (!found) bestI = closestSampleInTrack(this.samples, p)
+      if (!indices.length) bestI = closestSampleInTrack(this.samples, p)
     }
 
-    // Refine within the segment for a continuous s.
+    // Interpolate between cross sections in XZ. On the outside of a bend
+    // their spacing grows with lateral offset, well beyond the centreline step.
     const sm = this.samples[bestI]
-    const d = _v.subVectors(p, sm.position)
-    const along = d.dot(sm.tangent)
-    const lateral = d.dot(sm.right)
-    const s = this.wrapS(sm.s + along)
-    const surface = this.pointAt(s, lateral, 0, _p)
+    const along = alongTrack(sm, p)
+    const dir = along >= 0 ? 1 : -1
+    const n = this.samples.length
+    const next = this.samples[(bestI + dir + n) % n]
+    const span = along - alongTrack(next, p)
+    const fraction = span * dir > 1e-6 ? Math.min(1, along / span) : 0
+    const s = this.wrapS(sm.s + dir * fraction * this.step)
+    const frame = this.sampleAt(s, _frame)
+    const lateral = _v.subVectors(p, frame.position).dot(frame.right)
+    const surfaceY =
+      frame.position.y +
+      frame.right.y * lateral +
+      this._crossSlope(frame, lateral)
     return {
       s,
       lateral,
-      height: p.y - surface.y,
-      surfaceY: surface.y,
+      height: p.y - surfaceY,
+      surfaceY,
       sample: sm,
     }
   },
@@ -220,5 +247,5 @@ export const circuitQueryPart = {
 }
 // Module-level scratch: the per-frame query path must not allocate.
 const _v = new THREE.Vector3()
-const _p = new THREE.Vector3()
+const _frame = emptySample()
 const _q = new THREE.Vector3()

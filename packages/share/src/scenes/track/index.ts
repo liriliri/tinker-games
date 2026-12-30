@@ -17,7 +17,8 @@ export class TrackLayout {
   length = 0
   step!: number
   sectorStarts!: number[]
-  _grid = new Map<string, number[]>()
+  _grid = new Map<number, Map<number, number[]>>()
+  _nearby = new Map<string, number[]>()
   _cell!: number
 
   constructor(track: TrackDefinition, width?: number) {
@@ -344,11 +345,15 @@ export class TrackLayout {
   _buildSpatialIndex(): void {
     this._cell = 40
     this._grid.clear()
+    this._nearby.clear()
     for (let i = 0; i < this.samples.length; i++) {
       const p = this.samples[i].position
-      const key = `${Math.floor(p.x / this._cell)},${Math.floor(p.z / this._cell)}`
-      let arr = this._grid.get(key)
-      if (!arr) this._grid.set(key, (arr = []))
+      const x = Math.floor(p.x / this._cell)
+      const z = Math.floor(p.z / this._cell)
+      let row = this._grid.get(z)
+      if (!row) this._grid.set(z, (row = new Map()))
+      let arr = row.get(x)
+      if (!arr) row.set(x, (arr = []))
       arr.push(i)
     }
   }

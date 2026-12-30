@@ -153,10 +153,19 @@ export interface SceneryLevels {
   level: number
 }
 
+// Standalone props swap their whole geometry, including in mirror passes.
+const propLevels = new WeakMap<THREE.Mesh, SceneryLevels>()
+export function setSceneryLevels(mesh: THREE.Mesh, levels: SceneryLevels) {
+  mesh.userData.keepWhole = true
+  propLevels.set(mesh, levels)
+}
+
 export function sceneryLevels(
   mesh: THREE.Mesh,
   rule?: SceneryRule,
 ): SceneryLevels | undefined {
+  const prop = propLevels.get(mesh)
+  if (prop) return prop
   const [part, species] = mesh.name.split('-')
   const back = mesh.name.endsWith('-low')
   if (

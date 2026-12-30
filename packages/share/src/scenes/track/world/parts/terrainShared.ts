@@ -1,5 +1,6 @@
 /** Shared helpers and constants for terrain, run-off, verge and service road. */
 import * as THREE from 'three'
+import { turfGrade } from 'tinker-share/shaders/surfaces/turfGrade'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { turf } from 'tinker-share/textures/terrain/turf'
 import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
@@ -154,7 +155,7 @@ export function turfMaps() {
 
 // Keep the diffuse response to sky and floodlights while suppressing the
 // polished-looking specular lobe on soil, stone and short grass.
-export function matteTurf(material: THREE.MeshStandardMaterial) {
+function matteTurf(material: THREE.MeshStandardMaterial) {
   chainCompile(material, 'matte-turf-detail', (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
@@ -163,5 +164,39 @@ export function matteTurf(material: THREE.MeshStandardMaterial) {
         reflectedLight.indirectSpecular *= 0.32;`,
     )
   })
+  return material
+}
+
+// Both sides of the verge boundary use the same world-space turf shading.
+export function createTrackTurf() {
+  const material = matteTurf(
+    turfGrade.apply(
+      new THREE.MeshStandardMaterial({
+        ...turfMaps(),
+        color: TURF_ALBEDO_TRIM,
+        vertexColors: true,
+        roughness: 1,
+        metalness: 0,
+        envMapIntensity: 0.5,
+        dithering: true,
+      }),
+      {
+        key: 'field',
+        albedoRetention: 0.48,
+        stochasticTiling: true,
+        shadow: 0x1f251d,
+        mid: 0x374032,
+        dry: 0x5c5e4b,
+        macroA: 0.0125,
+        macroB: 0.0016,
+        stripeMetres: 2.6,
+        stripeAmount: 0.03,
+        stripeWorld: true,
+        stripeAngle: 0.62,
+        fine: 0.08,
+      },
+    ),
+  )
+  material.normalScale.set(0.85, 0.85)
   return material
 }

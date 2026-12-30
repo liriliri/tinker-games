@@ -273,7 +273,9 @@ export const sceneryPart = {
     const shrubs: THREE.Matrix4[] = []
     const { minX, maxX, minZ, maxZ } = this.bounds
     const area = (maxX - minX + 1400) * (maxZ - minZ + 1400)
-    const patches = Math.round((area * vegetationDensity) / 18000)
+    const patches = this.showFarShrubs
+      ? Math.round((area * vegetationDensity) / 18000)
+      : 0
     for (let i = 0; i < patches; i++) {
       const cx = lerp(minX - 700, maxX + 700, scrub())
       const cz = lerp(minZ - 700, maxZ + 700, scrub())

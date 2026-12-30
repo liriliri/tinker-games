@@ -356,6 +356,8 @@ export class RaceSession {
     this._syncActive()
     if (type === 'race') this._stageGrid(opts)
     else this._stageFlying()
+    // The first render may precede the first physics tick.
+    this.field?.savePoses()
 
     this._resetFuel()
     this._rank()
@@ -601,6 +603,8 @@ export class RaceSession {
     f.dist = Math.min(total, f.dist + leadSpeed * dt)
     if (f.dist >= total) {
       this._placeOnGrid()
+      // Skipping the approach teleports the entire field.
+      if (remaining === 0) this.engine?.rig.snap()
       this.phase = 'grid'
       this._gridTimer = 2.2
       this.banner = 'grid'

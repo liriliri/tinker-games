@@ -1,7 +1,7 @@
 /** Main terrain grid mesh and woodland floor shading. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
-import { seamlessFbm } from 'tinker-share/lib/textures/noise'
+import { createFbm } from 'tinker-share/lib/textures/noise'
 import {
   SURROUND_STEPS,
   RIDGE_CREST,
@@ -10,17 +10,10 @@ import {
   type GridRegion,
 } from './terrainTopology'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
-import { turfGrade } from 'tinker-share/shaders/surfaces/turfGrade'
 import { CARVE_DEPTH } from '../environment/common'
 
 import type { Environment } from '../environment'
-import {
-  TURF_ALBEDO_TRIM,
-  FAR_TERRAIN_REACH,
-  _siteProbe,
-  matteTurf,
-  turfMaps,
-} from './terrainShared'
+import { createTrackTurf, FAR_TERRAIN_REACH, _siteProbe } from './terrainShared'
 
 export interface TerrainGrid {
   mesh: THREE.Mesh
@@ -108,6 +101,9 @@ export function sampleTerrainHeight(
         back * (1 - u)
 }
 
+const meadowNoise = createFbm({ freq: 7, octaves: 3, seed: 91 })
+const pastureNoise = createFbm({ freq: 3, octaves: 3, seed: 33 })
+const detailNoise = createFbm({ freq: 9, octaves: 2, seed: 77 })
 const FLAT_BORDER = 160
 const TERRAIN_TRANSITION_END = 240
 
@@ -238,10 +234,11 @@ export const terrainMeshPart = {
           const f = this._sampleField(x, z)
           fieldDistance[k] = f.d
           if (interior > 0) {
-            let height = this._analyticHeight(f, x, z)
+            const near =
+              f.d < 100 ? c.nearest(_siteProbe.set(x, 0, z)) : undefined
+            let height = this._analyticHeight(f, x, z, near)
             smoothMask[k] = interior * (1 - smoothstep(150, 260, f.d))
-            if (f.d < 100) {
-              const near = c.nearest(_siteProbe.set(x, 0, z))
+            if (near) {
               const sampleIndex = c.sampleIndex(near.s)
               const lateral = Math.abs(near.lateral)
               const side = near.lateral < 0 ? -1 : 1
@@ -363,20 +360,17 @@ export const terrainMeshPart = {
         const slope = Math.hypot(dx, dz)
         const rockMix = smoothstep(0.18, 0.56, slope) * wild
         const highMix = clamp((y - 18) / 110, 0, 1) * wild
-        const patch = seamlessFbm(
+        const patch = meadowNoise(
           (((x * 0.0042) % 1) + 1) % 1,
           (((z * 0.0042) % 1) + 1) % 1,
-          { freq: 7, octaves: 3, seed: 91 },
         )
-        const patch2 = seamlessFbm(
+        const patch2 = pastureNoise(
           (((x * 0.00042) % 1) + 1) % 1,
           (((z * 0.00042) % 1) + 1) % 1,
-          { freq: 3, octaves: 3, seed: 33 },
         )
-        const patch3 = seamlessFbm(
+        const patch3 = detailNoise(
           (((x * 0.0135) % 1) + 1) % 1,
           (((z * 0.0135) % 1) + 1) % 1,
-          { freq: 9, octaves: 2, seed: 77 },
         )
         // Blend dry meadow patches, lush hollows, elevated scrub and exposed slopes into vertex colour.
         const shade =
@@ -406,37 +400,7 @@ export const terrainMeshPart = {
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
     g.setAttribute('color', new THREE.BufferAttribute(col, 3))
 
-    const mat = assets.material('env/grass', () => {
-      return matteTurf(
-        turfGrade.apply(
-          new THREE.MeshStandardMaterial({
-            ...turfMaps(),
-            color: TURF_ALBEDO_TRIM,
-            vertexColors: true,
-            roughness: 1,
-            metalness: 0,
-            envMapIntensity: 0.5,
-            dithering: true,
-          }),
-          {
-            key: 'field',
-            albedoRetention: 0.48,
-            stochasticTiling: true,
-            shadow: 0x1f251d,
-            mid: 0x374032,
-            dry: 0x5c5e4b,
-            macroA: 0.0125,
-            macroB: 0.0016,
-            stripeMetres: 2.6,
-            stripeAmount: 0.03,
-            stripeWorld: true,
-            stripeAngle: 0.62,
-            fine: 0.08,
-          },
-        ),
-      )
-    })
-    mat.normalScale.set(0.85, 0.85)
+    const mat = assets.material('env/grass', createTrackTurf)
     const mesh = new THREE.Mesh(g, mat)
     mesh.name = 'Terrain'
     mesh.receiveShadow = true

@@ -12,18 +12,45 @@ export const parkingFootprint = { width: 30, depth: 18 }
 const colors = [
   0xecebe4, 0x306887, 0xa9352a, 0x474e58, 0xb8bec5, 0xe3a53d, 0x244638,
 ]
-const bays = [
-  [0, 1, 0, -1, 2, 0, 1, 0, 1, 0],
-  [1, -1, 0, 1, 0, 0, -1, 2, 0, 1],
-]
+const vehicles = [stationWagon, crossoverSuv, cargoVan]
+const bayX = (j: number) => (j - 4.5) * 2.85
+
+function fillLot() {
+  const rng = makeRng(Math.floor(Math.random() * 0x100000000))
+  let remaining = rng.int(14, 19)
+  const cars = []
+  for (let row = 0; row < 2; row++) {
+    for (let j = 0; j < 10; j++) {
+      // Sample without replacement so even a busy lot has a free bay.
+      if (rng() * (20 - row * 10 - j) >= remaining) continue
+      remaining--
+      const type = rng()
+      const x = bayX(j) + rng.range(-0.1, 0.1)
+      const z = (row ? 1 : -1) * 5.65 + rng.range(-0.12, 0.12)
+      const angle =
+        (row + (rng() < 0.35 ? 1 : 0)) * Math.PI + rng.range(-0.03, 0.03)
+      cars.push({
+        kind: type < 0.55 ? 0 : type < 0.88 ? 1 : 2,
+        matrix: new THREE.Matrix4()
+          .makeRotationY(angle)
+          .setPosition(x, 0.12, z),
+        color: new THREE.Color(rng.pick(colors)),
+      })
+    }
+  }
+  return cars
+}
+
+type ParkedCar = ReturnType<typeof fillLot>[number]
 
 // Bake the stationary wheels and body into two draws per vehicle type.
 // Only the painted surfaces take the per-instance colour.
 function parkedCars(
   model: typeof stationWagon,
-  kind: number,
+  instances: ParkedCar[],
   group: THREE.Group,
 ) {
+  if (!instances.length) return
   const car = model.create({ detail: 'low', color: 0xffffff })
   const parts = [[], []] as number[][]
   const normals: number[][] = [[], []]
@@ -66,7 +93,6 @@ function parkedCars(
     geo.dispose()
   })
   car.dispose()
-  const count = bays.flat().filter((id) => id === kind).length
   parts.forEach((vertices, layer) => {
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
@@ -85,36 +111,39 @@ function parkedCars(
         map: layer ? null : wheelMap,
         roughness: layer ? 0.35 : 0.62,
       }),
-      count,
+      instances.length,
     )
-    let i = 0
-    bays.forEach((row, r) =>
-      row.forEach((id, j) => {
-        if (id !== kind) return
-        const angle =
-          (r + (j % 3 === 1 ? 1 : 0)) * Math.PI + 0.023 * Math.sin(j * 7 + r)
-        cars.setMatrixAt(
-          i,
-          new THREE.Matrix4()
-            .makeRotationY(angle)
-            .setPosition(bayX(j), 0.12, bayZ(r, j)),
-        )
-        if (layer)
-          cars.setColorAt(
-            i,
-            new THREE.Color(colors[(j * 3 + r * 4) % colors.length]),
-          )
-        i++
-      }),
-    )
+    instances.forEach(({ matrix, color }, i) => {
+      cars.setMatrixAt(i, matrix)
+      if (layer) cars.setColorAt(i, color)
+    })
     cars.castShadow = cars.receiveShadow = true
     group.add(cars)
   })
 }
 
-const bayX = (j: number) => (j - 4.5) * 2.85
-const bayZ = (row: number, j: number) =>
-  (row ? 1 : -1) * 5.65 + 0.12 * Math.sin(j)
+// Keep the asphalt texture shared. Bake contact shadows into each lot's
+// vertex colours so empty bays stay clear without an extra draw call.
+function parkingSurface(cars: ParkedCar[]) {
+  const { width, depth } = parkingFootprint
+  const geometry = new THREE.PlaneGeometry(width, depth, width * 3, depth * 3)
+  const position = geometry.getAttribute('position')
+  const shade = new Float32Array(position.count * 3).fill(1)
+  for (const { matrix } of cars) {
+    const x = matrix.elements[12],
+      z = matrix.elements[14]
+    for (let i = 0; i < position.count; i++) {
+      const dx = (position.getX(i) - x) / 1.45
+      const dz = (position.getY(i) + z) / 3
+      const d = dx * dx + dz * dz
+      if (d >= 1) continue
+      const value = THREE.MathUtils.smoothstep(d, 0, 1)
+      shade.fill(Math.min(shade[i * 3], 0.06 + 0.94 * value), i * 3, i * 3 + 3)
+    }
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(shade, 3))
+  return geometry
+}
 
 // Paint in metres, with +Z down the canvas. Keep markings flush at grazing angles.
 function asphaltMap() {
@@ -160,27 +189,16 @@ function asphaltMap() {
       ctx.fillRect(j * 2.72 - 0.75, -0.065, 1.5, 0.13)
     ctx.textAlign = 'center'
     ctx.font = 'bold 0.42px sans-serif'
-    bays.forEach((row, r) =>
-      row.forEach((id, j) => {
+    for (let r = 0; r < 2; r++) {
+      for (let j = 0; j < 10; j++) {
         ctx.save()
         ctx.translate(bayX(j), 0)
         if (r) ctx.rotate(Math.PI)
         ctx.fillStyle = white
         ctx.fillText(String(1 + j + 10 * r).padStart(2, '0'), 0, -2.84)
         ctx.restore()
-        if (id < 0) return
-        ctx.save()
-        ctx.translate(bayX(j), bayZ(r, j))
-        ctx.scale(1.45, 3)
-        const shade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
-        shade.addColorStop(0, '#080b10f0')
-        shade.addColorStop(0.68, '#080b10bc')
-        shade.addColorStop(1, '#080b1000')
-        ctx.fillStyle = shade
-        ctx.fillRect(-1, -1, 2, 2)
-        ctx.restore()
-      }),
-    )
+      }
+    }
     const image = ctx.getImageData(0, 0, w, h)
     for (let i = 0; i < image.data.length; i += 4) {
       const grain = (rng() + rng() - 1) * 30
@@ -299,16 +317,25 @@ export const parkingLot = defineModel({
   ...models.parkingLot,
   create() {
     const group = new THREE.Group()
+    const cars = fillLot()
     const surface = new THREE.Mesh(
-      new THREE.PlaneGeometry(parkingFootprint.width, parkingFootprint.depth),
-      new THREE.MeshStandardMaterial({ map: asphaltMap(), roughness: 0.95 }),
+      parkingSurface(cars),
+      new THREE.MeshStandardMaterial({
+        map: asphaltMap(),
+        vertexColors: true,
+        roughness: 0.95,
+      }),
     )
     surface.rotation.x = -Math.PI / 2
     surface.position.y = 0.12
     surface.receiveShadow = true
     group.add(surface, fittings())
-    ;[stationWagon, crossoverSuv, cargoVan].forEach((model, i) =>
-      parkedCars(model, i, group),
+    vehicles.forEach((model, i) =>
+      parkedCars(
+        model,
+        cars.filter((car) => car.kind === i),
+        group,
+      ),
     )
     return createInstance(group, {
       origin: 'native',

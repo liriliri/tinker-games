@@ -1,3 +1,5 @@
+import { asphalt } from 'tinker-share/textures/road/asphalt'
+import { trackAsphalt } from '../textures/surfaceOptions'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import {
   cloneMaps,
@@ -13,4 +15,18 @@ export function tiledMaps(
   repeatV = repeatU,
 ): MaterialMaps {
   return assets.get(key, () => setRepeat(cloneMaps(create()), repeatU, repeatV))
+}
+
+// Scale aggregate frequency with resolution so individual chips still span
+// several texels. Both the baked pixels and the tiled clones need distinct keys.
+export function trackAsphaltMaps(kind: 'runoff' | 'pit', preview: boolean) {
+  const options = trackAsphalt[kind]
+  const suffix = preview ? '/preview' : ''
+  return tiledMaps(`env/${kind}Maps${suffix}`, () =>
+    asphalt.create(
+      preview
+        ? { ...options, size: 256, coarse: 0.25, key: options.key + suffix }
+        : options,
+    ),
+  )
 }

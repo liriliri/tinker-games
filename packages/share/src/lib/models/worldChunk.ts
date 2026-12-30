@@ -218,6 +218,7 @@ function chunkMesh(
   mesh: THREE.Mesh | THREE.InstancedMesh,
   ruleFor?: (mesh: THREE.InstancedMesh) => WorldChunkRule | undefined,
 ): (THREE.Mesh | THREE.InstancedMesh)[] | null {
+  if (mesh.userData.keepWhole) return null
   const geo = mesh.geometry
   const mat = mesh.material
   if (!geo || !mat || Array.isArray(mat)) return null // multi-material groups

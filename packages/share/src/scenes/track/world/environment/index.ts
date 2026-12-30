@@ -16,6 +16,7 @@ import type {
   Bounds2D,
   CorridorData,
   EnvironmentCircuit,
+  EnvironmentCircuitNearest,
   EnvironmentCircuitSample,
   EnvironmentDetail,
   EnvironmentOptions,
@@ -26,6 +27,7 @@ import type {
   TecproPlacement,
   TracksidePost,
 } from './common'
+import { surfaceSections } from '../geometry'
 import { addAccessRoads } from '../parts/accessRoads'
 import { infieldTest } from './infield'
 import { createDensityFields } from './forestField'
@@ -40,6 +42,7 @@ export class Environment {
   circuit: EnvironmentCircuit
   readonly landscape: ReturnType<typeof resolveTrackEnvironment>
   detail: EnvironmentDetail
+  readonly showFarShrubs: boolean
   readonly showPeople: boolean
   readonly showShortGrass: boolean
   shortGrass?: VergeGrass
@@ -79,6 +82,7 @@ export class Environment {
     this.infield = infieldTest(circuit)
     this.landscape = resolveTrackEnvironment(circuit.track)
     this.detail = o.detail ?? circuit.detail ?? 'high'
+    this.showFarShrubs = o.showFarShrubs ?? true
     this.showPeople = o.showPeople ?? true
     this.showShortGrass = o.showShortGrass ?? false
     this.vegetationFraction = o.vegetationFraction ?? 1
@@ -117,9 +121,9 @@ export class Environment {
     this.group.add(terrain.mesh)
     this.group.add(terrain.surround)
     this.group.add(this._buildRunOff())
-    const verge = this._buildVerge()
+    const { mesh: verge, finish: finishVerge } = this._buildVerge()
     const serviceRoad = this._buildServiceRoad()
-    this._surfaceMeshes = [verge, serviceRoad]
+    this._surfaceMeshes = [verge, serviceRoad].flatMap(surfaceSections)
     this.group.add(verge)
     this.group.add(serviceRoad)
     this.group.add(this._buildRunOffPaint())
@@ -139,6 +143,7 @@ export class Environment {
     await step('loadingScenery')
     this.group.add(this._buildDistantBuildings(terrain))
     this.group.add(this._buildTrees())
+    finishVerge(terrain)
     this.group.add(this._buildFarLandscape())
     if (this.showPeople) this.group.add(this._buildPeople())
     return this.group
@@ -177,7 +182,12 @@ interface EnvironmentParts {
   _inStructure(x: number, z: number, margin?: number): boolean
   _sampleField(x: number, z: number): { y: number; d: number }
   _relief(x: number, z: number): number
-  _analyticHeight(f: { y: number; d: number }, x: number, z: number): number
+  _analyticHeight(
+    f: { y: number; d: number },
+    x: number,
+    z: number,
+    nearest?: EnvironmentCircuitNearest,
+  ): number
   terrainHeightAt(x: number, z: number): number
   surfaceHeightAt(x: number, z: number, refY?: number): number
   terrainSlopeAt(x: number, z: number, span?: number): number
@@ -195,7 +205,7 @@ interface EnvironmentParts {
   ): number[]
   _buildTerrain(): TerrainGrid
   _buildRunOff(): THREE.Mesh
-  _buildVerge(): THREE.Mesh
+  _buildVerge(): { mesh: THREE.Mesh; finish(terrain: TerrainGrid): void }
   _buildServiceRoad(): THREE.Mesh
   _buildRunOffPaint(): THREE.Group
   _buildTrackside(): THREE.Group

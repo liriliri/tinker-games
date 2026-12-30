@@ -1,10 +1,11 @@
 /** Corridor bounds, layout offsets and terrain height field sampling. */
 import * as THREE from 'three'
 import { GRANDSTAND_WIDTH } from 'tinker-share/models/environments/trackside/grandstandModule'
-import { seamlessFbm, ridged } from 'tinker-share/lib/textures/noise'
+import { seamlessFbm, createFbm } from 'tinker-share/lib/textures/noise'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { boundsOfXZ } from 'tinker-share/lib/bounds'
 import {
+  type EnvironmentCircuitNearest,
   type EnvironmentCircuitSample,
   ARMCO,
   CARVE_DEPTH,
@@ -36,6 +37,8 @@ import { SURROUND_STEPS } from './terrainTopology'
 import { FAR_TERRAIN_REACH, _siteProbe } from './terrainShared'
 import { sampleTerrainHeight } from './terrainMesh'
 
+const valleyNoise = createFbm({ freq: 4, octaves: 4, seed: 555 })
+const ridgeNoise = createFbm({ freq: 5, octaves: 4, seed: 217 })
 const drivingSample = emptySample()
 const terrainSample = emptySample()
 const _surfaceRay = new THREE.Raycaster()
@@ -547,8 +550,8 @@ export const terrainFieldPart = {
       v1 = (((z * 0.00055 + 3) % 1) + 1) % 1
     const u2 = (((x * 0.0019 + 2) % 1) + 1) % 1,
       v2 = (((z * 0.0019 + 5) % 1) + 1) % 1
-    const broad = seamlessFbm(u1, v1, { freq: 4, octaves: 4, seed: 555 }) - 0.5
-    const ridge = ridged(u2, v2, { freq: 5, octaves: 4, seed: 217 })
+    const broad = valleyNoise(u1, v1) - 0.5
+    const ridge = 1 - Math.abs(ridgeNoise(u2, v2) * 2 - 1)
     // Gentle enclosing valley bowl: rises modestly above the circuit to seat
     // mid-ring trees and buildings without blocking the distant mountain skyline.
     const bowl = smoothstep(this.radius * 0.78, this.radius * 1.55, dist)
@@ -609,13 +612,14 @@ export const terrainFieldPart = {
     f: { y: number; d: number },
     x: number,
     z: number,
+    nearest?: EnvironmentCircuitNearest,
   ): number {
     const fieldY = f.y - CARVE_DEPTH
     const relief = smoothstep(100, 350, f.d)
     const ground =
       relief > 0 ? fieldY + relief * (this._relief(x, z) + CARVE_DEPTH) : fieldY
     if (f.d >= 150) return ground
-    const near = this.circuit.nearest(_v.set(x, 0, z))
+    const near = nearest ?? this.circuit.nearest(_v.set(x, 0, z))
     const side = near.lateral < 0 ? -1 : 1
     const i = this.circuit.sampleIndex(near.s)
     const outer = this.corr.carve[this._ci(i, side)]

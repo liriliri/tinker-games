@@ -10,6 +10,7 @@ export async function createTrackPreview(track: TrackDefinition) {
   const environment = new Environment(circuit, {
     detail: 'low',
     showPeople: false,
+    showFarShrubs: false,
     vegetationFraction: 0.5,
   })
   const root = new THREE.Group()
@@ -50,7 +51,6 @@ export async function createTrackPreview(track: TrackDefinition) {
     // Keep placement and foundations shared with the race map.
     environment.group.traverse((object) => {
       if (
-        object.name === 'FarShrubs' ||
         object.name === 'MarshalPosts' ||
         object.name === 'TracksideFurniture' ||
         object.name === 'Towers-camera' ||

@@ -92,6 +92,7 @@ export type EnvironmentDetail = 'low' | 'medium' | 'high'
 
 export interface EnvironmentOptions {
   detail?: EnvironmentDetail
+  showFarShrubs?: boolean
   showPeople?: boolean
   showShortGrass?: boolean
   vegetationFraction?: number

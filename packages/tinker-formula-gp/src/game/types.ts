@@ -155,6 +155,7 @@ export interface OpponentField {
   setPlayerAutopilot?(enabled: boolean): void
   cars: RaceCar[]
   profile?: ArrayLike<number> | null
+  savePoses(): void
   syncModels(): void
 }
 

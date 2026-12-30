@@ -1,18 +1,16 @@
 /** Run-off aprons, gravel traps and painted run-off markings. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
-import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { gravel } from 'tinker-share/textures/terrain/gravel'
 import runoffReliefGLSL from '../../shaders/runoffRelief.glsl?raw'
 import shoulderJoinGLSL from '../../shaders/shoulderJoin.glsl?raw'
-import { trackAsphalt } from '../../textures/surfaceOptions'
 import { seamlessFbm } from 'tinker-share/lib/textures/noise'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { type PaintBucket, _v } from '../environment/common'
 import { appendGridIndices, ribbonGeometry, stripGeometry } from '../geometry'
-import { tiledMaps } from '../materials'
+import { tiledMaps, trackAsphaltMaps } from '../materials'
 import { SPONSORS, trackPaintTexture } from '../environment/textures'
 import type { Environment } from '../environment'
 import {
@@ -109,12 +107,12 @@ export const runOffPart = {
       new THREE.Float32BufferAttribute(surfaceEdges, 2),
     )
 
-    const asphaltMaps = tiledMaps('env/runoffMaps', () =>
-      asphalt.create(trackAsphalt.runoff),
-    )
+    const preview = c.detail === 'low'
+    const materialKey = 'env/runoff' + (preview ? '/preview' : '')
+    const asphaltMaps = trackAsphaltMaps('runoff', preview)
     const gravelMaps = tiledMaps('env/gravelMaps', () => gravel.create({}))
 
-    const mat = assets.material('env/runoff', () => {
+    const mat = assets.material(materialKey, () => {
       const m = new THREE.MeshStandardMaterial({
         ...mapsToMaterial(asphaltMaps),
         vertexColors: true,
@@ -169,7 +167,7 @@ ${shoulderJoinGLSL}`,
             '#include <map_fragment>',
             `// The road overlaps the first 0.45 m. Ease into the brighter, flatter apron beyond it.
 float shoulderFade = smoothstep(0.45, 0.82, vSurfaceEdges.x);
-float runoffGravel = 0.0;
+float sandCover = 0.0;
 float runoffTurf = 0.0;
 vec2 gravelUv = vMapUv * ${K};
 vec2 runoffTurfUv = vMapUv * (4.0 / 3.0);
@@ -189,18 +187,27 @@ vec3 runoffFringeColor = vec3(0.0);
   float pockets = texture2D(uGravelMap, metres * 0.083 + bed * 0.014).a;
   vec4 gravelSurface = texture2D(uGravelMap, gravelUv);
   float drift = shoulderVariation(metres.y * 0.15) - 0.5;
-  float edge = vSurfaceEdges.x - boundary + drift * 0.32
-             + (pockets - 0.6) * 0.22 + (gravelSurface.a - 0.58) * 0.095;
-  float spread = mix(0.11, 0.27, bed);
-  float gv = smoothstep(-spread, spread, edge);
-  runoffGravel = gv;
+  // Vary the bank over metres, then let sand fill the gaps between
+  // individual stones. Limit the drift on narrow shoulders.
+  float bank = drift * 0.85 + (bed - 0.6) * 0.56 + (pockets - 0.6) * 0.46;
+  float edge = vSurfaceEdges.x - boundary + bank * smoothstep(1.0, 5.0, runoffWidth);
+  float spread = min(runoffWidth * 0.28, mix(0.42, 1.05, bed));
+  float deposit = smoothstep(-spread, spread + 0.001, edge);
+  deposit *= shoulderFade * smoothstep(0.18, 0.45, vBlend.x);
+  vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
+  sandCover = deposit;
+  if (deposit > 0.0 && deposit < 1.0) {
+    float depth = stoneDepth(vMapUv, dx, dy);
+    float fill = deposit + 4.0 * deposit * (1.0 - deposit)
+               * (0.62 * (depth - 0.5) + 0.44 * (gravelSurface.a - 0.58));
+    sandCover = smoothstep(0.08, 0.92, fill);
+  }
   mat3 frame = getTangentFrame(-vViewPosition, normalize(vNormal), vMapUv);
   vec3 eye = transpose(frame) * normalize(vViewPosition);
   float nearField = (1.0 - smoothstep(4.0, 15.0, length(vViewPosition)))
                   * shoulderFade * smoothstep(0.0, 0.15, vSurfaceEdges.y);
   // Only the exposed chips cast micro-shadows. Fade their depth into the sand.
-  float relief = nearField * (1.0 - gv);
-  vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
+  float relief = nearField * (1.0 - sandCover);
   pavedUv += stoneOffset(pavedUv, eye, relief, dx, dy);
   #if NUM_DIR_LIGHTS > 0
     if (relief > 0.01) {
@@ -215,28 +222,29 @@ vec3 runoffFringeColor = vec3(0.0);
   float rut = texture2D(uGravelMap, tracks * vec2(0.19, 0.009)).a;
   float wear = shoulderFade * smoothstep(0.0, 0.25, vSurfaceEdges.y);
   compaction = wear * smoothstep(0.55, 0.86, rut) * smoothstep(0.30, 0.72, bed);
-  float pv = vBlend.y * ( 1.0 - smoothstep( 0.0, 0.3, gv ) ) * 0.88;
+  float pv = vBlend.y * ( 1.0 - smoothstep( 0.0, 0.3, sandCover ) ) * 0.88;
   vec3 paint = mix( uPaintA, uPaintB, vBlend.z );
   float luma = dot( diffuseColor.rgb, vec3( 0.333 ) );
   diffuseColor.rgb = mix( diffuseColor.rgb, paint * ( 0.62 + 1.9 * luma ), pv );
   // A finer scale keeps individual grains below the size of the apron stones.
   float sand = texture2D(uGravelMap, gravelUv * 4.0).a;
-  vec3 sandColor = vec3(0.115, 0.111, 0.102) * (1.0 + (sand - 0.6) * 0.13);
-  diffuseColor.rgb = mix(diffuseColor.rgb, sandColor, gv);
+  float grains = 1.0 + (sand - 0.6) * 0.32 + (gravelSurface.a - 0.58) * 0.28;
+  vec3 sandColor = vec3(0.115, 0.111, 0.102) * grains;
+  diffuseColor.rgb = mix(diffuseColor.rgb, sandColor, sandCover);
   // Fine chips collect in pockets. Use the displaced UVs so the two
   // grain sizes stay together as the camera moves.
   vec3 fineChips = textureGrad(map, pavedUv * 2.35, dFdx(vMapUv) * 2.35, dFdy(vMapUv) * 2.35).rgb;
   float fineCover = wear * (1.0 - pv) * smoothstep(0.50, 0.84, pockets);
-  diffuseColor.rgb = mix(diffuseColor.rgb, fineChips, 0.32 * fineCover * (1.0 - gv));
+  diffuseColor.rgb = mix(diffuseColor.rgb, fineChips, 0.32 * fineCover * (1.0 - sandCover));
   vec3 tint = mix(vec3(0.89, 0.91, 0.94), vec3(1.09, 1.07, 1.04), dust);
   float grain = 1.0 + (pockets - 0.6) * 0.20;
   diffuseColor.rgb *= mix(vec3(1.0), tint * grain, wear * (1.0 - pv));
-  diffuseColor.rgb *= 1.0 - mix(0.24, 0.14, gv) * compaction;
+  diffuseColor.rgb *= 1.0 - mix(0.24, 0.14, sandCover) * compaction;
   diffuseColor.rgb = mix( diffuseColor.rgb,
     diffuseColor.rgb * vec3( 0.90, 0.82, 0.70 ) + vec3( 0.030, 0.024, 0.014 ),
     vBlend.w * 0.22 * smoothstep(0.45, 0.92, vSurfaceEdges.x) );
   {
-    float av = clamp( vEdge, 0.0, 1.0 ) * ( 1.0 - gv );
+    float av = clamp( vEdge, 0.0, 1.0 ) * ( 1.0 - sandCover );
     float pile = 0.70 + 0.60 * texture2D( uGravelMap, vMapUv * vec2( 8.0, 1.4 ) ).g;
     float luma = dot( diffuseColor.rgb, vec3( 0.333 ) );
     diffuseColor.rgb = mix( diffuseColor.rgb, uAstro * pile * ( 0.55 + 1.5 * luma ), av * 0.90 );
@@ -256,9 +264,9 @@ vec3 runoffFringeColor = vec3(0.0);
               'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
               `vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
                vec3 mapN = mix( textureGrad(normalMap, pavedUv, dx, dy).xyz,
-                                texture2D(uGravelNrm, gravelUv * 4.0).xyz, runoffGravel ) * 2.0 - 1.0;
+                                texture2D(uGravelNrm, gravelUv * 4.0).xyz, sandCover ) * 2.0 - 1.0;
                // Preserve the road join and soften relief under the turf.
-               float reliefScale = mix(1.55, 0.10, runoffGravel) * (1.0 - 0.38 * compaction);
+               float reliefScale = mix(1.55, 0.24, sandCover) * (1.0 - 0.38 * compaction);
                mapN.xy *= mix(1.0, reliefScale, shoulderFade) * (1.0 - runoffTurf * 0.7);`,
             ),
           )
@@ -272,14 +280,14 @@ vec3 runoffFringeColor = vec3(0.0);
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
             roughnessFactor = mix(roughnessFactor, 1.0, 0.85);
-            roughnessFactor = mix(roughnessFactor, 0.985, runoffGravel);
+            roughnessFactor = mix(roughnessFactor, 0.985, sandCover);
             roughnessFactor = mix(roughnessFactor, 0.98, runoffFringe);`,
           )
           .replace(
             '#include <aomap_fragment>',
             THREE.ShaderChunk.aomap_fragment.replace(
               'texture2D( aoMap, vAoMapUv ).r',
-              'mix(textureGrad(aoMap, pavedUv, dFdx(vMapUv), dFdy(vMapUv)).r, 0.81, runoffGravel)',
+              'mix(textureGrad(aoMap, pavedUv, dFdx(vMapUv), dFdy(vMapUv)).r, 0.81, sandCover)',
             ),
           )
           .replace(
