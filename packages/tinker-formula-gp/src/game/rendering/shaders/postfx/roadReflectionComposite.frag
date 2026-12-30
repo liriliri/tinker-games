@@ -16,7 +16,9 @@ float parallax(vec2 pixel, vec2 size, float originW) {
   float z = texelFetch(tMirrorDepth, ivec2(tap), 0).r;
   vec4 ndc = vec4((tap + 0.5) / size, z, 1.0) * 2.0 - 1.0;
   float invW = dot(uMirrorInverseDepth, ndc);
-  return z >= 1.0 ? 1.0 : clamp(1.0 - originW * invW, 0.0, 1.0);
+  return z >= 1.0
+    ? 1.0
+    : clamp(1.0 - originW * invW, 0.0, 1.0);
 }
 
 void main() {
@@ -25,22 +27,25 @@ void main() {
   vec4 surface = texture2D(tNormal, vUv);
   if (surface.a < 0.506) return;
   bool ground = surface.a < 0.74;
-  float pool = ground ? clamp((surface.a - 0.5) / 0.21, 0.0, 1.0)
-                      : smoothstep(0.75, 1.0, surface.a);
+  float pool = ground
+    ? clamp((surface.a - 0.5) / 0.21, 0.0, 1.0)
+    : smoothstep(0.75, 1.0, surface.a);
   float depth = texture2D(tDepth, vUv).r;
   vec4 h = uInverseProjection * vec4(vUv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
   vec3 p = h.xyz / h.w;
   float dist = length(p);
   float delta = dot(uPlane, vec4(p, 1.0));
   // The shoulders drain away from the crown and sit below the road plane.
-  float fade = (1.0 - smoothstep(0.12, ground ? 1.55 : 0.95, abs(delta)))
-             * (1.0 - smoothstep(48.0, 112.0, dist));
+  float fade =
+    (1.0 - smoothstep(0.12, ground ? 1.55 : 0.95, abs(delta))) *
+    (1.0 - smoothstep(48.0, 112.0, dist));
   // A subpixel strip of road between the barrier and its reflection can
   // pick up sky or signage as the silhouette moves over the pixel grid.
   // Feather the first two rows on the ground side of the contact.
   vec2 dy = vec2(0.0, 1.0 / float(textureSize(tNormal, 0).y));
-  float contact = smoothstep(0.5, 0.52, texture2D(tNormal, vUv + dy).a)
-                + smoothstep(0.5, 0.52, texture2D(tNormal, vUv + 2.0 * dy).a);
+  float contact =
+    smoothstep(0.5, 0.52, texture2D(tNormal, vUv + dy).a) +
+    smoothstep(0.5, 0.52, texture2D(tNormal, vUv + 2.0 * dy).a);
   fade *= contact * 0.5;
   if (fade <= 0.001) return;
 
@@ -64,8 +69,8 @@ void main() {
   // Bias the bilinear filter toward foreground depths at silhouettes.
   // Keep zero-weight taps out of both displacement and blur as the grid moves.
   vec4 taps = vec4(a, b, c, d);
-  vec4 weights = vec4(1.0 - f.x, f.x, 1.0 - f.x, f.x)
-               * vec4(1.0 - f.y, 1.0 - f.y, f.y, f.y);
+  vec4 weights =
+    vec4(1.0 - f.x, f.x, 1.0 - f.x, f.x) * vec4(1.0 - f.y, 1.0 - f.y, f.y, f.y);
   float mean = dot(weights, taps);
   vec4 deviation = taps - mean;
   float variance = dot(weights, deviation * deviation);

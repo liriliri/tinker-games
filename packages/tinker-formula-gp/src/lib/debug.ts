@@ -1,5 +1,4 @@
 import type { Engine } from '../game/game'
-export { installObcAudit as installAudit } from 'tinker-share/lib/shaders/obcAudit'
 
 /** The post-processing passes the `?fx` and per-pass flags switch. */
 const POST_PASSES = ['ao', 'dof', 'bloom', 'smaa', 'look', 'preGrade'] as const

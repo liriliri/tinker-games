@@ -20,8 +20,8 @@ import type {
   SmokeOptions,
   SparksOptions,
 } from './particleTypes'
-import { Pool } from './particlePool'
-import type { VehicleSurface } from '../../car/vehicle'
+import { Pool } from './Pool'
+import type { VehicleSurface } from '../../car/vehicle/types'
 import glowVert from '../shaders/particles/glow.vert?raw'
 import glowFrag from '../shaders/particles/glow.frag?raw'
 
@@ -360,13 +360,12 @@ export class Particles {
     })
 
     this.spark = new Pool(scene, {
-      // 12000 slots hold the player's shower (~5900 live) plus nearby cars; 20
-      // scraping planks can request ~5500 sparks/s at ~0.5 s life.
-      // A titanium shower is hundreds of fine chips, so grain is a
-      // sampling-density problem, not colour. The 0.0035 s sprite streak
-      // composes with post motion blur: post follows tarmac at 93 m/s rather
-      // than the ~35 m/s chips and alone over-smears ~2.7x, while 18 px leaves
-      // the composite at the distance a chip actually travelled.
+      // 12000 slots hold the player's shower (~5900 live) plus nearby cars,
+      // which can request ~5500 sparks/s at ~0.5 s life.
+      // The 0.0035 s sprite streak composes with post motion blur: post follows
+      // tarmac at 93 m/s rather than the ~35 m/s chips and alone over-smears
+      // ~2.7x, while 18 px leaves the composite at the distance a chip actually
+      // travelled.
       count: o.maxSpark ?? 12000,
       map: puff,
       atlas: 2,

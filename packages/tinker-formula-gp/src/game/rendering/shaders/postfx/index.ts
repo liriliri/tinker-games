@@ -29,7 +29,7 @@ import lensRainGLSL from './lensRain.glsl?raw'
 /** Circle-of-confusion model shared by the CoC prepass and composite: `uFarCoC` keeps far-field defocus on even with the thin lens off, while `uNearGuard` protects the cockpit halo (~0.3 m from the lens). */
 import cocGLSL from './coc.glsl?raw'
 
-const chunks = {
+const CHUNKS = {
   FXAA_GLSL: fxaaGLSL,
   TAA_GLSL: taaGLSL,
   DEPTH_GLSL: depthGLSL,
@@ -42,16 +42,16 @@ const chunks = {
 
 export const QUAD_VERT = quadVert
 export const GBUFFER_VERT = gbufferVert
-export const GBUFFER_FRAG = composeShader(gbufferFrag, chunks)
-export const RESOLVE_FRAG = composeShader(resolveFrag, chunks)
-export const COC_FRAG = composeShader(cocFrag, chunks)
+export const GBUFFER_FRAG = composeShader(gbufferFrag, CHUNKS)
+export const RESOLVE_FRAG = composeShader(resolveFrag, CHUNKS)
+export const COC_FRAG = composeShader(cocFrag, CHUNKS)
 export const BOKEH_FRAG = bokehFrag
-export const DOF_COMPOSITE_FRAG = composeShader(dofCompositeFrag, chunks)
+export const DOF_COMPOSITE_FRAG = composeShader(dofCompositeFrag, CHUNKS)
 export const TILE_MAX_FRAG = tileMaxFrag
 export const NEIGHBOUR_MAX_FRAG = neighbourMaxFrag
-export const MOTION_BLUR_FRAG = composeShader(motionBlurFrag, chunks)
-export const BLOOM_PREFILTER_FRAG = composeShader(bloomPrefilterFrag, chunks)
+export const MOTION_BLUR_FRAG = composeShader(motionBlurFrag, CHUNKS)
+export const BLOOM_PREFILTER_FRAG = composeShader(bloomPrefilterFrag, CHUNKS)
 export const BLOOM_DOWN_FRAG = bloomDownFrag
 export const BLOOM_UP_FRAG = bloomUpFrag
-export const COMPOSITE_FRAG = composeShader(compositeFrag, chunks)
-export const FINISH_FRAG = composeShader(finishFrag, chunks)
+export const COMPOSITE_FRAG = composeShader(compositeFrag, CHUNKS)
+export const FINISH_FRAG = composeShader(finishFrag, CHUNKS)

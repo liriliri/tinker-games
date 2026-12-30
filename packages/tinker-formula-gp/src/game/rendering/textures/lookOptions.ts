@@ -6,7 +6,7 @@ import { makeLookLUT } from 'tinker-share/lib/textures/lookLut'
  * opens the shadows the aerial haze leaves behind, and both tints stay close
  * to neutral so the daylight key does not read as a yellow cast.
  */
-export const lookOptions = {
+export const LOOK_OPTIONS = {
   contrast: 1.1,
   pivot: 0.45,
   shadowTint: [-0.01, 0.0, 0.018],
@@ -19,4 +19,4 @@ export const lookOptions = {
   highlightDesatPower: 6.0,
 }
 
-export const createGradeLut = () => makeLookLUT(32, lookOptions)
+export const createGradeLut = () => makeLookLUT(32, LOOK_OPTIONS)

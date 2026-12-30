@@ -109,7 +109,6 @@ export class SmokeRibbon {
     let trail = this.trailByKey.get(key)
     if (!trail) {
       if (this.trails.length >= MAX_TRAILS) {
-        // Reuse the oldest stale trail slot.
         let oldest = this.trails[0]
         for (const t of this.trails) {
           if (t.lastSeen < oldest.lastSeen) oldest = t
@@ -183,7 +182,6 @@ export class SmokeRibbon {
       for (let i = 0; i < MAX_NODES; i++) {
         const vIdx = base + i * 2
         if (i >= nodes.length) {
-          // Collapse unused tail vertices cleanly.
           const last = nodes[nodes.length - 1]
           this.positions[vIdx * 3] = last.x
           this.positions[vIdx * 3 + 1] = last.y

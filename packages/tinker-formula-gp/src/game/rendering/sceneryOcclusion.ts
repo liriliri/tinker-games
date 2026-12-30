@@ -11,7 +11,7 @@ const DIRECTIONS = [
 
 // The shared garage and grandstand materials simulate bounced light with
 // emission. Only attenuate that fill, never actual screens or signal lamps.
-const buildingSurfaces = new Map([
+const BUILDING_SURFACES = new Map([
   ['Garages', 'exterior'],
   ['StandModules', 'exterior'],
   ['GarageInteriors', 'interior'],
@@ -66,7 +66,7 @@ export class SceneryOcclusion {
         if (!(object instanceof THREE.Mesh)) return
         const fill = object.name.startsWith('City')
           ? 'structure'
-          : (buildingSurfaces.get(object.name.split('-')[0]) ?? '')
+          : (BUILDING_SURFACES.get(object.name.split('-')[0]) ?? '')
         const surfaces = [object.material].flat()
         if (object.receiveShadow) {
           for (const material of surfaces) {

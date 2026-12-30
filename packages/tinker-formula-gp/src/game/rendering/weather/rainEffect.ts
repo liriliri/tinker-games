@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { clamp } from 'tinker-share/lib/math'
 import { makeRng } from 'tinker-share/lib/textures/noise'
 import type { OpponentCar } from '../../car/opponents'
 import type { WeatherEffect, WeatherEffectContext } from '.'
@@ -357,7 +358,7 @@ export class RainEffect implements WeatherEffect {
   }
 
   update(dt: number, ctx: WeatherEffectContext): void {
-    const safeDt = Math.min(Math.max(dt, 0.001), 0.1)
+    const safeDt = clamp(dt, 0.001, 0.1)
     this.time += safeDt
     this.patchWetSurface()
     for (const { rainUniforms } of this.savedMats) {
@@ -401,7 +402,6 @@ export class RainEffect implements WeatherEffect {
       Math.max(1, window.innerHeight),
     )
 
-    // Update tyre spray plumes.
     this.spray.uniforms.uTime.value = this.time
     const cars = ctx.getCars?.()
     if (cars?.length) {

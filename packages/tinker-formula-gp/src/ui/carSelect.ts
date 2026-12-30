@@ -6,7 +6,13 @@ import {
   type CarModel,
 } from 'tinker-share/models/vehicles/formula1'
 import { t } from 'tinker-share/lib/i18n'
-import { fullGrid, withLivery } from '../game/car/teams'
+import {
+  fullGrid,
+  modelEntries,
+  withLivery,
+  type GridEntry,
+  type ModelEntry,
+} from '../game/car/teams'
 import {
   CAR_PALETTE_LABELS,
   CAR_PALETTES,
@@ -15,7 +21,15 @@ import {
 } from '../game/rules'
 import { prewarmPlayerLivery } from '../game/rendering/textures/prewarmTextures'
 import type { FrontEndConfig } from '../game/types'
-import { MenuPanel, renderOption, type MenuActions } from './menuPanel'
+import {
+  MenuPanel,
+  renderCounter,
+  renderDots,
+  renderNavButton,
+  renderOption,
+  renderScreenHead,
+  type MenuActions,
+} from './menuPanel'
 
 export class CarSelect extends MenuPanel {
   private readonly renderer?: THREE.WebGLRenderer
@@ -26,13 +40,8 @@ export class CarSelect extends MenuPanel {
   private readonly reducedMotion = matchMedia(
     '(prefers-reduced-motion: reduce)',
   )
-  private readonly grid = fullGrid()
-  private readonly modelEntries = [...new Set(this.grid.map(({ team }) => team.model))].map(
-    (model) => ({
-      model,
-      driver: this.grid.findIndex(({ team }) => team.model === model),
-    }),
-  )
+  private readonly grid: GridEntry[]
+  private readonly modelEntries: ModelEntry[]
   private readonly carCache = new Map<number, CarModel>()
   private car?: CarModel
   private frame = 0
@@ -48,48 +57,35 @@ export class CarSelect extends MenuPanel {
     actions: MenuActions,
   ) {
     const grid = fullGrid()
-    const models = [...new Set(grid.map(({ team }) => team.model))]
-    const modelEntries = models.map((model) => ({
-      model,
-      driver: grid.findIndex(({ team }) => team.model === model),
-    }))
+    const entries = modelEntries(grid)
     const startIdx = Math.max(
       0,
-      modelEntries.findIndex(
+      entries.findIndex(
         ({ model }) => model === grid[config.driver].team.model,
       ),
     )
-    const dots = modelEntries
-      .map(
-        ({ model, driver }, i) =>
-          `<button type="button" class="track-dot${i === startIdx ? ' on' : ''}" data-set="${driver}" aria-label="${model.name}"></button>`,
-      )
-      .join('')
+    const dots = renderDots(
+      entries.map(({ model, driver }) => ({
+        value: driver,
+        label: model.name,
+      })),
+      startIdx,
+    )
     super(
       container,
       `
       <div class="fs-screen fs-car">
-        <header class="fs-head">
-          <div class="fs-title-wrap">
-            <h2>${t('selectCar')}</h2>
-            <span class="fs-rule"></span>
-          </div>
-          <div class="fs-sub">${t(config.sessionType === 'race' ? 'quickRace' : 'timeTrial')}</div>
-        </header>
+        ${renderScreenHead(t('selectCar'), t(config.sessionType === 'race' ? 'quickRace' : 'timeTrial'))}
         <div class="fs-stage track-carousel">
-          <button type="button" class="track-nav track-nav-prev" data-act="prevCar" aria-label="${t('prevCar')}">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-          </button>
+          ${renderNavButton('prevCar', t('prevCar'), 'prev')}
           <div class="track-stage car-preview">
             <canvas></canvas>
             <div class="track-overlay">
-              <div class="track-counter num">${String(startIdx + 1).padStart(2, '0')} / ${String(modelEntries.length).padStart(2, '0')}</div>
-              <div class="track-title">${modelEntries[startIdx].model.name}</div>
+              <div class="track-counter num">${renderCounter(startIdx, entries.length)}</div>
+              <div class="track-title">${entries[startIdx].model.name}</div>
             </div>
           </div>
-          <button type="button" class="track-nav track-nav-next" data-act="nextCar" aria-label="${t('nextCar')}">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-          </button>
+          ${renderNavButton('nextCar', t('nextCar'), 'next')}
         </div>
         <div class="track-dots" data-group="driver">${dots}</div>
         <section class="fs-controls">
@@ -122,6 +118,8 @@ export class CarSelect extends MenuPanel {
       </div>`,
       actions,
     )
+    this.grid = grid
+    this.modelEntries = entries
     this.canvas = container.querySelector('canvas')!
     try {
       this.renderer = new THREE.WebGLRenderer({
@@ -186,7 +184,7 @@ export class CarSelect extends MenuPanel {
     )
     const counter = this.container.querySelector('.track-counter')
     if (counter) {
-      counter.textContent = `${String(idx + 1).padStart(2, '0')} / ${String(this.modelEntries.length).padStart(2, '0')}`
+      counter.textContent = renderCounter(idx, this.modelEntries.length)
     }
     const title = this.container.querySelector('.track-title')
     if (title) title.textContent = this.modelEntries[idx].model.name

@@ -4,7 +4,8 @@ import type { Engine } from './game/game'
 import type { FrontEndConfig } from './game/types'
 import enUS from './i18n/en-US.json'
 import zhCN from './i18n/zh-CN.json'
-import { installAudit } from './lib/debug'
+import { installObcAudit } from 'tinker-share/lib/shaders/obcAudit'
+import getUrlParam from 'licia/getUrlParam'
 import { GameUI } from './ui/gameUI'
 import './ui/style.css'
 
@@ -17,7 +18,7 @@ declare global {
 registerI18n({ 'en-US': enUS, 'zh-CN': zhCN })
 
 async function init() {
-  installAudit()
+  installObcAudit()
   await initLanguage()
   document.documentElement.lang = locale()
 
@@ -93,7 +94,7 @@ async function init() {
   }
 
   try {
-    if (new URLSearchParams(location.search).get('ui') === '0') {
+    if (getUrlParam('ui') === '0') {
       await ui.showLoading('loadingRaceCode')
       await createRace()
       game?.start()

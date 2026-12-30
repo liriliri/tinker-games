@@ -43,8 +43,10 @@ void main() {
   vec3 fall = mat3(viewMatrix) * vec3(uWind.x, -terminal, uWind.z);
   vec3 sweep = mat3(viewMatrix) * uEyeSpeed;
   float farFocus = smoothstep(2.2, 8.8, depth);
-  float exposureTime = mix(0.003, 0.010, mass);
-  float shutter = exposureTime * mix(1.0, 0.75, rush) *
+  float exposureTime = mix(0.003, 0.01, mass);
+  float shutter =
+    exposureTime *
+    mix(1.0, 0.75, rush) *
     (0.83 + 0.34 * fract(aSeed.x * 67.91));
   float sweepLimit = terminal * mix(1.08, 0.5, farFocus);
   float tracking =

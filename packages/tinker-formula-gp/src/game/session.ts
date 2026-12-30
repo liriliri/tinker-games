@@ -1,4 +1,5 @@
 import { t, tf } from 'tinker-share/lib/i18n'
+import random from 'licia/random'
 /** Race control — the authoritative session state for one session. */
 import * as THREE from 'three'
 import type { CarDot } from '../ui/hud/types'
@@ -391,7 +392,7 @@ export class RaceSession {
     const want =
       playerSlot != null
         ? clamp(Math.round(playerSlot), 1, order.length) - 1
-        : Math.floor(Math.random() * order.length)
+        : random(0, order.length - 1)
     order = order.filter((i) => i !== this.playerIndex)
     order.splice(want, 0, this.playerIndex)
     this.gridOrder = order
@@ -1252,12 +1253,12 @@ export class RaceSession {
         ? i === 0
           ? formatRaceTime(r.elapsed)
           : down > 0
-            ? `+${down} LAP${down > 1 ? 'S' : ''}`
+            ? tf(down > 1 ? 'lapsDown' : 'lapDown', { n: down })
             : timed
               ? `+${(r.elapsed - leader.elapsed).toFixed(3)}`
               : '--'
         : formatLapTime(r.best)
-      if (r.out && !isFinite(r.best)) r.timeText = 'NO TIME'
+      if (r.out && !isFinite(r.best)) r.timeText = t('noTime')
       r.points = race && i < POINTS.length ? POINTS[i] : 0
       r.bestText = formatLapTime(r.best)
     })
@@ -1391,7 +1392,9 @@ export class RaceSession {
           st.interval = st.gap - list[i - 1].gap
         }
         if (st.lapped)
-          st.gapText = `+${Math.floor(dd / this.circuit.length)} LAP`
+          st.gapText = tf('lapDown', {
+            n: Math.floor(dd / this.circuit.length),
+          })
         else st.gapText = i === 0 ? 'leader' : formatGap(st.gap)
       } else {
         st.gap =
@@ -1410,7 +1413,7 @@ export class RaceSession {
           i === 0
             ? isFinite(st.bestLap)
               ? formatLapTime(st.bestLap)
-              : 'NO TIME'
+              : t('noTime')
             : isFinite(st.gap)
               ? `+${st.gap.toFixed(3)}`
               : '--'

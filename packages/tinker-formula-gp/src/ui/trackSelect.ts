@@ -6,7 +6,16 @@ import { TRACKS } from 'tinker-share/scenes/track'
 import type { TrackDefinition } from 'tinker-share/scenes/track/circuit/types'
 import { WEATHER_LIST } from '../game/rendering/weather'
 import type { FrontEndConfig } from '../game/types'
-import { MenuPanel, renderOption, type MenuActions } from './menuPanel'
+import { boundsOfXZ } from 'tinker-share/lib/bounds'
+import {
+  MenuPanel,
+  renderCounter,
+  renderDots,
+  renderNavButton,
+  renderOption,
+  renderScreenHead,
+  type MenuActions,
+} from './menuPanel'
 
 const _circuitCache = new Map<string, Circuit>()
 
@@ -17,6 +26,11 @@ function getCachedCircuit(track: TrackDefinition): Circuit {
   c.prepareLayout()
   _circuitCache.set(track.id, c)
   return c
+}
+
+/** Length, corner count and DRS zones, as the overlay prints them. */
+function trackStats(circuit: Circuit): string {
+  return `${(circuit.length / 1000).toFixed(3)} KM · ${circuit.corners.length} ${t('corners')} · ${circuit.drsZones.length} DRS`
 }
 
 function buildTrack3D(circuit: Circuit): THREE.Group {
@@ -30,20 +44,16 @@ function buildTrack3D(circuit: Circuit): THREE.Group {
   const count = indices.length
 
   // Compute horizontal bounds to normalize the model to ~6 units wide
-  let minX = Infinity
-  let maxX = -Infinity
+  const decimated = indices.map((idx) => samples[idx])
+  const { minX, maxX, minZ, maxZ } = boundsOfXZ(
+    decimated,
+    (sample) => sample.position,
+  )
   let minY = Infinity
   let maxY = -Infinity
-  let minZ = Infinity
-  let maxZ = -Infinity
-  for (const idx of indices) {
-    const p = samples[idx].position
-    if (p.x < minX) minX = p.x
-    if (p.x > maxX) maxX = p.x
-    if (p.y < minY) minY = p.y
-    if (p.y > maxY) maxY = p.y
-    if (p.z < minZ) minZ = p.z
-    if (p.z > maxZ) maxZ = p.z
+  for (const sample of decimated) {
+    if (sample.position.y < minY) minY = sample.position.y
+    if (sample.position.y > maxY) maxY = sample.position.y
   }
   const cx = (minX + maxX) / 2
   const cy = (minY + maxY) / 2
@@ -65,15 +75,17 @@ function buildTrack3D(circuit: Circuit): THREE.Group {
   const edgePos: number[] = []
   const edgeIdx: number[] = []
 
-  for (let i = 0; i < count; i++) {
-    const s = samples[indices[i]]
-    const px = (s.position.x - cx) * scale
-    const py = (s.position.y - cy) * yScale
-    const pz = (s.position.z - cz) * scale
-    const rx = s.right.x * ribbonHalfW
-    const rz = s.right.z * ribbonHalfW
+  const points = decimated.map((s) => ({
+    px: (s.position.x - cx) * scale,
+    py: (s.position.y - cy) * yScale,
+    pz: (s.position.z - cz) * scale,
+    rx: s.right.x * ribbonHalfW,
+    rz: s.right.z * ribbonHalfW,
+  }))
 
-    // Left / right road edges
+  for (let i = 0; i < count; i++) {
+    const { px, py, pz, rx, rz } = points[i]
+
     topPos.push(px - rx, py, pz - rz, px + rx, py, pz + rz)
     // Deep vertical skirt walls extending down to the base plane
     edgePos.push(
@@ -148,15 +160,11 @@ function buildTrack3D(circuit: Circuit): THREE.Group {
   const rightPts: THREE.Vector3[] = []
   const linePts: THREE.Vector3[] = []
   for (let i = 0; i < count; i++) {
-    const s = samples[indices[i]]
-    const px = (s.position.x - cx) * scale
-    const py = (s.position.y - cy) * yScale + 0.012
-    const pz = (s.position.z - cz) * scale
-    const rx = s.right.x * ribbonHalfW
-    const rz = s.right.z * ribbonHalfW
-    leftPts.push(new THREE.Vector3(px - rx, py, pz - rz))
-    rightPts.push(new THREE.Vector3(px + rx, py, pz + rz))
-    linePts.push(new THREE.Vector3(px, py + 0.006, pz))
+    const { px, py, pz, rx, rz } = points[i]
+    const y = py + 0.012
+    leftPts.push(new THREE.Vector3(px - rx, y, pz - rz))
+    rightPts.push(new THREE.Vector3(px + rx, y, pz + rz))
+    linePts.push(new THREE.Vector3(px, y + 0.006, pz))
   }
   const edgeLineMat = new THREE.LineBasicMaterial({
     color: 0xdce6f5,
@@ -258,39 +266,29 @@ export class TrackSelect extends MenuPanel {
     )
     const tr = TRACKS[startIdx]
     const c = getCachedCircuit(tr)
-    const dots = TRACKS.map(
-      (item, i) =>
-        `<button type="button" class="track-dot${i === startIdx ? ' on' : ''}" data-set="${item.id}" aria-label="${t(item.nameKey)}"></button>`,
-    ).join('')
+    const dots = renderDots(
+      TRACKS.map((item) => ({ value: item.id, label: t(item.nameKey) })),
+      startIdx,
+    )
 
     super(
       container,
       `
       <div class="fs-screen fs-track">
-        <header class="fs-head">
-          <div class="fs-title-wrap">
-            <h2>${t('selectTrack')}</h2>
-            <span class="fs-rule"></span>
-          </div>
-          <div class="fs-sub">${t(config.sessionType === 'race' ? 'quickRace' : 'timeTrial')}</div>
-        </header>
+        ${renderScreenHead(t('selectTrack'), t(config.sessionType === 'race' ? 'quickRace' : 'timeTrial'))}
         <div class="fs-stage track-carousel">
-          <button type="button" class="track-nav track-nav-prev" data-act="prevTrack" aria-label="${t('prevTrack')}">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-          </button>
+          ${renderNavButton('prevTrack', t('prevTrack'), 'prev')}
           <div class="track-stage">
             <div class="track-canvas-wrap">
               <canvas class="track-3d-canvas"></canvas>
             </div>
             <div class="track-overlay">
-              <div class="track-counter num">${String(startIdx + 1).padStart(2, '0')} / ${String(TRACKS.length).padStart(2, '0')}</div>
+              <div class="track-counter num">${renderCounter(startIdx, TRACKS.length)}</div>
               <div class="track-title">${t(tr.nameKey)}</div>
-              <div class="track-stats">${(c.length / 1000).toFixed(3)} KM · ${c.corners.length} ${t('corners')} · ${c.drsZones.length} DRS</div>
+              <div class="track-stats">${trackStats(c)}</div>
             </div>
           </div>
-          <button type="button" class="track-nav track-nav-next" data-act="nextTrack" aria-label="${t('nextTrack')}">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-          </button>
+          ${renderNavButton('nextTrack', t('nextTrack'), 'next')}
         </div>
         <div class="track-dots" data-group="trackId">${dots}</div>
         <section class="fs-controls">
@@ -399,13 +397,13 @@ export class TrackSelect extends MenuPanel {
 
     const counter = this.container.querySelector('.track-counter')
     if (counter) {
-      counter.textContent = `${String(this.currentIndex + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')}`
+      counter.textContent = renderCounter(this.currentIndex, n)
     }
     const title = this.container.querySelector('.track-title')
     if (title) title.textContent = t(tr.nameKey)
     const stats = this.container.querySelector('.track-stats')
     if (stats) {
-      stats.textContent = `${(circuit.length / 1000).toFixed(3)} KM · ${circuit.corners.length} ${t('corners')} · ${circuit.drsZones.length} DRS`
+      stats.textContent = trackStats(circuit)
     }
     this.container.querySelectorAll('.track-dot').forEach((el, i) => {
       el.classList.toggle('on', i === this.currentIndex)

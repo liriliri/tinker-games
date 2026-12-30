@@ -8,7 +8,11 @@ void main() {
   float len2 = dot(travel, travel);
   float t = clamp(dot(offset, travel) / max(len2, 0.0001), 0.0, 1.0);
   vec2 delta = offset - t * travel;
-  float along = clamp(dot(offset, lampAxis) / max(dot(lampAxis, lampAxis), 0.0001), -1.0, 1.0);
+  float along = clamp(
+    dot(offset, lampAxis) / max(dot(lampAxis, lampAxis), 0.0001),
+    -1.0,
+    1.0
+  );
   vec2 radial = offset - along * lampAxis;
   float r2 = dot(radial, radial);
   // A tight bloom follows the LED strip. A weaker skirt spreads into mist.

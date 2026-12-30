@@ -1,6 +1,8 @@
 /** Vehicle dynamics: planar surge/sway/yaw body over a heave/pitch/roll sprung mass, with Pacejka combined-slip tyres, ground-effect aero, a fuel-limited V6 hybrid, LSD and brakes. Frame: F = (-sin psi, 0, -cos psi), R = (cos psi, 0, -sin psi); u runs along F, v along R, yaw rate r > 0 turns LEFT, steer delta > 0 turns RIGHT, wheels are always [FL, FR, RL, RR], and `position` is the model origin while dynamics run at the real CG `cgBehind` metres behind it (45/55 split). */
 
 import * as THREE from 'three'
+import type { VehicleGroundSample } from 'tinker-share/scenes/track/world/ground'
+import { wrapAngle } from '../../../lib/util'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import {
   type TrackSample,
@@ -9,7 +11,6 @@ import {
   type VehicleConfig,
   type VehicleControls,
   type VehicleGroundProbe,
-  type VehicleGroundSample,
   type VehicleOptions,
   type VehicleResetOptions,
   type VehicleSurface,
@@ -29,16 +30,7 @@ import {
   mf,
   type MfCalibration,
 } from './model'
-
-export type {
-  TrackOffset,
-  VehicleCircuit,
-  VehicleCircuitSample,
-  VehicleGroundProbe,
-  VehicleGroundSample,
-  VehicleResetOptions,
-  VehicleSurface,
-} from './types'
+import { DEFAULT_CONFIG } from './defaults'
 
 const NEUTRAL_CONTROLS: VehicleControls = {
   steer: 0,
@@ -58,149 +50,6 @@ function perWheel(front: number, rear: number): number[] {
 }
 const PLAYER_STEER_LATERAL_ACCEL = 27 // m/s², reference for the steering envelope
 const PLAYER_STEER_UNDERSTEER = 0.001 // s²/m, allowance for tyre slip
-
-const DEFAULT_CONFIG: VehicleConfig = {
-  // ---- mass and geometry ----
-  mass: 852, // kg, car + driver + mid-stint fuel
-  unsprungPerCorner: 20, // kg — wheel, tyre, upright, brake, half the links
-  inertiaYaw: 1150, // kg m^2
-  inertiaPitch: 900,
-  inertiaRoll: 112,
-  wheelbase: 3.6,
-  frontAxle: 1.62, // model origin -> front axle (chassis.js geometry)
-  rearAxle: 1.98, // model origin -> rear axle
-  cgBehind: 0.36, // CG sits this far behind the model origin -> 45/55
-  trackFront: 1.62,
-  trackRear: 1.56,
-  cgHeight: 0.285,
-  rollCentreFront: 0.03,
-  rollCentreRear: 0.065,
-  antiDive: 0.22, // fraction of front load transfer taken by the links
-  antiSquat: 0.32,
-  wheelRadius: 0.36, // unloaded
-  wheelInertia: 1.45, // kg m^2 incl. disc, upright and driveshaft share
-
-  // ---- aerodynamics ----
-  // F = 0.5 rho C v^2; clA ~ 4.9 and cdA ~ 1.28 give ~5 g at 300 km/h and ~335 km/h terminal speed on the available power.
-  rho: 1.225,
-  clA: 4.9,
-  cdA: 1.28,
-  aeroBalance: 0.445, // fraction of downforce carried by the front axle
-  rideHeightFront: 0.028, // static, metres (plank to road)
-  rideHeightRear: 0.078,
-  groundEffectGain: 0.42, // extra clA as the floor is sealed to the road
-  groundEffectScale: 0.055,
-  floorStallHeight: 0.01, // below this the floor stalls and downforce collapses
-  rakeBalanceGain: 1.3, // aero balance shift per metre of rake change
-  drsDragDrop: 0.235,
-  drsDownforceDrop: 0.205,
-  drsBalanceShift: 0.045, // DRS unloads the rear wing -> balance moves forward
-  yawDamping: 260, // Nm per (rad/s) per (m/s) — aero weathervaning
-  dirtyAirDownforce: 0.42, // downforce lost directly behind another car
-  dirtyAirBalance: 0.055, // front wing suffers most -> understeer
-  slipstreamDrag: 0.3,
-
-  // ---- suspension ----
-  springFront: 260000, // N/m at the wheel
-  springRear: 190000,
-  bumpFront: 7000, // Ns/m at the wheel
-  reboundFront: 12000,
-  bumpRear: 6000,
-  reboundRear: 10000,
-  arbFront: 40000, // N/m of roll-only wheel rate
-  arbRear: 24000,
-  bumpStopGap: 0.022, // travel before the packer takes over
-  bumpStopRate: 1.2e6,
-  droopLimit: 0.045,
-  tyreRateFront: 260000, // carcass vertical rate
-  tyreRateRear: 240000,
-  tyreDamping: 2200,
-
-  // ---- tyres ----
-  muFront: 1.64,
-  muRear: 1.7, // wider rear slick
-  muLongBonus: 1.06, // longitudinal grip exceeds lateral slightly
-  loadRefFront: 3100, // N at which mu = muFront
-  loadRefRear: 3600,
-  loadExponent: 0.135, // mu ~ (Fz/Fzref)^-loadExponent
-  peakSlipRatio: 0.105,
-  peakSlipAngle: 0.108, // tan(alpha) at peak — about 6.2 deg
-  pacejka: { B: 7.4, C: 1.58, E: 0.94 },
-  relaxLong: 0.28, // relaxation lengths, metres
-  relaxLat: 0.45,
-  toeFront: -0.0016, // radians, negative = toe-out
-  toeRear: 0.0022,
-  ackermann: 0.16,
-  camberGain: 0.55, // grip lost per radian of body roll on the outside
-  tyreOptTemp: 100, // deg C, surface
-  tyreTempWindow: 30,
-  tyreColdGrip: 0.8,
-  tyrePressureCold: 1.55, // bar
-  tyrePressureOpt: 1.85,
-  muBase: 1.0, // global grip scale
-
-  // ---- powertrain ceiling ----
-  maxTorque: 605,
-
-  // ---- powertrain ----
-  redline: 15000,
-  idleRpm: 4200,
-  shiftRpm: 14600,
-  fuelLhv: 43.0e6, // J/kg
-  thermalEfficiency: 0.47,
-  engineFrictionBase: 14, // Nm
-  engineFrictionRpm: 0.0021,
-  engineBrake: 58, // Nm of overrun braking at redline
-  gearRatios: [5.06, 4.34, 3.73, 3.21, 2.76, 2.38, 2.06, 1.8],
-  finalDrive: 3.3,
-  driveEfficiency: 0.955,
-  shiftTime: 0.042, // seconds of torque cut
-  turboLag: 0.34, // spool time constant, seconds
-  turboAntiLag: 0.09, // with the MGU-H spinning the compressor
-
-  // ---- ERS ----
-  ersPowerW: 120000, // MGU-K, regulation limit
-  ersCapacityJ: 4.0e6,
-  ersDeployPerLapJ: 4.0e6,
-  ersHarvestKPerLapJ: 2.0e6,
-  ersHarvestPowerW: 120000,
-  mguHHarvestW: 45000, // from exhaust energy, straight to the battery
-
-  // ---- differential ----
-  diffPreload: 90, // Nm
-  diffPowerRamp: 0.52, // fraction of drive torque available as lock
-  diffCoastRamp: 0.24,
-  diffViscous: 22, // Nm per rad/s of cross-axle speed difference
-
-  // ---- brakes ----
-  brakeTorqueFront: 11000, // Nm across the axle at full pedal, hot
-  brakeTorqueRear: 7000,
-  brakeBias: 0.585,
-  brakeOptTemp: 620, // carbon: cold below ~350, fade above ~1000
-  brakeColdTemp: 340,
-  brakeFadeTemp: 1020,
-  brakeColdFactor: 0.55,
-
-  // ---- steering ----
-  maxSteerAngle: 0.32, // radians at the road wheel
-  steerSpeedFalloff: 0.55,
-
-  // ---- surfaces ----
-  kerbWidth: 1.15,
-  kerbGrip: 0.86,
-  runoffGrip: 0.88,
-  gravelGrip: 0.59,
-  grassGrip: 0.62,
-  roadRoughness: 1.0, // scales the baked bump profile
-
-  // ---- what the AI is allowed to BELIEVE about this car ----
-  // Calibration for `corneringLimit()` only, fitted to sustained cornering rather than peak aero and grip.
-  aeroEffectiveProfile: 0.24, // fraction of `clA` the car really makes in a corner
-  gripEffectiveProfile: 0.8, // fraction of the closed-form axle-average mu
-
-  // ---- assists (default: medium) ----
-  assists: { traction: 0.5, abs: 0.5, stability: 0.35 },
-}
 
 const _F = new THREE.Vector3()
 const _R = new THREE.Vector3()
@@ -483,7 +332,7 @@ export class Vehicle {
   _settleSuspension(): void {
     const cfg = this.cfg
     const h = 1 / 240
-    const dyaw = this._wrapAngle(this.yaw - (this._trackHeading ?? this.yaw))
+    const dyaw = wrapAngle(this.yaw - (this._trackHeading ?? this.yaw))
     const cy = Math.cos(dyaw),
       sy = Math.sin(dyaw)
     for (let k = 0; k < 480; k++) {
@@ -652,12 +501,6 @@ export class Vehicle {
     this._kerbFade = clamp((Math.abs(sm.curvature) - 0.0038) / 0.004, 0, 1)
   }
 
-  _wrapAngle(a: number): number {
-    while (a > Math.PI) a -= Math.PI * 2
-    while (a < -Math.PI) a += Math.PI * 2
-    return a
-  }
-
   private sampleGround(): void {
     this.groundHeight = undefined
     const probe = this.groundProbe
@@ -799,7 +642,7 @@ export class Vehicle {
     const m = cfg.mass
 
     // ---- where each wheel sits on the road ----
-    const dyaw = this._wrapAngle(this.yaw - (this._trackHeading ?? this.yaw))
+    const dyaw = wrapAngle(this.yaw - (this._trackHeading ?? this.yaw))
     const cy = Math.cos(dyaw),
       sy = Math.sin(dyaw)
     let kerbTouch = 0
@@ -1018,7 +861,7 @@ export class Vehicle {
     this.position.copy(this._cg).addScaledVector(_F, cfg.cgBehind)
 
     if (this.circuit) {
-      const dyaw2 = this._wrapAngle(this.yaw - (this._trackHeading ?? this.yaw))
+      const dyaw2 = wrapAngle(this.yaw - (this._trackHeading ?? this.yaw))
       this.trackS += (this.u * Math.cos(dyaw2) + this.v * Math.sin(dyaw2)) * h
       this.trackLateral +=
         (-this.u * Math.sin(dyaw2) + this.v * Math.cos(dyaw2)) * h
@@ -1382,9 +1225,7 @@ export class Vehicle {
       this._looseSurface(3),
     )
     const torqueLimit =
-      lerp(1300, 4000, speedFactor) *
-      throttle *
-      lerp(1, 0.65, rearLooseSurface)
+      lerp(1300, 4000, speedFactor) * throttle * lerp(1, 0.65, rearLooseSurface)
     return clamp(wheelTorque, -torqueLimit, torqueLimit)
   }
 
@@ -1730,34 +1571,5 @@ export class Vehicle {
       (muF * this.frontMassFraction + muR * (1 - this.frontMassFraction)) *
       cfg.muBase
     return (mu * total * 0.97 * cfg.gripEffectiveProfile) / cfg.mass
-  }
-}
-
-export function applyWakes(
-  cars: ReadonlyArray<{ vehicle: Vehicle }>,
-  circuit: Pick<VehicleCircuit, 'wrapS'>,
-): void {
-  for (const { vehicle: v } of cars) {
-    let gap = Infinity
-    let align = 0
-    for (const { vehicle: o } of cars) {
-      if (o === v) continue
-      const ds = circuit.wrapS(o.trackS - v.trackS)
-      if (ds <= 0.5 || ds > 70) continue
-      const dLat = Math.abs(o.trackLateral - v.trackLateral)
-      if (dLat > 5.5) continue
-      if (ds < gap) {
-        gap = ds
-        align = clamp(1 - dLat / 5.5, 0, 1)
-      }
-    }
-    if (gap === Infinity) {
-      v.wake.dirty = 0
-      v.wake.tow = 0
-      continue
-    }
-    const near = clamp(1 - (gap - 3) / 55, 0, 1)
-    v.wake.dirty = Math.pow(near, 1.35) * align
-    v.wake.tow = clamp(1 - (gap - 3) / 30, 0, 1) * align
   }
 }

@@ -44,10 +44,13 @@ export class RoadMirror {
     // does not move the mirror to a different road strip.
     for (let i = 0; i < 2; i++) {
       circuit.sampleAt(s, sample)
-      s += this.eyeOffset.subVectors(eye.position, sample.position).dot(sample.tangent)
+      s += this.eyeOffset
+        .subVectors(eye.position, sample.position)
+        .dot(sample.tangent)
     }
     circuit.sampleAt(s, sample)
-    const lateral = this.eyeOffset.subVectors(eye.position, sample.position)
+    const lateral = this.eyeOffset
+      .subVectors(eye.position, sample.position)
       .dot(sample.right)
     const ahead = eye.getWorldDirection(along).dot(sample.tangent)
     const center = s + 5 * ahead

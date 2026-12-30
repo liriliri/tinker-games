@@ -66,8 +66,14 @@ void main() {
   float footprint = max(length(dFdx(vRoadWorld)), length(dFdy(vRoadWorld)));
   float detail = 1.0 - smoothstep(0.014, 0.068, footprint);
   if (puddle > 0.035 && detail > 0.0) {
-    vec2 slope = roadRain(vRoadWorld.xz, uRainTime, distance(cameraPosition, vRoadWorld)).xy;
-    n = normalize(n + mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y) * puddle * detail);
+    vec2 slope = roadRain(
+      vRoadWorld.xz,
+      uRainTime,
+      distance(cameraPosition, vRoadWorld)
+    ).xy;
+    n = normalize(
+      n + mat3(viewMatrix) * vec3(slope.x, 0.0, slope.y) * puddle * detail
+    );
   }
   // Alpha bands: ordinary geometry 0.5, porous ground up to 0.71,
   // asphalt 0.75–1.0 (including the continuous wet film).

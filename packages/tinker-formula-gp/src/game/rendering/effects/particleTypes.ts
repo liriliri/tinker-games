@@ -1,6 +1,6 @@
 /** Particle contracts: spawn options and the car view they read. */
 import * as THREE from 'three'
-import type { VehicleSurface } from '../../car/vehicle'
+import type { VehicleSurface } from '../../car/vehicle/types'
 
 export interface ParticlesOptions {
   playerIndex?: number

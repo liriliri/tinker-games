@@ -4,18 +4,17 @@
  * `resume()` runs and every method is safe to call earlier.
  */
 
+import isFn from 'licia/isFn'
 import { clamp } from 'tinker-share/lib/math'
 import { rngFor, type Rng } from 'tinker-share/lib/textures/noise'
 import {
   MIX_MODES,
   MODE_TO_MIX,
   SPACES,
-  type Aabb,
   type AudioContextCtor,
   type EngineAudioContext,
   type EngineAudioOptions,
   type OpponentSlot,
-  type OscillatorPair,
   type VehicleLike,
   type WaveSet,
   type WindowWithWebkitAudio,
@@ -23,6 +22,8 @@ import {
 } from './types'
 import { makeImpulseResponse } from './dsp'
 import { worldBox } from 'tinker-share/lib/audio/occlusion'
+import type { Aabb } from 'tinker-share/lib/audio/occlusion'
+import type { OscillatorPair } from 'tinker-share/lib/audio/dsp'
 import { CarVoice } from './carVoice'
 import { build, noiseBand } from './graph'
 import { burst, playContact, playStartSignal, thump } from './effects'
@@ -187,8 +188,7 @@ export class EngineAudio {
     this.ctx = o.context ?? null
     this._externalCtx = !!o.context
     this._offline = !!(
-      o.context &&
-      typeof (o.context as OfflineAudioContext).startRendering === 'function'
+      o.context && isFn((o.context as OfflineAudioContext).startRendering)
     )
     this.ready = false
     this.enabled = o.enabled ?? true

@@ -2,8 +2,10 @@ import { CAR_PALETTES, LIVERY_LABELS } from '../rules'
 import { TEAMS } from 'tinker-share/scenes/track/teams'
 import type { GridEntry as BaseGridEntry } from 'tinker-share/models/vehicles/formula1'
 
-export { TEAMS }
 export type GridEntry = BaseGridEntry & { team: (typeof TEAMS)[number] }
+
+/** One chassis of the grid and the first grid index that drives it. */
+export type ModelEntry = { model: GridEntry['team']['model']; driver: number }
 
 const gridIndex = (teamIndex: number, driverIndex: number): number =>
   teamIndex * 2 + driverIndex
@@ -22,6 +24,15 @@ export function fullGrid(): GridEntry[] {
     })
   })
   return out
+}
+
+/** The distinct chassis on the grid, in first-appearance order. */
+export function modelEntries(grid: GridEntry[]): ModelEntry[] {
+  const models = [...new Set(grid.map(({ team }) => team.model))]
+  return models.map((model) => ({
+    model,
+    driver: grid.findIndex(({ team }) => team.model === model),
+  }))
 }
 
 /** Draw the CHASSIS first so all four models come up equally often (25% each); drawing uniformly over the twenty entries would give the two three-team chassis a 30% share. */

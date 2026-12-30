@@ -4,7 +4,7 @@ import rainLightsVert from '../shaders/rain/rainLights.vert?raw'
 import rainLightsFrag from '../shaders/rain/rainLights.frag?raw'
 
 // The lamp centres follow the three LED arrays on the rear crash structure and wing.
-const lamps = [
+const LAMPS = [
   new THREE.Vector3(0, 0.306, 2.509),
   new THREE.Vector3(-0.52, 0.72, 2.579),
   new THREE.Vector3(0.52, 0.72, 2.579),
@@ -26,7 +26,7 @@ export class RainLights {
     this.mesh = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(),
       this.material,
-      capacity * lamps.length,
+      capacity * LAMPS.length,
     )
     this.mesh.setColorAt(0, this.params)
     this.mesh.frustumCulled = false
@@ -39,7 +39,7 @@ export class RainLights {
     for (const { model, vehicle } of cars) {
       if (!model.group.visible || !model.materials.rainLight.visible) continue
       model.group.updateWorldMatrix(true, false)
-      for (const lamp of lamps) {
+      for (const lamp of LAMPS) {
         this.transform
           .makeTranslation(lamp)
           .premultiply(model.group.matrixWorld)

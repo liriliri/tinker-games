@@ -1,6 +1,6 @@
 import { assets } from 'tinker-share/lib/models/assets'
 import {
-  fixedTextureJobs,
+  FIXED_TEXTURE_JOBS,
   getTextureJob,
   releaseBakedTexture,
   type BakedTexture,
@@ -160,7 +160,7 @@ function textureBaker(): TextureBaker {
   )
 }
 
-const titleKeys = new Set([
+const TITLE_KEYS = new Set([
   'livery/bodySurface',
   'mat:flakeNormal',
   'wheels/tyremaps/soft',
@@ -175,8 +175,8 @@ export function prewarmTitleTextures(
   driver: number,
   livery: number,
 ): Promise<void> {
-  const requests: TextureRequest[] = fixedTextureJobs.flatMap(
-    ({ key }, index) => (titleKeys.has(key) ? [index] : []),
+  const requests: TextureRequest[] = FIXED_TEXTURE_JOBS.flatMap(
+    ({ key }, index) => (TITLE_KEYS.has(key) ? [index] : []),
   )
   requests.unshift({ driver, livery })
   return textureBaker().enqueue(requests, true)
@@ -187,7 +187,7 @@ export function prewarmTextures(
   progress?: (completed: number, total: number) => void,
 ): Promise<void> {
   const baker = textureBaker()
-  const requests: TextureRequest[] = fixedTextureJobs.map((_, index) => index)
+  const requests: TextureRequest[] = FIXED_TEXTURE_JOBS.map((_, index) => index)
   if (player) {
     void baker.enqueue([player], true)
     if (player.livery) requests.push(player)

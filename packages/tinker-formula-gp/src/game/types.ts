@@ -2,7 +2,7 @@ import type { AntiAliasing, QualityTier } from './rendering/quality'
 import type { WeatherId } from './rendering/weather'
 /** Race session data types: cars, timing and control state. */
 import * as THREE from 'three'
-import type { TrackOffset, VehicleResetOptions } from './car/vehicle'
+import type { TrackOffset, VehicleResetOptions } from './car/vehicle/types'
 
 export interface DifficultyDef {
   labelKey: string
@@ -200,6 +200,7 @@ export interface InstancedMarshalMesh extends THREE.Object3D {
 
 export interface RaceEngine {
   configureGrid(driver: number, livery: number): Promise<void>
+  prepareSessionFrame(): void
   setAntiAliasing(mode: AntiAliasing): void
   setQuality(name: QualityTier): void
   setWeather(weather: WeatherId): void

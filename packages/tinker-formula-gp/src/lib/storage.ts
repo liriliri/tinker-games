@@ -1,12 +1,13 @@
 import { fullGrid } from '../game/car/teams'
 import LocalStore from 'licia/LocalStore'
 import clamp from 'licia/clamp'
+import isBool from 'licia/isBool'
+import isFinite from 'licia/isFinite'
+import isNum from 'licia/isNum'
+import isStr from 'licia/isStr'
 import { AA_MODES, DEFAULT_QUALITY, QUALITY } from '../game/rendering/quality'
 import { DEFAULT_WEATHER_ID, isWeatherId } from '../game/rendering/weather'
-import {
-  DEFAULT_TRACK_ID,
-  TRACKS,
-} from 'tinker-share/scenes/track'
+import { DEFAULT_TRACK_ID, TRACKS } from 'tinker-share/scenes/track'
 import {
   CAR_PALETTES,
   DIFFICULTIES,
@@ -38,39 +39,27 @@ export function loadPrefs(defaultLaps: number): Prefs {
     antiAliasing,
   } = saved
   return {
-    driver:
-      typeof driver === 'number' && Object.hasOwn(fullGrid(), driver)
-        ? driver
-        : 0,
+    driver: isNum(driver) && Object.hasOwn(fullGrid(), driver) ? driver : 0,
     palette:
-      typeof palette === 'number' && Object.hasOwn(CAR_PALETTES, palette)
-        ? palette
-        : 0,
+      isNum(palette) && Object.hasOwn(CAR_PALETTES, palette) ? palette : 0,
     trackId:
-      typeof trackId === 'string' && TRACKS.some((tr) => tr.id === trackId)
+      isStr(trackId) && TRACKS.some((tr) => tr.id === trackId)
         ? trackId
         : DEFAULT_TRACK_ID,
     weather: isWeatherId(weather) ? weather : DEFAULT_WEATHER_ID,
-    livery:
-      typeof livery === 'number' && Object.hasOwn(LIVERY_LABELS, livery)
-        ? livery
-        : 0,
+    livery: isNum(livery) && Object.hasOwn(LIVERY_LABELS, livery) ? livery : 0,
     difficulty:
-      typeof difficulty === 'string' && Object.hasOwn(DIFFICULTIES, difficulty)
+      isStr(difficulty) && Object.hasOwn(DIFFICULTIES, difficulty)
         ? difficulty
         : 'pro',
-    laps:
-      typeof laps === 'number' && RACE_LAPS.includes(laps) ? laps : defaultLaps,
+    laps: isNum(laps) && RACE_LAPS.includes(laps) ? laps : defaultLaps,
     gridSlot:
       STARTING_GRID_OPTIONS.find(([slot]) => slot === gridSlot)?.[0] ?? 0,
-    hud: typeof hud === 'boolean' ? hud : true,
-    volume:
-      typeof volume === 'number' && Number.isFinite(volume)
-        ? clamp(volume, 0, 1)
-        : 0.7,
+    hud: isBool(hud) ? hud : true,
+    volume: isNum(volume) && isFinite(volume) ? clamp(volume, 0, 1) : 0.7,
     antiAliasing: AA_MODES.find((mode) => mode === antiAliasing) ?? 'auto',
     quality:
-      typeof quality === 'string' && Object.hasOwn(QUALITY, quality)
+      isStr(quality) && Object.hasOwn(QUALITY, quality)
         ? quality
         : DEFAULT_QUALITY,
   }

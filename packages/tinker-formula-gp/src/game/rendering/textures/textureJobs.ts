@@ -65,6 +65,7 @@ import {
   distanceSign,
 } from 'tinker-share/scenes/track/world/environment/signTextures'
 import { boardOptions } from 'tinker-share/scenes/track/textures/boardOptions'
+import isNum from 'licia/isNum'
 import { createGradeLut } from './lookOptions'
 import {
   serviceRoadConcrete,
@@ -193,7 +194,7 @@ function board(key: string, options: BoardTexturesOptions): TextureJob {
   }
 }
 
-const carbonWeave: TextureJob = {
+const CARBON_WEAVE: TextureJob = {
   key: 'mat:carbonWeave',
   bake() {
     const result = createCarbonTwill()
@@ -313,7 +314,7 @@ function liveryJob(entry: GridEntry): TextureJob {
   }
 }
 
-export const fixedTextureJobs: TextureJob[] = [
+export const FIXED_TEXTURE_JOBS: TextureJob[] = [
   ...Object.entries(trackAsphalt).map(([name, options]) =>
     surface(asphalt, options, `asphalt/${name}`),
   ),
@@ -370,7 +371,7 @@ export const fixedTextureJobs: TextureJob[] = [
     const key = `env/paint-${sponsor.n}`
     return texture(key, () => trackPaintTexture(key, sponsor))
   }),
-  carbonWeave,
+  CARBON_WEAVE,
   texture('effects/grade', createGradeLut),
   texture('effects/smoke', smokePuff.create),
   texture('effects/debris', debris.create),
@@ -382,6 +383,6 @@ export const fixedTextureJobs: TextureJob[] = [
 export type TextureRequest = number | { driver: number; livery: number }
 
 export function getTextureJob(request: TextureRequest): TextureJob {
-  if (typeof request === 'number') return fixedTextureJobs[request]
+  if (isNum(request)) return FIXED_TEXTURE_JOBS[request]
   return liveryJob(withLivery(fullGrid()[request.driver], request.livery))
 }

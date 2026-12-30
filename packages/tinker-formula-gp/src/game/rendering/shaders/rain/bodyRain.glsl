@@ -80,14 +80,24 @@ vec2 shellWater(vec2 panel, vec2 force, float pixel) {
   float radius = mix(0.016, 0.044, drop.z) * (0.55 + 0.45 * load);
   float width = max(radius, pixel * 5.5);
   float taper = smoothstep(0.0, 0.33, head - along);
-  float neck = width * mix(0.63, 0.21, taper) * (0.9 + 0.1 * sin(along * 69.0 + drop.x * 8.0));
-  float trail = (1.0 - smoothstep(0.0, neck, abs(across)))
-    * smoothstep(-0.5 * reach, 0.035 - 0.5 * reach, along)
-    * (1.0 - smoothstep(-0.01, 0.0, along - head)) * (1.0 - taper);
+  float neck =
+    width *
+    mix(0.63, 0.21, taper) *
+    (0.9 + 0.1 * sin(along * 69.0 + drop.x * 8.0));
+  float trail =
+    (1.0 - smoothstep(0.0, neck, abs(across))) *
+    smoothstep(-0.5 * reach, 0.035 - 0.5 * reach, along) *
+    (1.0 - smoothstep(-0.01, 0.0, along - head)) *
+    (1.0 - taper);
   vec2 q = vec2(across, (along - head) / (1.0 + reach)) / width;
-  float bead = 1.0 - smoothstep(0.0, 1.0, dot(q,q));
-  float wet = max(bead, trail * 0.76) * load * smoothstep(0.02, 0.18, drive)
-    * smoothstep(0.04, 0.46, drop.z) * radius / width;
+  float bead = 1.0 - smoothstep(0.0, 1.0, dot(q, q));
+  float wet =
+    max(bead, trail * 0.76) *
+    load *
+    smoothstep(0.02, 0.18, drive) *
+    smoothstep(0.04, 0.46, drop.z) *
+    radius /
+    width;
 
   // Small pinned beads have a separate clock and stay in place under airflow.
   vec2 fine = panel * 47.0;
@@ -96,8 +106,12 @@ vec2 shellWater(vec2 panel, vec2 force, float pixel) {
   float r = mix(0.034, 0.124, spot.z * spot.z);
   float aa = max(r, pixel * 29.0);
   vec2 d = (fract(fine) - 0.18 - 0.64 * spot.xy) / aa;
-  float pin = (1.0 - smoothstep(0.0, 1.0, dot(d,d))) * r / aa
-    * smoothstep(0.0, 0.2, t) * (1.0 - smoothstep(0.69, 1.0, t));
+  float pin =
+    (1.0 - smoothstep(0.0, 1.0, dot(d, d))) *
+    r /
+    aa *
+    smoothstep(0.0, 0.2, t) *
+    (1.0 - smoothstep(0.69, 1.0, t));
   return max(vec2(wet, wet * radius * 0.043), vec2(pin, pin * r * 0.01));
 }
 
@@ -119,8 +133,10 @@ vec2 bodyWater() {
 
 // Recover the surface gradient from the same water height on each material.
 vec3 waterGradient(vec3 p, vec3 n, float height) {
-  vec3 dx = dFdx(p), dy = dFdy(p);
-  vec3 a = cross(dy, n), b = cross(n, dx);
+  vec3 dx = dFdx(p),
+    dy = dFdy(p);
+  vec3 a = cross(dy, n),
+    b = cross(n, dx);
   float det = dot(dx, a);
   vec3 grad = (dFdx(height) * a + dFdy(height) * b) * sign(det);
   return grad / max(max(abs(det), 1e-10), length(grad) * 1.8);

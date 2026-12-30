@@ -1,6 +1,7 @@
 /** Cockpit instruments and helmet visor. */
 import * as THREE from 'three'
 import { clamp } from 'tinker-share/lib/math'
+import { t } from 'tinker-share/lib/i18n'
 import type { CameraTelemetry, FollowTarget } from './types'
 
 const LED_COUNT = 15
@@ -193,7 +194,7 @@ function _paintDash(
   g.textAlign = 'left'
   g.font = `700 14px ${font}`
   g.fillStyle = '#a7b8cb'
-  g.fillText('RPM', 12, 20)
+  g.fillText(t('rpm'), 12, 20)
   const segmentWidth = 11
   for (let i = 0; i < DASH_RPM_SEGMENTS; i++) {
     const fraction = (i + 1) / DASH_RPM_SEGMENTS
@@ -216,7 +217,7 @@ function _paintDash(
   g.textAlign = 'center'
   g.font = `700 14px ${font}`
   g.fillStyle = '#a7b8cb'
-  g.fillText('GEAR', 62, 53)
+  g.fillText(t('gear'), 62, 53)
   const gear = tm?.gear ?? 0
   g.font = `800 82px ${font}`
   g.fillStyle = '#f4f8ff'
@@ -225,7 +226,7 @@ function _paintDash(
   g.textAlign = 'right'
   g.font = `700 14px ${font}`
   g.fillStyle = '#a7b8cb'
-  g.fillText('KM/H', 320, 53)
+  g.fillText(t('kmh'), 320, 53)
   g.font = `700 68px ${font}`
   g.fillStyle = '#e4f0ff'
   g.fillText(String(Math.round(tm?.speedKph ?? 0)), 320, 103)
@@ -234,7 +235,7 @@ function _paintDash(
   g.font = `700 15px ${font}`
   g.textAlign = 'left'
   g.fillStyle = '#a7b8cb'
-  g.fillText('ERS', 12, 157)
+  g.fillText(t('ers'), 12, 157)
   g.textAlign = 'right'
   g.fillStyle = '#6fddff'
   g.fillText(`${Math.round(ers * 100)}%`, 120, 157)
@@ -253,7 +254,7 @@ function _paintDash(
   g.textAlign = 'center'
   g.font = `800 17px ${font}`
   g.fillStyle = tm?.drs ? '#061710' : '#a7b8cb'
-  g.fillText('DRS', 168, 170)
+  g.fillText(t('drs'), 168, 170)
 
   const temps = tm?.tyreTemp
   if (temps?.length) {
@@ -261,7 +262,7 @@ function _paintDash(
     g.textAlign = 'right'
     g.font = `700 14px ${font}`
     g.fillStyle = '#a7b8cb'
-    g.fillText('TYRE', 320, 155)
+    g.fillText(t('tyre'), 320, 155)
     g.font = `700 24px ${font}`
     g.fillStyle =
       temperature < 88 ? '#79bcff' : temperature > 112 ? '#ffb35c' : '#edf5ff'

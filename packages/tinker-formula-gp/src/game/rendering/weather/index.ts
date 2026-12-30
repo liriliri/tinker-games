@@ -2,7 +2,9 @@ import * as THREE from 'three'
 import type { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
 import type { OpponentCar } from '../../car/opponents'
 import type { Circuit } from 'tinker-share/scenes/track/circuit'
+import isStr from 'licia/isStr'
 import type { Lighting } from '../lighting'
+import { luma } from '../../../lib/util'
 import { RainEffect } from './rainEffect'
 
 export type WeatherId = 'clear' | 'overcast' | 'rain'
@@ -147,7 +149,7 @@ export const WEATHER_DEFS: Record<WeatherId, WeatherDef> = {
       cloudScale: 0.92,
       cloudAbsorption: 0.0046,
       cloudGain: 0.36,
-      cloudAmbient: 0.90,
+      cloudAmbient: 0.9,
       cloudContrast: 2.1,
       cloudErosion: 0.85,
       cirrusAmount: 0.28,
@@ -232,7 +234,7 @@ export const WEATHER_LIST: readonly WeatherDef[] = [
 ]
 
 export function isWeatherId(value: unknown): value is WeatherId {
-  return typeof value === 'string' && Object.hasOwn(WEATHER_DEFS, value)
+  return isStr(value) && Object.hasOwn(WEATHER_DEFS, value)
 }
 
 export function getWeatherDef(id?: string): WeatherDef {
@@ -285,7 +287,7 @@ export class WeatherController {
     return this.current.lighting.sunGlareScale
   }
 
-  apply(id: WeatherId, refreshEnv = true): WeatherDef {
+  apply(id: WeatherId): WeatherDef {
     const def = getWeatherDef(id)
     this.current = def
 
@@ -331,7 +333,7 @@ export class WeatherController {
     this.lighting.floodlightLevel = l.floodlight ?? 0
     this.lighting.syncToSky()
     this.lighting.invalidateShadows()
-    if (refreshEnv) this.lighting.refreshEnvironment()
+    this.lighting.refreshEnvironment()
 
     this.mountEffects(def)
     return def
@@ -349,10 +351,10 @@ export class WeatherController {
     const f = this.current.fog
     target.copy(skyColor)
     if (f.desaturate > 0) {
-      const luma = 0.2126 * target.r + 0.7152 * target.g + 0.0722 * target.b
-      target.r += (luma - target.r) * f.desaturate
-      target.g += (luma - target.g) * f.desaturate
-      target.b += (luma - target.b) * f.desaturate
+      const y = luma(target.r, target.g, target.b)
+      target.r += (y - target.r) * f.desaturate
+      target.g += (y - target.g) * f.desaturate
+      target.b += (y - target.b) * f.desaturate
     }
     return target.multiplyScalar(f.brightness)
   }

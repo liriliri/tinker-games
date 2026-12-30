@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { clamp, smoothLoop } from 'tinker-share/lib/math'
-import { sampleProfile } from '../car/opponents'
+import { sampleProfile } from '../car/racingLine'
 import type { Circuit } from 'tinker-share/scenes/track/circuit'
 
 const PREVIEW_MAX = 104

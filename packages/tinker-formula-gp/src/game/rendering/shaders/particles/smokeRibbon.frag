@@ -28,7 +28,8 @@ void main() {
     smoothstep(late * 0.62, late * 0.62 + 0.36, noise + edge * 0.38),
     late
   );
-  float endFade = smoothstep(0.0, 0.08, vUv.x) * (1.0 - smoothstep(0.88, 1.0, vUv.x));
+  float endFade =
+    smoothstep(0.0, 0.08, vUv.x) * (1.0 - smoothstep(0.88, 1.0, vUv.x));
   float lifeFade =
     (1.0 - smoothstep(0.25, 1.0, vAge)) * smoothstep(0.0, 0.09, vAge);
   float alpha = edge * endFade * erode * lifeFade * vIntensity * 0.72;

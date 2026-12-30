@@ -1,10 +1,11 @@
 import * as THREE from 'three'
+import random from 'licia/random'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { fullGrid, randomEntryIndex, withLivery } from './car/teams'
 import { prewarmTitleTextures } from './rendering/textures/prewarmTextures'
 import { Circuit } from 'tinker-share/scenes/track/circuit'
 
-const lightPalettes = [
+const LIGHT_PALETTES = [
   ['65 110 249', '255 72 100', '#263858'],
   ['42 222 216', '109 108 255', '#173d49'],
   ['255 171 58', '233 53 147', '#49253b'],
@@ -63,13 +64,13 @@ export class TitleScene {
     canvas: HTMLCanvasElement,
   ) {
     const [primary, secondary, glow] =
-      lightPalettes[Math.floor(Math.random() * lightPalettes.length)]
+      LIGHT_PALETTES[random(0, LIGHT_PALETTES.length - 1)]
     container.style.setProperty('--title-light-primary', primary)
     container.style.setProperty('--title-light-secondary', secondary)
     container.style.setProperty('--title-light-glow', glow)
 
     const driver = randomEntryIndex()
-    const livery = Math.floor(Math.random() * 3)
+    const livery = random(0, 2)
     const texturesReady = prewarmTitleTextures(driver, livery)
 
     this.circuit.prepareLayout()

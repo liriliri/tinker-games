@@ -31,9 +31,11 @@ void main() {
   travel = (end.xy * source.z / min(-0.05, end.z) - source.xy) / radius;
   // Spread the glow along the projected LED array, especially on the wing.
   vec3 up = car[1].xyz;
-  lampAxis = (up.xy - source.xy * up.z / source.z) * mix(0.045, 0.094, wing) / radius;
+  lampAxis =
+    (up.xy - source.xy * up.z / source.z) * mix(0.045, 0.094, wing) / radius;
 
-  offset = position.xy * (2.0 + 2.0 * abs(lampAxis) + abs(travel)) + travel * 0.5;
+  offset =
+    position.xy * (2.0 + 2.0 * abs(lampAxis) + abs(travel)) + travel * 0.5;
   vec2 shift = offset * radius;
   gl_Position = projectionMatrix * vec4(source + vec3(shift, 0.0), 1.0);
   // Keep the billboard footprint but evaluate depth on the tilted lamp plane.

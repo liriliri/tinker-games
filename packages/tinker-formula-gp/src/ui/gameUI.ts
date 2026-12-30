@@ -1,5 +1,5 @@
 import { Circuit } from 'tinker-share/scenes/track/circuit'
-import { fullGrid } from '../game/car/teams'
+import { fullGrid, modelEntries } from '../game/car/teams'
 import { TRACKS } from 'tinker-share/scenes/track'
 import Component from 'licia/Component'
 import { t } from 'tinker-share/lib/i18n'
@@ -10,7 +10,7 @@ import type { RaceSession } from '../game/session'
 import type { FrontEndConfig } from '../game/types'
 import { HUD } from './hud'
 import type { HUDAttach } from './hud/types'
-import { MainMenu, wordmark } from './mainMenu'
+import { MainMenu, WORDMARK } from './mainMenu'
 import type { MenuActions, MenuPanel } from './menuPanel'
 import { PauseMenu } from './pauseMenu'
 import { RaceResults } from './raceResults'
@@ -69,7 +69,7 @@ export class GameUI extends Component {
       'beforeend',
       `
       <div id="formula-loading" class="formula-loading${message ? ' formula-loading-race' : ''}">
-        ${wordmark}
+        ${WORDMARK}
         ${
           message
             ? `
@@ -364,16 +364,16 @@ export class GameUI extends Component {
 
   private _cycleCar(delta: number): void {
     const grid = fullGrid()
-    const modelDrivers = [...new Set(grid.map(({ team }) => team.model))].map(
-      (model) => grid.findIndex(({ team }) => team.model === model),
-    )
+    const modelDrivers = modelEntries(grid).map(({ driver }) => driver)
     const cur = Math.max(
       0,
       modelDrivers.findIndex(
         (idx) => grid[idx].team.model === grid[this.config.driver].team.model,
       ),
     )
-    const next = (((cur + delta) % modelDrivers.length) + modelDrivers.length) % modelDrivers.length
+    const next =
+      (((cur + delta) % modelDrivers.length) + modelDrivers.length) %
+      modelDrivers.length
     this.config.driver = modelDrivers[next]
     savePrefs(this.config)
     if (this.activePanel instanceof CarSelect) this.activePanel.update()

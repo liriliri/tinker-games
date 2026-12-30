@@ -3,8 +3,8 @@ import { makeRng } from 'tinker-share/lib/textures/noise'
 import bodySplashesVert from '../shaders/rain/bodySplashes.vert?raw'
 import bodySplashesFrag from '../shaders/rain/bodySplashes.frag?raw'
 
-const strikes = 280
-const particles = 5
+const STRIKES = 280
+const PARTICLES = 5
 
 // Cast in chassis space once per car so the first exposed surface catches rain.
 function contacts(car: THREE.Group) {
@@ -23,12 +23,12 @@ function contacts(car: THREE.Group) {
   const ray = new THREE.Raycaster()
   ray.ray.direction.set(0, -1, 0)
   const sites: number[] = []
-  for (let i = 0; i < strikes; i++) {
+  for (let i = 0; i < STRIKES; i++) {
     const side = i % 2 ? 1 : -1
     ray.ray.origin.set(side * (0.29 + 0.34 * rng()), 1.3, -0.52 - 0.55 * rng())
     const hit = ray.intersectObjects(panels, false)[0]
     if (!hit || hit.point.y < 0.3 || hit.point.y > 0.75) continue
-    for (let j = 0; j < particles; j++) sites.push(...hit.point.toArray())
+    for (let j = 0; j < PARTICLES; j++) sites.push(...hit.point.toArray())
   }
   return new THREE.Float32BufferAttribute(sites, 3)
 }
@@ -39,7 +39,7 @@ export class BodySplashes {
     transparent: true,
     depthWrite: false,
     defines: {
-      PARTICLES: particles,
+      PARTICLES,
     },
     uniforms: {
       time: { value: 0 },

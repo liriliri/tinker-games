@@ -1,4 +1,5 @@
 import Component from 'licia/Component'
+import lpad from 'licia/lpad'
 
 export interface MenuActions {
   activate(action: string): void
@@ -21,6 +22,47 @@ export function renderMenuItem(
   selected = false,
 ): string {
   return `<div class="item${selected ? ' sel' : ''}" data-act="${action}"><span class="t">${title}</span>${desc === undefined ? '' : `<span class="d">${desc}</span>`}</div>`
+}
+
+/** `01 / 20` — the carousel counter both select screens show. */
+export function renderCounter(index: number, total: number): string {
+  return `${lpad(String(index + 1), 2, '0')} / ${lpad(String(total), 2, '0')}`
+}
+
+/** The `fs-head` block the select screens share. */
+export function renderScreenHead(title: string, sub: string): string {
+  return `<header class="fs-head">
+          <div class="fs-title-wrap">
+            <h2>${title}</h2>
+            <span class="fs-rule"></span>
+          </div>
+          <div class="fs-sub">${sub}</div>
+        </header>`
+}
+
+/** One prev/next chevron of a carousel. */
+export function renderNavButton(
+  action: string,
+  label: string,
+  direction: 'prev' | 'next',
+): string {
+  const path = direction === 'prev' ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'
+  return `<button type="button" class="track-nav track-nav-${direction}" data-act="${action}" aria-label="${label}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}" /></svg>
+          </button>`
+}
+
+/** Carousel dots, with `activeIndex` marked on. */
+export function renderDots(
+  entries: readonly { value: string | number; label: string }[],
+  activeIndex: number,
+): string {
+  return entries
+    .map(
+      ({ value, label }, i) =>
+        `<button type="button" class="track-dot${i === activeIndex ? ' on' : ''}" data-set="${value}" aria-label="${label}"></button>`,
+    )
+    .join('')
 }
 
 export class MenuPanel extends Component {

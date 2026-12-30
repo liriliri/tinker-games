@@ -1,3 +1,6 @@
+import type { EarlyTap, OscillatorPair } from 'tinker-share/lib/audio/dsp'
+import type { Aabb } from 'tinker-share/lib/audio/occlusion'
+
 export interface MixProfile {
   engine: number
   intake: number
@@ -52,8 +55,6 @@ export const MODE_TO_MIX: Record<string, string> = {
   highChase: 'chase',
   chase: 'chase',
 }
-
-export type EarlyTap = readonly [number, number]
 
 export interface SpaceProfile {
   seconds: number
@@ -163,15 +164,6 @@ export interface MeshLike {
   updateWorldMatrix?: (updateParents: boolean, updateChildren: boolean) => void
 }
 
-export interface Aabb {
-  x0: number
-  y0: number
-  z0: number
-  x1: number
-  y1: number
-  z1: number
-}
-
 export interface CameraLike {
   matrixWorld: Matrix4Like
 }
@@ -223,11 +215,6 @@ export interface WaveSet {
   rib: PeriodicWave
 }
 
-export interface OscillatorPair {
-  osc: OscillatorNode
-  gain: GainNode
-}
-
 export interface OpponentSlot {
   c: FieldCarLike | null
   d2: number
@@ -259,22 +246,6 @@ export interface FiringWaveOptions {
   scatter?: number
   spread?: number
   seed?: string
-}
-
-export interface ImpulseResponseOptions {
-  seconds?: number
-  decay?: number
-  predelay?: number
-  damping?: number
-  early?: readonly EarlyTap[]
-  seed?: string
-}
-
-export interface OscillatorPairOptions {
-  wave?: PeriodicWave
-  type?: OscillatorType
-  frequency?: number
-  destination?: AudioNode
 }
 
 export type AudioContextCtor = new (

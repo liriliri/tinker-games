@@ -1,4 +1,5 @@
 import isFinite from 'licia/isFinite'
+import isNum from 'licia/isNum'
 import isStr from 'licia/isStr'
 import { t } from 'tinker-share/lib/i18n'
 import { formatDelta, formatLapTime } from '../../game/rules'
@@ -595,7 +596,7 @@ export class HUD {
 
     const top = y + headH + colH + 3
     const gapNums = rows.map((s) =>
-      typeof s.gap === 'number' ? s.gap : parseGap(s.gapText),
+      isNum(s.gap) ? s.gap : parseGap(s.gapText),
     )
 
     // Row animation: rows chase their slot, and flash on a place change.
@@ -741,8 +742,7 @@ export class HUD {
     // Interval to the car ahead (falls back to the leader gap when unknown).
     let gapText: string
     if (e.position === 1) gapText = 'leader'
-    else if (typeof e.interval === 'number')
-      gapText = `+${e.interval.toFixed(3)}`
+    else if (isNum(e.interval)) gapText = `+${e.interval.toFixed(3)}`
     else if (isFinite(gap) && isFinite(prev))
       gapText = `+${Math.max(0, gap - prev).toFixed(3)}`
     else gapText = e.gapText ?? '--'

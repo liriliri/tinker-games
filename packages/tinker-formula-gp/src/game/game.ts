@@ -25,6 +25,9 @@ import {
   type QualityTier,
 } from './rendering/quality'
 import { applyDebugFlags } from '../lib/debug'
+import getUrlParam from 'licia/getUrlParam'
+import random from 'licia/random'
+import sleep from 'licia/sleep'
 /** Engine core: owns the renderer, scene and fixed-timestep sim loop. `debug.ts`'s obcaudit patch must be installed on `THREE.Material.prototype` before any material is built. */
 
 import * as THREE from 'three'
@@ -72,7 +75,7 @@ import { EngineAudio } from '../lib/audio'
 import { RaceSession } from './session'
 import type { RaceSnapshot as SessionRaceSnapshot } from './types'
 
-import { applyWakes } from './car/vehicle'
+import { applyWakes } from './car/vehicle/wakes'
 import { clamp } from 'tinker-share/lib/math'
 
 const FIXED_DT = 1 / 60
@@ -294,7 +297,7 @@ export class Engine {
     this.sky = new Sky({
       timeOfDay: defaultTimeOfDay,
       northOffset: 118,
-      cloudSeed: Math.floor(Math.random() * 1_000_000),
+      cloudSeed: random(0, 999_999),
       cloudCoverage: 0.4,
       cloudThickness: 2350,
       cloudDensity: 0.8,
@@ -307,8 +310,7 @@ export class Engine {
     this.sky.time = Math.random() * 18000
     this.sky.update(0)
     this.sky.mesh.userData.excludeFromGBuffer = true
-    const useLiveSky =
-      new URLSearchParams(location.search).get('livesky') === '1'
+    const useLiveSky = getUrlParam('livesky') === '1'
     this.sky.mesh.visible = useLiveSky
     this.scene.add(this.sky.mesh)
     this.skyPanorama = new SkyPanorama(this.sky)
@@ -336,13 +338,8 @@ export class Engine {
         reducedRainEffects: () => this.quality === 'ultra',
       },
     )
-    this.weather.apply(config?.weather ?? DEFAULT_WEATHER_ID, true)
-    if (!useLiveSky) this.skyPanorama.bake(this.renderer)
-    this.mountainPanorama.bake(this.renderer, {
-      ...MOUNTAIN_BY_WEATHER[this.weather.id],
-      aerialBrightness: this.lighting.aerialBrightness,
-      seed: Math.random() * 100,
-    })
+    this.weather.apply(config?.weather ?? DEFAULT_WEATHER_ID)
+    this._bakePanoramas(Math.random() * 100)
 
     this.fog = new THREE.FogExp2(0x9fb6cf, 0.00085)
     this.scene.fog = this.fog
@@ -386,7 +383,7 @@ export class Engine {
     // Split track-wide meshes so the frustum and shadow cascades can reject them; `?chunk=0` skips it.
     this._worldChunks = []
     this.reflectionLodChunks = []
-    if (new URLSearchParams(location.search).get('chunk') !== '0') {
+    if (getUrlParam('chunk') !== '0') {
       await this.ui.loadingStep('loadingCulling')
       const r = chunkWorld([this.circuit.group, envGroup], {
         shadowRange: SHADOW_CAST_RANGE,
@@ -400,11 +397,11 @@ export class Engine {
         `[formula] world chunking: split ${r.replaced} oversized meshes; ` +
           `static world meshes ${r.before} -> ${r.after}, ${r.chunks.length} shadow casters gated per frame`,
       )
-      if (new URLSearchParams(location.search).get('chunk') === 'log')
+      if (getUrlParam('chunk') === 'log')
         console.info('[formula] chunked: ' + r.log.join(' '))
     }
 
-    const staticAO = new URLSearchParams(location.search).get('staticao')
+    const staticAO = getUrlParam('staticao')
     if (staticAO !== '0') {
       this.staticShadows = new StaticShadows(
         this.renderer,
@@ -676,7 +673,7 @@ export class Engine {
   }
 
   setWeather(weather: WeatherId): void {
-    this.weather.apply(weather, true)
+    this.weather.apply(weather)
     if (this.environment)
       this.environment.dryWeatherSpectators.visible = !this.weather.isWet
     this.lighting._rescueKey()
@@ -684,17 +681,23 @@ export class Engine {
     this.syncStaticShadows()
     this.sky.time = Math.random() * 18000
     this.sky.update(0)
-    if (this.skyPanorama?.mesh.visible) this.skyPanorama.bake(this.renderer)
-    this.mountainPanorama?.bake(this.renderer, {
-      ...MOUNTAIN_BY_WEATHER[this.weather.id],
-      aerialBrightness: this.lighting.aerialBrightness,
-    })
+    this._bakePanoramas()
     if (this.particles) this.particles.wet = this.weather.isWet
     if (this.postfx) {
       this.postfx.rainGrade = this.weather.isWet
       this.postfx.overcastGrade = this.weather.id === 'overcast'
     }
     this.postfx?.resetHistory()
+  }
+
+  /** Re-bake both sky panoramas for the current weather; `seed` re-rolls the ridgeline. */
+  private _bakePanoramas(seed?: number): void {
+    if (this.skyPanorama?.mesh.visible) this.skyPanorama.bake(this.renderer)
+    this.mountainPanorama?.bake(this.renderer, {
+      ...MOUNTAIN_BY_WEATHER[this.weather.id],
+      aerialBrightness: this.lighting.aerialBrightness,
+      seed,
+    })
   }
 
   setAntiAliasing(mode: AntiAliasing): void {
@@ -990,7 +993,7 @@ export class Engine {
   _switchAutoCam(): void {
     this._autoCamTimer = 4 + Math.random() * 5
     const modes = AUTO_CAM_MODES.filter((m) => m !== this.rig.mode)
-    this.rig.setMode(modes[Math.floor(Math.random() * modes.length)], true)
+    this.rig.setMode(modes[random(0, modes.length - 1)], true)
     this._camCut = true
   }
 
@@ -1313,7 +1316,7 @@ export class Engine {
     await step?.('loadingWarmup')
     this.postfx.render(FIXED_DT)
     this.postfx.render(FIXED_DT)
-    await new Promise((r) => setTimeout(r, 0))
+    await sleep(0)
   }
 
   dispose(opts?: { keepUI?: boolean }): void {
