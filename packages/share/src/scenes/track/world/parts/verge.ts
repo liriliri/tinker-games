@@ -24,7 +24,6 @@ import {
 
 const vergeNoise = createFbm({ freq: 6, octaves: 3, seed: 211 })
 const fringeNoise = createFbm({ freq: 11, octaves: 2, seed: 823 })
-const serviceNoise = createFbm({ freq: 5, octaves: 3, seed: 617 })
 const SERVICE_INNER = 3.2
 const SERVICE_OUTER = 7.9
 // Sample the same triangle as sampleTerrainHeight, after building pads and
@@ -329,8 +328,6 @@ export const vergePart = {
     const COLS = c.detail === 'low' ? 2 : 3
     const pos = [],
       uv = [],
-      col = [],
-      across = [],
       idx: number[] = []
     let base = 0
 
@@ -349,7 +346,7 @@ export const vergePart = {
           continue
         }
         if (!cur) runs.push((cur = []))
-        cur.push(i)
+        cur.push(r)
       }
       for (const fullRun of runs) {
         if (fullRun.length < 3) continue
@@ -358,13 +355,10 @@ export const vergePart = {
             ? previewServiceRoadRun(this, side, fullRun)
             : fullRun
         const b0 = base
-        for (const i of run) {
+        for (const row of run) {
+          const i = row % n
           const sm = c.samples[i]
           const ix = this._ci(i, side)
-          const macro = serviceNoise(
-            (((sm.position.x * 0.008) % 1) + 1) % 1,
-            (((sm.position.z * 0.008) % 1) + 1) % 1,
-          )
           for (let cix = 0; cix < COLS; cix++) {
             const t = side < 0 ? 1 - cix / (COLS - 1) : cix / (COLS - 1)
             const lat =
@@ -373,11 +367,7 @@ export const vergePart = {
             _v.copy(sm.position).addScaledVector(sm.right, lat)
             _v.y = this._vergeY(i, side, lat) + 0.035
             pos.push(_v.x, _v.y, _v.z)
-            uv.push(lat / 4, sm.s / 4)
-            across.push(t)
-            const edge = 1 - Math.abs(t - 0.5) * 2
-            const sh = (0.72 + macro * 0.44) * lerp(0.82, 1.06, edge)
-            col.push(sh * 1.02, sh, sh * 0.97)
+            uv.push(lat / 4, (row * c.step) / 4)
           }
         }
         appendGridIndices(idx, run.length, COLS, b0)
@@ -385,69 +375,34 @@ export const vergePart = {
       }
     }
 
-    const g = ribbonGeometry(pos, uv, col, idx)
-    g.setAttribute(
-      'aServiceAcross',
-      new THREE.Float32BufferAttribute(across, 1),
-    )
-
+    const geometry = ribbonGeometry(pos, uv, null, idx)
     const preview = c.detail === 'low'
-    const materialKey = 'env/serviceRoad' + (preview ? '/preview' : '')
-    const maps = trackAsphaltMaps('service', preview)
-    const mat = assets.material(materialKey, () => {
-      const m = new THREE.MeshStandardMaterial({
-        ...mapsToMaterial(maps),
-        vertexColors: true,
+    const key = 'env/serviceRoadAggregate' + (preview ? '/preview' : '')
+    const material = assets.material(key, () => {
+      // The visibly coarse strip next to the white line uses exposed chips
+      // from the runoff maps. Sand uses a different layer of that shader.
+      const surface = new THREE.MeshStandardMaterial({
+        ...mapsToMaterial(trackAsphaltMaps('runoff', preview)),
         roughness: 1,
         metalness: 0,
         envMapIntensity: 0.45,
+        dithering: true,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
-        dithering: true,
       })
-      m.onBeforeCompile = (shader) => {
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            '#include <common>',
-            '#include <common>\nattribute float aServiceAcross;\nvarying float vServiceAcross;',
-          )
-          .replace(
-            '#include <begin_vertex>',
-            '#include <begin_vertex>\nvServiceAcross = aServiceAcross;',
-          )
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            '#include <common>',
-            '#include <common>\nvarying float vServiceAcross;',
-          )
-          .replace(
-            '#include <map_fragment>',
-            `#include <map_fragment>
-            float edge = min(vServiceAcross, 1.0 - vServiceAcross);
-            float aggregate = dot(sampledDiffuseColor.rgb, vec3(0.3, 0.6, 0.1));
-            float dustyEdge = 1.0 - smoothstep(0.0, 0.14, edge + (aggregate - 0.12) * 0.55);
-            float tyreOffset = abs(vServiceAcross - 0.5);
-            float wornWheelPaths = 1.0 - smoothstep(0.02, 0.11, abs(tyreOffset - 0.18));
-            diffuseColor.rgb *= mix(vec3(1.0), vec3(1.13, 1.04, 0.89), dustyEdge);
-            diffuseColor.rgb *= 1.0 - wornWheelPaths * 0.14;`,
-          )
-          .replace(
-            '#include <roughnessmap_fragment>',
-            `#include <roughnessmap_fragment>
-            roughnessFactor = mix(roughnessFactor, 1.0, 0.85);`,
-          )
-          .replace(
-            '#include <lights_fragment_end>',
-            `#include <lights_fragment_end>
-            reflectedLight.directSpecular *= 0.12;
-            reflectedLight.indirectSpecular *= 0.16;`,
-          )
-      }
-      m.customProgramCacheKey = () => 'env-service-road'
-      return m
+      surface.color.setScalar(0.96)
+      chainCompile(surface, 'service-road-aggregate', (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+          reflectedLight.directSpecular *= 0.12;
+          reflectedLight.indirectSpecular *= 0.16;`,
+        )
+      })
+      return surface
     })
-    const mesh = new THREE.Mesh(g, mat)
+    const mesh = new THREE.Mesh(geometry, material)
     mesh.name = 'ServiceRoad'
     mesh.receiveShadow = true
     return mesh

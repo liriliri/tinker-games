@@ -37,33 +37,29 @@ export function terrainCell(axis: number[], value: number): number {
 export function shadeWoodlandFloor(
   grid: TerrainGrid,
   trees: readonly THREE.Matrix4[],
-  bushes: readonly THREE.Matrix4[],
   autumn: boolean,
 ) {
   const { x, z, mesh } = grid
   const colour = mesh.geometry.getAttribute('color')
   const cover = new Float32Array(colour.count)
-  for (const plants of [trees, bushes]) {
-    const tree = plants === trees
-    for (const { elements: m } of plants) {
-      const px = m[12]
-      const pz = m[14]
-      const width = Math.hypot(m[0], m[2])
-      const radius = (tree ? 9 : 7) + (tree ? 3.5 : 2) * width
-      const r2 = radius * radius
-      const left = terrainCell(x, px - radius)
-      const right = terrainCell(x, px + radius) + 1
-      const near = terrainCell(z, pz - radius)
-      const far = terrainCell(z, pz + radius) + 1
-      for (let row = near; row <= far; row++) {
-        const dz2 = (z[row] - pz) ** 2
-        for (let col = left; col <= right; col++) {
-          const falloff = 1 - ((x[col] - px) ** 2 + dz2) / r2
-          if (falloff <= 0) continue
-          const i = row * x.length + col
-          const shade = (tree ? 0.7 : 0.48) * falloff * falloff
-          cover[i] += (1 - cover[i]) * shade
-        }
+  for (const { elements: m } of trees) {
+    const px = m[12]
+    const pz = m[14]
+    const width = Math.hypot(m[0], m[2])
+    const radius = 9 + 3.5 * width
+    const r2 = radius * radius
+    const left = terrainCell(x, px - radius)
+    const right = terrainCell(x, px + radius) + 1
+    const near = terrainCell(z, pz - radius)
+    const far = terrainCell(z, pz + radius) + 1
+    for (let row = near; row <= far; row++) {
+      const dz2 = (z[row] - pz) ** 2
+      for (let col = left; col <= right; col++) {
+        const falloff = 1 - ((x[col] - px) ** 2 + dz2) / r2
+        if (falloff <= 0) continue
+        const i = row * x.length + col
+        const shade = 0.7 * falloff * falloff
+        cover[i] += (1 - cover[i]) * shade
       }
     }
   }

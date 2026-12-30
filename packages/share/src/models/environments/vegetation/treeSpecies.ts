@@ -28,6 +28,7 @@ interface Limb {
   end: THREE.Vector3
   baseRadius: number
   tipRadius: number
+  bend?: THREE.Vector3
 }
 
 interface CrownCluster {
@@ -86,8 +87,13 @@ function growTree(profile: TreeProfile) {
       const tip = base.clone().addScaledVector(direction, reach)
       tip.y = profile.crownBase + rise
       const radius = profile.trunkRadius * (0.65 + random() * 0.35)
-      limb(base, bend, radius, radius * 0.62)
-      limb(bend, tip, radius * 0.62, radius * 0.1)
+      limbs.push({
+        start: base,
+        end: tip,
+        bend,
+        baseRadius: radius,
+        tipRadius: radius * 0.1,
+      })
       cluster(tip, bend, profile.clusterSize)
       for (const side of [-1, 1]) {
         const yaw = angle + side * (0.6 + random() * 0.36)
@@ -140,8 +146,16 @@ function growTree(profile: TreeProfile) {
     const end = bend.clone().addScaledVector(direction, reach * 0.45)
     end.y += conifer ? 0.13 + random() * 0.28 : 0.54 + random() * 0.32
     const radius = profile.trunkRadius * (0.53 - 0.27 * level)
-    limb(start, bend, radius, radius * 0.65)
-    limb(bend, end, radius * 0.65, radius * 0.12)
+    const sway = Math.sin(angle * 2.3) * reach * (conifer ? 0.045 : 0.1)
+    bend.x -= direction.z * sway
+    bend.z += direction.x * sway
+    limbs.push({
+      start,
+      end,
+      bend,
+      baseRadius: radius,
+      tipRadius: radius * 0.12,
+    })
     const clusterSize =
       profile.clusterSize *
       (conifer ? (1 - level * 0.55) * (0.94 + 0.12 * Math.cos(i * 2.7)) : 1)
@@ -234,6 +248,54 @@ function solidCanopy(crown: CrownCluster[], kind: LeafKind) {
   return geometry
 }
 
+function curvedLimbGeometry(
+  start: THREE.Vector3,
+  bend: THREE.Vector3,
+  end: THREE.Vector3,
+  baseRadius: number,
+  tipRadius: number,
+  sides: number,
+  segments: number,
+) {
+  const curve = new THREE.CatmullRomCurve3([start, bend, end])
+  const length = curve.getLength()
+  const geometry = new THREE.CylinderGeometry(1, 1, 1, sides, segments, true)
+  const position = geometry.attributes.position
+  const uv = geometry.attributes.uv
+  const orientation = new THREE.Quaternion()
+  const point = new THREE.Vector3()
+  const ringSize = sides + 1
+  for (let ring = 0; ring <= segments; ring++) {
+    const t = 1 - ring / segments
+    const center = curve.getPoint(t)
+    orientation.setFromUnitVectors(UP, curve.getTangent(t))
+    const radius = THREE.MathUtils.lerp(tipRadius, baseRadius, (1 - t) ** 0.78)
+    for (let side = 0; side < ringSize; side++) {
+      const i = ring * ringSize + side
+      point
+        .set(position.getX(i) * radius, 0, position.getZ(i) * radius)
+        .applyQuaternion(orientation)
+        .add(center)
+      position.setXYZ(i, point.x, point.y, point.z)
+      uv.setY(i, (start.y + t * length) / 1.4)
+    }
+  }
+  geometry.computeVertexNormals()
+  // Duplicate vertices on the bark UV seam need the same normal.
+  const normals = geometry.attributes.normal
+  const seam = new THREE.Vector3()
+  for (let ring = 0; ring <= segments; ring++) {
+    const first = ring * ringSize
+    const last = first + sides
+    point.fromBufferAttribute(normals, first)
+    seam.fromBufferAttribute(normals, last)
+    point.add(seam).normalize()
+    normals.setXYZ(first, point.x, point.y, point.z)
+    normals.setXYZ(last, point.x, point.y, point.z)
+  }
+  return geometry
+}
+
 function bakeTree(
   limbs: Limb[],
   crown: CrownCluster[],
@@ -242,7 +304,18 @@ function bakeTree(
 ) {
   const far = detail === 'far'
   const close = detail === 'close'
-  const branches = limbs.map(({ start, end, baseRadius, tipRadius }, index) => {
+  const branches = limbs.map((limb, index) => {
+    const { start, end, bend, baseRadius, tipRadius } = limb
+    if (bend)
+      return curvedLimbGeometry(
+        start,
+        bend,
+        end,
+        baseRadius,
+        tipRadius,
+        far ? 3 : close ? 8 : 4,
+        far ? 2 : 4,
+      )
     const axis = end.clone().sub(start)
     const length = axis.length()
     const root = close && index === 0 && start.lengthSq() === 0

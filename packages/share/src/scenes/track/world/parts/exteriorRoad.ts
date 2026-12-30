@@ -3,7 +3,10 @@ import { assets } from 'tinker-share/models/vehicles/formula1'
 import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 import type { Environment } from '../environment'
 import { appendGridIndices, ribbonGeometry } from '../geometry'
-import { trackAsphaltMaps } from '../materials'
+import {
+  createServiceRoadConcreteMaterial,
+  trackAsphaltMaps,
+} from '../materials'
 
 const spacing = 24
 const halfWidth = 4.4
@@ -282,30 +285,31 @@ export function planExteriorRoad(
 }
 
 export function accessRoadMaterial(preview: boolean, shoulder = false) {
-  return assets.material(
-    shoulder ? 'env/accessRoad/shoulder' : 'env/accessRoad',
-    () => {
-      const { map, normalMap } = trackAsphaltMaps('service', preview)
-      const surface = new THREE.MeshStandardMaterial({
-        map,
-        normalMap,
-        normalScale: new THREE.Vector2(0.55, 0.55),
-        vertexColors: true,
-        roughness: 0.92,
-        transparent: shoulder,
-        depthWrite: !shoulder,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      })
-      chainCompile(
-        surface,
-        shoulder ? 'access-road-shoulder' : 'access-road-aggregate',
-        (shader) => {
-          shader.fragmentShader = shader.fragmentShader
-            .replace(
-              '#include <common>',
-              `#include <common>
+  if (!shoulder) {
+    return assets.material(
+      'env/accessRoadConcrete',
+      createServiceRoadConcreteMaterial,
+    )
+  }
+  return assets.material('env/accessRoad/shoulder', () => {
+    const { map, normalMap } = trackAsphaltMaps('service', preview)
+    const surface = new THREE.MeshStandardMaterial({
+      map,
+      normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      vertexColors: true,
+      roughness: 0.92,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
+    chainCompile(surface, 'access-road-shoulder', (shader) => {
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
             float roadWear(vec2 p) {
               vec2 cell = floor(p);
               vec2 f = fract(p);
@@ -314,23 +318,21 @@ export function accessRoadMaterial(preview: boolean, shoulder = false) {
               vec4 n = fract(sin(seeds) * 43758.5453);
               return mix(mix(n.x, n.y, f.x), mix(n.z, n.w, f.x), f.y);
             }`,
-            )
-            .replace(
-              '#include <map_fragment>',
-              `vec3 aggregate = texture2D(map, vMapUv).rgb;
+        )
+        .replace(
+          '#include <map_fragment>',
+          `vec3 aggregate = texture2D(map, vMapUv).rgb;
             float wear = roadWear(vMapUv * 1.7) * 0.64 + roadWear(vMapUv * 0.38) * 0.36;
             float grain = roadWear(vMapUv * 19.0);
             float resurfaced = smoothstep(0.47, 0.69, wear + (grain - 0.5) * 0.17);
             diffuseColor.rgb *= mix(vec3(1.0), clamp(aggregate * 8.0, 0.45, 1.65), 0.76);
             diffuseColor.rgb *= mix(vec3(0.66, 0.69, 0.74), vec3(1.17, 1.13, 1.05), resurfaced);
             diffuseColor.rgb *= 0.86 + grain * 0.28;
-            ${shoulder ? 'diffuseColor.a *= mix(0.62, 1.0, grain);' : ''}`,
-            )
-        },
-      )
-      return surface
-    },
-  )
+            diffuseColor.a *= mix(0.62, 1.0, grain);`,
+        )
+    })
+    return surface
+  })
 }
 
 export function addServiceRoadMesh(
@@ -348,7 +350,7 @@ export function addServiceRoadMesh(
     for (const [column, vertex] of row.entries()) {
       positions.push(vertex.x, vertex.y, vertex.z)
       uv.push(vertex.x / 4, vertex.z / 4)
-      const shade = brightness * (column === 1 ? 1 : 0.87)
+      const shade = brightness * (column === 1 ? 1 : 0.94)
       colours.push(shade, shade * 0.98, shade * 0.93)
     }
     if (!i) continue
@@ -390,9 +392,9 @@ export function addServiceRoadMesh(
         shoulderPositions.push(px, py, pz)
         shoulderUvs.push(px / 4, pz / 4)
         shoulderColours.push(
-          brightness * 0.73,
-          brightness * 0.62,
-          brightness * 0.47,
+          brightness * 0.117,
+          brightness * 0.099,
+          brightness * 0.075,
           opacity,
         )
       }
@@ -424,7 +426,7 @@ export function buildExteriorRoad(
   rows: THREE.Vector3[][],
   entrance: THREE.Vector3,
 ) {
-  const length = addServiceRoadMesh(env, rows, 'ExteriorMainRoad', 0.16)
+  const length = addServiceRoadMesh(env, rows, 'ExteriorMainRoad', 1)
   let nextFrontage = 22
   let distance = 0
   const candidates: (typeof env.streetFrontages)[] = [[], []]

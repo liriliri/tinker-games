@@ -1,9 +1,9 @@
 import { surfaceOptions } from '../../textures/surfaceOptions'
 import {
   buildingGeometry,
+  cityHasStoreys,
   facadeTexture,
 } from 'tinker-share/models/environments/city'
-import { bushGeometry } from 'tinker-share/models/environments/vegetation/bush'
 /** Vegetation, spectator estate, far landscape and distant buildings. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
@@ -64,12 +64,9 @@ export const sceneryPart = {
     const c = this.circuit
     const { trees: treeKind, vegetationDensity, season } = this.landscape
     const pine = treeKind === 'pine'
-    const rng = this.rngFor('hedgerow-scrub')
 
     const trees: Parameters<typeof addTrees>[1] = []
     const treeRng = this.rngFor('trackside-groves')
-    const bushes: THREE.Matrix4[] = []
-    const scrubRng = this.rngFor('woodland-floor')
     // Keep trees off the service road, building pads and spectator terraces.
     const footprints: THREE.Box3[] = []
     this.group.traverse((obj) => {
@@ -177,7 +174,6 @@ export const sceneryPart = {
     const grid = new DiscGrid(R_MAX)
     const treeDensity = treeKind === 'none' ? 0 : vegetationDensity
     const attempts = Math.round((c.length * (FAR - NEAR) * treeDensity) / 18)
-    const backBushes: THREE.Matrix4[] = []
     for (const side of [-1, 1]) {
       for (let n = 0; n < attempts; n++) {
         const s = treeRng() * c.length
@@ -224,21 +220,8 @@ export const sceneryPart = {
             false,
           )
         }
-        if (treeRng() < 0.28 * dens) {
-          const bx = x + (scrubRng() - 0.5) * 8
-          const bz = z + (scrubRng() - 0.5) * 8
-          const y = this.terrainHeightAt(bx, bz)
-          if (clear(bx, bz, 4) && slopeAt(bx, bz, y) < 0.32) {
-            _q.setFromAxisAngle(UP, scrubRng() * Math.PI * 2)
-            _m.compose(
-              _v.set(bx, y - 0.55, bz),
-              _q,
-              _v2.set(1.8 + scrubRng() * 0.8, 1.8 + scrubRng() * 1.6, 2),
-            )
-            if (isBack) backBushes.push(_m.clone())
-            else bushes.push(_m.clone())
-          }
-        }
+        // Keep subsequent seeded tree placements stable after removing scrub.
+        treeRng()
       }
     }
     const previewRng = this.rngFor('preview-vegetation')
@@ -247,112 +230,10 @@ export const sceneryPart = {
         ? trees.filter(() => previewRng() < this.vegetationFraction)
         : trees
     addTrees(group, visibleTrees, this.detail === 'low')
-    const bushGeoHigh = assets.geometry('env/bush-high', () =>
-      bushGeometry(this.detail === 'low' ? 'low' : 'high'),
-    )
-    const bushGeoLow = assets.geometry('env/bush', () => bushGeometry('low'))
-    const bushMat = treeFoliage('oak')
-    const n = c.samples.length
-    // Foreground trackside bushes right behind the barrier to enrich the edge.
-    for (let clump = 0; clump < Math.round(45 * vegetationDensity); clump++) {
-      const i0 = Math.floor(rng() * n)
-      const side = rng() < 0.5 ? -1 : 1
-      if (this.corr.skip[this._ci(i0, side)]) continue
-      const d0 = this._outerBarrierWidth(i0, side) + 4 + rng() * 20
-      const span = 10 + Math.floor(rng() * 16)
-      // gateways: a break every so often.
-      let walk = 0,
-        gate = -1
-      for (let j = 0; j < span; j++) {
-        walk = clamp(walk + (rng() - 0.5) * 1.2, -3, 3)
-        if (gate < 0 && j > 3 && rng() < 0.14)
-          gate = j + 4 + Math.floor(rng() * 5)
-        if (gate >= 0 && j < gate) continue
-        if (gate >= 0 && j === gate) gate = -1
-        const i = (i0 + j) % n
-        const sm = c.samples[i]
-        const lat = side * (d0 + walk + (rng() - 0.5) * 2.0)
-        _v.copy(sm.position).addScaledVector(sm.right, lat)
-        _v.addScaledVector(sm.tangent, (rng() - 0.5) * c.step)
-        if (
-          this._sampleField(_v.x, _v.z).d < c.halfWidth + 4 ||
-          !clear(_v.x, _v.z, 2)
-        )
-          continue
-        _v.y = this.terrainHeightAt(_v.x, _v.z) - 0.3
-        this._alongTrack(sm, _q)
-        const s = 0.78 + rng() * 0.45
-        _m.compose(_v, _q, _v2.set(s, s * (0.62 + rng() * 0.3), s))
-        bushes.push(_m.clone())
-      }
-    }
-
-    // Fill gaps at eye level even where the tree spacing leaves no canopy.
-    const understoryRng = this.rngFor('woodland-understory')
-    const shrubGrid = new DiscGrid(6)
-    const shrubSlots = Math.round((c.length / 8) * vegetationDensity)
-    for (const side of [-1, 1]) {
-      for (const depth of [18, 37]) {
-        for (let slot = 0; slot < shrubSlots; slot++) {
-          const i = c.sampleIndex(
-            ((slot + understoryRng()) / shrubSlots) * c.length,
-          )
-          if (this.corr.skip[this._ci(i, side)]) continue
-          const sm = c.samples[i]
-          const out = depth + lerp(-6, 6, understoryRng())
-          const lat = side * (this._outerBarrierWidth(i, side) + out)
-          const x = sm.position.x + sm.right.x * lat
-          const z = sm.position.z + sm.right.z * lat
-          if (understoryRng() > woodlandChance(this, x, z)) continue
-          if (!shrubGrid.fits(x, z, 6) || !clear(x, z, 4)) continue
-          const y = this.terrainHeightAt(x, z)
-          if (slopeAt(x, z, y) > 0.46) continue
-          shrubGrid.add(x, z, 6)
-          _q.setFromAxisAngle(
-            UP,
-            Math.atan2(-sm.tangent.z, sm.tangent.x) +
-              lerp(-0.6, 0.6, understoryRng()),
-          )
-          const size = lerp(1.15, 1.65, understoryRng())
-          _m.compose(
-            _v.set(x, y - 0.18, z),
-            _q,
-            _v2.set(size, size, size * 1.35),
-          )
-          backBushes.push(_m.clone())
-        }
-      }
-    }
-    const visibleBushes =
-      this.vegetationFraction < 1
-        ? bushes.filter(() => previewRng() < this.vegetationFraction)
-        : bushes
-    const visibleBackBushes =
-      this.vegetationFraction < 1
-        ? backBushes.filter(() => previewRng() < this.vegetationFraction)
-        : backBushes
-    if (visibleBushes.length) {
-      const bush = instancedMesh(bushGeoHigh, bushMat, visibleBushes, {
-        name: 'Bushes',
-        castShadow: true,
-      })
-      group.add(bush)
-    }
-    if (visibleBackBushes.length) {
-      const backBush = instancedMesh(bushGeoLow, bushMat, visibleBackBushes, {
-        name: 'Bushes-low',
-        castShadow: false,
-      })
-      group.add(backBush)
-    }
-    if (
-      this.terrain &&
-      (visibleTrees.length || visibleBushes.length || visibleBackBushes.length)
-    )
+    if (this.terrain && visibleTrees.length)
       shadeWoodlandFloor(
         this.terrain,
         visibleTrees.map(({ matrix }) => matrix),
-        visibleBushes.concat(visibleBackBushes),
         season === 'autumn',
       )
     return group
@@ -379,6 +260,7 @@ export const sceneryPart = {
     const perSide =
       treeKind === 'none' ? 0 : Math.round(260 * vegetationDensity)
     const count = perSide * 2
+    const preview = this.detail === 'low'
     const cardMinDistance = 250
     for (let i = 0; i < count; i++) {
       const si = c.sampleIndex(
@@ -393,7 +275,13 @@ export const sceneryPart = {
       if (rng() > 0.68 + 0.32 * this.densityFields.forestDensity(cx, cz))
         continue
       if (rng() > woodlandChance(this, cx, cz)) continue
-      if (depth >= 265 && this._sampleField(cx, cz).d >= cardMinDistance) {
+      // Wide forest cards are cheap for the map preview, but read as flat
+      // walls across a straight. Race views use terrain-following trees.
+      if (
+        preview &&
+        depth >= 265 &&
+        this._sampleField(cx, cz).d >= cardMinDistance
+      ) {
         if (!cardGrid.fits(cx, cz, 24)) continue
         const yaw =
           Math.atan2(-sm.tangent.z, sm.tangent.x) + lerp(-0.55, 0.55, rng())
@@ -482,8 +370,7 @@ export const sceneryPart = {
     }
     if (trees.length) {
       const species = pine ? 'pine' : 'oak'
-      const low = this.detail === 'low'
-      const canopy = low
+      const canopy = preview
         ? woodlandCanopy(species)
         : {
             geometry: treeModel(species).near.leaves,
@@ -502,7 +389,7 @@ export const sceneryPart = {
       )
       group.add(
         instancedMesh(canopy.geometry, canopy.material, trees, {
-          name: low ? 'Woodland-leaves' : `WoodlandCanopy-${species}`,
+          name: preview ? 'Woodland-leaves' : `WoodlandCanopy-${species}`,
           colours,
         }),
         instancedMesh(trunk, bark, trees, { name: 'Woodland-trunks' }),
@@ -767,11 +654,11 @@ export const sceneryPart = {
           if (tooClose) kind = 2
         }
         const s = lerp(b.s0, b.s1, Math.pow(rng(), 1.4))
-        _v2.set(
-          s * (0.82 + rng() * 0.42),
-          s * (0.78 + rng() * 0.55),
-          s * (0.82 + rng() * 0.42),
-        )
+        const sx = s * (0.82 + rng() * 0.42)
+        const sy = s * (0.78 + rng() * 0.55)
+        const sz = s * (0.82 + rng() * 0.42)
+        // Vary the skyline without stretching the apparent room heights.
+        _v2.set(sx, cityHasStoreys(kind) ? clamp(sy, 0.9, 1.2) : sy, sz)
         const orientation = rng()
         const quarterTurn = (Math.floor(orientation * 4) * Math.PI) / 2
         if (district) {

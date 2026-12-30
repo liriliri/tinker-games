@@ -703,6 +703,16 @@ export class Vehicle {
     }
   }
 
+  wheelContactHeight(index: number): number {
+    if (this.groundHeight === undefined) return this.position.y - this.heave
+    return (
+      this.groundHeight +
+      Math.tan(this.groundPitch) * (this.cornerZ[index] - this.cfg.cgBehind) +
+      Math.tan(this.groundRoll) * this.cornerX[index] +
+      this.groundWheels[index].height
+    )
+  }
+
   _surfaceAt(
     s: number,
     lat: number,

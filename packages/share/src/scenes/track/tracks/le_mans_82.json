@@ -25,6 +25,7 @@
     { "s": 40, "mods": 12, "side": 1 },
     { "s": 265, "mods": 2, "side": 1 }
   ],
+  "landmarks": [{ "kind": "ferris-wheel", "s": 565, "lateral": -55, "yaw": -50 }],
   "vertices": [
     {
       "name": "T1",

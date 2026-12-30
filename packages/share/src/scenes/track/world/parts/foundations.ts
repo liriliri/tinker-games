@@ -11,6 +11,16 @@ export interface Footprint {
   z?: number
 }
 
+// Placement envelopes include canopies, loading platforms and attached fixtures.
+export const SERVICE_BUILDING_FOOTPRINTS = {
+  warehouse: { width: 28.6, depth: 18.4 },
+  reception: { width: 18.6, depth: 20.4 },
+  kiosk: { width: 8.2, depth: 6.8 },
+  restroom: { width: 7.4, depth: 4.7 },
+  camp: { width: 9, depth: 5.9 },
+  booth: { width: 4.9, depth: 4.1 },
+} satisfies Record<string, Footprint>
+
 // Sample both the rendered terrain and the apron above it. A foundation must
 // reach the lower mesh, but the visible grade determines whether the site is flat.
 export function surveyPlot(

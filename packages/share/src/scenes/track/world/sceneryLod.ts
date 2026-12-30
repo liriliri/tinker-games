@@ -6,10 +6,9 @@ import { marqueeGeometry } from 'tinker-share/models/environments/trackside/marq
 import { marshalCabinGeometry } from 'tinker-share/models/environments/trackside/marshalCabin'
 import { marshalPostGeometry } from 'tinker-share/models/environments/trackside/marshalPost'
 import { recoveryCraneGeometry } from 'tinker-share/models/environments/trackside/recoveryCrane'
-import { treeLevels, treeModel } from './environment/trees'
+import { treeLevels } from './environment/trees'
 import { woodlandCanopy } from './environment/woodland'
 import { figureGeometry } from 'tinker-share/models/characters/people'
-import { bushGeometry } from 'tinker-share/models/environments/vegetation/bush'
 
 // Cell width, detail and shadow distances are in track metres.
 interface SceneryRule {
@@ -59,14 +58,6 @@ const rules: Record<string, SceneryRule> = {
   Understory: { cell: 80, shadow: 65, range: 210 },
   Woodland: { cell: 480, shadow: 0, range: 1550 },
   WoodlandCanopy: { cell: 145, shadow: 0, range: 1550 },
-  'Bushes-low': { cell: 240, shadow: 0, range: 320 },
-  Bushes: {
-    cell: 240,
-    shadow: 110,
-    range: 380,
-    detail: 95,
-    low: () => bushGeometry('low'),
-  },
   'Towers-recoveryCrane': {
     cell: 120,
     shadow: 230,
@@ -156,11 +147,45 @@ export function useLowDetailScenery(root: THREE.Object3D): void {
   })
 }
 
-export interface SceneryLevels {
-  distances: number[]
+interface ProjectedLod {
+  height: number
+  thresholds: number[]
+}
+
+export type SceneryLevels = {
   geometries: THREE.BufferGeometry[]
   materials?: (THREE.Material | THREE.Material[])[]
   level: number
+} & (
+  | { distances: number[]; projected?: never }
+  | { distances?: never; projected: ProjectedLod }
+)
+
+function projectedTreeLod(
+  mesh: THREE.Mesh,
+  crown: THREE.BufferGeometry,
+  thresholds: number[],
+): ProjectedLod {
+  if (!crown.boundingBox) crown.computeBoundingBox()
+  const bounds = crown.boundingBox!
+  const world = new THREE.Matrix4()
+  let scale: number
+  if (mesh instanceof THREE.InstancedMesh) {
+    let scaleSquared = 0
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, world)
+      world.premultiply(mesh.matrixWorld)
+      const e = world.elements
+      scaleSquared += e[4] ** 2 + e[5] ** 2 + e[6] ** 2
+    }
+    // Use the root-mean-square crown scale so a single large tree cannot
+    // promote every small tree in the same instance batch.
+    scale = Math.sqrt(scaleSquared / Math.max(1, mesh.count))
+  } else {
+    const e = mesh.matrixWorld.elements
+    scale = Math.hypot(e[4], e[5], e[6])
+  }
+  return { height: (bounds.max.y - bounds.min.y) * scale, thresholds }
 }
 
 // Standalone props swap their whole geometry, including in mirror passes.
@@ -177,55 +202,43 @@ export function sceneryLevels(
   const prop = propLevels.get(mesh)
   if (prop) return prop
   const [part, species] = mesh.name.split('-')
-  const back = mesh.name.endsWith('-low')
   if (part === 'WoodlandCanopy' && (species === 'oak' || species === 'pine')) {
+    const [close, near] = treeLevels(`Canopy-${species}`)
     const distant = woodlandCanopy(species)
     return {
-      distances: [290, 430],
-      geometries: [
-        mesh.geometry,
-        treeModel(species).far.leaves,
-        distant.geometry,
-      ],
+      projected: projectedTreeLod(mesh, near, [0.045, 0.015]),
+      geometries: [close, near, distant.geometry],
       materials: [mesh.material, mesh.material, distant.material],
-      level: 0,
+      level: 1,
     }
   }
   if (
-    part === 'Canopy' &&
+    (part === 'Canopy' || part === 'TreeTrunks') &&
     (species === 'oak' ||
       species === 'ash' ||
       species === 'pine' ||
       species === 'shrub')
   ) {
-    const distant = woodlandCanopy(species, false)
-    const material = mesh.material
-    const switchDistance = species === 'shrub' ? 105 : 340
-    if (back) {
+    const [, crown] = treeLevels(`Canopy-${species}`)
+    const [close, near, far] = treeLevels(mesh.name)
+    if (part === 'TreeTrunks') {
+      // The branch silhouette can stay on its middle mesh while the crown
+      // needs the detailed leaf cards.
       return {
-        distances: [switchDistance],
-        geometries: [mesh.geometry, distant.geometry],
-        materials: [material, distant.material],
-        level: 0,
+        projected: projectedTreeLod(mesh, crown, [0.07, 0.02]),
+        geometries: [close, near, far],
+        level: 1,
       }
     }
-    const [close, near] = treeLevels(mesh.name)
+    const back = mesh.name.endsWith('-low')
+    const thresholds =
+      species === 'shrub' ? [0.055, 0.018] : [back ? 0.04 : 0.025, 0.011]
+    const projected = projectedTreeLod(mesh, crown, thresholds)
+    const distant = woodlandCanopy(species, false)
     return {
-      distances: [species === 'shrub' ? 40 : 275, switchDistance],
+      projected,
       geometries: [close, near, distant.geometry],
-      materials: [material, material, distant.material],
-      level: 1,
-    }
-  }
-  if (back) return
-  if (
-    rule === rules.TreeTrunks ||
-    rule === rules.Canopy ||
-    rule === rules.Understory
-  ) {
-    return {
-      distances: rule === rules.Understory ? [40, 105] : [275, 470],
-      geometries: treeLevels(mesh.name),
+      materials: [mesh.material, mesh.material, distant.material],
       level: 1,
     }
   }
@@ -256,15 +269,43 @@ export function applySceneryLevel(
 }
 
 // Cross multiple thresholds on camera cuts. Keep a dead band around each boundary.
+export function sceneryLevelAtDistance(
+  lod: SceneryLevels,
+  distance: number,
+  halfProjectionY: number,
+  hysteresis = 0.1,
+): number {
+  let level = lod.level
+  if (lod.projected) {
+    const { height, thresholds } = lod.projected
+    const screenHeight = (height * halfProjectionY) / Math.max(1, distance)
+    while (
+      level < thresholds.length &&
+      screenHeight < thresholds[level] * (1 - hysteresis)
+    )
+      level++
+    while (level > 0 && screenHeight > thresholds[level - 1] * (1 + hysteresis))
+      level--
+  } else {
+    const { distances } = lod
+    while (
+      level < distances.length &&
+      distance > distances[level] * (1 + hysteresis)
+    )
+      level++
+    while (level > 0 && distance < distances[level - 1] * (1 - hysteresis))
+      level--
+  }
+  return level
+}
+
 export function updateSceneryLevel(
   mesh: THREE.Mesh,
   lod: SceneryLevels,
   distance: number,
-) {
-  const { distances } = lod
-  let level = lod.level
-  while (level < distances.length && distance > distances[level] * 1.1) level++
-  while (level > 0 && distance < distances[level - 1] * 0.9) level--
+  halfProjectionY: number,
+): void {
+  const level = sceneryLevelAtDistance(lod, distance, halfProjectionY)
   if (level === lod.level) return
   lod.level = level
   applySceneryLevel(mesh, lod, level)

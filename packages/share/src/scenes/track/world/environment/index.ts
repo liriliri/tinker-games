@@ -29,6 +29,7 @@ import type {
 } from './common'
 import { surfaceSections } from '../geometry'
 import type { InfieldZone } from '../parts/infieldRoads'
+import { buildPedestrianCrossing } from '../parts/pedestrianCrossing'
 import { addAccessRoads } from '../parts/accessRoads'
 import { infieldTest } from './infield'
 import { createDensityFields } from './forestField'
@@ -87,6 +88,7 @@ export class Environment {
     mainRoad?: boolean
   }[] = []
   readonly accessBounds: THREE.Box3[] = []
+  pedestrianBridgeS?: number
   _people: PersonPlacement[]
   _time: number
 
@@ -133,9 +135,12 @@ export class Environment {
     this.terrain = terrain
     this.group.add(terrain.mesh)
     this.group.add(terrain.surround)
-    this.group.add(this._buildRunOff())
+    // Reserve bridge approaches before placing stands, gantries or roadside props.
+    this.group.add(buildPedestrianCrossing(this))
+    const runoff = this._buildRunOff()
+    this.group.add(runoff)
     const { mesh: verge, finish: finishVerge } = this._buildVerge()
-    const serviceRoad = this._buildServiceRoad()
+    const serviceRoad = this._buildServiceRoad(runoff.material)
     this._surfaceMeshes = [verge, serviceRoad].flatMap(surfaceSections)
     this.group.add(verge)
     this.group.add(serviceRoad)
@@ -151,6 +156,7 @@ export class Environment {
     this.group.add(this._buildSignage())
     this.group.add(this._buildMarshalPosts())
     this.group.add(this._buildTowers())
+    this.group.add(this._buildLandmarks())
     addAccessRoads(this)
     this.group.add(this._buildTracksideFurniture())
     await step('loadingScenery')
@@ -219,7 +225,7 @@ interface EnvironmentParts {
   _buildTerrain(): TerrainGrid
   _buildRunOff(): THREE.Mesh
   _buildVerge(): { mesh: THREE.Mesh; finish(terrain: TerrainGrid): void }
-  _buildServiceRoad(): THREE.Mesh
+  _buildServiceRoad(material: THREE.Mesh['material']): THREE.Mesh
   _buildRunOffPaint(): THREE.Group
   _buildTrackside(): THREE.Group
   barrierLimit(s: number, side: number): number
@@ -259,6 +265,7 @@ interface EnvironmentParts {
   _buildSignage(): THREE.Group
   _buildMarshalPosts(): THREE.Group
   _buildTowers(): THREE.Group
+  _buildLandmarks(): THREE.Group
   _buildTracksideFurniture(): THREE.Group
   _buildTrees(): THREE.Group
   _buildFarLandscape(): THREE.Group

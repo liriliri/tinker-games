@@ -15,10 +15,11 @@ function debrisAtlas(cell = 64): THREE.DataTexture {
       const rr = 0.3 + 0.1 * Math.cos(a * 5 + 0.7) + 0.05 * Math.cos(a * 3)
       return r < rr ? 1 : 0
     }
-    if (k === 2)
-      return Math.abs(u) < 0.055 - Math.abs(v) * 0.08 && Math.abs(v) < 0.44
-        ? 1
-        : 0 // blade
+    if (k === 2) {
+      const t = (v + 0.42) / 0.84
+      const bend = 0.19 * t * t - 0.055
+      return t > 0 && t < 1 && Math.abs(u - bend) < 0.105 * (1 - t) ? 1 : 0
+    }
     return Math.abs(u * 0.9 + v * 0.35) < 0.3 - Math.abs(v) * 0.5 &&
       Math.abs(v) < 0.4
       ? 1

@@ -80,12 +80,17 @@ void main() {
   albedo = vec3(1.0) + vec3(0.35) * (c4 * c4) * head;
   nz = sqrt(max(0.0, 1.0 - core));
   #else
-  float ang = vSeed * 6.2831853 + uSpin * vLife * (vSeed - 0.5) * 5.0;
+  float atlasCells = uAtlas.x * uAtlas.y;
+  float cellIdx = min(floor(vSeed * atlasCells), atlasCells - 1.0);
+  float spinSeed = vSeed;
+  #ifdef CHIP
+  spinSeed = fract(vSeed * atlasCells);
+  #endif
+  float ang = spinSeed * 6.2831853 + uSpin * vLife * (spinSeed - 0.5) * 5.0;
   float ca = cos(ang),
     sa = sin(ang);
   vec2 r = vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y) + 0.5;
   if (r.x < 0.0 || r.x > 1.0 || r.y < 0.0 || r.y > 1.0) discard;
-  float cellIdx = floor(vSeed * uAtlas.x * uAtlas.y * 0.999);
   vec2 cell = vec2(mod(cellIdx, uAtlas.x), floor(cellIdx / uAtlas.x));
   vec2 uv = (cell + r) / uAtlas;
   vec4 tex = texture2D(uMap, uv);

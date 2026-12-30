@@ -85,9 +85,9 @@ export function previewServiceRoadRun(
   const { samples, step } = env.circuit
   const maxSpan = Math.max(1, Math.floor(32 / step))
   return decimateSpan(run.length - 1, maxSpan, (start, k, end) => {
-    const iA = run[start]
-    const iB = run[end]
-    const i = run[k]
+    const iA = run[start] % samples.length
+    const iB = run[end] % samples.length
+    const i = run[k] % samples.length
     const a = samples[iA]
     const b = samples[iB]
     const sample = samples[i]
@@ -185,7 +185,9 @@ export function createTrackTurf() {
         stochasticTiling: true,
         shadow: 0x1f251d,
         mid: 0x374032,
-        dry: 0x5c5e4b,
+        dry: 0x69654c,
+        dirt: 0x6e5e49,
+        groundPatchAmount: 0.78,
         macroA: 0.0125,
         macroB: 0.0016,
         stripeMetres: 2.6,

@@ -1,3 +1,4 @@
+import type { ConcreteOptions } from 'tinker-share/textures/road/concrete'
 import type { AsphaltOptions } from 'tinker-share/textures/road/asphalt'
 import type { KerbStripeOptions } from 'tinker-share/textures/road/kerbStripe'
 import { controlKnitOptions } from 'tinker-share/models/vehicles/formula1'
@@ -8,6 +9,11 @@ export const trackAsphalt = {
   runoff: { wear: 0.75, key: 'runoff' },
   service: { size: 512, wear: 0.95, coarse: 0.8, key: 'service' },
 } satisfies Record<string, AsphaltOptions>
+
+export const serviceRoadConcrete = {
+  size: 512,
+  finish: 'pavement',
+} satisfies ConcreteOptions
 
 export const trackKerbs = {
   flat: {

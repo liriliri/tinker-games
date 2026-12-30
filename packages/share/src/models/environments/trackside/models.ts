@@ -41,6 +41,18 @@ export default {
     name: 'Recovery Crane',
     tags: [...trackside.tags, 'crane', 'marshal', 'recovery'],
   },
+  pedestrianBridge: {
+    ...trackside,
+    id: 'pedestrian-bridge',
+    name: 'Pedestrian Bridge',
+    tags: [...trackside.tags, 'footbridge', 'stairs', 'spectator'],
+  },
+  ferrisWheel: {
+    ...trackside,
+    id: 'ferris-wheel',
+    name: 'Ferris Wheel',
+    tags: [...trackside.tags, 'landmark', 'observation wheel'],
+  },
   signPost: { ...trackside, id: 'sign-post', name: 'Trackside Signpost' },
   marshalPost: { ...trackside, id: 'marshal-post', name: 'Marshal Post' },
   timingTower: { ...trackside, id: 'timing-tower', name: 'Timing Tower' },

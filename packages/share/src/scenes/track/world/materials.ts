@@ -1,8 +1,12 @@
+import * as THREE from 'three'
+import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
-import { trackAsphalt } from '../textures/surfaceOptions'
+import { concrete } from 'tinker-share/textures/road/concrete'
+import { serviceRoadConcrete, trackAsphalt } from '../textures/surfaceOptions'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import {
   cloneMaps,
+  mapsToMaterial,
   setRepeat,
   type MaterialMaps,
 } from 'tinker-share/lib/textures/surface'
@@ -33,4 +37,29 @@ export function trackAsphaltMaps(
         : options,
     ),
   )
+}
+
+export function createServiceRoadConcreteMaterial() {
+  const maps = tiledMaps('env/serviceConcreteMaps', () =>
+    concrete.create(serviceRoadConcrete),
+  )
+  const material = new THREE.MeshStandardMaterial({
+    ...mapsToMaterial(maps),
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    vertexColors: true,
+    roughness: 1,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+    dithering: true,
+  })
+  chainCompile(material, 'matte-service-concrete', (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+      reflectedLight.directSpecular *= 0.22;
+      reflectedLight.indirectSpecular *= 0.22;`,
+    )
+  })
+  return material
 }

@@ -92,6 +92,14 @@ export interface TrackDefinition {
     side: -1 | 1
     out?: number
   }[]
+  /** Landmarks at signed metres from the start line and the circuit centreline. */
+  landmarks?: readonly {
+    kind: 'ferris-wheel'
+    s: number
+    lateral: number
+    /** Degrees of rotation from facing the nearby track. */
+    yaw?: number
+  }[]
   vertices: readonly LayoutVertex[]
 }
 

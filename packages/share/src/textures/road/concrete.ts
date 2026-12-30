@@ -9,10 +9,44 @@ import {
 
 export interface ConcreteOptions extends CachedSurfaceOptions {
   stain?: number
+  finish?: 'cast' | 'pavement'
+}
+
+function pavementPixels(size: number) {
+  const mottling = createFbm({ freq: 7, octaves: 3, seed: 41 })
+  const paste = createFbm({ freq: 24, octaves: 2, seed: 45 })
+  const sand = createFbm({ freq: 115, octaves: 2, seed: 42 })
+  const pores = createFbm({ freq: 92, octaves: 2, seed: 43 })
+  // Short, shallow marks from finishing the concrete with a broom.
+  const broom = createFbm({ freq: 28, octaves: 2, seed: 44 })
+  return bakeSurfacePixels(size, (0.65 * size) / 1024, 4, (u, v, t) => {
+    const grain = sand(u, v) - 0.5
+    const grooves = broom(u, v * 4) - 0.5
+    const pits = smoothstep(0.74, 0.92, pores(u, v))
+    const tone =
+      0.52 +
+      (mottling(u, v) - 0.5) * 0.11 +
+      (paste(u, v) - 0.5) * 0.075 +
+      grain * 0.11 +
+      grooves * 0.032 -
+      pits * 0.1
+    t.r = tone * 1.023
+    t.g = tone
+    t.b = tone * 0.957
+    t.h = 0.5 + grain * 0.15 + grooves * 0.09 - pits * 0.12
+    t.ao = 1 - pits * 0.13
+    t.rough = 0.96 + grain * 0.06 + pits * 0.04
+  })
 }
 
 function surface(options: ConcreteOptions = {}) {
   const { size = 512, stain = 0.5 } = options
+  if (options.finish === 'pavement') {
+    return {
+      key: options.key ?? `concrete:pavement:${size}`,
+      bake: () => pavementPixels(size),
+    }
+  }
   const mottlingAt = createFbm({ freq: 4, octaves: 4, seed: 31 })
   const grainAt = createFbm({ freq: 42, octaves: 3, seed: 32 })
   const blotchesAt = createFbm({ freq: 11, octaves: 4, seed: 33 })

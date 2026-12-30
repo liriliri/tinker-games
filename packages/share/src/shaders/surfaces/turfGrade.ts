@@ -19,6 +19,7 @@ export interface TurfGradeOptions {
   parcelAmount?: number
   fine?: number
   albedoRetention?: number
+  groundPatchAmount?: number
   stochasticTiling?: boolean
   key?: string
 }
@@ -79,7 +80,8 @@ function apply<T extends THREE.Material>(mat: T, o: TurfGradeOptions = {}): T {
   const fine = o.fine ?? 0.1
   const albedoRetention = THREE.MathUtils.clamp(o.albedoRetention ?? 0, 0, 1)
   const stochastic = o.stochasticTiling ?? false
-  const key = `turf-${o.key ?? 'a'}-${albedoRetention}-${stochastic}`
+  const groundPatches = THREE.MathUtils.clamp(o.groundPatchAmount ?? 0, 0, 1)
+  const key = `turf-${o.key ?? 'a'}-${albedoRetention}-${stochastic}-${groundPatches}`
 
   chainCompile(mat, key, (shader) => {
     shader.uniforms.uTurfShadow = { value: shadow }
@@ -175,6 +177,24 @@ ${
     : ''
 }
   diffuseColor.rgb = mix( turf, diffuseColor.rgb, ${albedoRetention.toFixed(3)} );
+${
+  groundPatches > 0
+    ? `
+  // Reuse the world-space noise so dry turf and exposed soil line up
+  // across meshes and break up without another texture sample.
+  float patchFade = 1.0 - smoothstep( 85.0, 220.0, length( vTurfW - cameraPosition ) );
+  float patchField = m3 * 0.54 + f2 * 0.29 + f1 * 0.17;
+  float thinning = smoothstep( 0.49, 0.77, patchField );
+  vec3 worldUpInView = mat3( viewMatrix ) * vec3( 0.0, 1.0, 0.0 );
+  float slope = 1.0 - abs( dot( normalize( vNormal ), worldUpInView ) );
+  float exposed = smoothstep( 0.025, 0.21, slope + (patchField - 0.5) * 0.10 );
+  float patchGrain = 0.87 + 0.26 * f1;
+  vec3 patchColor = mix( uTurfDry, uTurfDirt, exposed ) * patchGrain;
+  diffuseColor.rgb = mix( diffuseColor.rgb, patchColor,
+    ${groundPatches.toFixed(3)} * patchFade * thinning );
+`
+    : ''
+}
 ${
   stripeM > 0
     ? `

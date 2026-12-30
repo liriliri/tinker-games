@@ -34,6 +34,12 @@ import {
   marqueeGeometry,
   marqueeMaterial,
 } from 'tinker-share/models/environments/trackside/marquee'
+import {
+  ferrisWheel,
+  ferrisWheelGeometry,
+  ferrisWheelGeometryKey,
+  FERRIS_WHEEL_FOOTPRINT,
+} from 'tinker-share/models/environments/trackside/ferrisWheel'
 import { tyreStackPart } from 'tinker-share/models/environments/barriers/tyreStack'
 import { towerMaterial } from 'tinker-share/models/environments/trackside/share/materials'
 
@@ -59,6 +65,7 @@ import {
 } from '../environment/signTextures'
 import type { Environment } from '../environment'
 import { Foundations, surveyPlot } from './foundations'
+import { setSceneryLevels } from '../sceneryLod'
 
 // Keep fixed structures upright even where the road climbs or descends.
 function levelFacing(right: THREE.Vector3, side: number) {
@@ -409,6 +416,63 @@ export const signagePart = {
     foundations.attach(group)
     return group
   },
+  _buildLandmarks(this: Environment): THREE.Group {
+    const group = new THREE.Group()
+    group.name = 'Landmarks'
+    const foundations = new Foundations()
+    for (const landmark of this.circuit.track?.landmarks ?? []) {
+      if (landmark.kind !== 'ferris-wheel') continue
+      const sample = this.circuit.sampleAt(landmark.s)
+      const side = Math.sign(landmark.lateral) || 1
+      const origin = sample.position
+        .clone()
+        .addScaledVector(sample.right, landmark.lateral)
+      const rotation = levelFacing(sample.right, side)
+      if (landmark.yaw !== undefined)
+        rotation.multiply(
+          new THREE.Quaternion().setFromAxisAngle(
+            UP,
+            THREE.MathUtils.degToRad(landmark.yaw),
+          ),
+        )
+      const site = surveyPlot(
+        this,
+        origin,
+        rotation,
+        FERRIS_WHEEL_FOOTPRINT,
+        2,
+        2.5,
+      )
+      if (!site) continue
+      origin.y = site.top
+      foundations.add(origin, rotation, FERRIS_WHEEL_FOOTPRINT, site.bottom)
+      const model = ferrisWheel.create({ detail: this.detail }).root
+      model.name = 'FerrisWheel'
+      const mesh = model.children[0]
+      if (this.detail === 'high' && mesh instanceof THREE.Mesh) {
+        setSceneryLevels(mesh, {
+          distances: [230, 500],
+          geometries: [
+            mesh.geometry,
+            ...(['medium', 'low'] as const).map((detail) =>
+              assets.geometry(ferrisWheelGeometryKey(detail), () =>
+                ferrisWheelGeometry(detail),
+              ),
+            ),
+          ],
+          level: 0,
+        })
+      }
+      model.position.copy(origin)
+      model.quaternion.copy(rotation)
+      model.updateMatrixWorld(true)
+      const reserved = new THREE.Box3().setFromObject(model).expandByScalar(2)
+      this.accessBounds.push(reserved)
+      group.add(model)
+    }
+    foundations.attach(group)
+    return group
+  },
   _buildTracksideFurniture(this: Environment): THREE.Group {
     const c = this.circuit
     const group = new THREE.Group()
@@ -489,7 +553,12 @@ export const signagePart = {
       }
 
       if (roll < 0.34) {
-        put('cabin', (rng() - 0.5) * 4, 11.5 + rng() * 1.5, (rng() - 0.5) * 0.05)
+        put(
+          'cabin',
+          (rng() - 0.5) * 4,
+          11.5 + rng() * 1.5,
+          (rng() - 0.5) * 0.05,
+        )
         put('stack', -6.5, 8.8, rng())
       } else if (roll < 0.62) {
         put('marquee', (rng() - 0.5) * 6, 14.0, (rng() - 0.5) * 0.06)

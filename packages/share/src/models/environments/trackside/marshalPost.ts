@@ -12,6 +12,14 @@ import { concreteMaps } from '../../../lib/models/surfaces'
 
 type Detail = 'high' | 'low'
 
+const LOWER_LEVEL_TOP = 1.5
+const LOWER_LEVEL_SCALE = 1.6
+const FLAG_CENTER_HEIGHT = 3.94
+
+function postHeight(y: number): number {
+  return y + Math.min(y, LOWER_LEVEL_TOP) * (LOWER_LEVEL_SCALE - 1)
+}
+
 export const MARSHAL_POST_FOOTPRINT = {
   width: 7.04,
   depth: 2.74,
@@ -22,7 +30,7 @@ export const MARSHAL_FLAG = {
   width: 1.15,
   height: 0.75,
   x: 4.24,
-  y: 3.94,
+  y: postHeight(FLAG_CENTER_HEIGHT),
   z: -0.14,
 }
 
@@ -108,9 +116,9 @@ export function marshalPostGeometry(
     colour: shell,
   })
   k.box(1.32, 0.48, 0.12, { x: 3.36, y: 0.39, z: -2.31, colour: shell })
-  k.box(0.038, 1.12, 0.58, { x: 2.652, y: 0.72, z: -0.93, colour: shell })
-  k.box(0.51, 1.09, 0.048, { x: -0.35, y: 0.635, z: 0.022, colour: frame })
-  k.box(0.43, 1.01, 0.038, { x: -0.35, y: 0.622, z: 0.049, colour: 0x292e34 })
+  k.box(0.038, 1.2, 0.82, { x: 2.652, y: 0.76, z: -0.93, colour: shell })
+  k.box(0.82, 1.23, 0.048, { x: -0.35, y: 0.705, z: 0.022, colour: frame })
+  k.box(0.74, 1.18, 0.038, { x: -0.35, y: 0.69, z: 0.049, colour: 0x292e34 })
   k.box(0.84, 0.95, 0.054, { x: 1.72, y: 0.65, z: 0.027, colour: shell })
   k.box(0.44, 0.5, 0.058, { x: -1.99, y: 0.93, z: 0.029, colour: shell })
   k.box(0.36, 0.42, 0.022, { x: -1.99, y: 0.93, z: 0.065, colour: frame })
@@ -126,7 +134,7 @@ export function marshalPostGeometry(
       })
     }
     k.box(0.012, 0.9, 0.012, { x: 1.72, y: 0.65, z: 0.058, colour: frame })
-    k.box(0.086, 0.023, 0.037, { x: -0.2, y: 0.68, z: 0.077, colour: shell })
+    k.box(0.086, 0.023, 0.037, { x: -0.08, y: 0.68, z: 0.077, colour: shell })
     k.box(0.031, 0.024, 0.096, { x: 2.687, y: 0.76, z: -0.72, colour: base })
     for (const x of [-0.98, 0.78, 1.85]) {
       k.box(0.009, 0.51, 0.006, { x, y: 1.81, z: 0.057, colour: 0xb8c0c8 })
@@ -141,8 +149,8 @@ export function marshalPostGeometry(
     })
     k.box(0.34, 0.025, 0.57, { x: 2.86, y: 0.172, z: -0.93, colour: 0x9b7e3f })
   }
-  const { x, y, z, height } = MARSHAL_FLAG
-  const mastHeight = y + height / 2
+  const { x, z, height } = MARSHAL_FLAG
+  const mastHeight = FLAG_CENTER_HEIGHT + height / 2
   k.box(0.16, 0.08, 0.16, { x: x - 0.05, y: 0.04, z, colour: concrete })
   k.cyl(0.036, mastHeight, high ? 10 : 5, {
     x: x - 0.05,
@@ -150,7 +158,23 @@ export function marshalPostGeometry(
     z,
     colour: frame,
   })
-  return k.build()
+  const geometry = k.build()
+  const { position, normal } = geometry.attributes
+  const adjusted = new THREE.Vector3()
+  // Give the entrance adult headroom while keeping the upper booth and roof
+  // proportions. Apply the same dimensions to both geometry LODs.
+  for (let i = 0; i < position.count; i++) {
+    const level = position.getY(i)
+    position.setY(i, postHeight(level))
+    if (level < LOWER_LEVEL_TOP) {
+      adjusted
+        .set(normal.getX(i), normal.getY(i) / LOWER_LEVEL_SCALE, normal.getZ(i))
+        .normalize()
+      normal.setXYZ(i, adjusted.x, adjusted.y, adjusted.z)
+    }
+  }
+  geometry.computeBoundingSphere()
+  return geometry
 }
 
 export function marshalPostMaterial(): THREE.MeshStandardMaterial {
@@ -166,7 +190,11 @@ export function marshalPostMaterial(): THREE.MeshStandardMaterial {
 
 export function marshalPostSign() {
   const geometry = assets.geometry('env/marshal/sign', () =>
-    new THREE.PlaneGeometry(1.32, 0.23).translate(-1.82, 1.91, 0.058),
+    new THREE.PlaneGeometry(1.32, 0.23).translate(
+      -1.82,
+      postHeight(1.91),
+      0.058,
+    ),
   )
   const material = assets.material(
     'env/marshal/sign',

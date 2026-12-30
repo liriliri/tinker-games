@@ -695,9 +695,17 @@ export const pitlanePart = {
       mount.add(banner)
       group.add(mount)
     }
+    const nearPedestrianBridge = (s: number) => {
+      if (this.pedestrianBridgeS === undefined) return false
+      const distance = c.wrapS(s - this.pedestrianBridgeS)
+      return Math.min(distance, c.length - distance) < 28
+    }
     place(0, false)
     for (const zone of c.drsZones) {
-      if (pitDepth(c, zone.startS) <= -taper - gantryFooting.depth)
+      if (
+        !nearPedestrianBridge(zone.startS) &&
+        pitDepth(c, zone.startS) <= -taper - gantryFooting.depth
+      )
         place(zone.startS, true)
     }
 
@@ -712,7 +720,8 @@ export const pitlanePart = {
         return Math.min(d, c.length - d) < 160
       })
       const nearPit = pitDepth(c, s) > -taper - bridgeFooting.depth
-      if (!nearStart && !nearDrs && !nearPit) bridgeFractions.push(s)
+      if (!nearStart && !nearDrs && !nearPit && !nearPedestrianBridge(s))
+        bridgeFractions.push(s)
     }
     // Own material: front faces only, nudged toward the camera so the banner
     // never z-fights with the girder fascia at long range.

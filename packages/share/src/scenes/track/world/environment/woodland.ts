@@ -28,7 +28,7 @@ export function woodlandCanopy(
           : kind === 'shrub'
             ? ashShrubGeometry()
             : broadleafTree(kind)
-      const { position, color } = model.far.leaves.attributes
+      const { position, color } = model.near.leaves.attributes
       const canvas = document.createElement('canvas')
       canvas.width = TILE_SIZE * VIEW_COLUMNS
       canvas.height = TILE_SIZE * VIEW_ROWS
@@ -42,9 +42,10 @@ export function woodlandCanopy(
       }[] = []
       const point = new THREE.Vector3()
 
-      // Keep the fuller broadleaf silhouette used by the existing hillside groves.
-      for (let i = 0; i < position.count; i += 4) {
-        const corners = Array.from({ length: 4 }, (_, j) =>
+      // The near model has six vertices per folded card. Flatten its two
+      // panels for the canvas bake while keeping the full set of cards.
+      for (let i = 0; i < position.count; i += 6) {
+        const corners = [0, 2, 3, 5].map((j) =>
           new THREE.Vector3().fromBufferAttribute(position, i + j),
         )
         const centre = new THREE.Vector3()
@@ -52,7 +53,7 @@ export function woodlandCanopy(
         centre.multiplyScalar(0.25)
         if (grove && kind === 'oak') {
           for (const corner of corners)
-            corner.sub(centre).multiplyScalar(1.85).add(centre)
+            corner.sub(centre).multiplyScalar(1.15).add(centre)
         }
         cards.push({ corners, centre, shade: color.getX(i) })
       }
@@ -136,9 +137,12 @@ export function woodlandCanopy(
         { key: 'woodland-canopy' },
       )
       chainCompile(material, 'woodland-canopy-impostor', (shader) => {
-        shader.vertexShader = shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
+        const viewVarying = 'varying vec3 vCanopyViewBlend;'
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', `#include <common>\n${viewVarying}`)
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
   mat4 treeWorld = modelMatrix;
   #ifdef USE_INSTANCING
     treeWorld = modelMatrix * instanceMatrix;
@@ -149,18 +153,34 @@ export function woodlandCanopy(
   vec2 heading = length(localView) > 0.001 ? normalize(localView) : vec2(0.0, 1.0);
   transformed.xz = vec2(heading.y, -heading.x) * position.x;
   float azimuth = atan(heading.x, heading.y);
-  float frame = mod(floor(azimuth * ${VIEW_COUNT.toFixed(1)} / 6.2831853 + 0.5), ${VIEW_COUNT.toFixed(1)});
-  vec2 tile = vec2(mod(frame, ${VIEW_COLUMNS.toFixed(1)}),
-                   ${(VIEW_ROWS - 1).toFixed(1)} - floor(frame / ${VIEW_COLUMNS.toFixed(1)}));
-  vMapUv = (vMapUv + tile) / vec2(${VIEW_COLUMNS.toFixed(1)}, ${VIEW_ROWS.toFixed(1)});`,
-        )
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <normal_fragment_begin>',
-          `#include <normal_fragment_begin>
+  float frame = azimuth * ${VIEW_COUNT.toFixed(1)} / 6.2831853;
+  float current = mod(floor(frame), ${VIEW_COUNT.toFixed(1)});
+  float next = mod(current + 1.0, ${VIEW_COUNT.toFixed(1)});
+  vec2 grid = vec2(${VIEW_COLUMNS.toFixed(1)}, ${VIEW_ROWS.toFixed(1)});
+  vec2 tile = vec2(mod(current, grid.x), grid.y - 1.0 - floor(current / grid.x));
+  vec2 nextTile = vec2(mod(next, grid.x), grid.y - 1.0 - floor(next / grid.x));
+  vCanopyViewBlend = vec3((nextTile - tile) / grid, fract(frame));
+  vMapUv = (vMapUv + tile) / grid;`,
+          )
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', `#include <common>\n${viewVarying}`)
+          .replace(
+            '#include <map_fragment>',
+            `vec4 canopyA = texture2D(map, vMapUv);
+  vec4 canopyB = texture2D(map, vMapUv + vCanopyViewBlend.xy);
+  // Blend covered pixels so transparent atlas borders cannot darken the crown.
+  float canopyAlpha = mix(canopyA.a, canopyB.a, vCanopyViewBlend.z);
+  vec3 canopyColor = mix(canopyA.rgb * canopyA.a, canopyB.rgb * canopyB.a,
+                        vCanopyViewBlend.z);
+  diffuseColor *= vec4(canopyColor / max(canopyAlpha, 0.0001), canopyAlpha);`,
+          )
+          .replace(
+            '#include <normal_fragment_begin>',
+            `#include <normal_fragment_begin>
   // The snapshot already contains shading within the crown.
   vec3 canopyUp = normalize(mat3(viewMatrix) * vec3(0.0, 1.0, 0.0));
   normal = normalize(mix(vec3(0.0, 0.0, 1.0), canopyUp, 0.65));`,
-        )
+          )
       })
       return { geometry, material, map }
     },

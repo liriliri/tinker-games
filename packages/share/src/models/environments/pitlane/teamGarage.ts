@@ -15,6 +15,10 @@ const depth = 12
 const eaves = 4.9
 const rise = 0.9
 const doorHeight = 3.95
+
+export function teamGarageFootprint(count: number) {
+  return { width: count * bayPitch + pierWidth + 0.48, depth: depth + 0.6 }
+}
 const concrete = 0xb3b6b8
 const cladding = 0xd5d8db
 const roof = 0x51565c

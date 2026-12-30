@@ -67,6 +67,7 @@ import {
 import { boardOptions } from 'tinker-share/scenes/track/textures/boardOptions'
 import { createGradeLut } from './lookOptions'
 import {
+  serviceRoadConcrete,
   trackAsphalt,
   trackKerbs,
   surfaceOptions,
@@ -318,6 +319,7 @@ export const fixedTextureJobs: TextureJob[] = [
   ),
   surface(turf, {}, 'trackside turf'),
   surface(gravel, {}, 'gravel'),
+  surface(concrete, serviceRoadConcrete, 'service road concrete'),
   surface(concrete, surfaceOptions.city, 'city'),
   surface(concrete, surfaceOptions.negativeKerb, 'negative kerb'),
   surface(kerbStripe, trackKerbs.flat, 'flat kerb'),

@@ -9,10 +9,14 @@ import {
 import { teamReception } from 'tinker-share/models/environments/pitlane'
 import type { Environment } from '../environment'
 import { appendGridIndices, ribbonGeometry } from '../geometry'
-import { Foundations, type Footprint } from './foundations'
+import {
+  Foundations,
+  SERVICE_BUILDING_FOOTPRINTS,
+  type Footprint,
+} from './foundations'
 import { accessRoadMaterial } from './exteriorRoad'
 
-export const streetColour = 0x696a64
+export const streetColour = 0xf4f4f4
 const laneColour = new THREE.Color(streetColour)
 const halfLane = 3.2
 const edgeOffsets = [halfLane, 0, -halfLane]
@@ -107,7 +111,7 @@ export function addAccessStreets(
             clear = false
             break
           }
-          const shade = column === 1 ? 1 : 0.87
+          const shade = column === 1 ? 1 : 0.94
           position.push(vertex.x, vertex.y, vertex.z)
           uv.push(vertex.x / 4, vertex.z / 4)
           colour.push(
@@ -327,25 +331,25 @@ export function addStreetBuildings(env: Environment) {
   }[] = [
     {
       name: 'StreetLogisticsWarehouse',
-      footprint: { width: 28, depth: 18.4 },
+      footprint: SERVICE_BUILDING_FOOTPRINTS.warehouse,
       clearance: 2.5,
       build: () => logisticsWarehouse.create({ detail: env.detail }).root,
     },
     {
       name: 'StreetTeamReception',
-      footprint: { width: 18.6, depth: 20.1 },
+      footprint: SERVICE_BUILDING_FOOTPRINTS.reception,
       clearance: 2.5,
       build: () => teamReception.create({ detail: env.detail }).root,
     },
     {
       name: 'StreetConcessionKiosk',
-      footprint: { width: 8, depth: 5.8 },
+      footprint: SERVICE_BUILDING_FOOTPRINTS.kiosk,
       clearance: 1.5,
       build: () => concessionKiosk.create().root,
     },
     {
       name: 'StreetPublicRestroom',
-      footprint: { width: 7.4, depth: 4.6 },
+      footprint: SERVICE_BUILDING_FOOTPRINTS.restroom,
       clearance: 1.5,
       build: () => publicRestroom.create().root,
     },
@@ -353,25 +357,25 @@ export function addStreetBuildings(env: Environment) {
   const sidePool: typeof mainPool = [
     {
       name: 'StreetConcessionKiosk',
-      footprint: { width: 8, depth: 5.8 },
+      footprint: SERVICE_BUILDING_FOOTPRINTS.kiosk,
       clearance: 1.5,
       build: () => concessionKiosk.create().root,
     },
     {
       name: 'StreetPublicRestroom',
-      footprint: { width: 7.4, depth: 4.6 },
+      footprint: SERVICE_BUILDING_FOOTPRINTS.restroom,
       clearance: 1.5,
       build: () => publicRestroom.create().root,
     },
     {
       name: 'StreetCampServiceStation',
-      footprint: { width: 9, depth: 5.8 },
+      footprint: SERVICE_BUILDING_FOOTPRINTS.camp,
       clearance: 1.5,
       build: () => campServiceStation.create().root,
     },
     {
       name: 'StreetGuardBooth',
-      footprint: { width: 4.6, depth: 4.1 },
+      footprint: SERVICE_BUILDING_FOOTPRINTS.booth,
       clearance: 1.2,
       build: () => guardBooth.create().root,
     },

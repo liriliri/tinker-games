@@ -87,10 +87,10 @@ export function marshalCabinGeometry({
   k.box(0.063, 2.18, 0.06, { x: side, y: 1.29, z: 0.625, colour: frame })
 
   const doorZ = 0.135
-  k.box(0.043, 1.91, 0.91, { x: side, y: 1.105, z: doorZ, colour: frame })
-  k.box(0.012, 1.78, 0.8, {
+  k.box(0.043, 2.16, 0.96, { x: side, y: 1.23, z: doorZ, colour: frame })
+  k.box(0.012, 2.04, 0.86, {
     x: side + 0.021,
-    y: 1.105,
+    y: 1.235,
     z: doorZ,
     colour: 0x4c535b,
   })

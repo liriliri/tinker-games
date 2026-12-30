@@ -101,6 +101,8 @@ interface ParticleVehicle {
   readonly brakeTemp: ArrayLike<number>
   readonly lockup: ArrayLike<number>
   readonly wheelSurface: ReadonlyArray<VehicleSurface>
+  readonly airborne: boolean
+  wheelContactHeight(index: number): number
   readonly suspension: ArrayLike<number>
   readonly controls: {
     readonly brake: number

@@ -6,10 +6,11 @@ import {
   logisticsWarehouse,
   publicRestroom,
 } from 'tinker-share/models/environments/buildings'
+import { teamReception } from 'tinker-share/models/environments/pitlane'
 import {
   teamGarage,
-  teamReception,
-} from 'tinker-share/models/environments/pitlane'
+  teamGarageFootprint,
+} from 'tinker-share/models/environments/pitlane/teamGarage'
 import { parkingLot } from 'tinker-share/models/environments/city/parkingLot'
 import type { Environment } from '../environment'
 import {
@@ -17,7 +18,11 @@ import {
   roadHeightAt,
   surveyRoadSection,
 } from './exteriorRoad'
-import { Foundations, type Footprint } from './foundations'
+import {
+  Foundations,
+  SERVICE_BUILDING_FOOTPRINTS as serviceFootprints,
+  type Footprint,
+} from './foundations'
 
 type ParcelUse = 'service' | 'parking' | 'meadow' | 'woodland'
 export type InfieldZone = ParcelUse | 'paddock'
@@ -191,9 +196,9 @@ export function buildInfieldRoads(
   },
 ) {
   const { spine, crosses, direction, across } = plan
-  addServiceRoadMesh(env, spine.rows, 'InfieldServiceSpine', 0.145)
+  addServiceRoadMesh(env, spine.rows, 'InfieldServiceSpine', 0.91)
   for (const cross of crosses)
-    addServiceRoadMesh(env, cross.rows, 'InfieldCrossRoad', 0.145)
+    addServiceRoadMesh(env, cross.rows, 'InfieldCrossRoad', 0.91)
 
   const terrain = env.terrain!.mesh.geometry
   const position = terrain.getAttribute('position')
@@ -346,14 +351,14 @@ export function buildInfieldRoads(
       })
       drive.push(row)
     }
-    addServiceRoadMesh(env, drive, 'InfieldParkingDrive', 0.145)
+    addServiceRoadMesh(env, drive, 'InfieldParkingDrive', 0.91)
     // Add gatehouse and spectator amenities beside the visitor parking lot.
     placeInParcel(
       parcel,
       along + 13.5,
       parcel.side * 8.2,
       'ParkingGuardBooth',
-      { width: 4.6, depth: 4.1 },
+      serviceFootprints.booth,
       () => guardBooth.create().root,
       0.8,
     )
@@ -362,7 +367,7 @@ export function buildInfieldRoads(
       along - 16.5,
       parcel.side * 10.6,
       'ParkingConcessionKiosk',
-      { width: 8, depth: 5.8 },
+      serviceFootprints.kiosk,
       () => concessionKiosk.create().root,
       0.8,
     )
@@ -371,7 +376,7 @@ export function buildInfieldRoads(
       along + 22,
       parcel.side * 10.2,
       'ParkingPublicRestroom',
-      { width: 7.4, depth: 4.6 },
+      serviceFootprints.restroom,
       () => publicRestroom.create().root,
       0.8,
     )
@@ -389,12 +394,12 @@ export function buildInfieldRoads(
     parcel: Parcel,
     along: number,
     name: string,
-    width: number,
-    depth: number,
+    footprint: Footprint,
     setbacks: number[],
     build: () => THREE.Object3D,
     clearance = 0.7,
   ) => {
+    const { width } = footprint
     const candidates = [along, (parcel.start + parcel.end) / 2]
     for (const target of candidates) {
       if (
@@ -409,7 +414,7 @@ export function buildInfieldRoads(
             target,
             parcel.side * setback,
             name,
-            { width, depth },
+            footprint,
             build,
             clearance,
           )
@@ -440,13 +445,12 @@ export function buildInfieldRoads(
       if (kind === 'garage') {
         const remaining = parcel.end - cursor - 3
         const bayCount = remaining >= 31 ? 5 : remaining >= 25 ? 4 : 3
-        const width = bayCount * 5.8 + 0.62
+        const footprint = teamGarageFootprint(bayCount)
         const right = tryPlaceOnParcel(
           parcel,
-          cursor + width / 2,
+          cursor + footprint.width / 2,
           'InfieldTeamGarage',
-          width,
-          12,
+          footprint,
           [14, 16.5, 19],
           () => teamGarage.create({ bayCount, detail: env.detail }).root,
         )
@@ -456,13 +460,12 @@ export function buildInfieldRoads(
           bump('garage')
         }
       } else if (kind === 'warehouse' && parcel.depth >= 25) {
-        const width = 28
+        const footprint = serviceFootprints.warehouse
         const right = tryPlaceOnParcel(
           parcel,
-          cursor + width / 2,
+          cursor + footprint.width / 2,
           'InfieldLogisticsWarehouse',
-          width,
-          18.4,
+          footprint,
           [17.5, 20, 22.5],
           () => logisticsWarehouse.create({ detail: env.detail }).root,
         )
@@ -472,13 +475,12 @@ export function buildInfieldRoads(
           bump('warehouse')
         }
       } else if (kind === 'reception' && parcel.depth >= 26) {
-        const width = 18.6
+        const footprint = serviceFootprints.reception
         const right = tryPlaceOnParcel(
           parcel,
-          cursor + width / 2,
+          cursor + footprint.width / 2,
           'InfieldTeamReception',
-          width,
-          20.1,
+          footprint,
           [18.5, 21, 23.5],
           () => teamReception.create({ detail: env.detail }).root,
         )
@@ -488,13 +490,12 @@ export function buildInfieldRoads(
           bump('reception')
         }
       } else if (kind === 'kiosk') {
-        const width = 8
+        const footprint = serviceFootprints.kiosk
         const right = tryPlaceOnParcel(
           parcel,
-          cursor + width / 2,
+          cursor + footprint.width / 2,
           'InfieldConcessionKiosk',
-          width,
-          5.8,
+          footprint,
           [10.6, 12.5],
           () => concessionKiosk.create().root,
         )
@@ -510,10 +511,9 @@ export function buildInfieldRoads(
     if (placedHere && cursor + 9 < parcel.end - 2) {
       const right = tryPlaceOnParcel(
         parcel,
-        cursor + 3.7,
+        cursor + serviceFootprints.restroom.width / 2,
         'InfieldPublicRestroom',
-        7.4,
-        4.6,
+        serviceFootprints.restroom,
         [10.2, 12.5],
         () => publicRestroom.create().root,
       )
@@ -580,8 +580,7 @@ export function buildInfieldRoads(
         parcel,
         along,
         'InfieldGuardBooth',
-        4.6,
-        4.1,
+        serviceFootprints.booth,
         [8.5, 10.5],
         () => guardBooth.create().root,
       )
@@ -607,8 +606,7 @@ export function buildInfieldRoads(
     let cursor = usedCursor.get(parcel) ?? parcel.start + 5
     const placed: {
       name: string
-      width: number
-      depth: number
+      footprint: Footprint
       setbacks: number[]
       build: () => THREE.Object3D
     }[] =
@@ -616,22 +614,19 @@ export function buildInfieldRoads(
         ? [
             {
               name: 'InfieldCampServiceStation',
-              width: 9,
-              depth: 5.8,
+              footprint: serviceFootprints.camp,
               setbacks: [10.6, 13],
               build: () => campServiceStation.create().root,
             },
             {
               name: 'CampPublicRestroom',
-              width: 7.4,
-              depth: 4.6,
+              footprint: serviceFootprints.restroom,
               setbacks: [10.2, 12.5],
               build: () => publicRestroom.create().root,
             },
             {
               name: 'InfieldConcessionKiosk',
-              width: 8,
-              depth: 5.8,
+              footprint: serviceFootprints.kiosk,
               setbacks: [10.6, 13],
               build: () => concessionKiosk.create().root,
             },
@@ -639,22 +634,19 @@ export function buildInfieldRoads(
         : [
             {
               name: 'InfieldConcessionKiosk',
-              width: 8,
-              depth: 5.8,
+              footprint: serviceFootprints.kiosk,
               setbacks: [10.6, 13],
               build: () => concessionKiosk.create().root,
             },
             {
               name: 'InfieldPublicRestroom',
-              width: 7.4,
-              depth: 4.6,
+              footprint: serviceFootprints.restroom,
               setbacks: [10.2, 12.5],
               build: () => publicRestroom.create().root,
             },
             {
               name: 'InfieldCampServiceStation',
-              width: 9,
-              depth: 5.8,
+              footprint: serviceFootprints.camp,
               setbacks: [10.6, 13],
               build: () => campServiceStation.create().root,
             },
@@ -662,10 +654,9 @@ export function buildInfieldRoads(
     for (const item of placed) {
       const right = tryPlaceOnParcel(
         parcel,
-        cursor + item.width / 2,
+        cursor + item.footprint.width / 2,
         item.name,
-        item.width,
-        item.depth,
+        item.footprint,
         item.setbacks,
         item.build,
         0.8,

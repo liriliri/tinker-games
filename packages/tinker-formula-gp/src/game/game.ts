@@ -5,6 +5,7 @@ import { DrivingGuide } from './rendering/drivingGuide'
 import type { FrontEndConfig } from './types'
 import {
   applySceneryLevel,
+  sceneryLevelAtDistance,
   sceneryLevels,
   sceneryRule,
   updateSceneryLevel,
@@ -288,7 +289,8 @@ export class Engine {
     await this.ui.loadingStep('loadingLighting')
     const track = getTrackDefinition(config?.trackId)
     const { timeOfDay } = resolveTrackEnvironment(track)
-    const defaultTimeOfDay = this.opts.timeOfDay ?? (timeOfDay === 'night' ? 22 : 15.2)
+    const defaultTimeOfDay =
+      this.opts.timeOfDay ?? (timeOfDay === 'night' ? 22 : 15.2)
     this.sky = new Sky({
       timeOfDay: defaultTimeOfDay,
       northOffset: 118,
@@ -506,7 +508,10 @@ export class Engine {
         coarse: terrainColumns
           ? createTerrainLod(object.geometry, terrainColumns)
           : undefined,
-        box: bounds.clone().applyMatrix4(object.matrixWorld).expandByScalar(CHUNK_PAD),
+        box: bounds
+          .clone()
+          .applyMatrix4(object.matrixWorld)
+          .expandByScalar(CHUNK_PAD),
       })
     })
     this.postfx.setAntiAliasing(config?.antiAliasing ?? 'auto')
@@ -1026,6 +1031,7 @@ export class Engine {
     const p = this.camera.position
     const shadowScale = QUALITY[this.quality].sceneryScale
     const scale = Math.max(1, 55 / this.camera.fov) * shadowScale
+    const halfProjectionY = this.camera.projectionMatrix.elements[5] * 0.5
     const reduceWetDistance = this.quality === 'ultra' && this.weather.isWet
     let gated = 0
     for (let i = 0; i < chunks.length; i++) {
@@ -1037,10 +1043,8 @@ export class Engine {
         c.mesh.visible = -center.z - c.sphere.radius < c.fadeDepth + CHUNK_PAD
         continue
       }
-      const distance = Math.max(
-        0,
-        c.sphere.center.distanceTo(p) - c.sphere.radius,
-      )
+      const centerDistance = c.sphere.center.distanceTo(p)
+      const distance = Math.max(0, centerDistance - c.sphere.radius)
       const distanceScale = reduceWetDistance
         ? 1 - 0.25 * clamp((distance - 65) / 100, 0, 1)
         : 1
@@ -1050,7 +1054,16 @@ export class Engine {
           c.range * scale * distanceScale * (c.mesh.visible ? 1.05 : 0.95)
       }
       if (c.lod && c.mesh.visible)
-        updateSceneryLevel(c.mesh, c.lod, distance / (scale * distanceScale))
+        updateSceneryLevel(
+          c.mesh,
+          c.lod,
+          // Estimate coverage in the nearer half of the batch. The sphere's
+          // front edge can sit much closer than almost all its trees.
+          c.lod.projected
+            ? centerDistance - c.sphere.radius * 0.5
+            : distance / (scale * distanceScale),
+          halfProjectionY,
+        )
       if (!c.shadow) continue
       const on =
         !this.staticShadows?.replacesCaster(c.mesh) &&
@@ -1074,19 +1087,26 @@ export class Engine {
     const mainHeight = this.renderer.domElement.height
     const zoom = Math.max(1, 55 / this.camera.fov)
     // Use the existing scenery LODs at the projected size in the reflected image.
-    const scale = ((target?.height ?? mainHeight) / mainHeight) * zoom
+    const resolutionScale = (target?.height ?? mainHeight) / mainHeight
+    const scale = resolutionScale * zoom
+    const halfProjectionY =
+      camera.projectionMatrix.elements[5] * 0.5 * resolutionScale
     try {
       for (const { mesh, lod, sphere } of this.reflectionLodChunks) {
         if (!lod || !mesh.visible) continue
-        const distance =
-          sphere.center.distanceTo(camera.position) - sphere.radius
-        let level = lod.level
-        while (
-          level < lod.distances.length &&
-          distance > lod.distances[level] * scale
-        ) {
-          level++
-        }
+        const centerDistance = sphere.center.distanceTo(camera.position)
+        const distance = centerDistance - sphere.radius
+        const level = Math.max(
+          lod.level,
+          sceneryLevelAtDistance(
+            lod,
+            lod.projected
+              ? centerDistance - sphere.radius * 0.5
+              : distance / scale,
+            halfProjectionY,
+            0,
+          ),
+        )
         if (level === lod.level) continue
         reduced.push({ mesh, geometry: mesh.geometry, material: mesh.material })
         applySceneryLevel(mesh, lod, level)

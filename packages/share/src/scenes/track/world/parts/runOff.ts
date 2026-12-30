@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { gravel } from 'tinker-share/textures/terrain/gravel'
+import runoffGravelGLSL from '../../shaders/runoffGravel.glsl?raw'
 import runoffReliefGLSL from '../../shaders/runoffRelief.glsl?raw'
 import shoulderJoinGLSL from '../../shaders/shoulderJoin.glsl?raw'
 import { seamlessFbm } from 'tinker-share/lib/textures/noise'
@@ -160,7 +161,8 @@ uniform vec3 uAstro;
 varying vec4 vBlend;
 varying float vEdge;
 varying vec2 vSurfaceEdges;
-${shoulderJoinGLSL}`,
+${shoulderJoinGLSL}
+${runoffGravelGLSL}`,
           )
           .replace('void main() {', `${runoffReliefGLSL}\nvoid main() {`)
           .replace(
@@ -182,9 +184,9 @@ vec3 runoffFringeColor = vec3(0.0);
   float boundary = runoffWidth * (0.43 + (1.0 - vBlend.x) * 1.28);
   // Let sand drift between the exposed chips along an uneven edge.
   vec2 metres = vMapUv * 4.0;
-  vec2 field = mat2(0.8, 0.6, -0.6, 0.8) * metres;
-  float bed = texture2D(uGravelMap, field * 0.013).a;
-  float pockets = texture2D(uGravelMap, metres * 0.083 + bed * 0.014).a;
+  vec2 gravelField = runoffGravelField(uGravelMap, metres);
+  float bed = gravelField.x;
+  float pockets = gravelField.y;
   vec4 gravelSurface = texture2D(uGravelMap, gravelUv);
   float drift = shoulderVariation(metres.y * 0.15) - 0.5;
   // Vary the bank over metres, then let sand fill the gaps between
@@ -216,29 +218,22 @@ vec3 runoffFringeColor = vec3(0.0);
     }
   #endif
   diffuseColor.rgb *= textureGrad(map, pavedUv, dx, dy).rgb;
-  float dust = smoothstep(0.44, 0.82, 0.55 * bed + 0.45 * pockets);
   // Broken tyre scuffs wander along the shoulder and fade at both joins.
   vec2 tracks = vec2(vSurfaceEdges.x + drift * 0.52 + pockets * 0.05, metres.y);
-  float rut = texture2D(uGravelMap, tracks * vec2(0.19, 0.009)).a;
   float wear = shoulderFade * smoothstep(0.0, 0.25, vSurfaceEdges.y);
-  compaction = wear * smoothstep(0.55, 0.86, rut) * smoothstep(0.30, 0.72, bed);
+  compaction = wear * runoffGravelCompaction(uGravelMap, tracks, bed);
   float pv = vBlend.y * ( 1.0 - smoothstep( 0.0, 0.3, sandCover ) ) * 0.88;
   vec3 paint = mix( uPaintA, uPaintB, vBlend.z );
   float luma = dot( diffuseColor.rgb, vec3( 0.333 ) );
   diffuseColor.rgb = mix( diffuseColor.rgb, paint * ( 0.62 + 1.9 * luma ), pv );
-  // A finer scale keeps individual grains below the size of the apron stones.
-  float sand = texture2D(uGravelMap, gravelUv * 4.0).a;
-  float grains = 1.0 + (sand - 0.6) * 0.32 + (gravelSurface.a - 0.58) * 0.28;
-  vec3 sandColor = vec3(0.115, 0.111, 0.102) * grains;
+  vec3 sandColor = runoffGravelColor(uGravelMap, gravelUv, gravelSurface.a);
   diffuseColor.rgb = mix(diffuseColor.rgb, sandColor, sandCover);
   // Fine chips collect in pockets. Use the displaced UVs so the two
   // grain sizes stay together as the camera moves.
   vec3 fineChips = textureGrad(map, pavedUv * 2.35, dFdx(vMapUv) * 2.35, dFdy(vMapUv) * 2.35).rgb;
   float fineCover = wear * (1.0 - pv) * smoothstep(0.50, 0.84, pockets);
   diffuseColor.rgb = mix(diffuseColor.rgb, fineChips, 0.32 * fineCover * (1.0 - sandCover));
-  vec3 tint = mix(vec3(0.89, 0.91, 0.94), vec3(1.09, 1.07, 1.04), dust);
-  float grain = 1.0 + (pockets - 0.6) * 0.20;
-  diffuseColor.rgb *= mix(vec3(1.0), tint * grain, wear * (1.0 - pv));
+  diffuseColor.rgb *= mix(vec3(1.0), runoffGravelTint(gravelField), wear * (1.0 - pv));
   diffuseColor.rgb *= 1.0 - mix(0.24, 0.14, sandCover) * compaction;
   diffuseColor.rgb = mix( diffuseColor.rgb,
     diffuseColor.rgb * vec3( 0.90, 0.82, 0.70 ) + vec3( 0.030, 0.024, 0.014 ),
@@ -264,9 +259,9 @@ vec3 runoffFringeColor = vec3(0.0);
               'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
               `vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
                vec3 mapN = mix( textureGrad(normalMap, pavedUv, dx, dy).xyz,
-                                texture2D(uGravelNrm, gravelUv * 4.0).xyz, sandCover ) * 2.0 - 1.0;
+                                texture2D(uGravelNrm, gravelUv * gravelFineScale).xyz, sandCover ) * 2.0 - 1.0;
                // Preserve the road join and soften relief under the turf.
-               float reliefScale = mix(1.55, 0.24, sandCover) * (1.0 - 0.38 * compaction);
+               float reliefScale = mix(1.55, gravelNormalStrength, sandCover) * (1.0 - 0.38 * compaction);
                mapN.xy *= mix(1.0, reliefScale, shoulderFade) * (1.0 - runoffTurf * 0.7);`,
             ),
           )
@@ -280,14 +275,14 @@ vec3 runoffFringeColor = vec3(0.0);
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
             roughnessFactor = mix(roughnessFactor, 1.0, 0.85);
-            roughnessFactor = mix(roughnessFactor, 0.985, sandCover);
+            roughnessFactor = mix(roughnessFactor, gravelRoughness, sandCover);
             roughnessFactor = mix(roughnessFactor, 0.98, runoffFringe);`,
           )
           .replace(
             '#include <aomap_fragment>',
             THREE.ShaderChunk.aomap_fragment.replace(
               'texture2D( aoMap, vAoMapUv ).r',
-              'mix(textureGrad(aoMap, pavedUv, dFdx(vMapUv), dFdy(vMapUv)).r, 0.81, sandCover)',
+              'mix(textureGrad(aoMap, pavedUv, dFdx(vMapUv), dFdy(vMapUv)).r, gravelOcclusion, sandCover)',
             ),
           )
           .replace(

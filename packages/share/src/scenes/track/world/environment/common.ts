@@ -77,7 +77,12 @@ export interface EnvironmentCircuit {
   readonly siteDepression?: number
   track?: Pick<
     TrackDefinition,
-    'street' | 'category' | 'environment' | 'pitLane' | 'startGrandstands'
+    | 'street'
+    | 'category'
+    | 'environment'
+    | 'pitLane'
+    | 'startGrandstands'
+    | 'landmarks'
   >
   samples: EnvironmentCircuitSample[]
   step: number

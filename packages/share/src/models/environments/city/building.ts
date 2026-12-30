@@ -4,6 +4,10 @@ import { assets } from '../../../lib/models/assets'
 import { facadeTexture } from './facade'
 import models from './models'
 import { defineProp } from '../../defineModel'
+export function cityHasStoreys(kind: number): boolean {
+  return kind === 0 || kind === 1 || kind === 5 || kind === 6 || kind === 8
+}
+
 export function buildingGeometry(kind = 0) {
   const k = new Kit(1 / 8)
   if (kind === 0) {
@@ -183,6 +187,15 @@ export function buildingGeometry(kind = 0) {
     k.box(11, 5.0, 11, { y: 121.8, colour: 0x939aa0 })
     k.cyl(0.5, 22, 6, { y: 135.5, colour: 0x8b9298 })
     k.box(38, 13, 34, { y: 6.5, colour: 0xb2b7ba })
+  }
+  if (cityHasStoreys(kind)) {
+    // The facade tile covers four storeys. Anchor the rows to the building's
+    // base so stacked boxes continue the same floor rhythm.
+    const metresPerTile = 4 * 3.2
+    for (let i = 0, uv = 0; i < k.pos.length; i += 3, uv += 2) {
+      if (Math.abs(k.nrm[i + 1]) < 0.1)
+        k.uv[uv + 1] = k.pos[i + 1] / metresPerTile
+    }
   }
   return k.build()
 }

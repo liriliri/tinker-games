@@ -241,13 +241,10 @@ const SKID_MAX = 1.6
  * straddles the inside kerb, while a real sawtooth rises 40-50 mm. */
 const KERB_PROUD = 0.02
 
-const SURFACE_CHIP: Record<VehicleSurface, readonly number[]> = {
-  track: [0.1, 0.1, 0.11],
-  kerb: [0.24, 0.23, 0.23],
-  runoff: [0.34, 0.33, 0.31],
-  gravel: [0.5, 0.4, 0.28],
-  grass: [0.22, 0.3, 0.12],
-}
+const GRAVEL_CHIP = [0.5, 0.4, 0.28] as const
+const TURF_BLADE = [0.16, 0.21, 0.078] as const
+const TURF_SOIL = [0.21, 0.15, 0.087] as const
+const TURF_WET_SOIL = [0.12, 0.088, 0.052] as const
 
 interface CarState {
   id: number
@@ -745,12 +742,57 @@ export class Particles {
         size: (o.size ?? 0.03) * (0.6 + this.rng() * 0.9),
         grow: 0,
         lifetime: o.lifetime ?? 1.4 + this.rng() * 1.6,
-        colour: o.colour ?? SURFACE_CHIP.gravel,
+        colour: o.colour ?? GRAVEL_CHIP,
         alpha: 1,
         seed: this.rng(),
         drag: o.drag ?? 0.3,
         gravity: -16,
         floor,
+      })
+    }
+  }
+
+  private emitTurfClippings(
+    pos: THREE.Vector3,
+    floor: number,
+    speed: number,
+    lateralSpeed: number,
+    side: number,
+    shear: number,
+    lod: number,
+    dt: number,
+  ): void {
+    const amount = Math.min(140, speed * (0.95 + 2.2 * shear)) * lod * dt
+    const count = this._count(amount)
+    for (let i = 0; i < count; i++) {
+      const blade = this.rng() < (this.wet ? 0.43 : 0.73)
+      const back = Math.min(speed * dt, 0.7) * this.rng()
+      _sp
+        .set(pos.x, floor + this.rng.range(0.035, 0.08), pos.z)
+        .addScaledVector(_fwd, -back)
+        .addScaledVector(_rgt, this.rng.range(-0.13, 0.13))
+      _sv
+        .copy(_fwd)
+        .multiplyScalar(-Math.min(13, speed * this.rng.range(0.11, 0.21)))
+        .addScaledVector(
+          _rgt,
+          side * this.rng.range(0.2, 1.0) -
+            clamp(lateralSpeed * 0.26, -4, 4) +
+            this.rng.range(-0.55, 0.55),
+        )
+      _sv.y = this.rng.range(0.45, 1.25) + shear * this.rng.range(0.25, 1.0)
+      this.debris.spawn(_sp, _sv, {
+        size: blade
+          ? this.rng.range(0.025, 0.048)
+          : this.rng.range(0.013, 0.034),
+        lifetime: this.rng.range(0.28, 0.55) + shear * 0.12,
+        colour: blade ? TURF_BLADE : this.wet ? TURF_WET_SOIL : TURF_SOIL,
+        alpha: this.rng.range(0.78, 1),
+        // Debris atlas cells 2 and 1 are the grass blade and angular clod.
+        seed: ((blade ? 2 : 1) + this.rng()) / 4,
+        drag: blade ? 3.8 : 1.55,
+        gravity: -9.81,
+        floor: floor + 0.012,
       })
     }
   }
@@ -939,27 +981,51 @@ export class Particles {
             },
           )
         }
+      } else if (surface === 'grass') {
+        const { rate, density, rise } = OFF_TRACK_DUST.grass
+        if (!v.airborne) {
+          const shear = clamp(heat, 0, 1)
+          const floor = v.wheelContactHeight(i)
+          _p.y = floor + 0.05
+          this.emitDust(
+            _p,
+            _v,
+            speed *
+              rate *
+              (0.12 + 0.6 * shear) *
+              (this.wet ? 0.2 : 1) *
+              lod *
+              dt *
+              60,
+            {
+              surface,
+              density: density * 0.68,
+              rise: rise * 0.55,
+              size: 0.13,
+              grow: 0.65,
+              lifetime: 0.58,
+              tangent: _fwd,
+              stride: speed * dt,
+            },
+          )
+          this.emitTurfClippings(_p, floor, speed, v.v, side, shear, lod, dt)
+        }
       } else {
         const { rate, density, rise } = OFF_TRACK_DUST[surface]
-        const dustLift =
-          surface === 'grass' ? 0.15 + 0.85 * clamp(heat, 0, 1) : 1
-        const off = speed * rate * dustLift * lod * dt * 60
-        this.emitDust(_p, _v, off, {
+        this.emitDust(_p, _v, speed * rate * lod * dt * 60, {
           surface,
           density,
           rise,
           tangent: _fwd,
           stride: speed * dt,
         })
-        if (surface === 'gravel' || surface === 'grass') {
+        if (surface === 'gravel')
           this.emitDebris(_p, _v, speed * 0.1 * lod * dt * 60, {
-            colour: SURFACE_CHIP[surface],
             floor: groundY,
-            size: surface === 'gravel' ? 0.032 : 0.026,
+            size: 0.032,
             spread: 6,
             rise: 2.5,
           })
-        }
       }
 
       if (v.brakeTemp[i] > 620 && v.controls.brake > 0.4 && lod > 0.4) {
