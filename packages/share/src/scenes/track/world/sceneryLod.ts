@@ -26,6 +26,7 @@ const rules: Record<string, SceneryRule> = {
     detail: 90,
     low: () => marshalPostGeometry('low'),
   },
+  MarshalPostSigns: { cell: 96, shadow: 0, range: 90 },
   StandModules: {
     cell: 120,
     shadow: 320,

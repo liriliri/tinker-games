@@ -35,6 +35,7 @@ import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 import type { BarrierContacts } from '../contact'
 import { TEAMS } from '../../teams'
 import {
+  type EnvironmentCircuit,
   type EnvironmentCircuitSample,
   instancedMesh,
   _col,
@@ -58,20 +59,23 @@ import { boardMaterial } from '../environment/textures'
 import type { Environment } from '../environment'
 import { Foundations } from './foundations'
 
-export const pitStart = -420
-export const laneLength = 640
-export const pitTaper = 120
+const DEFAULT_PIT_LANE = { start: -420, length: 640, taper: 120 }
+
+export function pitLayout(c: EnvironmentCircuit) {
+  return c.track?.pitLane ?? DEFAULT_PIT_LANE
+}
 const shoulder = VERGE + 0.5
 const laneEdge = 12.4
 const apronEdge = 21
 
 // Signed metres from the nearer end of the divider, positive inside the pits.
-export function pitDepth(s: number, length: number) {
-  const d = ((s - pitStart + pitTaper + length) % length) - pitTaper
-  return Math.min(d, laneLength - d)
+export function pitDepth(c: EnvironmentCircuit, s: number) {
+  const { start, length, taper } = pitLayout(c)
+  const d = c.wrapS(s - start + taper) - taper
+  return Math.min(d, length - d)
 }
 
-export function pitWidth(depth: number) {
+export function pitWidth(depth: number, pitTaper: number) {
   return (
     lerp(shoulder, laneEdge + 0.65, smoothstep(-pitTaper, 0, depth)) +
     (apronEdge - laneEdge - 0.65) * smoothstep(0, 72, depth)
@@ -144,7 +148,8 @@ export const pitlanePart = {
     group.name = 'PitLane'
     const hw = c.halfWidth
 
-    const sStart = c.wrapS(pitStart)
+    const { start, length: laneLength, taper: pitTaper } = pitLayout(c)
+    const sStart = c.wrapS(start)
     const span = laneLength + 2 * pitTaper
     const steps = Math.ceil(span / c.step)
     const inner = -(hw + 3.4),
@@ -157,7 +162,7 @@ export const pitlanePart = {
       const d = (i / steps) * span - pitTaper
       const depth = Math.min(d, laneLength - d)
       const sm = c.sampleAt(sStart + d)
-      const width = pitWidth(depth)
+      const width = pitWidth(depth, pitTaper)
       const edge = sm.width - hw - 0.16
       const outside = lerp(edge, laneEdge, smoothstep(-pitTaper, 0, depth))
       const inside = lerp(edge, 3.75, smoothstep(-52, 0, depth))
@@ -209,8 +214,10 @@ export const pitlanePart = {
     lane.receiveShadow = true
     group.add(lane)
 
-    const nBoxes = 10 // ten boxes; the row straddles start/finish and is in shot from the grid and pit straight
-    const boxS = (i: number): number => sStart + 296 + i * 17
+    const nBoxes = 10
+    const boxSpacing = 17
+    const boxOffset = Math.min(296, laneLength - nBoxes * boxSpacing - 12)
+    const boxS = (i: number): number => sStart + boxOffset + i * boxSpacing
 
     {
       const lineMat = assets.material(
@@ -619,10 +626,11 @@ export const pitlanePart = {
     const c = this.circuit
     const group = new THREE.Group()
     group.name = 'Gantries'
+    const { taper } = pitLayout(c)
     const baseSpan = c.halfWidth * 2 + 22
     // Keep the lights centred while clearing the pit lane and its approaches.
     const spanAt = (s: number) => {
-      const width = pitWidth(pitDepth(c.wrapS(s), c.length))
+      const width = pitWidth(pitDepth(c, s), taper)
       return baseSpan + 2 * clamp(width - 7, 0, laneEdge - 7)
     }
 
@@ -642,7 +650,7 @@ export const pitlanePart = {
       const sm = c.sampleAt(s)
       const y = this._edgeY(sm, 0) - 0.06
       const span = spanAt(sm.s)
-      const inPit = c.wrapS(sm.s - pitStart) < laneLength
+      const inPit = pitDepth(c, sm.s) >= 0
       const gantry = startGantry.create({
         span,
         frameOnly,
@@ -688,7 +696,10 @@ export const pitlanePart = {
       group.add(mount)
     }
     place(0, false)
-    for (const zone of c.drsZones) place(zone.startS, true)
+    for (const zone of c.drsZones) {
+      if (pitDepth(c, zone.startS) <= -taper - gantryFooting.depth)
+        place(zone.startS, true)
+    }
 
     // Over-track sponsor box-girder bridges inspired by f1-rain-race, placed clear of start/DRS gantries.
     const bridgeCount = Math.max(3, Math.min(5, Math.floor(c.length / 950)))
@@ -700,7 +711,8 @@ export const pitlanePart = {
         const d = Math.abs(c.wrapS(s - z.startS))
         return Math.min(d, c.length - d) < 160
       })
-      if (!nearStart && !nearDrs) bridgeFractions.push(s)
+      const nearPit = pitDepth(c, s) > -taper - bridgeFooting.depth
+      if (!nearStart && !nearDrs && !nearPit) bridgeFractions.push(s)
     }
     // Own material: front faces only, nudged toward the camera so the banner
     // never z-fights with the girder fascia at long range.
@@ -724,7 +736,7 @@ export const pitlanePart = {
       const sm = c.sampleAt(s)
       const y = this._edgeY(sm, 0) - 0.06
       const span = spanAt(sm.s)
-      const inPit = c.wrapS(sm.s - pitStart) < laneLength
+      const inPit = pitDepth(c, sm.s) >= 0
       const bridge = sponsorBridge.create({
         span,
         clearance: 8.8,

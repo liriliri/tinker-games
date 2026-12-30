@@ -47,7 +47,7 @@ import { UP } from '../../circuit/layout'
 import { appendGridIndices, ribbonGeometry } from '../geometry'
 
 import { boardMaterial, fenceTexture } from '../environment/textures'
-import { laneLength, pitStart, pitTaper } from './pitlane'
+import { pitDepth, pitLayout } from './pitlane'
 import type { Environment } from '../environment'
 
 const PIT_FENCE_SETBACK = 40 // distance beyond the racing surface, behind the garages
@@ -188,15 +188,8 @@ export const tracksidePart = {
     const c = this.circuit
     const width = this.corr.barrier[this._ci(i, side)]
     if (side > 0) return width
-    const pitDistance = c.wrapS(c.samples[i].s - pitStart + pitTaper)
-    const pitShift =
-      smoothstep(0, pitTaper, pitDistance) *
-      (1 -
-        smoothstep(
-          laneLength + pitTaper,
-          laneLength + 2 * pitTaper,
-          pitDistance,
-        ))
+    const { taper } = pitLayout(c)
+    const pitShift = smoothstep(-taper, 0, pitDepth(c, c.samples[i].s))
     return lerp(width, c.halfWidth + PIT_FENCE_SETBACK, pitShift)
   },
   _buildTrackside(this: Environment): THREE.Group {

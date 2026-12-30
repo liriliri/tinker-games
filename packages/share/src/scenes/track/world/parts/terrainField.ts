@@ -25,14 +25,7 @@ import { UP, VERGE, crossSlope, vergeDroop } from '../../circuit/layout'
 import { emptySample } from '../../circuit/sample'
 import type { Environment } from '../environment'
 import type { VehicleGroundSample } from '../ground'
-import {
-  laneLength,
-  pitStart,
-  pitSurfaceY,
-  pitDepth,
-  pitWidth,
-  pitTaper,
-} from './pitlane'
+import { pitLayout, pitSurfaceY, pitDepth, pitWidth } from './pitlane'
 import { SURROUND_STEPS } from './terrainTopology'
 import { FAR_TERRAIN_REACH, _siteProbe } from './terrainShared'
 import { sampleTerrainHeight } from './terrainMesh'
@@ -145,8 +138,9 @@ export const terrainFieldPart = {
           (seamlessFbm(u, 0.77, { freq: 19, octaves: 2, seed: 941 }) * 2 - 1)
     }
 
-    this.pitFrom = c.wrapS(pitStart)
-    this.pitTo = c.wrapS(pitStart + laneLength)
+    const { start, length } = pitLayout(c)
+    this.pitFrom = c.wrapS(start)
+    this.pitTo = c.wrapS(start + length)
     const inPit = (s: number): boolean =>
       this.pitFrom < this.pitTo
         ? s >= this.pitFrom && s <= this.pitTo
@@ -344,6 +338,15 @@ export const terrainFieldPart = {
       skip,
       n,
     }
+    // Carry the cut past the shifted pit fence so terrain triangles cannot
+    // climb back through the shelf between grid vertices.
+    for (let i = 0; i < n; i++) {
+      const ix = this._ci(i, -1)
+      const shelf = this._outerBarrierWidth(i, -1)
+      const shift = shelf - barrier[ix]
+      if (shift > 0)
+        carve[ix] = Math.max(carve[ix], shelf + tail[ix] + Math.min(shift, 9))
+    }
   },
   _apron(this: Environment, ck: number): number {
     return clamp(ck / 16, 0, 1) * 0.5 + clamp((ck - 16) / 28, 0, 1) * 1.15
@@ -404,9 +407,10 @@ export const terrainFieldPart = {
       return
     }
 
-    const depth = lateral < 0 ? pitDepth(c.wrapS(s), c.length) : -pitTaper
+    const { taper: pitTaper } = pitLayout(c)
+    const depth = lateral < 0 ? pitDepth(c, s) : -pitTaper
     const pit = depth > -pitTaper
-    const pavement = pit ? hw + pitWidth(depth) : 0
+    const pavement = pit ? hw + pitWidth(depth, pitTaper) : 0
     if (pit && a <= pavement) {
       out.height = pitSurfaceY(this, sm, lateral)
       return
@@ -446,13 +450,14 @@ export const terrainFieldPart = {
         blend * clamp(fade, 0, 1),
       )
     }
-    if (a > outer - 3) {
+    const blendStart = Math.max(shelf, outer - 3)
+    if (a > blendStart) {
       const x = sm.position.x + sm.right.x * lateral
       const z = sm.position.z + sm.right.z * lateral
       out.height = lerp(
         out.height,
         this.terrainHeightAt(x, z),
-        smoothstep(outer - 3, outer, a),
+        smoothstep(blendStart, outer, a),
       )
     }
   },

@@ -55,20 +55,12 @@ import {
 import { boardMaterial, flagTexture } from '../environment/textures'
 import type { Environment } from '../environment'
 import { surveyPlot } from './foundations'
+import { pitDepth, pitLayout } from './pitlane'
+
 export const standsPart = {
   _standModuleGeometry(this: Environment): THREE.BufferGeometry {
     return assets.geometry('env/standModule', grandstandModuleGeometry)
   },
-  /**
-   * Stands are placed by arc length, not lap fraction: one 12-module 365 m main
-   * stand straddles s = 0 on the non-pit side with a shorter opposing run on the
-   * pit side, and `side` is explicit where curvature on a straight would always return +1.
-   * Setback is a lighting decision: on the `grid` clock the sun lies exactly along
-   * `right` (sunDir . right = 1.00) at 31 degrees up, so the 19.75 m roof fascia
-   * throws a 32.7 m shadow bar and 16 m of setback (27.5 + 16 - 32.7 = +10.8)
-   * leaves the terminator 3 m outboard of the right-hand white line, keeping the grid lit.
-   */
-
   _standPlacements(this: Environment): StandPlacement[] {
     const c = this.circuit
     const L = c.length
@@ -76,9 +68,12 @@ export const standsPart = {
       | { s: number; f?: undefined; mods: number; side?: number; out?: number }
       | { f: number; s?: undefined; mods: number; side?: number; out?: number }
     )[] = [
-      { s: -30, mods: 12, side: 1, out: 16 },
-      { s: 300, mods: 4, side: 1, out: 16 },
-      { s: 268, mods: 3, side: -1 },
+      ...(c.track?.startGrandstands ?? [
+        // The extra setback keeps the default start grid out of the roof shadow.
+        { s: -30, mods: 12, side: 1, out: 16 },
+        { s: 300, mods: 4, side: 1, out: 16 },
+        { s: 268, mods: 3, side: -1 },
+      ]),
       { f: 0.155, mods: 4 },
       { f: 0.335, mods: 3 },
       { f: 0.505, mods: 4 },
@@ -307,6 +302,11 @@ export const standsPart = {
     const screenRadius = 7.5 // Covers the frame, panel and support legs in XZ.
     const c = this.circuit
     for (const [si, st] of screenSpots.entries()) {
+      if (
+        st.side > 0 &&
+        pitDepth(c, st.sm.s) > -pitLayout(c).taper - screenRadius
+      )
+        continue
       let placed = false
       // Place the big screen across the track facing the grandstand so it
       // never blocks the spectators' sightline from the seating bowl.

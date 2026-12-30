@@ -242,7 +242,7 @@ export const terrainMeshPart = {
               const sampleIndex = c.sampleIndex(near.s)
               const lateral = Math.abs(near.lateral)
               const side = near.lateral < 0 ? -1 : 1
-              const bar = this.corr.barrier[this._ci(sampleIndex, side)]
+              const bar = this._outerBarrierWidth(sampleIndex, side)
               smoothMask[k] *= smoothstep(bar + 3.5, bar + 17, lateral)
               if (f.d < 60) {
                 height = capToLowerTrack(

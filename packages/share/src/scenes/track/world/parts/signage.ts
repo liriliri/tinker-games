@@ -8,6 +8,9 @@ import {
 import {
   marshalPostGeometry,
   marshalPostMaterial,
+  marshalPostSign,
+  MARSHAL_FLAG,
+  MARSHAL_POST_FOOTPRINT,
 } from 'tinker-share/models/environments/trackside/marshalPost'
 import { timingTowerGeometry } from 'tinker-share/models/environments/trackside/timingTower'
 import { pylonGeometry } from 'tinker-share/models/environments/trackside/pylon'
@@ -23,16 +26,16 @@ import {
   recoveryCraneGeometry,
   recoveryCraneMaterial,
 } from 'tinker-share/models/environments/trackside/recoveryCrane'
-import { marshalCabinGeometry } from 'tinker-share/models/environments/trackside/marshalCabin'
+import {
+  marshalCabinGeometry,
+  marshalCabinMaterial,
+} from 'tinker-share/models/environments/trackside/marshalCabin'
 import {
   marqueeGeometry,
   marqueeMaterial,
 } from 'tinker-share/models/environments/trackside/marquee'
 import { tyreStackPart } from 'tinker-share/models/environments/barriers/tyreStack'
-import {
-  furnitureMaterial,
-  towerMaterial,
-} from 'tinker-share/models/environments/trackside/share/materials'
+import { towerMaterial } from 'tinker-share/models/environments/trackside/share/materials'
 
 import {
   type FlagPlacement,
@@ -174,7 +177,10 @@ export const signagePart = {
     group.name = 'MarshalPosts'
     const foundations = new Foundations()
 
-    const postGeo = assets.geometry('env/marshal/high', marshalPostGeometry)
+    const detail = this.detail === 'low' ? 'low' : 'high'
+    const postGeo = assets.geometry('env/marshal/' + detail, () =>
+      marshalPostGeometry(detail),
+    )
     const mat = assets.material('env/marshalMat', marshalPostMaterial)
 
     const count = Math.max(14, Math.floor(c.length / 165))
@@ -187,13 +193,10 @@ export const signagePart = {
       const sm = c.samples[idx]
       const side = i % 2 ? 1 : -1
       if (this.corr.skip[this._ci(idx, side)]) continue
-      const lat = side * (this.corr.barrier[this._ci(idx, side)] + 3.4)
+      const lat = side * (this._outerBarrierWidth(idx, side) + 3.4)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
       const q = levelFacing(sm.right, side)
-      if (
-        !foundations.place(this, _v, q, { width: 3.6, depth: 2.8, z: -1.3 }, 2)
-      )
-        continue
+      if (!foundations.place(this, _v, q, MARSHAL_POST_FOOTPRINT, 2)) continue
       _m.compose(_v, q, _one)
       mats.push(_m.clone())
       flags.push({ p: _v.clone(), q, cell: i % 2 })
@@ -222,9 +225,18 @@ export const signagePart = {
     })
     inst.name = 'MarshalBooths'
     group.add(inst)
+    if (mats.length && detail === 'high') {
+      const sign = marshalPostSign()
+      group.add(
+        instancedMesh(sign.geometry, sign.material, mats, {
+          name: 'MarshalPostSigns',
+        }),
+      )
+    }
     if (flags.length) {
       // Preserve instance order for the sector flag updates in RaceSession.
-      const field = this._flagField(flags, 1.15, 0.75, 1.88, 3.47, 2, 0.3)
+      const { width, height, x, y, z } = MARSHAL_FLAG
+      const field = this._flagField(flags, width, height, x, y, 2, z)
       field.name = 'MarshalFlags'
       group.add(field)
     }
@@ -412,8 +424,6 @@ export const signagePart = {
       this.detail === 'low' ? 'plain' : 'detailed',
     )
 
-    const mat = assets.material('env/furniture', furnitureMaterial)
-
     const sets: Record<'cabin' | 'marquee' | 'stack', THREE.Matrix4[]> = {
       cabin: [],
       marquee: [],
@@ -502,8 +512,8 @@ export const signagePart = {
 
     foundations.attach(group)
 
-    for (const [name, geo, material = mat] of [
-      ['cabin', cabin],
+    for (const [name, geo, material] of [
+      ['cabin', cabin, assets.material('env/cabinMat', marshalCabinMaterial)],
       ['marquee', marquee, assets.material('env/marqueeMat', marqueeMaterial)],
       ['stack', stack, stackMat],
     ] as const) {

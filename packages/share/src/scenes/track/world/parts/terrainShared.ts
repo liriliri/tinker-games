@@ -61,8 +61,7 @@ function previewCorridorRows(env: Environment, side: number): number[] {
     const pitError =
       side < 0
         ? Math.abs(
-            pitDepth(sample.s, c.length) -
-              lerp(pitDepth(a.s, c.length), pitDepth(b.s, c.length), t),
+            pitDepth(c, sample.s) - lerp(pitDepth(c, a.s), pitDepth(c, b.s), t),
           )
         : 0
     return Math.max(

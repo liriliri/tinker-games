@@ -11,7 +11,7 @@ import { VERGE_DROP, _v } from '../environment/common'
 import { appendGridIndices, ribbonGeometry } from '../geometry'
 import { tiledMaps, trackAsphaltMaps } from '../materials'
 import type { Environment } from '../environment'
-import { pitSurfaceY, pitDepth, pitWidth, pitTaper } from './pitlane'
+import { pitSurfaceY, pitDepth, pitWidth, pitLayout } from './pitlane'
 import { terrainCell, type TerrainGrid } from './terrainMesh'
 import { VergeGrass } from './vergeGrass'
 import {
@@ -101,9 +101,9 @@ export const vergePart = {
         const ix1 = this._ci(i1, side)
         const runoff = lerp(this.corr.runoff[ix0], this.corr.runoff[ix1], f)
         const tail = lerp(this.corr.tail[ix0], this.corr.tail[ix1], f)
-        const depth = side < 0 ? pitDepth(sm.s, c.length) : -pitTaper
-        const pit = depth > -pitTaper
-        const pavement = pit ? hw + pitWidth(depth) : 0
+        const depth = side < 0 ? pitDepth(c, sm.s) : -pitLayout(c).taper
+        const pit = depth > -pitLayout(c).taper
+        const pavement = pit ? hw + pitWidth(depth, pitLayout(c).taper) : 0
         const inner = Math.max(hw + 1.15 + runoff, pavement)
         const shelf = lerp(
           this._outerBarrierWidth(i0, side),
@@ -330,7 +330,7 @@ export const vergePart = {
         const ix = this._ci(i, side)
         if (
           this.corr.skip[ix] ||
-          (side < 0 && pitDepth(c.samples[i].s, c.length) > -pitTaper) ||
+          (side < 0 && pitDepth(c, c.samples[i].s) > -pitLayout(c).taper) ||
           this.corr.tail[ix] < OUTER + 1.5
         ) {
           cur = null

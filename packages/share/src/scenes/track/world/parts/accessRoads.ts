@@ -10,7 +10,7 @@ import {
 } from './accessStreets'
 import { buildExteriorRoad, planExteriorRoad } from './exteriorRoad'
 import { buildInfieldRoads, planInfieldRoads } from './infieldRoads'
-import { pitDepth, pitTaper } from './pitlane'
+import { pitDepth, pitLayout } from './pitlane'
 import { addRoadsidePlots, halfRoad, roadsidePlots } from './parking'
 
 const roadWidth = halfRoad * 2
@@ -35,7 +35,7 @@ function findSite(
   for (const setback of exterior ? [138, 156, 168] : [75, 96, 114, 135, 158]) {
     for (let distance = 0; distance < c.length; distance += 32) {
       const s = c.wrapS(start + distance)
-      if (pitDepth(s, c.length) > -pitTaper) continue
+      if (pitDepth(c, s) > -pitLayout(c).taper) continue
       const i = c.sampleIndex(s)
       const sample = c.samples[i]
       if (Math.abs(sample.curvature) > 0.009) continue

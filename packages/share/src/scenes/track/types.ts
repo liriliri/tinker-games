@@ -83,6 +83,15 @@ export interface TrackDefinition {
   reference?: TrackReference
   startCorner: number
   startBefore: number
+  /** Pit wall span in metres relative to start/finish, with a taper at each end. */
+  pitLane?: { start: number; length: number; taper: number }
+  /** Grandstand rows around the start straight, at signed metres from start/finish. */
+  startGrandstands?: readonly {
+    s: number
+    mods: number
+    side: -1 | 1
+    out?: number
+  }[]
   vertices: readonly LayoutVertex[]
 }
 

@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { drawCanvasTexture } from '../../../lib/textures/canvas'
 import { Kit } from '../../../lib/models/kit'
 import { wavingFlag } from '../../../shaders/environment/wavingFlag'
 import { mapsToMaterial } from '../../../lib/textures/surface'
@@ -10,146 +12,144 @@ import { concreteMaps } from '../../../lib/models/surfaces'
 
 type Detail = 'high' | 'low'
 
+export const MARSHAL_POST_FOOTPRINT = {
+  width: 7.04,
+  depth: 2.74,
+  x: 0.77,
+  z: -1.25,
+}
+export const MARSHAL_FLAG = {
+  width: 1.15,
+  height: 0.75,
+  x: 4.24,
+  y: 3.94,
+  z: -0.14,
+}
+
 export function marshalPostGeometry(
   detail: Detail = 'high',
 ): THREE.BufferGeometry {
   const k = new Kit(0.5)
-  const width = 3.4
-  const depth = 2.6
-  const height = 2.42
-  const wall = 0.16
-  const insideWidth = width - 2 * wall
-  const frame = 0x39454e
-  const panel = 0xcdd4d7
-  const safety = 0xe8b92e
+  const high = detail === 'high'
+  const shell = 0xe1e5eb
+  const base = 0x454c56
+  const frame = 0x626b74
+  const concrete = 0x747b83
+  const glass = 0x27343a
+  const depth = 2.45
+  const width = 5.28
 
-  k.box(insideWidth, 0.1, depth - 2 * wall - 0.02, {
-    y: 0.05,
-    z: -depth / 2 - 0.01,
+  k.box(5.4, 0.09, 2.62, { y: 0.045, z: -1.22, colour: concrete })
+  k.box(width, 1.37, depth, { y: 0.77, z: -depth / 2, colour: base })
+  k.box(5.39, 0.09, 2.5, { y: 1.48, z: -1.22, colour: 0xef610f })
+  k.box(5.42, 0.58, 2.55, { y: 1.81, z: -1.22, colour: shell })
+
+  // Slope the glazing outward at the top into the roofline.
+  const windowAngle = 0.23
+  k.box(5.39, 1.04, 0.12, {
+    y: 2.63,
+    z: 0.12,
+    rx: windowAngle,
     colour: frame,
   })
-  k.box(insideWidth, height, wall, {
-    y: height / 2,
-    z: -depth + 0.08,
-    colour: 0x89949b,
+  k.box(5.18, 0.74, 0.045, {
+    y: 2.54,
+    z: 0.179,
+    rx: windowAngle,
+    colour: glass,
   })
-  for (const side of [-1, 1]) {
-    k.box(wall, height, depth, {
-      x: side * (width / 2 - wall / 2),
-      y: height / 2,
-      z: -depth / 2,
-      colour: panel,
-    })
-  }
-
-  k.box(0.98, height, wall, { x: -1.05, y: height / 2, z: -0.1, colour: panel })
-  k.box(0.76, 1.98, 0.07, { x: -1.08, y: 0.99, z: -0.01, colour: frame })
-  k.box(0.12, 0.045, 0.05, { x: -0.82, y: 1.02, z: 0.05, colour: 0xbec6ca })
-
-  // Recess the back wall so the viewing opening reads from track level.
-  k.box(2.1, 0.98, wall, { x: 0.49, y: 0.49, z: -0.1, colour: panel })
-  k.box(2.28, 0.08, 0.42, { x: 0.45, y: 1.02, z: -0.07, colour: frame })
-  k.box(2.1, 0.32, wall, { x: 0.49, y: 2.26, z: -0.1, colour: frame })
-  k.box(2.19, 0.13, 0.045, { x: 0.45, y: 2.26, z: 0.005, colour: safety })
-
-  // Keep adjoining boxes off the same visible plane to avoid z-fighting.
-  k.box(insideWidth, 0.12, depth - 2 * wall - 0.02, {
-    y: height - 0.08,
-    z: -depth / 2 - 0.01,
-    colour: frame,
-  })
-  k.box(width, 0.26, wall, { y: height + 0.13, z: -0.1, colour: frame })
-  if (detail === 'high') {
-    // Door glazing, kick plate and louvred side vents.
-    k.box(0.64, 0.65, 0.035, { x: -1.08, y: 1.52, z: 0.036, colour: 0x7796a4 })
-    k.box(0.58, 0.59, 0.03, { x: -1.08, y: 1.52, z: 0.06, colour: 0x243944 })
-    k.box(0.68, 0.22, 0.03, { x: -1.08, y: 0.16, z: 0.035, colour: 0x89949b })
-    for (const side of [-1, 1]) {
-      k.box(0.05, 0.56, 1.1, {
-        x: side * 1.72,
-        y: 1.72,
-        z: -1.64,
-        colour: frame,
-      })
-      for (let i = 0; i < 4; i++)
-        k.box(0.09, 0.055, 1, {
-          x: side * 1.76,
-          y: 1.52 + i * 0.13,
-          z: -1.64,
-          colour: 0x9eabb3,
-        })
-      k.box(0.24, 0.09, 0.24, {
-        x: side * 1.6,
-        y: 0.045,
-        z: 0.62,
-        colour: frame,
-      })
-    }
-
-    // Rolled flags in a rack below the observation window.
-    for (const [i, colour] of [
-      0xe44632,
-      safety,
-      0x299963,
-      0x347fc7,
-    ].entries()) {
-      const x = 0.65 + i * 0.17
-      k.box(0.036, 0.82, 0.036, { x, y: 0.91, z: 0.21, colour: frame })
-      k.box(0.1, 0.53, 0.09, { x, y: 1.08, z: 0.21, colour })
-    }
-    k.box(0.77, 0.17, 0.32, { x: 0.9, y: 0.57, z: 0.13, colour: frame })
-    k.box(0.74, 0.06, 0.32, { x: 0.9, y: 0.78, z: 0.13, colour: frame })
-
-    // Signal panel above the door.
-    k.box(0.86, 0.33, 0.15, { x: -1.08, y: 2.21, z: 0.04, colour: 0x20282f })
-    k.box(0.9, 0.045, 0.29, { x: -1.08, y: 2.39, z: 0.1, colour: frame })
-  }
-  k.projectBoxUVs(4)
-  k.box(width + 0.32, 0.12, depth + 0.6, {
-    y: 2.62,
-    z: -depth / 2 + 0.05,
-    rx: -0.09,
-    colour: 0x586772,
-  })
-
-  for (const side of [-1, 1]) {
-    const base = detail === 'high' ? 0.09 : 0
-    k.box(0.11, 1 - base, 0.11, {
-      x: side * 1.6,
-      y: (1 + base) / 2,
-      z: 0.62,
+  k.box(5.18, 0.085, 0.055, { y: 2.17, z: 0.101, colour: frame })
+  for (let i = 1; i < 6; i++) {
+    k.box(high ? 0.043 : 0.038, 0.79, 0.036, {
+      x: (i - 3) * 0.86,
+      y: 2.54,
+      z: 0.209,
+      rx: windowAngle,
       colour: frame,
     })
   }
-  k.box(3.33, 0.1, 0.13, { y: 1.05, z: 0.62, colour: safety })
-  k.box(3.09, 0.08, 0.08, { y: 0.6, z: 0.62, colour: frame })
-  k.cyl(0.09, 0.44, 6, { x: 1.43, y: 0.22, z: 0.31, colour: 0xb63226 })
-
-  if (detail === 'high') {
-    for (const [i, colour] of [0x99362e, 0xeeb437, 0x20604d].entries())
-      k.cyl(0.105, 0.06, 12, {
-        x: -1.35 + i * 0.27,
-        y: 2.21,
-        z: 0.13,
-        rx: Math.PI / 2,
-        colour,
-      })
-    for (let i = -4; i <= 4; i++)
-      k.box(0.045, 0.05, 3.16, {
-        x: i * 0.43,
-        y: 2.695,
-        z: -1.25,
-        rx: -0.09,
-        colour: 0x81919b,
-      })
-    k.cyl(0.095, 0.12, 8, { x: 1.43, y: 0.28, z: 0.31, colour: 0xf4eee1 })
-    k.box(0.13, 0.075, 0.06, { x: 1.43, y: 0.47, z: 0.31, colour: frame })
-    k.cyl(0.11, 0.32, 8, { x: 1.82, y: 0.16, z: 0.3, colour: frame })
+  if (high) {
+    k.box(4.99, 0.095, 0.008, {
+      y: 2.8,
+      z: 0.267,
+      rx: windowAngle,
+      colour: 0x3c4b51,
+    })
   }
 
-  // The flag in Formula GP mounts to this mast.
-  k.cyl(0.055, 3.9, 6, { x: 1.82, y: 1.95, z: 0.3, colour: 0xa9aeb3 })
-  k.box(0.1, 0.1, 0.1, { x: 1.82, y: 3.9, z: 0.3, colour: frame })
+  k.box(5.39, 1.05, 0.14, { y: 2.61, z: -2.42, colour: shell })
+  const cheek = new THREE.Shape()
+  cheek.moveTo(-2.48, 2.08)
+  cheek.lineTo(0.07, 2.08)
+  cheek.lineTo(0.34, 3.22)
+  cheek.lineTo(-2.48, 3.22)
+  cheek.closePath()
+  const sidePanel = new THREE.ExtrudeGeometry(cheek, {
+    depth: 0.13,
+    bevelEnabled: false,
+  })
+  sidePanel.rotateY(-Math.PI / 2)
+  for (const x of [-2.57, 2.71]) k.add(sidePanel, { x, colour: shell })
+  sidePanel.dispose()
+
+  const roof = high
+    ? new RoundedBoxGeometry(5.42, 0.18, 2.82, 1, 0.065)
+    : new THREE.BoxGeometry(5.42, 0.18, 2.82)
+  k.add(roof, { y: 3.2, z: -1.07, colour: shell, dispose: true })
+
+  // Entrance slab and canopy stay in the same place in both LODs.
+  k.box(1.5, 0.09, 2.4, { x: 3.37, y: 0.045, z: -1.19, colour: concrete })
+  k.box(1.39, 0.07, 2.24, { x: 3.34, y: 0.125, z: -1.23, colour: concrete })
+  k.box(1.55, 0.15, 2.45, { x: 3.4, y: 1.46, z: -1.25, colour: frame })
+  k.cyl(0.045, 1.23, high ? 10 : 5, {
+    x: 3.91,
+    y: 0.775,
+    z: -0.32,
+    colour: shell,
+  })
+  k.box(1.32, 0.48, 0.12, { x: 3.36, y: 0.39, z: -2.31, colour: shell })
+  k.box(0.038, 1.12, 0.58, { x: 2.652, y: 0.72, z: -0.93, colour: shell })
+  k.box(0.51, 1.09, 0.048, { x: -0.35, y: 0.635, z: 0.022, colour: frame })
+  k.box(0.43, 1.01, 0.038, { x: -0.35, y: 0.622, z: 0.049, colour: 0x292e34 })
+  k.box(0.84, 0.95, 0.054, { x: 1.72, y: 0.65, z: 0.027, colour: shell })
+  k.box(0.44, 0.5, 0.058, { x: -1.99, y: 0.93, z: 0.029, colour: shell })
+  k.box(0.36, 0.42, 0.022, { x: -1.99, y: 0.93, z: 0.065, colour: frame })
+
+  if (high) {
+    for (let i = 0; i < 8; i++) {
+      k.box(0.35, 0.024, 0.032, {
+        x: -1.99,
+        y: 0.75 + i * 0.049,
+        z: 0.076,
+        rx: 0.3,
+        colour: 0xb1b8bf,
+      })
+    }
+    k.box(0.012, 0.9, 0.012, { x: 1.72, y: 0.65, z: 0.058, colour: frame })
+    k.box(0.086, 0.023, 0.037, { x: -0.2, y: 0.68, z: 0.077, colour: shell })
+    k.box(0.031, 0.024, 0.096, { x: 2.687, y: 0.76, z: -0.72, colour: base })
+    for (const x of [-0.98, 0.78, 1.85]) {
+      k.box(0.009, 0.51, 0.006, { x, y: 1.81, z: 0.057, colour: 0xb8c0c8 })
+    }
+    k.cyl(0.025, 2.02, 8, { x: -2.72, y: 1.05, z: -0.18, colour: frame })
+    k.cyl(0.025, 0.23, 8, {
+      x: -2.615,
+      y: 2.04,
+      z: -0.18,
+      rz: Math.PI / 2,
+      colour: frame,
+    })
+    k.box(0.34, 0.025, 0.57, { x: 2.86, y: 0.172, z: -0.93, colour: 0x9b7e3f })
+  }
+  const { x, y, z, height } = MARSHAL_FLAG
+  const mastHeight = y + height / 2
+  k.box(0.16, 0.08, 0.16, { x: x - 0.05, y: 0.04, z, colour: concrete })
+  k.cyl(0.036, mastHeight, high ? 10 : 5, {
+    x: x - 0.05,
+    y: mastHeight / 2,
+    z,
+    colour: frame,
+  })
   return k.build()
 }
 
@@ -162,6 +162,29 @@ export function marshalPostMaterial(): THREE.MeshStandardMaterial {
     metalness: 0,
     envMapIntensity: 0.85,
   })
+}
+
+export function marshalPostSign() {
+  const geometry = assets.geometry('env/marshal/sign', () =>
+    new THREE.PlaneGeometry(1.32, 0.23).translate(-1.82, 1.91, 0.058),
+  )
+  const material = assets.material(
+    'env/marshal/sign',
+    () =>
+      new THREE.MeshStandardMaterial({
+        map: drawCanvasTexture('marshal-post-label', 256, 48, (ctx) => {
+          ctx.fillStyle = '#e9ebec'
+          ctx.fillRect(0, 0, 256, 48)
+          ctx.fillStyle = '#202329'
+          ctx.font = 'bold 28px sans-serif'
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          ctx.fillText('MARSHAL POST', 128, 25)
+        }),
+        roughness: 0.75,
+      }),
+  )
+  return { geometry, material }
 }
 
 export const marshalPost = defineModel({
@@ -182,9 +205,9 @@ export const marshalPost = defineModel({
     )
     post.castShadow = post.receiveShadow = true
 
-    const width = 1.15
-    const geometry = new THREE.PlaneGeometry(width, 0.75, 5, 1)
-    geometry.translate(1.88 + width / 2, 3.47, 0.3)
+    const { width, height, x, y, z } = MARSHAL_FLAG
+    const geometry = new THREE.PlaneGeometry(width, height, 5, 1)
+    geometry.translate(x + width / 2, y, z)
     geometry.setAttribute(
       'aPhase',
       new THREE.InstancedBufferAttribute(new Float32Array([0]), 1),
@@ -213,7 +236,8 @@ export const marshalPost = defineModel({
     flag.frustumCulled = false
 
     const content = new THREE.Group()
-    content.add(post, flag)
+    const sign = marshalPostSign()
+    content.add(post, new THREE.Mesh(sign.geometry, sign.material), flag)
     return createInstance(content, {
       origin: 'ground',
       owned: (mesh) => (mesh === flag ? [geometry, material, map] : []),

@@ -19,7 +19,12 @@
     "pitLimitKmh": 60
   },
   "startCorner": 0,
-  "startBefore": 560,
+  "startBefore": 320,
+  "pitLane": { "start": -110, "length": 320, "taper": 95 },
+  "startGrandstands": [
+    { "s": 40, "mods": 12, "side": 1 },
+    { "s": 265, "mods": 2, "side": 1 }
+  ],
   "vertices": [
     {
       "name": "T1",
