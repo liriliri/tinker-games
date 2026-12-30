@@ -25,6 +25,7 @@ export function spriteMaterial(
     fragmentShader,
     side: THREE.DoubleSide,
     fog: true,
+    userData: { spectators: true },
   })
 }
 

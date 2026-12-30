@@ -101,7 +101,7 @@ export class GameUI extends Component {
   }
 
   loadingProgress(completed: number, total: number): void {
-    if (this.loadingPhase?.message !== 'loadingTextures') return
+    if (!this.loadingPhase) return
     const progress = this.loading?.querySelector('.formula-loading-progress')
     if (progress)
       progress.textContent = t('loadingTextureCount', { completed, total })

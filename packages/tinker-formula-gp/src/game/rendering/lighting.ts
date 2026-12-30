@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import type { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
 import isNil from 'licia/isNil'
 import { luma } from '../../lib/util'
+import { TRACK_PROBE_CUBE_SIZE } from './trackProbes'
 import { aerialUniforms } from 'tinker-share/shaders/environment/aerialFog'
 import './cascadeShadows'
 import {
@@ -42,7 +43,7 @@ const NEUTRAL_KEY = new THREE.Color(1, 1, 1)
  * close to white, so the key is white balanced this far toward neutral; the
  * night floodlights keep their own warm colour.
  */
-const KEY_WHITE_BALANCE = 0.45
+const KEY_WHITE_BALANCE = 0.58
 
 // Hemispherical IBL albedo: half tarmac (0.07), half grass/gravel (0.16), area-weighted mean ~0.11.
 const ENV_GROUND_ALBEDO = new THREE.Color(0.112, 0.116, 0.098)
@@ -140,6 +141,7 @@ export class Lighting {
   pmrem: THREE.PMREMGenerator
   envScene: THREE.Scene
   envRT: THREE.WebGLRenderTarget | null
+  externalEnvironment: THREE.Texture | null = null
   envGround!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
   envBand!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
   _focus: THREE.Vector3
@@ -403,13 +405,13 @@ export class Lighting {
 
     this.fill.color.copy(s.skyColour()).lerp(FLOODLIGHT_COLOUR, night * 0.8)
     this.fill.groundColor.setRGB(
-      0.1 + 0.06 * i,
-      0.09 + 0.05 * i,
-      0.08 + 0.04 * i,
+      0.13 + 0.07 * i,
+      0.13 + 0.07 * i,
+      0.125 + 0.065 * i,
       THREE.LinearSRGBColorSpace,
     )
-    // The IBL carries the sky, so by day the unoccludable hemisphere fill is only a halved bounce trim; at night it stands in for stadium spill.
-    this.fill.intensity = (0.055 + 0.05 * i) * this.fillBoost + night * 0.55
+    // Balanced open-sky + ground bounce keeps shadow interiors off pure black without washing out sun-to-shadow contrast.
+    this.fill.intensity = (0.075 + 0.065 * i) * this.fillBoost + night * 0.55
 
     for (const l of this.floodlights) {
       l.intensity = night * 1.35
@@ -731,8 +733,10 @@ export class Lighting {
     const prevDither = this.sky.uniforms.uDisableDither.value
     this.sky.uniforms.uDisableDither.value = 1
     try {
-      this.envRT = this.pmrem.fromScene(this.envScene, 0.0, 0.5, 2000)
-      this.scene.environment = this.envRT.texture
+      this.envRT = this.pmrem.fromScene(this.envScene, 0.0, 0.5, 2000, {
+        size: TRACK_PROBE_CUBE_SIZE,
+      })
+      this.scene.environment = this.externalEnvironment ?? this.envRT.texture
       this.scene.environmentIntensity = this.environmentIntensity
       this.scene.background = null
     } finally {

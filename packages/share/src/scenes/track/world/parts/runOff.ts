@@ -116,6 +116,7 @@ export const runOffPart = {
     const mat = assets.material(materialKey, () => {
       const m = new THREE.MeshStandardMaterial({
         ...mapsToMaterial(asphaltMaps),
+        metalnessMap: null,
         vertexColors: true,
         roughness: 1,
         metalness: 0,

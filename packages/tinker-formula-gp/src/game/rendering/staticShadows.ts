@@ -2,11 +2,23 @@ import * as THREE from 'three'
 import vergeCoverageGLSL from 'tinker-share/scenes/track/shaders/vergeCoverage.glsl?raw'
 import staticShadowGLSL from 'tinker-share/scenes/track/shaders/staticShadow.glsl?raw'
 import type { Environment } from 'tinker-share/scenes/track/world/environment'
+import type { WeatherId } from './weather'
 import { BORDER, GRID, ShadowAtlas } from './shadowAtlas'
 import { VergeShadow } from './vergeShadow'
 import { SceneryOcclusion } from './sceneryOcclusion'
 
-/** A light-space depth cache rendered from the static circuit and scenery meshes. */
+export interface StaticShadowBakeContext {
+  sunColor: THREE.Color
+  weather: WeatherId
+  night?: number
+  onShadowProgress?: (completed: number, total: number) => void
+  onGIProgress?: (completed: number, total: number) => void
+  onStage?: (
+    stage: 'bakingStaticShadows' | 'bakingGlobalIllumination',
+  ) => Promise<void>
+}
+
+/** A light-space depth & area-sun penumbra cache + 48-dir GI light field for static circuit meshes. */
 export class StaticShadows {
   private readonly verge: VergeShadow
   private readonly atlas: ShadowAtlas
@@ -23,6 +35,7 @@ export class StaticShadows {
   >()
   private readonly dryProxies = new Set<THREE.Mesh>()
   private bakedDry: boolean | undefined
+  private bakedConeScale = -1
   private readonly target: THREE.WebGLRenderTarget
   private readonly bounds = new THREE.Box3()
   private readonly casters = new Set<THREE.Mesh>()
@@ -43,12 +56,6 @@ export class StaticShadows {
   ) {
     this.verge = new VergeShadow(roots)
     this.atlas = new ShadowAtlas(environment)
-    this.sceneryOcclusion = new SceneryOcclusion(
-      renderer,
-      roots,
-      drySpectators,
-      (material) => this.depthFor(material),
-    )
     const size = Math.min(mapSize, renderer.capabilities.maxTextureSize)
     const depth = new THREE.DepthTexture(size, size, THREE.UnsignedIntType)
     depth.compareFunction = THREE.LessEqualCompare
@@ -75,7 +82,8 @@ export class StaticShadows {
           proxy instanceof THREE.InstancedMesh &&
           object instanceof THREE.InstancedMesh
         ) {
-          proxy.instanceMatrix.array.set(object.instanceMatrix.array)
+          // Static world matrices are frozen, so share the GPU instance buffer directly.
+          proxy.instanceMatrix = object.instanceMatrix
         }
         proxy.matrix.copy(object.matrixWorld)
         proxy.matrixAutoUpdate = false
@@ -89,6 +97,14 @@ export class StaticShadows {
         this.bounds.expandByObject(proxy)
       })
     }
+    this.sceneryOcclusion = new SceneryOcclusion(
+      renderer,
+      roots,
+      environment,
+      drySpectators,
+      this.scene,
+      this.bounds,
+    )
   }
 
   setPrecision(mapSize: number): boolean {
@@ -97,6 +113,11 @@ export class StaticShadows {
     this.target.setSize(size, size)
     this.bakedDry = undefined
     return true
+  }
+
+  setWeatherProfile(weather: WeatherId, night = 0): void {
+    this.verge.coneScale = weather === 'clear' ? 1.0 : 2.25
+    this.sceneryOcclusion.setWeatherProfile(weather, night)
   }
 
   private depthFor(surface: THREE.Material) {
@@ -116,97 +137,122 @@ export class StaticShadows {
     return material
   }
 
-  bake(direction: THREE.Vector3) {
-    this.sceneryOcclusion.bake()
+  async bake(
+    direction: THREE.Vector3,
+    context: StaticShadowBakeContext,
+  ): Promise<void> {
+    this.setWeatherProfile(context.weather, context.night ?? 0)
     const dry = this.drySpectators.visible
-    if (
-      this.bounds.isEmpty() ||
-      direction.y < 0.05 ||
-      (this.bakedDry === dry && this.direction.dot(direction) > 0.99999)
-    )
-      return
-    const { camera, renderer, target } = this
     for (const proxy of this.dryProxies) proxy.visible = dry
-    const center = this.bounds.getCenter(new THREE.Vector3())
-    const radius = this.bounds.getSize(new THREE.Vector3()).length()
-    camera.position.copy(center).addScaledVector(direction, radius + 20)
-    camera.lookAt(center)
-    camera.updateMatrixWorld(true)
-    // Fit individual meshes in light space to avoid wasting texels on world AABB corners.
-    const fit = new THREE.Box3()
-    const box = new THREE.Box3()
-    const transform = new THREE.Matrix4()
-    const instance = new THREE.Matrix4()
-    for (const object of this.scene.children as THREE.Mesh[]) {
-      object.geometry.computeBoundingBox()
-      const local = object.geometry.boundingBox!
-      const lightSpace = new THREE.Matrix4().multiplyMatrices(
-        camera.matrixWorldInverse,
-        object.matrixWorld,
-      )
-      if (object instanceof THREE.InstancedMesh) {
-        for (let i = 0; i < object.count; i++) {
-          object.getMatrixAt(i, instance)
-          transform.multiplyMatrices(lightSpace, instance)
-          fit.union(box.copy(local).applyMatrix4(transform))
-        }
-      } else {
-        fit.union(box.copy(local).applyMatrix4(lightSpace))
-      }
-    }
-    camera.left = fit.min.x - 2
-    camera.right = fit.max.x + 2
-    camera.bottom = fit.min.y - 2
-    camera.top = fit.max.y + 2
-    camera.near = Math.max(0.1, -fit.max.z - 2)
-    camera.far = -fit.min.z + 150
-    camera.updateProjectionMatrix()
-    this.projection.value.multiplyMatrices(
-      camera.projectionMatrix,
-      camera.matrixWorldInverse,
-    )
+    const coneScale = this.verge.coneScale
 
-    const previous = renderer.getRenderTarget()
-    const autoClear = renderer.autoClear
-    try {
-      renderer.setRenderTarget(target)
-      const gl = renderer.getContext()
-      if (
-        target.width > 4096 &&
-        gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE
-      ) {
-        renderer.setRenderTarget(previous)
-        const fallback = 4096
-        target.setSize(fallback, fallback)
+    const needShadowBake =
+      !this.bounds.isEmpty() &&
+      direction.y >= 0.05 &&
+      !(
+        this.bakedDry === dry &&
+        Math.abs(this.bakedConeScale - coneScale) < 1e-4 &&
+        this.direction.dot(direction) > 0.99999
+      )
+
+    if (needShadowBake) {
+      await context.onStage?.('bakingStaticShadows')
+      const { camera, renderer, target } = this
+      const center = this.bounds.getCenter(new THREE.Vector3())
+      const radius = this.bounds.getSize(new THREE.Vector3()).length()
+      camera.position.copy(center).addScaledVector(direction, radius + 20)
+      camera.lookAt(center)
+      camera.updateMatrixWorld(true)
+      // Fit individual meshes in light space to avoid wasting texels on world AABB corners.
+      const fit = new THREE.Box3()
+      const box = new THREE.Box3()
+      const transform = new THREE.Matrix4()
+      const instance = new THREE.Matrix4()
+      const lightSpace = new THREE.Matrix4()
+      for (const object of this.scene.children as THREE.Mesh[]) {
+        object.geometry.computeBoundingBox()
+        const local = object.geometry.boundingBox!
+        lightSpace.multiplyMatrices(
+          camera.matrixWorldInverse,
+          object.matrixWorld,
+        )
+        if (object instanceof THREE.InstancedMesh) {
+          for (let i = 0; i < object.count; i++) {
+            object.getMatrixAt(i, instance)
+            transform.multiplyMatrices(lightSpace, instance)
+            fit.union(box.copy(local).applyMatrix4(transform))
+          }
+        } else {
+          fit.union(box.copy(local).applyMatrix4(lightSpace))
+        }
+      }
+      camera.left = fit.min.x - 2
+      camera.right = fit.max.x + 2
+      camera.bottom = fit.min.y - 2
+      camera.top = fit.max.y + 2
+      camera.near = Math.max(0.1, -fit.max.z - 2)
+      camera.far = -fit.min.z + 150
+      camera.updateProjectionMatrix()
+      this.projection.value.multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse,
+      )
+
+      const previous = renderer.getRenderTarget()
+      const autoClear = renderer.autoClear
+      try {
         renderer.setRenderTarget(target)
+        const gl = renderer.getContext()
+        if (
+          target.width > 4096 &&
+          gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE
+        ) {
+          renderer.setRenderTarget(previous)
+          const fallback = 4096
+          target.setSize(fallback, fallback)
+          renderer.setRenderTarget(target)
+        }
+        if (
+          gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE
+        ) {
+          this.bakedDry = undefined
+        } else {
+          renderer.autoClear = false
+          renderer.clear(false, true, false)
+          const pitch = await this.atlas.bakeAsync(
+            renderer,
+            this.scene,
+            camera,
+            target,
+            this.projection.value,
+            this.verge,
+            direction,
+            center,
+            radius,
+            context.onShadowProgress,
+          )
+          this.bias.value =
+            Math.max(0.012, pitch * 0.28) / (camera.far - camera.near)
+          this.direction.copy(direction)
+          this.bakedDry = dry
+          this.bakedConeScale = coneScale
+          console.info(
+            `[formula] static area shadows: ${this.casters.size} meshes, ${target.width}×${target.height}, ${pitch.toFixed(2)} m/texel near track`,
+          )
+        }
+      } finally {
+        renderer.setRenderTarget(previous)
+        renderer.autoClear = autoClear
       }
-      if (
-        gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE
-      ) {
-        this.bakedDry = undefined
-        return
-      }
-      renderer.autoClear = false
-      renderer.clear(false, true, false)
-      const pitch = this.atlas.bake(
-        renderer,
-        this.scene,
-        camera,
-        target,
-        this.projection.value,
-        this.verge,
-      )
-      this.bias.value =
-        Math.max(0.012, pitch * 0.28) / (camera.far - camera.near)
-      this.direction.copy(direction)
-      this.bakedDry = dry
-      console.info(
-        `[formula] static shadows: ${this.casters.size} meshes, ${target.width}×${target.height}, ${pitch.toFixed(2)} m/texel near track`,
-      )
-    } finally {
-      renderer.setRenderTarget(previous)
-      renderer.autoClear = autoClear
     }
+
+    await context.onStage?.('bakingGlobalIllumination')
+    await this.sceneryOcclusion.bake({
+      sunDirection: direction,
+      sunColor: context.sunColor,
+      night: context.night,
+      onProgress: context.onGIProgress,
+    })
   }
 
   setLighting(direction: THREE.Vector3, strength: number): boolean {
@@ -236,15 +282,99 @@ export class StaticShadows {
   }
 
   attachMaterial(material: THREE.Material, sceneryMaterial = material) {
+    if (this.restoreMaterials.has(material)) return
     if (
-      !(
-        material instanceof THREE.MeshStandardMaterial ||
-        material instanceof THREE.MeshLambertMaterial
-      ) ||
-      this.restoreMaterials.has(material)
-    )
+      material instanceof THREE.ShaderMaterial &&
+      material.userData.spectators
+    ) {
+      this.restoreMaterials.set(material, this.patchSpectators(material))
+      return
+    }
+    if (!(
+      material instanceof THREE.MeshStandardMaterial ||
+      material instanceof THREE.MeshLambertMaterial
+    ))
       return
     this.restoreMaterials.set(material, this.patch(material, sceneryMaterial))
+  }
+
+  private atlasHeaderGLSL() {
+    return `
+      uniform highp uvec4 uStaticShadowPages[${this.atlas.pages.length / 4}];
+      uniform vec4 uStaticShadowLayout;
+      uniform float uStaticLargeRow;
+      uniform float uStaticShadowStrength;
+      varying vec3 vStaticShadow;
+
+      vec2 staticAtlasTexel(vec2 shadowXY, out bool detail, out bool largePage) {
+        vec2 grid = shadowXY * uStaticShadowLayout.xy;
+        int cell = int(grid.y) * ${GRID} + int(grid.x);
+        uint word = uStaticShadowPages[cell >> 4][(cell >> 2) & 3];
+        uint page = (word >> uint((cell & 3) * 8)) & 255u;
+        vec2 origin = vec2(page & 15u, page >> 4u) * uStaticShadowLayout.z;
+        detail = page != 0u;
+        largePage = float(page >> 4u) >= uStaticLargeRow;
+        float border = ${BORDER.toFixed(1)};
+        float inner = uStaticShadowLayout.z * (largePage ? 2.0 : 1.0) - 2.0 * border;
+        return detail
+          ? origin + border + fract(grid) * inner
+          : clamp(shadowXY * uStaticShadowLayout.w, vec2(border), vec2(uStaticShadowLayout.w - border));
+      }
+    `
+  }
+
+  private patchSpectators(material: THREE.ShaderMaterial) {
+    const compile = material.onBeforeCompile
+    const originalKey = material.customProgramCacheKey
+    const cacheKey = originalKey.call(material)
+    const depth = { value: this.target.depthTexture }
+    const { projection, strength, bias, atlas } = this
+    const header = this.atlasHeaderGLSL()
+    material.onBeforeCompile = function (shader, renderer) {
+      compile.call(this, shader, renderer)
+      shader.uniforms.uStaticShadowDepth = depth
+      shader.uniforms.uStaticShadowBias = bias
+      shader.uniforms.uStaticLargeRow = atlas.largeRow
+      shader.uniforms.uStaticShadowPages = { value: atlas.pages }
+      shader.uniforms.uStaticShadowLayout = { value: atlas.layout }
+      shader.uniforms.uStaticShadowProjection = projection
+      shader.uniforms.uStaticShadowStrength = strength
+      shader.vertexShader =
+        'uniform mat4 uStaticShadowProjection;\nvarying vec3 vStaticShadow;\n' +
+        shader.vertexShader.replace(
+          'world.y += jump * 0.15;',
+          'world.y += jump * 0.15;\n  vStaticShadow = (uStaticShadowProjection * (modelMatrix * world)).xyz * 0.5 + 0.5;',
+        )
+      shader.fragmentShader =
+        `
+        uniform highp sampler2DShadow uStaticShadowDepth;
+        uniform float uStaticShadowBias;
+        ${header}
+      ` +
+        shader.fragmentShader.replace(
+          '#include <fog_fragment>',
+          `if (uStaticShadowStrength > 0.0 &&
+               all(greaterThan(vStaticShadow, vec3(0.0))) &&
+               all(lessThan(vStaticShadow, vec3(1.0)))) {
+             vec2 size = vec2(textureSize(uStaticShadowDepth, 0));
+             bool detail;
+             bool largePage;
+             vec2 uv = staticAtlasTexel(vStaticShadow.xy, detail, largePage) / size;
+             float z = vStaticShadow.z - uStaticShadowBias * (detail ? 2.2 : 5.0);
+             float lit = texture(uStaticShadowDepth, vec3(uv, z));
+             float shade = (1.0 - lit) * uStaticShadowStrength;
+             gl_FragColor.rgb *= mix(vec3(1.08), vec3(0.30, 0.34, 0.42), shade);
+           }
+           #include <fog_fragment>`,
+        )
+    }
+    material.customProgramCacheKey = () => cacheKey + '/static-shadow-crowd'
+    material.needsUpdate = true
+    return () => {
+      material.onBeforeCompile = compile
+      material.customProgramCacheKey = originalKey
+      material.needsUpdate = true
+    }
   }
 
   private patch(material: THREE.Material, sceneryMaterial: THREE.Material) {
@@ -253,6 +383,7 @@ export class StaticShadows {
     const cacheKey = originalKey.call(material)
     const depth = { value: this.target.depthTexture }
     const { projection, strength, bias, debug, sceneryOcclusion, atlas } = this
+    const header = this.atlasHeaderGLSL()
     const coverage = this.verge.appliesTo(sceneryMaterial)
       ? this.target.texture
       : null
@@ -264,14 +395,15 @@ export class StaticShadows {
       if (coverage) {
         shader.uniforms.uVergeCoverage = { value: coverage }
         shader.uniforms.uVergeCoverageEnabled = enabled
+      } else {
+        shader.uniforms.uStaticShadowDepth = depth
+        shader.uniforms.uStaticShadowBias = bias
       }
       shader.uniforms.uStaticLargeRow = atlas.largeRow
       shader.uniforms.uStaticShadowPages = { value: atlas.pages }
       shader.uniforms.uStaticShadowLayout = { value: atlas.layout }
-      shader.uniforms.uStaticShadowDepth = depth
       shader.uniforms.uStaticShadowProjection = projection
       shader.uniforms.uStaticShadowStrength = strength
-      shader.uniforms.uStaticShadowBias = bias
       shader.vertexShader =
         'uniform mat4 uStaticShadowProjection;\nvarying vec3 vStaticShadow;\n' +
         shader.vertexShader
@@ -284,15 +416,8 @@ export class StaticShadows {
       )
       shader.fragmentShader =
         `
-        ${coverage ? vergeCoverageGLSL : ''}
-        uniform highp sampler2DShadow uStaticShadowDepth;
-        uniform highp uvec4 uStaticShadowPages[${atlas.pages.length / 4}];
-        uniform vec4 uStaticShadowLayout;
-        uniform float uStaticLargeRow;
-        uniform float uStaticShadowStrength;
-        uniform float uStaticShadowBias;
-        varying vec3 vStaticShadow;
-        ${staticShadowGLSL}
+        ${coverage ? vergeCoverageGLSL : `uniform highp sampler2DShadow uStaticShadowDepth;\nuniform float uStaticShadowBias;\n${staticShadowGLSL}`}
+        ${header}
       ` + shader.fragmentShader
       const lighting = THREE.ShaderChunk.lights_fragment_begin.replace(
         'ReflectedLight prevLight = reflectedLight;',
@@ -306,30 +431,18 @@ export class StaticShadows {
           if (uStaticShadowStrength > 0.0 && receiveShadow &&
               all(greaterThan(vStaticShadow, vec3(0.0))) &&
               all(lessThan(vStaticShadow, vec3(1.0)))) {
-            vec2 size = vec2(textureSize(uStaticShadowDepth, 0));
-            vec2 grid = vStaticShadow.xy * uStaticShadowLayout.xy;
-            int cell = int(grid.y) * ${GRID} + int(grid.x);
-            uint word = uStaticShadowPages[cell >> 4][(cell >> 2) & 3];
-            uint page = (word >> uint((cell & 3) * 8)) & 255u;
-            vec2 origin = vec2(page & 15u, page >> 4u) * uStaticShadowLayout.z;
-            bool detail = page != 0u;
-            bool largePage = float(page >> 4u) >= uStaticLargeRow;
-            float border = ${BORDER.toFixed(1)};
-            float inner = uStaticShadowLayout.z * (largePage ? 2.0 : 1.0) - 2.0 * border;
-            vec2 pixel = (detail ? origin + border + fract(grid) * inner
-                                 : clamp(vStaticShadow.xy * uStaticShadowLayout.w, vec2(border), vec2(uStaticShadowLayout.w - border))) - 0.5;
+            vec2 size = vec2(textureSize(${coverage ? 'uVergeCoverage' : 'uStaticShadowDepth'}, 0));
+            bool detail;
+            bool largePage;
+            vec2 pixel = staticAtlasTexel(vStaticShadow.xy, detail, largePage) - 0.5;
             vec2 f = fract(pixel);
             vec2 center = floor(pixel) + 0.5;
-            float z = vStaticShadow.z - uStaticShadowBias * (detail ? (largePage ? 0.5 : 1.0) : 4.0);
-            float wide = detail ? 1.0 - smoothstep(15.0, 35.0, vViewPosition.z) : 0.0;
             float lit;
             ${
               coverage
-                ? `if (detail && uVergeCoverageEnabled) {
-              lit = vergeVisibility(center, f, size);
-            } else`
-                : ''
-            }
+                ? `lit = uVergeCoverageEnabled ? vergeVisibility(center, f, size) : 1.0;`
+                : `float z = vStaticShadow.z - uStaticShadowBias * (detail ? (largePage ? 0.5 : 1.0) : 4.0);
+            float wide = detail ? 1.0 - smoothstep(15.0, 35.0, vViewPosition.z) : 0.0;
             if (wide > 0.0) {
               lit = nearShadow(center, f, size, z, wide);
             } else {
@@ -354,6 +467,7 @@ export class StaticShadows {
                              texture(uStaticShadowDepth, vec3(hi, z))))
               );
               lit = dot(rows, wy);
+            }`
             }
             staticVisibility -= (1.0 - lit) * uStaticShadowStrength;
           }
@@ -382,9 +496,6 @@ export class StaticShadows {
     this.casters.clear()
     this.restoreMaterials.forEach((restore) => restore())
     this.restoreMaterials.clear()
-    for (const object of this.scene.children) {
-      if (object instanceof THREE.InstancedMesh) object.dispose()
-    }
     this.cutoutMaterials.forEach((material) => material.dispose())
     this.cutoutMaterials.clear()
     this.depthMaterial.dispose()

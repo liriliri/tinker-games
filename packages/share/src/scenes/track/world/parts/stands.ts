@@ -591,6 +591,7 @@ export const standsPart = {
       geo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 1))
       inst.instanceMatrix.needsUpdate = true
       inst.frustumCulled = false
+      inst.receiveShadow = true
       inst.name = 'Spectators'
       parent.add(inst)
     }

@@ -66,14 +66,14 @@ float cloudDetail(vec3 p, float density) {
   // Fade erosion once the march can no longer resolve fine detail.
   float strength =
     uCloudErosion * (0.14 + 0.32 * (1.0 - density)) * (1.0 - far * 0.78);
-#ifdef CLOUD_FINE_DETAIL
+  #ifdef CLOUD_FINE_DETAIL
   // Break up soft edges with a second, finer volume near the viewer.
   float fine = 1.0 - smoothstep(6000.0, 26000.0, distanceXZ);
   if (fine > 0.0) {
     float detail = textureLod(uCloudNoise, q.zxy / 2100.0, 0.0).g;
     strength *= 1.0 + fine * (detail - 0.5) * 1.45;
   }
-#endif
+  #endif
   return erodeCloudBody(
     q / 5400.0 + vec3(0.12, 0.31, 0.43),
     density,
@@ -99,10 +99,10 @@ float cloudLightDepth(vec3 p, vec3 sun, vec3 ta, vec3 tb, float jitter) {
     vec3 samplePos = p + sun * t + off;
     float body = cloudShape(samplePos);
     float density = body * uCloudDensity;
-#ifdef CLOUD_FINE_DETAIL
+    #ifdef CLOUD_FINE_DETAIL
     // Resolve local self-shadowing before the cone grows wider than a billow.
     if (i < 3 && body > 0.0015) density = cloudDetail(samplePos, body);
-#endif
+    #endif
     acc += density * ds;
     t += ds;
     ds *= 1.45;
@@ -162,7 +162,8 @@ vec3 marchClouds(
   vec3 phase;
   float g = 1.0;
   for (int o = 0; o < 3; o++) {
-    phase[o] = mix(hgPhase(mu, 0.48 * g), hgPhase(mu, -0.24 * g), 0.3) * 4.0 * PI;
+    phase[o] =
+      mix(hgPhase(mu, 0.48 * g), hgPhase(mu, -0.24 * g), 0.3) * 4.0 * PI;
     g *= 0.58;
   }
   float t = tNear + dsUnit * skipScale * dither;
@@ -175,13 +176,13 @@ vec3 marchClouds(
 
     float dBase = cloudShape(p);
 
-#ifdef CLOUD_FINE_DETAIL
+    #ifdef CLOUD_FINE_DETAIL
     // Keep near samples dense enough to resolve small gaps between billows.
     if (dBase <= 0.0015) {
       t += ds * 1.35;
       continue;
     }
-#else
+    #else
     float dsSkip = ds * skipScale;
 
     if (dBase <= 0.0015) {
@@ -195,7 +196,7 @@ vec3 marchClouds(
       t = max(tNear, t - dsSkip * 1.3);
       continue;
     }
-#endif
+    #endif
 
     float d = cloudDetail(p, dBase);
     if (d > 0.0015) {
@@ -210,7 +211,8 @@ vec3 marchClouds(
 
       // Successively dimmer, broader scattering orders soften cloud interiors (Wrenninge).
       vec3 scattering = exp(-tau * vec3(1.0, 0.44, 0.44 * 0.44));
-      vec3 direct = sunCol * dot(phase * vec3(1.0, 0.56, 0.56 * 0.56), scattering);
+      vec3 direct =
+        sunCol * dot(phase * vec3(1.0, 0.56, 0.56 * 0.56), scattering);
 
       float powder = 1.0 - exp(-tau * 3.4);
       direct *= mix(1.0, 0.3 + 0.7 * powder, 0.6 * clamp(-mu, 0.0, 1.0));
@@ -371,11 +373,11 @@ void main() {
     sky += night * uNight * viewTransmittance;
   }
 
-#ifdef CLOUD_FINE_DETAIL
+  #ifdef CLOUD_FINE_DETAIL
   const float dither = 0.5;
-#else
+  #else
   float dither = mix(ign(gl_FragCoord.xy, uDitherFrame), 0.5, uDisableDither);
-#endif
+  #endif
 
   float ceilL = max(luma(uSkyHorizon), luma(uSkyZenith)) * uCloudContrast;
 
@@ -418,18 +420,66 @@ void main() {
   float cloudDist;
   vec3 cloud = marchClouds(ro, dir, sun, dither, ceilL, cloudT, cloudDist);
   if (cloudT < 0.999) {
-#ifdef CLOUD_FINE_DETAIL
+    #ifdef CLOUD_FINE_DETAIL
     // Fade premultiplied radiance and opacity together into the background.
     float visibility = exp(-cloudDist / 33000.0);
     sky = mix(sky, sky * cloudT + cloud, visibility);
-#else
+    #else
     float fade = 1.0 - exp(-cloudDist / 64000.0);
     vec3 hazeCol = mix(uSkyHorizon, vec3(luma(uSkyHorizon)), 0.6);
     cloud = mix(cloud, hazeCol * (1.0 - cloudT), fade);
     cloudT = mix(cloudT, 1.0, fade * 0.55);
     sky = sky * cloudT + cloud;
-#endif
+    #endif
   }
+
+  #ifdef CLOUD_FINE_DETAIL
+  // Pre-baked volumetric crepuscular light shafts streaming through broken cumulus gaps.
+  float shaftWindow =
+    smoothstep(0.12, 0.34, uCloudCoverage) *
+    (1.0 - smoothstep(0.86, 0.97, uCloudCoverage)) *
+    smoothstep(0.03, 0.18, sun.y);
+  if (shaftWindow > 0.005 && mu > 0.12 && dir.y > -0.04) {
+    float maxReach = min(cloudDist, 18000.0);
+    if (maxReach > 650.0) {
+      float litAcc = 0.0;
+      float occAcc = 0.0;
+      float targetH = uCloudBase + uCloudThickness * 0.28;
+      for (int s = 0; s < 16; s++) {
+        float fs = (float(s) + 0.5) / 16.0;
+        float distS = mix(420.0, maxReach, fs * fs);
+        vec3 airPos = ro + dir * distS;
+        float airAlt = length(airPos) - R_GROUND;
+        float toCloud = (targetH - airAlt) / max(sun.y, 0.075);
+        if (toCloud > 0.0 && toCloud < 48000.0) {
+          float cBody = cloudShape(airPos + sun * toCloud) * uCloudDensity;
+          float litRay = exp(-cBody * 6.2);
+          float w = 1.0 - fs * 0.45;
+          litAcc += litRay * w;
+          occAcc += (1.0 - litRay) * w;
+        }
+      }
+      litAcc /= 12.4;
+      occAcc /= 12.4;
+      // Only emit visible shafts where lit air sits near cloud-shadowed air (crepuscular contrast).
+      float beamContrast = clamp(
+        litAcc * smoothstep(0.04, 0.38, occAcc + (1.0 - cloudT) * 0.5),
+        0.0,
+        1.0
+      );
+      float mieShaft = hgPhase(mu, 0.78) * 1.65;
+      float horizonWeight = 1.0 - smoothstep(0.02, 0.62, max(dir.y, 0.0));
+      vec3 shaftTint =
+        sunTransmittance(ro + vec3(0.0, 600.0, 0.0), sun) * uSunIrradiance;
+      sky +=
+        shaftTint *
+        (beamContrast *
+          mieShaft *
+          shaftWindow *
+          (0.042 + 0.055 * horizonWeight));
+    }
+  }
+  #endif
 
   // The soft ceiling preserves the sun disc's gradient for bloom and environment lighting.
   sky = max(sky * uIntensity, vec3(0.0));

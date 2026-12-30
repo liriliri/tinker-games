@@ -10,3 +10,8 @@ export function wrapAngle(a: number): number {
 export function luma(r: number, g: number, b: number): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
+
+/** Yield to the browser for one animation frame during multi-pass pre-bakes. */
+export function nextFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()))
+}

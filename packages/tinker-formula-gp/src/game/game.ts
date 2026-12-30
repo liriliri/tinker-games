@@ -36,7 +36,11 @@ import { assets } from 'tinker-share/models/vehicles/formula1'
 import { Input } from '../lib/input'
 import { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
 import { installAerialPerspective } from 'tinker-share/shaders/environment/aerialFog'
-import { StaticShadows } from './rendering/staticShadows'
+import {
+  StaticShadows,
+  type StaticShadowBakeContext,
+} from './rendering/staticShadows'
+import { TrackProbes } from './rendering/trackProbes'
 import { Lighting } from './rendering/lighting'
 import { SkyPanorama } from 'tinker-share/shaders/environment/panorama/skyPanorama'
 import { MountainPanorama } from 'tinker-share/shaders/environment/panorama/mountainPanorama'
@@ -189,6 +193,8 @@ export class Engine {
   private frameCount = 0
   private selectedLivery = 0
   private staticShadows?: StaticShadows
+  private trackProbes?: TrackProbes
+  private _bakeGen = 0
   private mirrorTarget?: THREE.WebGLRenderTarget
   private readonly mirrorCamera = new THREE.PerspectiveCamera(18, 6, 0.4, 1500)
   private readonly hudRows: SessionRaceSnapshot['standings'] = []
@@ -295,7 +301,7 @@ export class Engine {
     const track = getTrackDefinition(config?.trackId)
     const { timeOfDay } = resolveTrackEnvironment(track)
     const defaultTimeOfDay =
-      this.opts.timeOfDay ?? (timeOfDay === 'night' ? 22 : 15.2)
+      this.opts.timeOfDay ?? (timeOfDay === 'night' ? 22 : 15.35)
     this.sky = new Sky({
       timeOfDay: defaultTimeOfDay,
       northOffset: 118,
@@ -315,7 +321,10 @@ export class Engine {
     const useLiveSky = getUrlParam('livesky') === '1'
     this.sky.mesh.visible = useLiveSky
     this.scene.add(this.sky.mesh)
-    this.skyPanorama = new SkyPanorama(this.sky)
+    this.skyPanorama = new SkyPanorama(
+      this.sky,
+      this.renderer.capabilities.maxTextureSize,
+    )
     this.skyPanorama.mesh.visible = !useLiveSky
     this.scene.add(this.skyPanorama.mesh)
     this.mountainPanorama = new MountainPanorama(
@@ -412,6 +421,13 @@ export class Engine {
         this.environment.dryWeatherSpectators,
         staticAO === 'debug',
         QUALITY[this.quality].staticShadowSize,
+      )
+    }
+    if (getUrlParam('probes') !== '0') {
+      this.trackProbes = new TrackProbes(
+        this.renderer,
+        this.lighting.pmrem,
+        this.circuit,
       )
     }
 
@@ -675,16 +691,79 @@ export class Engine {
     return ratioLimit * this.ultraResolutionScale
   }
 
+  private _bakeContext(withUIProgress = false): StaticShadowBakeContext {
+    return {
+      sunColor: this.lighting.sun.color,
+      weather: this.weather.id,
+      night: this.sky.uniforms.uNight.value,
+      onStage: withUIProgress
+        ? (stage) => this.ui.loadingStep(stage)
+        : undefined,
+      onShadowProgress: withUIProgress
+        ? (done, total) => this.ui.loadingProgress(done, total)
+        : undefined,
+      onGIProgress: withUIProgress
+        ? (done, total) => this.ui.loadingProgress(done, total)
+        : undefined,
+    }
+  }
+
+  private _probeExcludeObjects(): THREE.Object3D[] {
+    return [
+      this.drivingGuide,
+      ...(this.field ? this.field.cars.map((c) => c.model.group) : []),
+    ]
+  }
+
+  private async _rebakeStaticLighting(): Promise<void> {
+    const gen = ++this._bakeGen
+    const stale = () => gen !== this._bakeGen || this.lifetime.signal.aborted
+    if (stale()) return
+    this.lighting.externalEnvironment = null
+    const fallbackEnv = this.lighting.refreshEnvironment()
+    if (this.staticShadows) {
+      await this.staticShadows.bake(
+        this.lighting.keyDirection,
+        this._bakeContext(false),
+      )
+      if (stale()) return
+      this.syncStaticShadows()
+    }
+    if (this.trackProbes && this.field) {
+      await this.trackProbes.bake(
+        this.scene,
+        this.quality,
+        this.weather.id,
+        fallbackEnv,
+        {
+          prepareViewAt: (pos) => this._prepareWorldLodAt(pos),
+          restoreView: () => this._updateWorldLod(),
+          excludeObjects: this._probeExcludeObjects(),
+          cascadeLights: this.lighting.cascadeLights,
+        },
+      )
+      if (stale()) return
+      this.lighting.externalEnvironment = this.trackProbes.texture
+      this._updateWorldLod()
+      this.trackProbes.update(this.player.vehicle.trackS, true)
+    }
+    this.postfx?.resetHistory()
+  }
+
   setWeather(weather: WeatherId): void {
     this.weather.apply(weather)
     if (this.environment)
       this.environment.dryWeatherSpectators.visible = !this.weather.isWet
     this.lighting._rescueKey()
-    this.staticShadows?.bake(this.lighting.keyDirection)
-    this.syncStaticShadows()
+    this.staticShadows?.setWeatherProfile(
+      this.weather.id,
+      this.sky.uniforms.uNight.value,
+    )
+    this.trackProbes?.setWeather(this.weather.id)
     this.sky.time = Math.random() * 18000
     this.sky.update(0)
     this._bakePanoramas()
+    void this._rebakeStaticLighting()
     if (this.particles) this.particles.wet = this.weather.isWet
     if (this.postfx) {
       this.postfx.rainGrade = this.weather.isWet
@@ -718,8 +797,7 @@ export class Engine {
     }
     this.quality = name
     if (this.staticShadows?.setPrecision(QUALITY[name].staticShadowSize)) {
-      this.staticShadows.bake(this.lighting.keyDirection)
-      this.syncStaticShadows()
+      void this._rebakeStaticLighting()
     }
     const sizes = QUALITY[name].shadows
     this.lighting.mapSizes = sizes
@@ -954,6 +1032,7 @@ export class Engine {
 
     this.lighting.update(dt, player.position)
     this.syncStaticShadows()
+    this.trackProbes?.update(player.trackS)
     this._updateWorldLod()
     if (!this.frozen) this.weather.update(dt)
 
@@ -1056,6 +1135,36 @@ export class Engine {
       this.lighting.shadowIntensity,
     )
     if (changed) this.lighting.invalidateShadows()
+  }
+
+  /** Stage static world chunk visibility and LOD for omnidirectional probe capture at `origin`. */
+  private _prepareWorldLodAt(origin: THREE.Vector3): void {
+    const chunks = this._worldChunks
+    if (!chunks || !chunks.length) return
+    const scale = Math.max(1, QUALITY[this.quality].sceneryScale)
+    const halfProjectionY = 0.5
+    for (let i = 0; i < chunks.length; i++) {
+      const c = chunks[i]
+      const centerDistance = c.sphere.center.distanceTo(origin)
+      const distance = Math.max(0, centerDistance - c.sphere.radius)
+      if (c.fadeDepth) {
+        c.mesh.visible = distance < c.fadeDepth + CHUNK_PAD
+        continue
+      }
+      if (c.range !== Infinity) {
+        c.mesh.visible = distance < c.range * scale * 1.15
+      }
+      if (c.lod && c.mesh.visible) {
+        updateSceneryLevel(
+          c.mesh,
+          c.lod,
+          c.lod.projected
+            ? centerDistance - c.sphere.radius * 0.5
+            : distance / scale,
+          halfProjectionY,
+        )
+      }
+    }
   }
 
   _updateWorldLod(): void {
@@ -1325,17 +1434,23 @@ export class Engine {
     this.render(FIXED_DT)
   }
 
-  /** Await pending PMREM work and force shader compilation. */
+  /** Await pending pre-bakes, environment probes and shader compilation. */
   async settle(step?: (message: string) => Promise<void>): Promise<void> {
+    this.lifetime.signal.throwIfAborted()
+    this.lighting._rescueKey()
+    this.lighting.externalEnvironment = null
+    const fallbackEnv = this.lighting.refreshEnvironment()
+
     if (this.staticShadows) {
-      await step?.('bakingStaticShadows')
+      await this.staticShadows.bake(
+        this.lighting.keyDirection,
+        this._bakeContext(Boolean(step)),
+      )
       this.lifetime.signal.throwIfAborted()
-      this.lighting._rescueKey()
-      this.staticShadows.bake(this.lighting.keyDirection)
       this.syncStaticShadows()
     }
+
     await step?.('loadingShaders')
-    this.lighting.refreshEnvironment()
     // Warm-up passes render the near models.
     this.carLod.forceFull(this.field.activeCars)
     try {
@@ -1343,6 +1458,31 @@ export class Engine {
     } catch {
       this.renderer.compile(this.scene, this.camera)
     }
+
+    if (this.trackProbes) {
+      await step?.('bakingEnvironmentProbes')
+      this.lifetime.signal.throwIfAborted()
+      await this.trackProbes.bake(
+        this.scene,
+        this.quality,
+        this.weather.id,
+        fallbackEnv,
+        {
+          prepareViewAt: (pos) => this._prepareWorldLodAt(pos),
+          restoreView: () => this._updateWorldLod(),
+          excludeObjects: this._probeExcludeObjects(),
+          cascadeLights: this.lighting.cascadeLights,
+          onProgress: step
+            ? (done, total) => this.ui.loadingProgress(done, total)
+            : undefined,
+        },
+      )
+      this.lifetime.signal.throwIfAborted()
+      this.lighting.externalEnvironment = this.trackProbes.texture
+      this._updateWorldLod()
+      this.trackProbes.update(this.player.vehicle.trackS, true)
+    }
+
     await step?.('loadingWarmup')
     this.postfx.render(FIXED_DT)
     this.postfx.render(FIXED_DT)
@@ -1366,6 +1506,7 @@ export class Engine {
     this.drivingGuide.dispose()
     this.audio.dispose()
     this.field.dispose()
+    this.trackProbes?.dispose()
     this.staticShadows?.dispose()
     this.environment?.dispose()
     this.postfx.dispose()

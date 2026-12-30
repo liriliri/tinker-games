@@ -8,8 +8,8 @@ import skyPanoramaBakeVert from './skyPanoramaBake.vert?raw'
 import panoramaDisplayVert from './panoramaDisplay.vert?raw'
 import skyPanoramaDisplayFrag from './skyPanoramaDisplay.frag?raw'
 
-const PANO_WIDTH = 4096
-const PANO_HEIGHT = 1024
+const PANO_WIDTH = 6144
+const PANO_HEIGHT = 1536
 // Rational horizon warp (matching f1-rain-race's sky.js): concentrates pixels
 // near the horizon with finite slope everywhere (no singularity at y = 0).
 const HORIZON_WARP = 0.42
@@ -20,10 +20,15 @@ export class SkyPanorama {
   private readonly target: THREE.WebGLRenderTarget
   private readonly bakeScene = new THREE.Scene()
   private readonly bakeCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-  private readonly bakeMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
+  private readonly bakeMesh: THREE.Mesh<
+    THREE.PlaneGeometry,
+    THREE.ShaderMaterial
+  >
 
-  constructor(sky: Sky) {
-    this.target = new THREE.WebGLRenderTarget(PANO_WIDTH, PANO_HEIGHT, {
+  constructor(sky: Sky, maxTextureSize = 4096) {
+    const width = Math.min(PANO_WIDTH, Math.max(2048, maxTextureSize))
+    const height = Math.min(PANO_HEIGHT, Math.max(1024, Math.floor(width / 4)))
+    this.target = new THREE.WebGLRenderTarget(width, height, {
       type: THREE.HalfFloatType,
       depthBuffer: false,
       stencilBuffer: false,

@@ -103,11 +103,14 @@ void main() {
   }
   col *= uExposure;
   float redEmission = smoothstep(0.55, 1.95, col.r - 5.0 * max(col.g, col.b));
+  float peak = max(col.r, max(col.g, col.b));
   if (uOvercastGrade || uRainGrade) {
     // Compress bright sky reflections before tone mapping washes out the paint.
-    float peak = max(col.r, max(col.g, col.b));
     float rolloff = uRainGrade ? 0.62 * (1.0 - redEmission) : 0.45;
     col /= 1.0 + rolloff * max(peak - 0.55, 0.0);
+  } else {
+    // Tame glaring white markings and specular spikes in clear sun so overall exposure can stay open.
+    col /= 1.0 + 0.22 * (1.0 - redEmission) * max(peak - 0.68, 0.0);
   }
 
   vec3 bloom = texture(tBloom, warpedUv).rgb;
@@ -161,24 +164,28 @@ void main() {
   if (uRainGrade) {
     float lamp = smoothstep(0.83, 1.0, gLum);
     float horizon = smoothstep(0.49, 0.98, vUv.y);
-    vec3 haze = mix(vec3(0.235, 0.26, 0.295), vec3(0.14, 0.16, 0.19), horizon);
-    vec3 wet = srgb * mix(0.97, 0.88, distanceFade);
-    wet = mix(wet, haze, distanceFade * 0.25);
+    vec3 haze = mix(
+      vec3(0.145, 0.165, 0.195),
+      vec3(0.095, 0.11, 0.135),
+      horizon
+    );
+    vec3 wet = srgb * mix(0.95, 0.82, distanceFade);
+    wet = mix(wet, haze, distanceFade * 0.2);
     srgb = mix(wet, srgb, max(lamp * (1.0 - 0.8 * distanceFade), redEmission));
     float wetLum = luma(srgb);
     float warmPaint = smoothstep(0.06, 0.3, srgb.r - srgb.b);
     float saturation = mix(
-      mix(0.83, 0.73, distanceFade),
-      1.05,
+      mix(0.84, 0.72, distanceFade),
+      1.06,
       max(warmPaint, redEmission)
     );
     srgb = mix(vec3(wetLum), srgb, saturation);
 
-    // Deepen shadows while leaving bright water and lamps close to white.
-    float shadow = 1.0 - smoothstep(0.12, 0.58, wetLum);
+    // Deepen storm gloom in surrounding trees & stands while preserving shadow form, wet reflections, and lamps.
+    float shadow = 1.0 - smoothstep(0.1, 0.56, wetLum);
     float coolShadow = shadow * (1.0 - max(warmPaint, redEmission));
-    srgb *= mix(0.9, 1.0, smoothstep(0.09, 0.78, wetLum));
-    srgb *= vec3(1.0) + vec3(-0.1, 0.012, 0.13) * coolShadow;
+    srgb *= mix(0.9, 1.0, smoothstep(0.08, 0.72, wetLum));
+    srgb *= vec3(1.0) + vec3(-0.1, 0.01, 0.12) * coolShadow;
     // Cool silver reflections while preserving warm paint and rain lights.
     float silver = smoothstep(0.18, 0.55, wetLum) * (1.0 - warmPaint);
     srgb *= vec3(1.0) + vec3(-0.06, -0.025, 0.015) * silver;
@@ -187,22 +194,22 @@ void main() {
   }
 
   if (uOvercastGrade) {
-    // Lift diffuse midtones under cloud cover without clipping white paint.
+    // Cool cloud-cover grade without crushing tree & bodywork shadows.
     float grey = luma(srgb);
     float midtones = grey * (1.0 - grey);
-    srgb += midtones * vec3(0.09, 0.14, 0.23);
+    srgb += midtones * vec3(0.035, 0.06, 0.105);
+    srgb *= mix(0.97, 1.0, smoothstep(0.06, 0.46, grey));
     float warmPaint = smoothstep(0.08, 0.35, srgb.r - srgb.b);
-    srgb = mix(vec3(luma(srgb)), srgb, mix(0.71, 0.89, warmPaint));
+    srgb = mix(vec3(luma(srgb)), srgb, mix(0.76, 0.92, warmPaint));
   }
 
   if (!uRainGrade && !uOvercastGrade) {
-    // Keep the warmth on lit surfaces without lifting shaded recesses twice.
+    // Keep neutral daylight white balance with cool sky-tinted deep shadows without flattening cast shadow contrast.
     vec3 daylight = clamp(srgb, 0.0, 1.0);
-    float warmth = mix(0.4, 1.0, smoothstep(0.08, 0.55, gLum));
     srgb =
-      daylight + daylight * (1.0 - daylight) * vec3(0.3, 0.25, 0.2) * warmth;
-    srgb += vec3(0.022, 0.028, 0.035) * (1.0 - smoothstep(0.0, 0.32, gLum));
-    srgb = mix(vec3(luma(srgb)), srgb, 0.95);
+      daylight +
+      vec3(0.002, 0.005, 0.012) * (1.0 - smoothstep(0.0, 0.24, gLum));
+    srgb = mix(vec3(luma(srgb)), srgb, 1.02);
   }
 
   gl_FragColor = vec4(max(srgb, vec3(0.0)), 1.0);

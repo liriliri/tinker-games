@@ -114,6 +114,7 @@ export const circuitSurfacePart = {
 
       const mat = new THREE.MeshStandardMaterial({
         ...mapsToMaterial(maps),
+        metalnessMap: null,
         vertexColors: true,
         roughness: 1,
         metalness: 0,

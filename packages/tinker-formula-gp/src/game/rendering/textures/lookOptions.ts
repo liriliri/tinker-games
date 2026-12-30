@@ -7,16 +7,16 @@ import { makeLookLUT } from 'tinker-share/lib/textures/lookLut'
  * to neutral so the daylight key does not read as a yellow cast.
  */
 export const LOOK_OPTIONS = {
-  contrast: 1.1,
-  pivot: 0.45,
-  shadowTint: [-0.01, 0.0, 0.018],
-  highlightTint: [0.004, 0.001, -0.004],
-  saturation: 1.02,
-  lift: 0.016,
-  toe: 0.08,
-  shoulder: 0.12,
+  contrast: 1.05,
+  pivot: 0.42,
+  shadowTint: [-0.004, 0.0, 0.012],
+  highlightTint: [0.0, 0.0, 0.002],
+  saturation: 1.04,
+  lift: 0.01,
+  toe: 0.022,
+  shoulder: 0.05,
   highlightDesat: 0.3,
-  highlightDesatPower: 6.0,
+  highlightDesatPower: 5.0,
 }
 
 export const createGradeLut = () => makeLookLUT(32, LOOK_OPTIONS)

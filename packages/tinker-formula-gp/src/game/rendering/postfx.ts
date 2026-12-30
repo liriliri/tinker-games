@@ -365,7 +365,7 @@ export class PostFX {
       // `contact` is a tighter AO alongside GTAO: `radius` is in world metres (the 50-70 mm floor gap must read as contact, not ambient), `maxPx` caps the screen-space search, and `far` skips it once sub-pixel. `shadowGuard` limits AO in already-dark pixels, where 1.0 would turn a shadowed diffuser into a slab.
       ao: {
         enabled: true,
-        intensity: 0.85,
+        intensity: 0.68,
         radius: 0.9,
         samples: 11,
         thickness: 0.55,
@@ -373,11 +373,11 @@ export class PostFX {
         contact: {
           enabled: true,
           radius: 0.4,
-          strength: 1.7,
+          strength: 1.35,
           far: 40,
           maxPx: 56,
         },
-        shadowGuard: 0.45,
+        shadowGuard: 0.26,
       },
       // `farField` runs even with the thin lens off: `coc` is the full-res defocus in pixels at/after `end` metres, and `nearGuard` protects the cockpit halo closer than that many metres. The thin lens selects the stronger hero pair for photographic shots; onboard/chase cameras use the shallower gameplay pair.
       dof: {
@@ -422,7 +422,7 @@ export class PostFX {
       taa: { enabled: true, blend: 0.9, jitter: 0.75, clampScale: 1.25 },
       aberration: 0.005,
       distortion: 0.022,
-      vignette: 0.3,
+      vignette: 0.16,
       grain: 0.012,
       sharpen: 0.55,
       flare: 0.23,
@@ -430,15 +430,13 @@ export class PostFX {
       saturation: 1.0,
       exposureTrim: 1.0,
       smaa: true,
-      // ASC CDL on scene-referred linear before the tone map: the negative
-      // offset pulls the fog-lifted toe back down without clipping to black,
-      // and slopes near unity keep this a contrast move, not a second exposure.
+      // Neutral ASC CDL before ACES so low-albedo tyres, trees, and shaded car panels are never clipped before tone mapping.
       cdl: {
         slope: [1.0, 1.0, 1.0],
-        offset: [-0.0035, -0.003, -0.0018],
-        power: [1.01, 1.0, 1.0],
+        offset: [0.0, 0.0, 0.0],
+        power: [1.0, 1.0, 1.0],
       },
-      highlightRolloff: 0.43,
+      highlightRolloff: 0.46,
     }
 
     this._buildTargets()
