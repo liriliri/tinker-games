@@ -429,7 +429,7 @@ export const signagePart = {
       marquee: [],
       stack: [],
     }
-    const SITES = 72
+    const SITES = Math.max(16, Math.floor(c.length / 220))
     cabin.computeBoundingBox()
     marquee.computeBoundingBox()
     stack.computeBoundingBox()
@@ -442,7 +442,7 @@ export const signagePart = {
     const position = new THREE.Vector3()
     const margins = { cabin: 4.5, marquee: 7, stack: 1.5 }
     for (let k = 0; k < SITES; k++) {
-      const s = c.wrapS((k + 0.42) * (c.length / SITES) + (rng() - 0.5) * 60)
+      const s = c.wrapS((k + 0.42) * (c.length / SITES) + (rng() - 0.5) * 20)
       const i = c.sampleIndex(s)
       const side = rng() < 0.5 ? -1 : 1
       if (this.corr.skip[this._ci(i, side)]) continue
@@ -489,15 +489,8 @@ export const signagePart = {
       }
 
       if (roll < 0.34) {
-        const rows = 2 + Math.floor(rng() * 2)
-        for (let r = 0; r < rows; r++)
-          put(
-            'cabin',
-            (r - (rows - 1) / 2) * 6.6,
-            11.5 + rng() * 1.5,
-            (rng() - 0.5) * 0.05,
-          )
-        put('stack', -10.5, 9.2, rng())
+        put('cabin', (rng() - 0.5) * 4, 11.5 + rng() * 1.5, (rng() - 0.5) * 0.05)
+        put('stack', -6.5, 8.8, rng())
       } else if (roll < 0.62) {
         put('marquee', (rng() - 0.5) * 6, 14.0, (rng() - 0.5) * 0.06)
         put('cabin', 11.5, 12.0, (rng() - 0.5) * 0.1)

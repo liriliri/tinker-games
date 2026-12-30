@@ -9,10 +9,6 @@ const names: Record<string, string> = {
   road_america: 'Road America',
   chang: 'Chang International',
   le_mans_82: 'Le Mans 1982',
-  willow_springs: 'Willow Springs',
-  qiddiya: 'Qiddiya Speed Park',
-  sebring: 'Sebring',
-  daytona: 'Daytona Road Course',
 }
 
 export const trackScenes: (Model & {

@@ -9,6 +9,7 @@ import { recoveryCraneGeometry } from 'tinker-share/models/environments/tracksid
 import { treeLevels } from './environment/trees'
 import { woodlandCanopy } from './environment/woodland'
 import { figureGeometry } from 'tinker-share/models/characters/people'
+import { bushGeometry } from 'tinker-share/models/environments/vegetation/bush'
 
 // Cell width, detail and shadow distances are in track metres.
 interface SceneryRule {
@@ -57,7 +58,14 @@ const rules: Record<string, SceneryRule> = {
   Canopy: { cell: 144, shadow: 145, range: 640 },
   Understory: { cell: 80, shadow: 65, range: 210 },
   Woodland: { cell: 480, shadow: 0, range: 1550 },
-  Bushes: { cell: 240, shadow: 110, range: 380 },
+  'Bushes-low': { cell: 240, shadow: 0, range: 320 },
+  Bushes: {
+    cell: 240,
+    shadow: 110,
+    range: 380,
+    detail: 95,
+    low: () => bushGeometry('low'),
+  },
   'Towers-recoveryCrane': {
     cell: 120,
     shadow: 230,

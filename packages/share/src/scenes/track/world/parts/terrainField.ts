@@ -146,7 +146,7 @@ export const terrainFieldPart = {
         ? s >= this.pitFrom && s <= this.pitTo
         : s >= this.pitFrom || s <= this.pitTo
 
-    const isStreet = !!c.track?.street
+    const isStreet = !!c.track?.street || c.track?.category === 'city'
     for (let i = 0; i < n; i++) {
       const sm = c.samples[i]
       const k = sm.curvature
@@ -435,8 +435,11 @@ export const terrainFieldPart = {
     const gravelMask =
       lerp(gravel[from], gravel[to], t) *
       smoothstep(0.3, 0.52, (a - hw - 1.15) / width)
-    out.grass = smoothstep(inner - 0.25, inner + 0.25, a)
-    out.gravel = smoothstep(0.42, 0.58, gravelMask) * (1 - out.grass)
+    const isStreet = !!c.track?.street || c.track?.category === 'city'
+    out.grass = isStreet ? 0 : smoothstep(inner - 0.25, inner + 0.25, a)
+    out.gravel = isStreet
+      ? 0
+      : smoothstep(0.42, 0.58, gravelMask) * (1 - out.grass)
     if (a > inner) {
       const drop = clamp((a - inner) / Math.max(0.5, outer - inner), 0, 1)
       out.height -= 0.015 * out.grass + VERGE_DROP * drop ** 3

@@ -161,27 +161,29 @@ export const sceneryPart = {
       const bend =
         r.x * (b.tangent.x - a.tangent.x) + r.z * (b.tangent.z - a.tangent.z)
       const k = Math.min(1, Math.max(-1, -bend * side * 6))
-      return 0.2 + 0.8 * (0.5 + 0.5 * k)
+      return 0.18 + 0.82 * (0.5 + 0.5 * k)
     }
 
-    // Variable-density Poisson-disc scatter in a strip beside each kerb. A
-    // world-space density field decides where forest blocks and clearings
-    // sit; the local disc radius shrinks as density grows, so dense blocks
-    // pack tightly while thin stretches stay open.
-    const R_MIN = 6.5
-    const R_MAX = 30
-    const NEAR = 14
-    const FAR = 170
+    // Concentrate fewer, higher-quality trees tightly beside the track
+    // (especially on the outside of corners), stepping down to simplified
+    // back-row trees and letting Woodland close off the far backdrop.
+    const R_MIN = 8.5
+    const R_MAX = 34
+    const NEAR = 10
+    const FAR = 85
+    const FRONT_END = 34
     const grid = new DiscGrid(R_MAX)
     const treeDensity = treeKind === 'none' ? 0 : vegetationDensity
-    const attempts = Math.round((c.length * (FAR - NEAR) * treeDensity) / 11)
+    const attempts = Math.round((c.length * (FAR - NEAR) * treeDensity) / 18)
+    const backBushes: THREE.Matrix4[] = []
     for (const side of [-1, 1]) {
       for (let n = 0; n < attempts; n++) {
         const s = treeRng() * c.length
         const i = c.sampleIndex(s)
         if (this.corr.skip[this._ci(i, side)]) continue
         const sm = c.samples[i]
-        const out = NEAR + treeRng() * (FAR - NEAR)
+        // Bias placement toward the front edge right behind the barrier.
+        const out = NEAR + Math.pow(treeRng(), 1.35) * (FAR - NEAR)
         const lat = side * (this._outerBarrierWidth(i, side) + out)
         const x = sm.position.x + sm.right.x * lat
         const z = sm.position.z + sm.right.z * lat
@@ -191,24 +193,25 @@ export const sceneryPart = {
           this.densityFields.forestDensity(x, z) *
           outer(i, side) *
           woodlandChance(this, x, z) *
-          (1 - 0.75 * clamp((out - 60) / 110, 0, 1))
+          (1 - 0.65 * clamp((out - 28) / (FAR - 28), 0, 1))
         if (treeRng() > dens) continue
         const r = R_MIN + (1 - dens) ** 1.5 * (R_MAX - R_MIN)
         if (!grid.fits(x, z, r)) continue
         // Combine distance taper with wide per-tree variation (plus occasional
         // taller canopy trees and younger shorter ones) so the treeline isn't flat.
-        const distRise = clamp((out - NEAR) / 140, 0, 1) * 0.42
+        const distRise = clamp((out - NEAR) / (FAR - NEAR), 0, 1) * 0.38
         const rH = treeRng()
         const height =
           lerp(0.62, 1.95, rH * rH * 0.65 + rH * 0.35) +
           distRise +
           (treeRng() < 0.14 ? lerp(0.25, 0.55, treeRng()) : 0)
+        const isBack = out > FRONT_END
         const before = trees.length
-        plant(x, z, false, height, out > 50)
+        plant(x, z, false, height, isBack)
         if (trees.length === before) continue
         grid.add(x, z, r)
-        // Understory: dense woods get shrubs and thickets under the crowns.
-        if (treeRng() < 0.15 + 0.6 * dens) {
+        // Understory: dense front woods get shrubs and thickets under the crowns.
+        if (!isBack && treeRng() < 0.15 + 0.55 * dens) {
           const a = treeRng() * Math.PI * 2
           const d = 3 + treeRng() * 4
           plant(
@@ -216,21 +219,22 @@ export const sceneryPart = {
             z + Math.sin(a) * d,
             true,
             lerp(1.25, 2.55, treeRng()),
-            out > 50,
+            false,
           )
         }
-        if (treeRng() < 0.3 * dens && this._sampleField(x, z).d > 40) {
+        if (treeRng() < 0.28 * dens) {
           const bx = x + (scrubRng() - 0.5) * 8
           const bz = z + (scrubRng() - 0.5) * 8
           const y = this.terrainHeightAt(bx, bz)
-          if (clear(bx, bz, 7) && slopeAt(bx, bz, y) < 0.32) {
+          if (clear(bx, bz, 4) && slopeAt(bx, bz, y) < 0.32) {
             _q.setFromAxisAngle(UP, scrubRng() * Math.PI * 2)
             _m.compose(
               _v.set(bx, y - 0.55, bz),
               _q,
               _v2.set(1.8 + scrubRng() * 0.8, 1.8 + scrubRng() * 1.6, 2),
             )
-            bushes.push(_m.clone())
+            if (isBack) backBushes.push(_m.clone())
+            else bushes.push(_m.clone())
           }
         }
       }
@@ -241,34 +245,38 @@ export const sceneryPart = {
         ? trees.filter(() => previewRng() < this.vegetationFraction)
         : trees
     addTrees(group, visibleTrees, this.detail === 'low')
-    const bushGeo = assets.geometry('env/bush', () => bushGeometry('low'))
+    const bushGeoHigh = assets.geometry('env/bush-high', () =>
+      bushGeometry(this.detail === 'low' ? 'low' : 'high'),
+    )
+    const bushGeoLow = assets.geometry('env/bush', () => bushGeometry('low'))
     const bushMat = treeFoliage('oak')
     const n = c.samples.length
-    for (let clump = 0; clump < Math.round(70 * vegetationDensity); clump++) {
+    // Foreground trackside bushes right behind the barrier to enrich the edge.
+    for (let clump = 0; clump < Math.round(45 * vegetationDensity); clump++) {
       const i0 = Math.floor(rng() * n)
       const side = rng() < 0.5 ? -1 : 1
       if (this.corr.skip[this._ci(i0, side)]) continue
-      const d0 = this.corr.carve[this._ci(i0, side)] + 60 + rng() * 130
-      const span = 18 + Math.floor(rng() * 26)
-      // gateways: an 8–20 m break every so often.
+      const d0 = this._outerBarrierWidth(i0, side) + 4 + rng() * 20
+      const span = 10 + Math.floor(rng() * 16)
+      // gateways: a break every so often.
       let walk = 0,
         gate = -1
       for (let j = 0; j < span; j++) {
-        walk = clamp(walk + (rng() - 0.5) * 1.5, -4, 4)
-        if (gate < 0 && j > 3 && rng() < 0.1)
-          gate = j + 4 + Math.floor(rng() * 6)
+        walk = clamp(walk + (rng() - 0.5) * 1.2, -3, 3)
+        if (gate < 0 && j > 3 && rng() < 0.14)
+          gate = j + 4 + Math.floor(rng() * 5)
         if (gate >= 0 && j < gate) continue
         if (gate >= 0 && j === gate) gate = -1
         const i = (i0 + j) % n
         const sm = c.samples[i]
-        const lat = side * (d0 + walk + (rng() - 0.5) * 2.5)
+        const lat = side * (d0 + walk + (rng() - 0.5) * 2.0)
         _v.copy(sm.position).addScaledVector(sm.right, lat)
         _v.addScaledVector(sm.tangent, (rng() - 0.5) * c.step)
-        if (this._sampleField(_v.x, _v.z).d < 85 || !clear(_v.x, _v.z, 3))
+        if (this._sampleField(_v.x, _v.z).d < c.halfWidth + 4 || !clear(_v.x, _v.z, 2))
           continue
         _v.y = this.terrainHeightAt(_v.x, _v.z) - 0.3
         this._alongTrack(sm, _q)
-        const s = 0.8 + rng() * 0.5
+        const s = 0.78 + rng() * 0.45
         _m.compose(_v, _q, _v2.set(s, s * (0.62 + rng() * 0.3), s))
         bushes.push(_m.clone())
       }
@@ -277,18 +285,32 @@ export const sceneryPart = {
       this.vegetationFraction < 1
         ? bushes.filter(() => previewRng() < this.vegetationFraction)
         : bushes
+    const visibleBackBushes =
+      this.vegetationFraction < 1
+        ? backBushes.filter(() => previewRng() < this.vegetationFraction)
+        : backBushes
     if (visibleBushes.length) {
-      const bush = instancedMesh(bushGeo, bushMat, visibleBushes, {
+      const bush = instancedMesh(bushGeoHigh, bushMat, visibleBushes, {
         name: 'Bushes',
         castShadow: true,
       })
       group.add(bush)
     }
-    if (this.terrain && (visibleTrees.length || visibleBushes.length))
+    if (visibleBackBushes.length) {
+      const backBush = instancedMesh(bushGeoLow, bushMat, visibleBackBushes, {
+        name: 'Bushes-low',
+        castShadow: false,
+      })
+      group.add(backBush)
+    }
+    if (
+      this.terrain &&
+      (visibleTrees.length || visibleBushes.length || visibleBackBushes.length)
+    )
       shadeWoodlandFloor(
         this.terrain,
         visibleTrees.map(({ matrix }) => matrix),
-        visibleBushes,
+        visibleBushes.concat(visibleBackBushes),
         season === 'autumn',
       )
     return group
@@ -302,88 +324,30 @@ export const sceneryPart = {
     const rng = this.rngFor('farland')
     const previewRng = this.rngFor('preview-woodland')
 
-    // Scatter loose patches along woodland edges, with no shared row direction.
-    const scrub = this.rngFor('far-scrub')
-    const shrubs: THREE.Matrix4[] = []
-    const { minX, maxX, minZ, maxZ } = this.bounds
-    const area = (maxX - minX + 1400) * (maxZ - minZ + 1400)
-    const patches = this.showFarShrubs
-      ? Math.round((area * vegetationDensity) / 18000)
-      : 0
-    for (let i = 0; i < patches; i++) {
-      const cx = lerp(minX - 700, maxX + 700, scrub())
-      const cz = lerp(minZ - 700, maxZ + 700, scrub())
-      if (
-        Math.hypot(cx - this.centre.x, cz - this.centre.z) >
-        this.radius + 550
-      )
-        continue
-      const density = this.densityFields.forestDensity(cx, cz)
-      if (scrub() > (0.35 + 0.6 * density) * woodlandChance(this, cx, cz))
-        continue
-      const angle = scrub() * Math.PI * 2
-      const dx = Math.cos(angle),
-        dz = Math.sin(angle)
-      const length = lerp(7, 26, scrub())
-      const width = length * lerp(0.25, 0.8, scrub())
-      const count = Math.round(length * lerp(0.5, 1.1, scrub()))
-      for (let j = 0; j < count; j++) {
-        const theta = scrub() * Math.PI * 2
-        const radius = Math.sqrt(scrub())
-        const along = length * radius * Math.cos(theta)
-        const across = width * radius * Math.sin(theta)
-        const x = cx + dx * along - dz * across
-        const z = cz + dz * along + dx * across
-        if (this._sampleField(x, z).d < 78 || this._inStructure(x, z, 3))
-          continue
-        const y = this.terrainHeightAt(x, z)
-        const hx = this.terrainHeightAt(x + 8, z)
-        const hz = this.terrainHeightAt(x, z + 8)
-        if (Math.hypot(hx - y, hz - y) / 8 > 0.16) continue
-        const s = lerp(0.85, 1.55, scrub()) * (1 - 0.3 * radius)
-        _q.setFromAxisAngle(UP, angle + scrub() * Math.PI)
-        _m.compose(
-          _v.set(x, y - 0.25, z),
-          _q,
-          _v2.set(s, s * lerp(0.72, 1.25, scrub()), s),
-        )
-        shrubs.push(_m.clone())
-      }
-    }
-    if (shrubs.length) {
-      const geometry = assets.geometry('env/bush', () => bushGeometry('low'))
-      group.add(
-        instancedMesh(geometry, treeFoliage('oak'), shrubs, {
-          name: 'FarShrubs',
-          castShadow: true,
-        }),
-      )
-    }
-
-    // Small overlapping groves follow the ground even when viewed across a valley.
+    // Small overlapping groves close off the rear view behind the trackside trees.
     const c = this.circuit
     const valleyY =
       c.samples.reduce((sum, sm) => sum + sm.position.y, 0) / c.samples.length
     const trees: THREE.Matrix4[] = []
     const colours: number[] = []
-    const count = treeKind === 'none' ? 0 : Math.round(500 * vegetationDensity)
+    const count = treeKind === 'none' ? 0 : Math.round(340 * vegetationDensity)
     for (let i = 0; i < count; i++) {
       const si = Math.floor(((i + rng()) / count) * c.samples.length)
       const sm = c.samples[si]
       const side = rng() < 0.5 ? -1 : 1
-      const out = this.corr.barrier[this._ci(si, side)] + lerp(150, 420, rng())
+      const out = this.corr.barrier[this._ci(si, side)] + lerp(72, 220, rng())
       const cx = sm.position.x + sm.right.x * side * out
       const cz = sm.position.z + sm.right.z * side * out
-      if (rng() > 0.3 + 0.7 * this.densityFields.forestDensity(cx, cz)) continue
+      if (rng() > 0.35 + 0.65 * this.densityFields.forestDensity(cx, cz)) continue
       if (rng() > woodlandChance(this, cx, cz)) continue
       const size = lerp(1.25, 2.15, rng())
-      const density = 16 + Math.floor(rng() * 15)
+      const density = 14 + Math.floor(rng() * 14)
       for (let j = 0; j < density; j++) {
         const angle = j * 2.39996 + rng() * 0.5
         const r = Math.sqrt(j) * size * 3.9
         const x = cx + Math.cos(angle) * r
         const z = cz + Math.sin(angle) * r
-        if (this._sampleField(x, z).d < 205 || this._inStructure(x, z, 8))
+        if (this._sampleField(x, z).d < 80 || this._inStructure(x, z, 8))
           continue
         const y = this.terrainHeightAt(x, z)
         if (y > valleyY + 68 || this.terrainSlopeAt(x, z, 8) > 0.46) continue
@@ -503,7 +467,7 @@ export const sceneryPart = {
       : [
           {
             mode: 'track',
-            kinds: [2, 7, 3, 6, 2, 6, 4],
+            kinds: [2, 2, 6, 6, 8, 3, 7],
             n: 130,
             r0: 140,
             r1: 520,
@@ -513,7 +477,7 @@ export const sceneryPart = {
           },
           {
             mode: 'ring',
-            kinds: [2, 2, 3, 4, 6, 7],
+            kinds: [2, 2, 6, 6, 8, 3, 7, 4],
             n: 140,
             r0: 260,
             r1: 720,
@@ -567,12 +531,26 @@ export const sceneryPart = {
     // Buildings gather into settlements (a world-space density field) and keep
     // their distance from one another rather than sitting at even intervals.
     const lots = new DiscGrid(100)
+    const chimneySites: { x: number; z: number; tall: boolean }[] = []
+    let tallChimneys = 0
+    // Place one seeded industrial zone opposite the start/finish straight.
+    const startAng = Math.atan2(
+      c.samples[0].position.z - this.centre.z,
+      c.samples[0].position.x - this.centre.x,
+    )
+    const industrialAngle = startAng + Math.PI + (rng() - 0.5) * 0.9
+    const industrialPool = [2, 2, 3, 7, 4]
+    const townPool = [6, 6, 8, 8, 0]
+    const ruralPool = [6, 6, 2]
+    const angleDiff = (a: number, b: number) =>
+      Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
     for (let bi = 0; bi < bands.length; bi++) {
       const b = bands[bi]
       const candidates = b.n * 3
       const buckets = new Map<number, { m: THREE.Matrix4[]; c: number[] }>()
       for (let i = 0; i < candidates; i++) {
-        const kind = b.kinds[Math.floor(rng() * b.kinds.length)]
+        let kind = b.kinds[Math.floor(rng() * b.kinds.length)]
+        let baseYaw = 0
         if (b.mode === 'track') {
           const si = Math.floor(((i + rng()) / candidates) * nS) % nS
           const sm = c.samples[si]
@@ -589,6 +567,7 @@ export const sceneryPart = {
               sm.right.z * side * out +
               sm.tangent.z * (rng() - 0.5) * 200,
           )
+          baseYaw = Math.atan2(sm.tangent.x, sm.tangent.z)
           if (this._sampleField(_v.x, _v.z).d < 190) continue
         } else {
           const a = ((i + rng() * 0.9) / candidates) * Math.PI * 2
@@ -598,6 +577,7 @@ export const sceneryPart = {
             0,
             this.centre.z + Math.sin(a) * r,
           )
+          baseYaw = Math.atan2(this.centre.x - _v.x, this.centre.z - _v.z)
         }
         let district: (typeof this.exteriorDevelopment)[number] | undefined
         let distance = 340
@@ -621,6 +601,30 @@ export const sceneryPart = {
         if (rng() > town) continue
         const spacing = 28 + (1 - town) * 60
         if (!lots.fits(_v.x, _v.z, spacing)) continue
+        if (!urban) {
+          const bearing = Math.atan2(
+            _v.z - this.centre.z,
+            _v.x - this.centre.x,
+          )
+          const pool =
+            b.mode === 'ring' && angleDiff(bearing, industrialAngle) < 0.65
+              ? industrialPool
+              : settlement > 0.35 || town > 0.55
+                ? townPool
+                : ruralPool
+          kind = pool[Math.floor(rng() * pool.length)]
+        }
+        if (kind === 4) {
+          const tooClose = chimneySites.some(
+            (site) => Math.hypot(site.x - _v.x, site.z - _v.z) < 400,
+          )
+          if (tallChimneys >= 2 || tooClose) kind = 2
+        } else if (kind === 7) {
+          const tooClose = chimneySites.some(
+            (site) => Math.hypot(site.x - _v.x, site.z - _v.z) < 220,
+          )
+          if (tooClose) kind = 2
+        }
         const s = lerp(b.s0, b.s1, Math.pow(rng(), 1.4))
         _v2.set(
           s * (0.82 + rng() * 0.42),
@@ -628,11 +632,12 @@ export const sceneryPart = {
           s * (0.82 + rng() * 0.42),
         )
         const orientation = rng()
+        const quarterTurn = (Math.floor(orientation * 4) * Math.PI) / 2
         if (district) {
-          _q.setFromAxisAngle(UP, (Math.floor(orientation * 4) * Math.PI) / 2)
+          _q.setFromAxisAngle(UP, quarterTurn)
           _q.premultiply(district.yaw)
         } else {
-          _q.setFromAxisAngle(UP, orientation * Math.PI * 2)
+          _q.setFromAxisAngle(UP, baseYaw + quarterTurn)
         }
         _m.compose(_v, _q, _v2)
         const g = b.tone[0] + rng() * b.tone[1]
@@ -644,6 +649,12 @@ export const sceneryPart = {
         const height = levelPlot(footprint)
         if (height === undefined) continue
         lots.add(_v.x, _v.z, spacing)
+        if (kind === 4) {
+          tallChimneys++
+          chimneySites.push({ x: _v.x, z: _v.z, tall: true })
+        } else if (kind === 7) {
+          chimneySites.push({ x: _v.x, z: _v.z, tall: false })
+        }
         _v.y = height - 0.03
         _m.setPosition(_v)
         buildingBounds.push(bounds.clone().applyMatrix4(_m))
