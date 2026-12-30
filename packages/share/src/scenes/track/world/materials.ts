@@ -3,23 +3,10 @@ import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { concrete } from 'tinker-share/textures/road/concrete'
 import { serviceRoadConcrete, trackAsphalt } from '../textures/surfaceOptions'
-import { assets } from 'tinker-share/models/vehicles/formula1'
-import {
-  cloneMaps,
-  mapsToMaterial,
-  setRepeat,
-  type MaterialMaps,
-} from 'tinker-share/lib/textures/surface'
+import { tiledMaps } from '../../../lib/models/assets'
+import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
 
-/** Cache a cloned texture set with its UV repeat set for world-space tiling. */
-export function tiledMaps(
-  key: string,
-  create: () => MaterialMaps,
-  repeatU = 1,
-  repeatV = repeatU,
-): MaterialMaps {
-  return assets.get(key, () => setRepeat(cloneMaps(create()), repeatU, repeatV))
-}
+export { tiledMaps }
 
 // Scale aggregate frequency with resolution so individual chips still span
 // several texels. Both the baked pixels and the tiled clones need distinct keys.

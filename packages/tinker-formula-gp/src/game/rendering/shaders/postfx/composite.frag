@@ -113,12 +113,18 @@ void main() {
     col /= 1.0 + 0.22 * (1.0 - redEmission) * max(peak - 0.68, 0.0);
   }
 
-  vec3 bloom = texture(tBloom, warpedUv).rgb;
-  vec3 dirt = texture(tDirt, vUv).rgb;
-  col += bloom * uBloom * (1.0 + dirt * uDirt * 6.0);
+  bool flare = uFlare > 0.0 && uSunScreen.z > 0.0;
+  vec3 dirt = vec3(0.0);
+  if (uDirt > 0.0 && (uBloom > 0.0 || flare)) {
+    dirt = texture(tDirt, vUv).rgb;
+  }
+  if (uBloom > 0.0) {
+    vec3 bloom = texture(tBloom, warpedUv).rgb;
+    col += bloom * uBloom * (1.0 + dirt * uDirt * 6.0);
+  }
 
   // Sun flare, occluded by anything the depth buffer says is in the way.
-  if (uFlare > 0.0 && uSunScreen.z > 0.0) {
+  if (flare) {
     float open = 0.0;
     for (int i = 0; i < 5; i++) {
       float a = float(i) * 1.2566;

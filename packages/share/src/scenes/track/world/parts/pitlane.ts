@@ -594,12 +594,15 @@ export const pitlanePart = {
       castShadow: true,
       receiveShadow: true,
     })
+    stacks.name = 'PitTyreStacks'
+    trolleys.name = 'PitTrolleys'
     group.add(stacks, trolleys)
     const blankets = new THREE.InstancedMesh(
       blanketGeo,
       blanketMat,
       blanketM.length,
     )
+    blankets.name = 'PitBlankets'
     blankets.castShadow = blankets.receiveShadow = true
     const bc = new Float32Array(blanketM.length * 3)
     const bRng = this.rngFor('pit-blankets')

@@ -1,3 +1,6 @@
+#ifdef MOVING_LINKS
+attribute mat4 previousLinkMatrix;
+#endif
 #ifndef STATIC_WORLD
 uniform mat4 uPrevModelMatrix;
 #endif
@@ -30,11 +33,22 @@ void main() {
   objectPos.xyz *= shortGrassScale(root, cameraPosition);
   #endif
   objectPos = instanceMatrix * objectPos;
+  #ifdef MOVING_LINKS
+  // Normals need the inverse scale of each foil, including its changing length.
+  mat3 basis = mat3(instanceMatrix);
+  objectNormal /= vec3(
+    dot(basis[0], basis[0]),
+    dot(basis[1], basis[1]),
+    dot(basis[2], basis[2])
+  );
+  #endif
   objectNormal = mat3(instanceMatrix) * objectNormal;
   #endif
   vec4 world = modelMatrix * objectPos;
   #ifdef STATIC_WORLD
   vec4 prevWorld = world;
+  #elif defined(MOVING_LINKS)
+  vec4 prevWorld = uPrevModelMatrix * previousLinkMatrix * vec4(position, 1.0);
   #else
   vec4 prevWorld = uPrevModelMatrix * objectPos;
   #endif

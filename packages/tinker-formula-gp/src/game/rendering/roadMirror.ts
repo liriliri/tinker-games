@@ -3,6 +3,20 @@ import { crossSlope } from 'tinker-share/scenes/track/circuit/layout'
 import { emptySample } from 'tinker-share/scenes/track/circuit/sample'
 import type { Circuit } from 'tinker-share/scenes/track/circuit'
 
+export function excludeFromMirror(obj: THREE.Object3D): boolean {
+  return (
+    obj.name === 'WeatherRainEffect' ||
+    // Omit flat markings and off-track detail from the blurred mirror.
+    obj.name === 'SpectatorParking' ||
+    obj.name === 'InfieldStreets' ||
+    obj.name === 'ExteriorStreets' ||
+    obj.name === 'PitBoxes' ||
+    obj.name === 'TrackLines' ||
+    obj.name === 'StartFinish' ||
+    (obj instanceof THREE.Mesh && !!obj.material.userData?.rainUniforms)
+  )
+}
+
 // A local tangent plane is sufficient around the camera. The composite fades
 // back to the material's environment as the road departs from this plane.
 export class RoadMirror {
@@ -15,6 +29,8 @@ export class RoadMirror {
   readonly inverseDepth = new THREE.Vector4()
   readonly projection = new THREE.Matrix4()
   readonly viewPlane = new THREE.Vector4()
+  private readonly frustum = new THREE.Frustum()
+  private readonly viewProjection = new THREE.Matrix4()
   private camera = new THREE.PerspectiveCamera()
   private plane = new THREE.Plane()
   private clip = new THREE.Vector4()
@@ -26,17 +42,23 @@ export class RoadMirror {
   private start = emptySample()
   private end = emptySample()
   scale = 0.5
-  private hidden: THREE.Object3D[] = []
 
-  constructor(private circuit: Circuit) {}
+  constructor(
+    private circuit: Circuit,
+    private renderReflection: (
+      camera: THREE.PerspectiveCamera,
+      scale: number,
+    ) => void,
+  ) {}
 
   render(
     renderer: THREE.WebGLRenderer,
-    scene: THREE.Scene,
     eye: THREE.PerspectiveCamera,
     lens: THREE.Matrix4,
     width: number,
     height: number,
+    exclusions: THREE.Object3D[],
+    surfaces: readonly { mesh: THREE.Mesh; box: THREE.Box3 }[],
   ) {
     const { circuit, camera, plane, sample, along, across, clip, corner } = this
     let { s } = circuit.nearest(eye.position)
@@ -134,29 +156,39 @@ export class RoadMirror {
       Math.max(2, Math.floor(width * this.scale)),
       Math.max(2, Math.floor(height * this.scale)),
     )
+    // The mirror sees a different set of tiles. Test the padded world boxes
+    // against its final oblique projection, never the main camera's frustum.
+    this.viewProjection.multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse,
+    )
+    this.frustum.setFromProjectionMatrix(
+      this.viewProjection,
+      camera.coordinateSystem,
+    )
+    const originalCount = exclusions.length
+    for (const { mesh, box } of surfaces) {
+      if (
+        mesh.visible &&
+        !mesh.children.length &&
+        !this.frustum.intersectsBox(box)
+      ) {
+        exclusions.push(mesh)
+      }
+    }
     const previous = renderer.getRenderTarget()
     const shadows = renderer.shadowMap.autoUpdate
     try {
-      scene.traverseVisible((obj) => {
-        if (
-          obj.name === 'WeatherRainEffect' ||
-          obj.name === 'TrackLines' ||
-          obj.name === 'StartFinish' ||
-          (obj instanceof THREE.Mesh && obj.material.userData?.rainUniforms)
-        ) {
-          this.hidden.push(obj)
-          obj.visible = false
-        }
-      })
+      for (const obj of exclusions) obj.visible = false
       renderer.shadowMap.autoUpdate = false
       renderer.setRenderTarget(this.target)
       renderer.clear()
-      renderer.render(scene, camera)
+      this.renderReflection(camera, this.target.height / height)
     } finally {
       renderer.setRenderTarget(previous)
       renderer.shadowMap.autoUpdate = shadows
-      for (const obj of this.hidden) obj.visible = true
-      this.hidden.length = 0
+      for (const obj of exclusions) obj.visible = true
+      exclusions.length = originalCount
     }
     return true
   }

@@ -8,6 +8,97 @@ import type { VergeShadow } from './vergeShadow'
 export const BORDER = 4
 export const GRID = 32
 
+// Uniform contents belong to the linked program, even across material and scene changes.
+type PageSlot = 'uStaticShadowPages' | 'uBakedGIPages'
+const uploadedPages = new WeakMap<object, Partial<Record<PageSlot, object>>>()
+
+// One byte per cell: tile column in the low nibble, row in the high nibble.
+export class PageTable {
+  readonly cells = new Uint8Array(GRID * GRID)
+  readonly value: THREE.DataTexture | Uint32Array
+
+  private revision = {}
+
+  uniform(
+    renderer: THREE.WebGLRenderer,
+    material: THREE.Material,
+    slot: PageSlot,
+  ) {
+    // Samplers must still bind a texture unit on every material switch.
+    if (this.value instanceof THREE.DataTexture) return this
+    const table = this
+    return {
+      value: this.value,
+      get needsUpdate() {
+        // Three checks this immediately before uploading. Fall back to a normal
+        // upload if the renderer no longer exposes the current program.
+        const props = renderer.properties.get(material) as {
+          currentProgram?: object
+        }
+        const program = props.currentProgram
+        if (!program) return true
+        let slots = uploadedPages.get(program)
+        if (!slots) {
+          slots = {}
+          uploadedPages.set(program, slots)
+        }
+        if (slots[slot] === table.revision) return false
+        slots[slot] = table.revision
+        return true
+      },
+    }
+  }
+
+  constructor(maxTextures: number) {
+    // Keep the packed uniform path on devices without two spare samplers.
+    this.value =
+      maxTextures >= 18
+        ? new THREE.DataTexture(
+            this.cells,
+            GRID,
+            GRID,
+            THREE.RedIntegerFormat,
+            THREE.UnsignedByteType,
+          )
+        : new Uint32Array(this.cells.length / 4)
+  }
+
+  update() {
+    if (this.value instanceof THREE.DataTexture) {
+      this.value.needsUpdate = true
+      return
+    }
+    this.revision = {}
+    const bytes = new DataView(this.cells.buffer)
+    for (let i = 0; i < this.value.length; i++) {
+      this.value[i] = bytes.getUint32(i * 4, true)
+    }
+  }
+
+  shader(name: string) {
+    if (this.value instanceof THREE.DataTexture) {
+      return `
+        uniform highp usampler2D ${name};
+        uint read${name.slice(1)}(ivec2 cell) {
+          return texelFetch(${name}, cell, 0).r;
+        }
+      `
+    }
+    return `
+      uniform highp uvec4 ${name}[${this.value.length / 4}];
+      uint read${name.slice(1)}(ivec2 xy) {
+        int cell = xy.y * ${GRID} + xy.x;
+        uint word = ${name}[cell >> 4][(cell >> 2) & 3];
+        return (word >> uint((cell & 3) * 8)) & 255u;
+      }
+    `
+  }
+
+  dispose() {
+    if (this.value instanceof THREE.DataTexture) this.value.dispose()
+  }
+}
+
 const GROUND_CORRIDOR_NAMES = new Set([
   'TrackSurface',
   'TrackLines',
@@ -69,7 +160,7 @@ export function packCorridorAtlas(options: {
   minDivisions?: number
   points: readonly { x: number; y: number }[]
   pitPoints: readonly { x: number; y: number }[]
-  pages: Uint32Array
+  pages: Uint8Array
   layout: THREE.Vector4
 }): PackedCorridorAtlas {
   const {
@@ -160,7 +251,7 @@ export function packCorridorAtlas(options: {
     const cx = cell % GRID
     const cy = Math.floor(cell / GRID)
     tiles.push({ cell, col, row, side, cx, cy, big })
-    pages[cell >> 2] |= (row * 16 + col) << ((cell & 3) * 8)
+    pages[cell] = row * 16 + col
   }
 
   return {
@@ -179,12 +270,16 @@ export function packCorridorAtlas(options: {
 }
 
 export class ShadowAtlas {
-  // Four 8-bit page indices per word keep the shader within 16 texture units.
-  readonly pages = new Uint32Array((GRID * GRID) / 4)
+  readonly pages: PageTable
   readonly largeRow = { value: 0 }
   readonly layout = new THREE.Vector4()
 
-  constructor(private readonly environment: Environment) {}
+  constructor(
+    private readonly environment: Environment,
+    maxTextures: number,
+  ) {
+    this.pages = new PageTable(maxTextures)
+  }
 
   async bakeAsync(
     renderer: THREE.WebGLRenderer,
@@ -231,9 +326,10 @@ export class ShadowAtlas {
       atlasSize: target.width,
       points,
       pitPoints,
-      pages: this.pages,
+      pages: this.pages.cells,
       layout: this.layout,
     })
+    this.pages.update()
     this.largeRow.value = packed.firstPit
 
     const { best, nx, ny, tile, overviewSize, tiles } = packed

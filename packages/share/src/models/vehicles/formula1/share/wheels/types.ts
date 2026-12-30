@@ -51,7 +51,7 @@ export interface Wheel {
   steerPivot: THREE.Group
   spinGroup: THREE.Group
   links: WheelLink[]
-  linkMeshes: THREE.Mesh[] | null
+  linkOffset: number
   tyre: THREE.Mesh
   deformation: ReturnType<typeof tyreDeformation.apply>
   tyreMat: THREE.MeshPhysicalMaterial

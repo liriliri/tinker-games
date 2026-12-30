@@ -1,3 +1,4 @@
+export { kerb, createKerb, type KerbOptions } from './kerb'
 export { grandstandModule } from './grandstandModule'
 export { grandstandScreen } from './grandstandScreen'
 export { startGantry } from './startGantry'

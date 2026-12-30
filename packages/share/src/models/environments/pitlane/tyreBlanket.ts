@@ -5,7 +5,7 @@ import models from './models'
 import { defineProp } from '../../defineModel'
 import { applyInstanceMaskTint } from '../share/materials'
 
-export function tyreBlanketGeometry(): THREE.BufferGeometry {
+export function tyreBlanketGeometry(distant = false): THREE.BufferGeometry {
   const k = new Kit(0.8)
   const cover = new THREE.LatheGeometry(
     [
@@ -16,9 +16,16 @@ export function tyreBlanketGeometry(): THREE.BufferGeometry {
       [0.3, 0.15],
       [0, 0.15],
     ].map(([radius, height]) => new THREE.Vector2(radius, height)),
-    12,
+    distant ? 8 : 12,
   )
-  const band = new THREE.CylinderGeometry(0.365, 0.365, 0.1, 12, 1, true)
+  const band = new THREE.CylinderGeometry(
+    0.365,
+    0.365,
+    0.1,
+    distant ? 8 : 12,
+    1,
+    true,
+  )
   const piping = new THREE.TorusGeometry(0.323, 0.009, 3, 12)
   for (let i = 0; i < 4; i++) {
     const x = (i - 1.5) * 0.34
@@ -39,6 +46,7 @@ export function tyreBlanketGeometry(): THREE.BufferGeometry {
       colour: 0xd8dbdf,
       mask: 1,
     })
+    if (distant) continue
     for (const side of [-1, 1]) {
       k.add(piping, {
         x: x + side * 0.13,

@@ -28,7 +28,7 @@ function tyreStackGeometry(
 }
 
 function detailedTyreStackGeometry(
-  style: 'plain' | 'painted' | 'unpainted-tyres' | 'painted-tyre',
+  style: 'distant' | 'plain' | 'painted' | 'unpainted-tyres' | 'painted-tyre',
   count = DEFAULT_TYRE_COUNT,
 ): THREE.BufferGeometry {
   // Trace the bottom sidewall, shoulder, tread, top sidewall and inner bead.
@@ -46,7 +46,13 @@ function detailedTyreStackGeometry(
     [0.24, 0],
     [0.224, -0.105],
   ].map(([radius, height]) => new THREE.Vector2(radius, height))
-  const tyre = new THREE.LatheGeometry(profile, 16)
+  const tyre =
+    style === 'distant'
+      ? new THREE.LatheGeometry(
+          [0, 1, 3, 6, 8, 9, 11].map((i) => profile[i]),
+          8,
+        )
+      : new THREE.LatheGeometry(profile, 16)
   const kit = new Kit(1.2)
   const bandIndex = Math.min(2, count - 1)
   for (let i = 0; i < count; i++) {
@@ -68,6 +74,10 @@ function detailedTyreStackGeometry(
   return kit.build()
 }
 
+export function distantTyreStackGeometry() {
+  return detailedTyreStackGeometry('distant')
+}
+
 function tyreWallMaterial(): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -81,7 +91,11 @@ function tyreWallMaterial(): THREE.MeshStandardMaterial {
 function tyreBeltGeometry(count = DEFAULT_TYRE_COUNT): THREE.BufferGeometry {
   const height = count * TYRE_STEP + 0.1
   return new Kit(0.5)
-    .box(0.84, height, 0.06, { y: height / 2 + 0.01, z: -0.4, colour: 0xf2f3f0 })
+    .box(0.84, height, 0.06, {
+      y: height / 2 + 0.01,
+      z: -0.4,
+      colour: 0xf2f3f0,
+    })
     .build()
 }
 
@@ -98,7 +112,10 @@ function tyreBeltMaterial(): THREE.MeshStandardMaterial {
 function tyreBandGeometry(count = DEFAULT_TYRE_COUNT): THREE.BufferGeometry {
   const bandIndex = Math.min(2, count - 1)
   return new Kit(1.0)
-    .cyl(0.378, 0.145, 12, { y: 0.085 + bandIndex * TYRE_STEP, colour: 0xffffff })
+    .cyl(0.378, 0.145, 12, {
+      y: 0.085 + bandIndex * TYRE_STEP,
+      colour: 0xffffff,
+    })
     .build()
 }
 

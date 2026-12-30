@@ -1,15 +1,28 @@
 import download from 'licia/download'
-import type { WebGLRenderer } from 'three'
+import type { Object3D, WebGLRenderer } from 'three'
 
 export interface GpuProfileOptions {
   trackGroup: string
   filenamePrefix: string
+  modelName?: (object: Object3D) => string
+  frameContext?: () => Record<string, string | number>
   context?: () => Record<string, string | number>
 }
 
 interface TimerQueryExtension {
   TIME_ELAPSED_EXT: number
   GPU_DISJOINT_EXT: number
+}
+
+interface Submission {
+  pass: string
+  cpuMs: number
+  drawCalls: number
+  triangles: number
+  programBinds: number
+  matrix4Uploads: number
+  matrix4ArrayUploads: number
+  models?: Record<string, { drawCalls: number; triangles: number }>
 }
 
 interface Sample {
@@ -30,6 +43,17 @@ export class GpuProfile {
   private readonly results = new Map<string, number[]>()
   private readonly stages: string[] = []
   private readonly frameTimes: number[] = []
+  private readonly submissions: {
+    frame: number
+    callbackMs?: number
+    nextCallbackGapMs?: number
+    context: Record<string, string | number>
+    passes: Submission[]
+  }[] = []
+  private callbackStart?: number
+  private sampledEnd?: number
+  private submission?: Submission
+  private restoreCounters?: () => void
   private active?: Sample
   private frame = 0
   private stageIndex = 0
@@ -39,7 +63,7 @@ export class GpuProfile {
   sampling = false
 
   constructor(
-    renderer: WebGLRenderer,
+    private readonly renderer: WebGLRenderer,
     private readonly options: GpuProfileOptions,
   ) {
     this.gl = renderer.getContext() as WebGL2RenderingContext
@@ -54,11 +78,14 @@ export class GpuProfile {
     if (!this.timer || enabled === this.enabled) return
     if (enabled) {
       this.results.clear()
+      this.submissions.length = 0
       this.frame = 0
       this.stageIndex = 0
       this.stages.length = 0
       this.frameTimes.length = 0
       this.lastFrameAt = undefined
+      this.callbackStart = undefined
+      this.sampledEnd = undefined
     } else {
       this.poll()
       const passes = Array.from(this.results, ([pass, times]) => ({
@@ -76,7 +103,14 @@ export class GpuProfile {
       const filename = `${this.options.filenamePrefix}-${capturedAt.replaceAll(':', '-')}.json`
       download(
         JSON.stringify(
-          { capturedAt, resolution, context, frames, passes },
+          {
+            capturedAt,
+            resolution,
+            context,
+            frames,
+            passes,
+            submissions: this.submissions,
+          },
           null,
           2,
         ),
@@ -85,6 +119,18 @@ export class GpuProfile {
       )
     }
     this.enabled = enabled
+  }
+
+  // Called at rAF entry, before simulation. The gap also includes browser
+  // scheduling and other tasks, so it is not a measure of GPU wait time.
+  markAnimationFrame(): void {
+    const now = performance.now()
+    if (this.sampledEnd !== undefined) {
+      const last = this.submissions[this.submissions.length - 1]
+      last.nextCallbackGapMs = Number((now - this.sampledEnd).toFixed(3))
+      this.sampledEnd = undefined
+    }
+    this.callbackStart = now
   }
 
   beginFrame(): void {
@@ -103,6 +149,10 @@ export class GpuProfile {
       this.pending.length < MAX_PENDING
     if (!this.sampling) return
 
+    if (this.options.frameContext && !this.renderer.info.autoReset) {
+      this.startCounters(frame, this.options.frameContext())
+    }
+
     // Multiple GPU queries in one frame can split Metal render work and distort
     // the workload. Alternate whole-frame queries with one pass per sample.
     if (frame % (FRAME_STRIDE * 8) === 0) {
@@ -117,11 +167,95 @@ export class GpuProfile {
 
   stage(name: string): void {
     if (!this.sampling) return
+    if (this.restoreCounters) {
+      this.finishSubmission()
+      const { calls, triangles } = this.renderer.info.render
+      this.submission = {
+        pass: name,
+        cpuMs: performance.now(),
+        drawCalls: calls,
+        triangles,
+        programBinds: 0,
+        matrix4Uploads: 0,
+        matrix4ArrayUploads: 0,
+      }
+    }
     if (!this.stages.includes(name)) this.stages.push(name)
     if (this.selectedStage === WHOLE_FRAME) return
     const hadQuery = this.active !== undefined
     this.endStage()
     if (!hadQuery && name === this.selectedStage) this.beginStage(name)
+  }
+
+  // Instrument only sampled frames. Keep the original WebGL methods intact
+  // during normal play and preserve the optional WebGL2 source range.
+  private startCounters(
+    frame: number,
+    context: Record<string, string | number>,
+  ) {
+    this.submissions.push({ frame, context, passes: [] })
+    if (this.submissions.length > 200) this.submissions.shift()
+    const gl = this.gl
+    // Classify a subset of samples; repeated parent walks affect submission timing.
+    const renderer = this.renderer
+    const draw = renderer.renderBufferDirect
+    const modelName = this.options.modelName
+    const classify = modelName && frame % (FRAME_STRIDE * 4) === FRAME_STRIDE
+    if (classify) {
+      renderer.renderBufferDirect = (
+        camera,
+        scene,
+        geometry,
+        material,
+        object,
+        group,
+      ) => {
+        const info = renderer.info.render
+        const { calls, triangles } = info
+        draw.call(renderer, camera, scene, geometry, material, object, group)
+        const pass = this.submission
+        if (!pass || info.calls === calls) return
+        const models = (pass.models ??= Object.create(null))
+        const name = modelName(object)
+        const stats = (models[name] ??= { drawCalls: 0, triangles: 0 })
+        stats.drawCalls += info.calls - calls
+        stats.triangles += info.triangles - triangles
+      }
+    }
+    const matrix = gl.uniformMatrix4fv
+    const program = gl.useProgram
+    gl.uniformMatrix4fv = (location, transpose, data, offset, length) => {
+      const pass = this.submission
+      if (pass) {
+        pass.matrix4Uploads++
+        if (
+          (length || ('length' in data ? data.length - (offset ?? 0) : 0)) > 16
+        )
+          pass.matrix4ArrayUploads++
+      }
+      if (offset === undefined) matrix.call(gl, location, transpose, data)
+      else matrix.call(gl, location, transpose, data, offset, length)
+    }
+    gl.useProgram = (value) => {
+      if (this.submission) this.submission.programBinds++
+      program.call(gl, value)
+    }
+    this.restoreCounters = () => {
+      if (classify) renderer.renderBufferDirect = draw
+      gl.uniformMatrix4fv = matrix
+      gl.useProgram = program
+    }
+  }
+
+  private finishSubmission() {
+    const pass = this.submission
+    if (!pass) return
+    const info = this.renderer.info.render
+    pass.cpuMs = Number((performance.now() - pass.cpuMs).toFixed(3))
+    pass.drawCalls = info.calls - pass.drawCalls
+    pass.triangles = info.triangles - pass.triangles
+    this.submissions[this.submissions.length - 1].passes.push(pass)
+    this.submission = undefined
   }
 
   private beginStage(name: string): void {
@@ -135,6 +269,18 @@ export class GpuProfile {
 
   endFrame(): void {
     this.endStage()
+    if (this.restoreCounters) {
+      this.restoreCounters()
+      this.restoreCounters = undefined
+      this.finishSubmission()
+      if (this.callbackStart !== undefined) {
+        this.sampledEnd = performance.now()
+        const last = this.submissions[this.submissions.length - 1]
+        last.callbackMs = Number(
+          (this.sampledEnd - this.callbackStart).toFixed(3),
+        )
+      }
+    }
     this.sampling = false
   }
 

@@ -5,7 +5,7 @@ import models from './models'
 import { defineProp } from '../../defineModel'
 import { pitKitMaterial } from './share/materials'
 
-export function trolleyGeometry(): THREE.BufferGeometry {
+export function trolleyGeometry(distant = false): THREE.BufferGeometry {
   const k = new Kit(0.8)
   const steel = 0xa6afb8
   const graphite = 0x353e48
@@ -41,25 +41,27 @@ export function trolleyGeometry(): THREE.BufferGeometry {
 
   for (const side of [-1, 1]) {
     k.box(0.03, 0.51, 0.56, { x: side * 0.77, y: 0.52, colour: steel })
-    for (let i = 0; i < 5; i++)
-      k.box(0.02, 0.018, 0.32, {
-        x: side * 0.786,
-        y: 0.54 + i * 0.04,
-        colour: graphite,
-      })
+    if (!distant)
+      for (let i = 0; i < 5; i++)
+        k.box(0.02, 0.018, 0.32, {
+          x: side * 0.786,
+          y: 0.54 + i * 0.04,
+          colour: graphite,
+        })
     k.box(0.05, 0.4, 0.05, {
       x: side * 0.69,
       y: 1.1,
       z: -0.32,
       colour: steel,
     })
-    k.cyl(0.038, 0.3, 12, {
-      x: side * 0.48,
-      y: 1.31,
-      z: -0.32,
-      rz,
-      colour: rubber,
-    })
+    if (!distant)
+      k.cyl(0.038, 0.3, 12, {
+        x: side * 0.48,
+        y: 1.31,
+        z: -0.32,
+        rz,
+        colour: rubber,
+      })
     for (const end of [-1, 1]) {
       const x = side * 0.62
       const z = end * 0.23
@@ -70,11 +72,20 @@ export function trolleyGeometry(): THREE.BufferGeometry {
         z,
         colour: steel,
       })
-      k.cyl(0.085, 0.074, 12, { x, y: 0.085, z, rz, colour: rubber })
-      k.cyl(0.038, 0.13, 10, { x, y: 0.085, z, rz, colour: graphite })
+      k.cyl(0.085, 0.074, distant ? 6 : 12, {
+        x,
+        y: 0.085,
+        z,
+        rz,
+        colour: rubber,
+      })
+      if (!distant)
+        k.cyl(0.038, 0.13, 10, { x, y: 0.085, z, rz, colour: graphite })
     }
   }
   k.cyl(0.027, 1.48, 12, { y: 1.31, z: -0.32, rz, colour: yellow })
+
+  if (distant) return k.build()
 
   // Cordless impact wrench standing on its battery.
   k.box(0.19, 0.06, 0.14, { x: -0.43, y: 0.98, z: 0.04, colour: rubber })

@@ -211,6 +211,7 @@ export class Engine {
 
   _worldChunks: WorldChunk<SceneryLevels>[]
   private reflectionLodChunks: WorldChunk<SceneryLevels>[] = []
+  private reflectionTrees: WorldChunk<SceneryLevels>[] = []
   private reflectionLodChanges: {
     mesh: THREE.Mesh
     geometry: THREE.BufferGeometry
@@ -394,15 +395,25 @@ export class Engine {
     // Split track-wide meshes so the frustum and shadow cascades can reject them; `?chunk=0` skips it.
     this._worldChunks = []
     this.reflectionLodChunks = []
+    this.reflectionTrees = []
     if (getUrlParam('chunk') !== '0') {
       await this.ui.loadingStep('loadingCulling')
       const r = chunkWorld([this.circuit.group, envGroup], {
         shadowRange: SHADOW_CAST_RANGE,
+        // Split lap-length strips by extent even when they have few triangles.
+        meshChunkCount: ({ name }) => {
+          if (name === 'KerbsPainted') return 32
+          if (name === 'TrackSurface' || name === 'RunOff' || name === 'Verge')
+            return 24
+        },
         ruleFor: sceneryRule,
         levelsFor: sceneryLevels,
       })
       this._worldChunks = r.chunks
       this.reflectionLodChunks = r.chunks.filter((chunk) => chunk.lod)
+      this.reflectionTrees = this.reflectionLodChunks.filter(
+        (c) => c.lod?.projected,
+      )
       this.stats.worldChunks = r.after
       console.info(
         `[formula] world chunking: split ${r.replaced} oversized meshes; ` +
@@ -511,24 +522,51 @@ export class Engine {
     this.postfx = new PostFX(this.renderer, this.scene, this.camera, {
       circuit: this.circuit,
       quality: this.quality,
+      renderRoadReflection: (camera, scale) =>
+        this.renderReflection(camera, scale, this.reflectionTrees),
     })
     const terrainColumns = this.environment.terrain?.x.length
-    envGroup.traverse((object) => {
-      if (!(object instanceof THREE.Mesh) || object.name !== 'Terrain') return
-      const bounds = object.geometry.boundingBox
-      if (!bounds) return
-      this.postfx.terrainBounds.push({
-        mesh: object,
-        fine: object.geometry,
-        coarse: terrainColumns
-          ? createTerrainLod(object.geometry, terrainColumns)
-          : undefined,
-        box: bounds
-          .clone()
-          .applyMatrix4(object.matrixWorld)
-          .expandByScalar(CHUNK_PAD),
+    // Long, narrow ribbons have very loose bounding spheres. Reuse the
+    // indexed chunk boxes for both cameras. Only terrain changes geometry.
+    const ribbons = new Set([
+      'Terrain',
+      'TrackSurface',
+      'TrackLines',
+      'KerbsPainted',
+      'RunOff',
+      'Verge',
+      'Barrier',
+      'ConcreteBarrier',
+      'CatchFenceRails',
+      'PitSurface',
+    ])
+    for (const root of [this.circuit.group, envGroup]) {
+      root.traverse((mesh) => {
+        if (
+          !(mesh instanceof THREE.Mesh) ||
+          mesh instanceof THREE.InstancedMesh ||
+          mesh.children.length ||
+          !ribbons.has(mesh.name)
+        )
+          return
+        const fine = mesh.geometry
+        if (!fine.boundingBox) fine.computeBoundingBox()
+        const bounds = fine.boundingBox
+        if (!bounds) return
+        this.postfx.surfaceBounds.push({
+          mesh,
+          fine,
+          coarse:
+            mesh.name === 'Terrain' && terrainColumns
+              ? createTerrainLod(fine, terrainColumns)
+              : undefined,
+          box: bounds
+            .clone()
+            .applyMatrix4(mesh.matrixWorld)
+            .expandByScalar(CHUNK_PAD),
+        })
       })
-    })
+    }
     this.postfx.setAntiAliasing(config?.antiAliasing ?? 'auto')
     this.postfx.rainGrade = this.weather.isWet
     this.postfx.overcastGrade = this.weather.id === 'overcast'
@@ -675,6 +713,10 @@ export class Engine {
   private resolutionGoodWindows = 0
   private resolutionCeiling = 1
   private resolutionProbing = false
+
+  get resolutionScale(): number {
+    return this.ultraResolutionScale
+  }
 
   get qualityTier(): QualityTier {
     return this.quality
@@ -1223,18 +1265,19 @@ export class Engine {
     this.stats.castersGated = gated
   }
 
-  private renderReflection(camera: THREE.PerspectiveCamera): void {
+  private renderReflection(
+    camera: THREE.PerspectiveCamera,
+    resolutionScale: number,
+    chunks: readonly WorldChunk<SceneryLevels>[],
+  ): void {
     const reduced = this.reflectionLodChanges
-    const target = this.renderer.getRenderTarget()
-    const mainHeight = this.renderer.domElement.height
     const zoom = Math.max(1, 55 / this.camera.fov)
     // Use the existing scenery LODs at the projected size in the reflected image.
-    const resolutionScale = (target?.height ?? mainHeight) / mainHeight
     const scale = resolutionScale * zoom
     const halfProjectionY =
       camera.projectionMatrix.elements[5] * 0.5 * resolutionScale
     try {
-      for (const { mesh, lod, sphere } of this.reflectionLodChunks) {
+      for (const { mesh, lod, sphere } of chunks) {
         if (!lod || !mesh.visible) continue
         const centerDistance = sphere.center.distanceTo(camera.position)
         const distance = centerDistance - sphere.radius
@@ -1308,7 +1351,11 @@ export class Engine {
       if (visor) visor.visible = false
       renderer.shadowMap.autoUpdate = false
       renderer.setRenderTarget(target)
-      this.renderReflection(camera)
+      this.renderReflection(
+        camera,
+        target.height / renderer.domElement.height,
+        this.reflectionLodChunks,
+      )
     } finally {
       renderer.setRenderTarget(previous)
       renderer.shadowMap.autoUpdate = shadows
@@ -1348,7 +1395,7 @@ export class Engine {
       this.updateMirrors()
       this.weather.beforeRender(this.renderer, dt)
       this.postfx.setLensRain(this.rig.mode === 'cockpit', this._target.speed)
-      this.postfx.render(dt, sample)
+      this.postfx.render(dt, sample, this.field.activeCars)
     } finally {
       profile?.endFrame()
     }
@@ -1372,6 +1419,7 @@ export class Engine {
     this.lastTime = performance.now()
     const loop = (now: number): void => {
       if (!this.running) return
+      if (this.gpuProfile?.enabled) this.gpuProfile.markAnimationFrame()
       this._raf = requestAnimationFrame(loop)
       // rAF's `now` and `performance.now()` at start() can disagree by a frame after a resume, producing a negative dt.
       let dt = (now - this.lastTime) / 1000
@@ -1484,8 +1532,8 @@ export class Engine {
     }
 
     await step?.('loadingWarmup')
-    this.postfx.render(FIXED_DT)
-    this.postfx.render(FIXED_DT)
+    this.postfx.render(FIXED_DT, undefined, this.field.activeCars)
+    this.postfx.render(FIXED_DT, undefined, this.field.activeCars)
     await sleep(0)
   }
 

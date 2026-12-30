@@ -7,6 +7,12 @@ const trackside = {
 }
 
 export default {
+  kerb: {
+    ...trackside,
+    id: 'kerb',
+    name: 'Kerb',
+    tags: [...trackside.tags, 'curb', 'sausage', 'astroturf'],
+  },
   grandstandModule: {
     ...trackside,
     id: 'grandstand-module',

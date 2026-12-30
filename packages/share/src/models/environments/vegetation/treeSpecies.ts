@@ -300,10 +300,12 @@ function bakeTree(
   limbs: Limb[],
   crown: CrownCluster[],
   detail: 'close' | 'near' | 'far',
+  pine = false,
   solidLeaves?: LeafKind,
 ) {
   const far = detail === 'far'
   const close = detail === 'close'
+  const branchSides = far ? 3 : !close ? 4 : pine ? 6 : 8
   const branches = limbs.map((limb, index) => {
     const { start, end, bend, baseRadius, tipRadius } = limb
     if (bend)
@@ -313,17 +315,18 @@ function bakeTree(
         end,
         baseRadius,
         tipRadius,
-        far ? 3 : close ? 8 : 4,
+        branchSides,
         far ? 2 : 4,
       )
     const axis = end.clone().sub(start)
     const length = axis.length()
     const root = close && index === 0 && start.lengthSq() === 0
+    const twig = close && pine && baseRadius < 0.05
     const geometry = new THREE.CylinderGeometry(
       tipRadius,
       baseRadius,
       length,
-      root ? 14 : far ? 3 : close ? 9 : 6,
+      root ? 14 : far ? 3 : twig ? 5 : close ? 9 : 6,
       root ? 8 : 1,
       true,
     )
@@ -389,6 +392,15 @@ function bakeTree(
           colors.push(light, light, light)
         }
         spray.computeVertexNormals()
+        // Trim the empty corners of the pine needle texture after computing
+        // normals so the remaining faces keep the original lighting.
+        if (pine) {
+          // The first and last triangles of the 2×2 grid are transparent.
+          const index = spray.getIndex()!
+          spray.setIndex(
+            new THREE.BufferAttribute(index.array.subarray(3, -3), 1),
+          )
+        }
         spray
           .rotateY(Math.sin(phase) * 0.32)
           .rotateX(
@@ -479,11 +491,11 @@ export function createTreeSpecies(
   info: ModelInfo,
   { profile, height = 10, leaves, bark, solidClose }: TreeSpeciesOptions,
 ) {
+  const pine = leaves === 'pine'
   const leafMap = () => leafTexture(leaves)
   const barkMaterial = () => createBarkMaterial(bark)
 
   function leafMaterial() {
-    const pine = leaves === 'pine'
     const material = new THREE.MeshStandardMaterial({
       map: leafMap(),
       vertexColors: true,
@@ -545,6 +557,7 @@ void treeLeafDirect(
                 limbs,
                 crown,
                 'close',
+                pine,
                 solidClose ? leaves : undefined,
               )
               scaleTree(close, scale)
@@ -554,7 +567,7 @@ void treeLeafDirect(
           get texturedClose() {
             if (!solidClose) return this.close
             if (!texturedClose) {
-              texturedClose = bakeTree(limbs, crown, 'close')
+              texturedClose = bakeTree(limbs, crown, 'close', pine)
               scaleTree(texturedClose, scale)
             }
             return texturedClose
@@ -586,6 +599,7 @@ void treeLeafDirect(
           { ...profile, ...options },
           options.height ?? height,
           preview ? 'close' : 'near',
+          pine,
         )
       : preview
         ? geometries().texturedClose
@@ -669,9 +683,10 @@ function buildTree(
   profile: TreeProfile,
   height: number,
   detail: 'close' | 'near',
+  pine: boolean,
 ) {
   const { limbs, crown } = growTree(profile)
-  const geometry = bakeTree(limbs, crown, detail)
+  const geometry = bakeTree(limbs, crown, detail, pine)
   scaleTree(geometry, heightScale(geometry, height))
   return geometry
 }

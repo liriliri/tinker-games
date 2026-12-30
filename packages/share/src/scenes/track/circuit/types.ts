@@ -32,29 +32,4 @@ export interface CircuitOptions {
   detail?: 'high' | 'low'
 }
 
-export interface RibbonBuffer {
-  pos: number[]
-  uv: number[]
-  col: number[]
-  idx: number[]
-  base: number
-}
-
-export interface RibbonProfilePoint {
-  lat: number
-  h: number
-  v: number
-}
-
-export type KerbProfilePoint =
-  | { lat: number; h: number; v: number; tint: number; skirt?: undefined }
-  | { lat: number; skirt: number; v: number; tint: number; h?: undefined }
-
-export interface KerbRow {
-  d: number
-  drop: number
-  m: number
-  col: readonly number[]
-  shade: number
-  dirt: number
-}
+export type { RibbonBuffer } from '../../../lib/models/ribbon'

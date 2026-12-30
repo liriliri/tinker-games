@@ -1,4 +1,8 @@
 import * as THREE from 'three'
+import { distantTyreStackGeometry } from 'tinker-share/models/environments/barriers/tyreStack'
+import { trolleyGeometry } from 'tinker-share/models/environments/pitlane/trolley'
+import { tyreBlanketGeometry } from 'tinker-share/models/environments/pitlane/tyreBlanket'
+import { tecProBlockGeometry } from 'tinker-share/models/environments/barriers/tecProBlock'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { grandstandModuleGeometry } from 'tinker-share/models/environments/trackside/grandstandModule'
 import { debrisFencePostGeometry } from 'tinker-share/models/environments/barriers/debrisFencePost'
@@ -19,7 +23,12 @@ interface SceneryRule {
   low?: (name: string) => THREE.BufferGeometry
 }
 
+const pitEquipment = { cell: 96, shadow: 620, detail: 90 }
+
 const rules: Record<string, SceneryRule> = {
+  PitTyreStacks: { ...pitEquipment, low: distantTyreStackGeometry },
+  PitTrolleys: { ...pitEquipment, low: () => trolleyGeometry(true) },
+  PitBlankets: { ...pitEquipment, low: () => tyreBlanketGeometry(true) },
   MarshalBooths: {
     cell: 96,
     shadow: 140,
@@ -86,7 +95,7 @@ const rules: Record<string, SceneryRule> = {
   StagedTyreBands: { cell: 240, shadow: 90, range: 380 },
   StagedTyreStacks: { cell: 240, shadow: 90, range: 380 },
   TyreWalls: { cell: 220, shadow: 105, range: 500 },
-  TecPro: { cell: 210, shadow: 120, range: 480 },
+  TecPro: { cell: 96, shadow: 120, range: 480 },
 }
 
 export function sceneryRule(mesh: THREE.Mesh): SceneryRule | undefined {
@@ -98,7 +107,7 @@ export function sceneryRule(mesh: THREE.Mesh): SceneryRule | undefined {
 }
 
 // Share vertex buffers across cells, but keep colours and lighting in instance order.
-function figureCell(
+function instanceCell(
   base: THREE.BufferGeometry,
   instances: THREE.BufferGeometry,
 ) {
@@ -106,8 +115,9 @@ function figureCell(
   geo.setIndex(base.index)
   for (const [name, a] of Object.entries(base.attributes))
     geo.setAttribute(name, a)
-  for (const name of ['aKit', 'aSkin', 'aFill'])
-    geo.setAttribute(name, instances.getAttribute(name))
+  for (const [name, attribute] of Object.entries(instances.attributes))
+    if (attribute instanceof THREE.InstancedBufferAttribute)
+      geo.setAttribute(name, attribute)
   return geo
 }
 
@@ -138,7 +148,9 @@ export function useLowDetailScenery(root: THREE.Object3D): void {
       const low = lowGeometry(object, rule)
       if (!low) return
       object.geometry =
-        rule === rules.People ? figureCell(low, object.geometry) : low
+        rule === rules.People || rule === rules.PitBlankets
+          ? instanceCell(low, object.geometry)
+          : low
     }
     if (object instanceof THREE.InstancedMesh) {
       object.boundingBox = null
@@ -242,19 +254,36 @@ export function sceneryLevels(
       level: 1,
     }
   }
+  if (rule === rules.TecPro) {
+    const medium = assets.geometry('env/tecpro/medium', () =>
+      tecProBlockGeometry('medium'),
+    )
+    return {
+      distances: [75],
+      geometries: [mesh.geometry, instanceCell(medium, mesh.geometry)],
+      level: 0,
+    }
+  }
   if (!rule?.detail) return
   const far = lowGeometry(mesh, rule)
   if (!far) return
   const low = mesh.geometry
   if (rule !== rules.People)
-    return { distances: [rule.detail], geometries: [low, far], level: 0 }
+    return {
+      distances: [rule.detail],
+      geometries: [
+        low,
+        rule === rules.PitBlankets ? instanceCell(far, low) : far,
+      ],
+      level: 0,
+    }
   const [, pose, style] = mesh.name.split('-')
   const high = assets.geometry(`env/figure-${pose}-${style}/high`, () =>
     figureGeometry(Number(pose), 'high', Number(style)),
   )
   return {
     distances: [12, rule.detail],
-    geometries: [figureCell(high, low), low, figureCell(far, low)],
+    geometries: [instanceCell(high, low), low, instanceCell(far, low)],
     level: 1,
   }
 }

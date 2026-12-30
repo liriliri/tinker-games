@@ -1,3 +1,4 @@
+import { mergeGeometries } from '../../../../../lib/models/geometry'
 import { assets } from '../assets'
 import {
   ctx2d,
@@ -18,9 +19,15 @@ export function buildTeamDecals(
   const group = new THREE.Group()
   group.name = 'teamDecals'
 
-  const panelGeo = assets.geometry(
-    'livery/panelGeo',
-    () => new THREE.PlaneGeometry(0.2, 0.17),
+  // Both number panels are fixed to the chassis and share a driver texture.
+  const panelGeo = assets.geometry('livery/pairedPanels', () =>
+    mergeGeometries(
+      [-1, 1].map((side) =>
+        new THREE.PlaneGeometry(0.2, 0.17)
+          .rotateY((side * Math.PI) / 2)
+          .translate(side * 0.5335, 0.655, 2.275),
+      ),
+    ),
   )
   const panelMat = new THREE.MeshPhysicalMaterial({
     map: numberPanelTexture(entry.team, entry.driver),
@@ -31,14 +38,9 @@ export function buildTeamDecals(
     envMapIntensity: 1.0,
   })
   materials.extra.push(panelMat)
-  for (const side of [-1, 1]) {
-    const m = new THREE.Mesh(panelGeo, panelMat)
-    m.position.set(side * 0.5335, 0.655, 2.275)
-    m.rotation.y = (side * Math.PI) / 2
-    m.castShadow = false
-    m.receiveShadow = true
-    group.add(m)
-  }
+  const panels = new THREE.Mesh(panelGeo, panelMat)
+  panels.receiveShadow = true
+  group.add(panels)
 
   return group
 }

@@ -4,6 +4,7 @@ import type { Environment } from 'tinker-share/scenes/track/world/environment'
 import { nextFrame } from '../../lib/util'
 import {
   BORDER as GI_BORDER,
+  PageTable,
   GRID as GI_GRID,
   isGroundCorridorMesh,
   packCorridorAtlas,
@@ -80,7 +81,7 @@ export class SceneryOcclusion {
   private readonly bakedSun = new THREE.Vector3()
   private readonly materials = new Map<THREE.Material, string>()
 
-  private readonly pages = new Uint32Array((GI_GRID * GI_GRID) / 4)
+  private readonly pages: PageTable
   private readonly largeRow = { value: 0 }
   private readonly layout = new THREE.Vector4(1, 1, GI_SIZE, GI_SIZE)
   private readonly worldBounds = new THREE.Vector4(
@@ -104,6 +105,7 @@ export class SceneryOcclusion {
     private readonly casterScene: THREE.Scene,
     casterBounds: THREE.Box3,
   ) {
+    this.pages = new PageTable(renderer.capabilities.maxTextures)
     this.bounds.copy(casterBounds)
     this.target = new THREE.WebGLArrayRenderTarget(GI_SIZE, GI_SIZE, 2, {
       format: THREE.RGBAFormat,
@@ -129,7 +131,6 @@ export class SceneryOcclusion {
           for (const material of surfaces) {
             const panel =
               material.userData.trackBoard ||
-              object.name === 'HoardingBack' ||
               object.name === 'Barrier' ||
               object.name === 'ConcreteBarrier'
             const role = panel ? 'panel' : fill || (ground ? 'ground' : '')
@@ -227,9 +228,10 @@ export class SceneryOcclusion {
       minDivisions: 4,
       points,
       pitPoints,
-      pages: this.pages,
+      pages: this.pages.cells,
       layout: this.layout,
     })
+    this.pages.update()
     this.largeRow.value = packed.firstPit
 
     const { nx, ny, overviewSize } = packed
@@ -875,6 +877,7 @@ export class SceneryOcclusion {
   apply(
     shader: Parameters<THREE.Material['onBeforeCompile']>[0],
     material: THREE.Material,
+    drawMaterial: THREE.Material,
   ) {
     const fill = this.variant(material)
     const building = !!fill && fill !== 'panel' && fill !== 'ground'
@@ -882,7 +885,11 @@ export class SceneryOcclusion {
     const fadeEnd = '560.0'
 
     shader.uniforms.uBakedGI = { value: this.target.texture }
-    shader.uniforms.uBakedGIPages = { value: this.pages }
+    shader.uniforms.uBakedGIPages = this.pages.uniform(
+      this.renderer,
+      drawMaterial,
+      'uBakedGIPages',
+    )
     shader.uniforms.uBakedGILayout = { value: this.layout }
     shader.uniforms.uBakedGIBounds = { value: this.worldBounds }
     shader.uniforms.uBakedGIHeights = { value: this.heightBounds }
@@ -904,7 +911,7 @@ export class SceneryOcclusion {
       `
       varying vec3 vSceneryWorld;
       uniform highp sampler2DArray uBakedGI;
-      uniform highp uvec4 uBakedGIPages[${this.pages.length / 4}];
+      ${this.pages.shader('uBakedGIPages')}
       uniform vec4 uBakedGILayout;
       uniform vec4 uBakedGIBounds;
       uniform vec2 uBakedGIHeights;
@@ -918,9 +925,7 @@ export class SceneryOcclusion {
         vec2 grid = normXZ * uBakedGILayout.xy;
         int gx = clamp(int(floor(grid.x)), 0, ${GI_GRID - 1});
         int gy = clamp(int(floor(grid.y)), 0, ${GI_GRID - 1});
-        int cell = gy * ${GI_GRID} + gx;
-        uint word = uBakedGIPages[cell >> 4][(cell >> 2) & 3];
-        uint page = (word >> uint((cell & 3) * 8)) & 255u;
+        uint page = readBakedGIPages(ivec2(gx, gy));
         bool detail = page != 0u && all(greaterThanEqual(normXZ, vec2(0.0))) && all(lessThan(normXZ, vec2(1.0)));
         bool largePage = float(page >> 4u) >= uBakedGILargeRow;
         float border = ${GI_BORDER.toFixed(1)};
@@ -992,6 +997,7 @@ export class SceneryOcclusion {
   }
 
   dispose() {
+    this.pages.dispose()
     this.target.dispose()
   }
 }

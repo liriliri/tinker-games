@@ -721,6 +721,66 @@ export function disposeBoardTextures({ map, tint }: BoardTexturesResult): void {
   tint?.dispose()
 }
 
+// Both faces use the same ribbon. Keep the sponsor UVs on the front and
+// tile the sheet metal independently on the back.
+export function hoardingMaterial(
+  key: string,
+  opts: BoardTexturesOptions,
+  backing: THREE.Texture,
+) {
+  return assets.material(`${key}/hoarding`, () => {
+    const m = new THREE.MeshStandardMaterial({
+      map: boardTextures(key, opts).map,
+      roughness: 0.52,
+      metalness: 0.02,
+      envMapIntensity: 0.85,
+      side: THREE.DoubleSide,
+      shadowSide: THREE.BackSide,
+    })
+    m.userData.trackBoard = true
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.uHoardBack = { value: backing }
+      shader.uniforms.uHoardRepeat = { value: backing.repeat }
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform vec2 uHoardRepeat;
+          varying vec2 vHoardBackUv;`,
+        )
+        .replace(
+          '#include <uv_vertex>',
+          `#include <uv_vertex>
+          vHoardBackUv = uv * uHoardRepeat;`,
+        )
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform sampler2D uHoardBack;
+          varying vec2 vHoardBackUv;`,
+        )
+        .replace(
+          '#include <map_fragment>',
+          `
+          diffuseColor *= gl_FrontFacing
+            ? texture2D(map, vMapUv)
+            : texture2D(uHoardBack, vHoardBackUv);`,
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          'float roughnessFactor = gl_FrontFacing ? roughness : 0.78;',
+        )
+        .replace(
+          '#include <metalnessmap_fragment>',
+          'float metalnessFactor = gl_FrontFacing ? metalness : 0.25;',
+        )
+    }
+    m.customProgramCacheKey = () => 'apex-hoarding'
+    return m
+  })
+}
+
 export function boardMaterial(
   matKey: string,
   texKey: string,

@@ -55,6 +55,23 @@ async function init() {
     const gpuProfile = new GpuProfile(engine.renderer, {
       trackGroup: 'Formula GP GPU',
       filenamePrefix: 'formula-gp-gpu',
+      modelName: (object) => {
+        let node = object
+        let name = ''
+        while (node !== engine.scene) {
+          if (node === engine.player.model.group) return 'Player car'
+          if (node.name.startsWith('Car:')) return 'AI cars'
+          if (!name && node.name) name = node.name
+          if (!node.parent) break
+          node = node.parent
+        }
+        return name || object.type
+      },
+      frameContext: () => ({
+        trackS: Math.round(engine.player.vehicle.trackS),
+        resolutionScale: engine.resolutionScale,
+        camera: engine.rig.mode,
+      }),
       context: () => ({
         quality: engine.qualityTier,
         weather: engine.weather.id,

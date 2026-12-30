@@ -33,6 +33,7 @@ export interface ChunkWorldOptions<
   TLod = unknown,
   TRule extends WorldChunkRule = WorldChunkRule,
 > {
+  meshChunkCount?: (mesh: THREE.Mesh) => number | undefined
   shadowRange?: number
   protect?: RegExp
   ruleFor?: (mesh: THREE.InstancedMesh) => TRule | undefined
@@ -217,6 +218,7 @@ function boundsFromIndex(
 function chunkMesh(
   mesh: THREE.Mesh | THREE.InstancedMesh,
   ruleFor?: (mesh: THREE.InstancedMesh) => WorldChunkRule | undefined,
+  meshChunkCount?: (mesh: THREE.Mesh) => number | undefined,
 ): (THREE.Mesh | THREE.InstancedMesh)[] | null {
   if (mesh.userData.keepWhole) return null
   const geo = mesh.geometry
@@ -291,10 +293,9 @@ function chunkMesh(
     cx[t] = (px[a] + px[b] + px[c]) / 3
     cz[t] = (px[a + 2] + px[b + 2] + px[c + 2]) / 3
   }
-  const want = Math.min(
-    CHUNK_MAX,
-    Math.max(2, Math.round(nTris / CHUNK_TARGET_TRIS)),
-  )
+  const want =
+    meshChunkCount?.(mesh) ??
+    Math.min(CHUNK_MAX, Math.max(2, Math.round(nTris / CHUNK_TARGET_TRIS)))
   const buckets = bucketXZ(nTris, cx, cz, want)
   if (!buckets) return null
 
@@ -351,7 +352,7 @@ export function chunkWorld<
     })
     for (const o of jobs) {
       before++
-      const parts = chunkMesh(o, ruleFor)
+      const parts = chunkMesh(o, ruleFor, options.meshChunkCount)
       if (!parts) {
         after++
         continue

@@ -3,7 +3,8 @@ import vergeCoverageGLSL from 'tinker-share/scenes/track/shaders/vergeCoverage.g
 import staticShadowGLSL from 'tinker-share/scenes/track/shaders/staticShadow.glsl?raw'
 import type { Environment } from 'tinker-share/scenes/track/world/environment'
 import type { WeatherId } from './weather'
-import { BORDER, GRID, ShadowAtlas } from './shadowAtlas'
+import { BORDER, ShadowAtlas } from './shadowAtlas'
+import { cacheShadowMatrices } from './shadowMatrices'
 import { VergeShadow } from './vergeShadow'
 import { SceneryOcclusion } from './sceneryOcclusion'
 
@@ -55,7 +56,7 @@ export class StaticShadows {
     mapSize: number,
   ) {
     this.verge = new VergeShadow(roots)
-    this.atlas = new ShadowAtlas(environment)
+    this.atlas = new ShadowAtlas(environment, renderer.capabilities.maxTextures)
     const size = Math.min(mapSize, renderer.capabilities.maxTextureSize)
     const depth = new THREE.DepthTexture(size, size, THREE.UnsignedIntType)
     depth.compareFunction = THREE.LessEqualCompare
@@ -300,7 +301,7 @@ export class StaticShadows {
 
   private atlasHeaderGLSL() {
     return `
-      uniform highp uvec4 uStaticShadowPages[${this.atlas.pages.length / 4}];
+      ${this.atlas.pages.shader('uStaticShadowPages')}
       uniform vec4 uStaticShadowLayout;
       uniform float uStaticLargeRow;
       uniform float uStaticShadowStrength;
@@ -308,9 +309,7 @@ export class StaticShadows {
 
       vec2 staticAtlasTexel(vec2 shadowXY, out bool detail, out bool largePage) {
         vec2 grid = shadowXY * uStaticShadowLayout.xy;
-        int cell = int(grid.y) * ${GRID} + int(grid.x);
-        uint word = uStaticShadowPages[cell >> 4][(cell >> 2) & 3];
-        uint page = (word >> uint((cell & 3) * 8)) & 255u;
+        uint page = readStaticShadowPages(ivec2(grid));
         vec2 origin = vec2(page & 15u, page >> 4u) * uStaticShadowLayout.z;
         detail = page != 0u;
         largePage = float(page >> 4u) >= uStaticLargeRow;
@@ -335,7 +334,11 @@ export class StaticShadows {
       shader.uniforms.uStaticShadowDepth = depth
       shader.uniforms.uStaticShadowBias = bias
       shader.uniforms.uStaticLargeRow = atlas.largeRow
-      shader.uniforms.uStaticShadowPages = { value: atlas.pages }
+      shader.uniforms.uStaticShadowPages = atlas.pages.uniform(
+        renderer,
+        this,
+        'uStaticShadowPages',
+      )
       shader.uniforms.uStaticShadowLayout = { value: atlas.layout }
       shader.uniforms.uStaticShadowProjection = projection
       shader.uniforms.uStaticShadowStrength = strength
@@ -391,7 +394,9 @@ export class StaticShadows {
     const variant = sceneryOcclusion.variant(sceneryMaterial)
     material.onBeforeCompile = function (shader, renderer) {
       compile.call(this, shader, renderer)
-      if (variant !== undefined) sceneryOcclusion.apply(shader, sceneryMaterial)
+      cacheShadowMatrices(renderer, this, shader.uniforms)
+      if (variant !== undefined)
+        sceneryOcclusion.apply(shader, sceneryMaterial, this)
       if (coverage) {
         shader.uniforms.uVergeCoverage = { value: coverage }
         shader.uniforms.uVergeCoverageEnabled = enabled
@@ -400,7 +405,11 @@ export class StaticShadows {
         shader.uniforms.uStaticShadowBias = bias
       }
       shader.uniforms.uStaticLargeRow = atlas.largeRow
-      shader.uniforms.uStaticShadowPages = { value: atlas.pages }
+      shader.uniforms.uStaticShadowPages = atlas.pages.uniform(
+        renderer,
+        this,
+        'uStaticShadowPages',
+      )
       shader.uniforms.uStaticShadowLayout = { value: atlas.layout }
       shader.uniforms.uStaticShadowProjection = projection
       shader.uniforms.uStaticShadowStrength = strength
@@ -499,6 +508,7 @@ export class StaticShadows {
     this.cutoutMaterials.forEach((material) => material.dispose())
     this.cutoutMaterials.clear()
     this.depthMaterial.dispose()
+    this.atlas.pages.dispose()
     this.target.dispose()
     this.verge.dispose()
     this.sceneryOcclusion.dispose()

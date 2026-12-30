@@ -1,3 +1,5 @@
+import { ChassisBatches } from './chassisBatches'
+import type { OpponentCar } from '../car/opponents'
 import { SHORT_GRASS_LOD_GLSL } from 'tinker-share/scenes/track/world/parts/vergeGrass'
 import { TERRAIN_DETAIL_DISTANCE } from 'tinker-share/scenes/track/world/terrainLod'
 import type { GpuProfile } from 'tinker-share/lib/debug'
@@ -11,7 +13,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
 import { SpatialAA, taaJitter } from 'tinker-share/lib/antiAliasing'
 import type { AntiAliasing } from './quality'
-import { RoadMirror } from './roadMirror'
+import { excludeFromMirror, RoadMirror } from './roadMirror'
 import type { Circuit } from 'tinker-share/scenes/track/circuit'
 import roadReflectionCompositeFrag from './shaders/postfx/roadReflectionComposite.frag?raw'
 import { clamp } from 'tinker-share/lib/math'
@@ -185,6 +187,7 @@ interface PostFXSettings {
 }
 
 interface PostFXOptions {
+  renderRoadReflection: (camera: THREE.PerspectiveCamera, scale: number) => void
   circuit: Circuit
   quality?: QualityTier
 }
@@ -221,36 +224,37 @@ export class PostFX {
   height: number
   settings: PostFXSettings
 
-  readonly terrainBounds: {
+  readonly surfaceBounds: {
     mesh: THREE.Mesh
     box: THREE.Box3
     fine: THREE.BufferGeometry
     coarse?: THREE.BufferGeometry
   }[] = []
-  private readonly terrainFrustum = new THREE.Frustum()
-  private readonly terrainViewProjection = new THREE.Matrix4()
-  private readonly hiddenTerrain: THREE.Mesh[] = []
+  private readonly surfaceFrustum = new THREE.Frustum()
+  private readonly surfaceViewProjection = new THREE.Matrix4()
+  private readonly hiddenSurfaces: THREE.Mesh[] = []
   private readonly coarseTerrain: {
     mesh: THREE.Mesh
     fine: THREE.BufferGeometry
   }[] = []
 
-  private cullTerrain(): void {
-    if (this.terrainBounds.length === 0) return
-    this.terrainViewProjection.multiplyMatrices(
+  private cullSurfaces(): void {
+    if (this.surfaceBounds.length === 0) return
+    this.surfaceViewProjection.multiplyMatrices(
       this.camera.projectionMatrix,
       this.camera.matrixWorldInverse,
     )
-    this.terrainFrustum.setFromProjectionMatrix(
-      this.terrainViewProjection,
+    this.surfaceFrustum.setFromProjectionMatrix(
+      this.surfaceViewProjection,
       this.camera.coordinateSystem,
     )
-    for (const tile of this.terrainBounds) {
+    for (const tile of this.surfaceBounds) {
       const { mesh, box, coarse } = tile
-      if (!mesh.visible) continue
-      if (!this.terrainFrustum.intersectsBox(box)) {
+      // An off-screen dynamic caster can still shade the visible road.
+      if (!mesh.visible || mesh.castShadow) continue
+      if (!this.surfaceFrustum.intersectsBox(box)) {
         mesh.visible = false
-        this.hiddenTerrain.push(mesh)
+        this.hiddenSurfaces.push(mesh)
       } else if (
         coarse &&
         box.distanceToPoint(this.camera.position) > TERRAIN_DETAIL_DISTANCE
@@ -261,9 +265,9 @@ export class PostFX {
     }
   }
 
-  private restoreTerrain(): void {
-    for (const mesh of this.hiddenTerrain) mesh.visible = true
-    this.hiddenTerrain.length = 0
+  private restoreSurfaces(): void {
+    for (const mesh of this.hiddenSurfaces) mesh.visible = true
+    this.hiddenSurfaces.length = 0
     for (const { mesh, fine } of this.coarseTerrain) mesh.geometry = fine
     this.coarseTerrain.length = 0
   }
@@ -315,6 +319,8 @@ export class PostFX {
   finishMat!: THREE.ShaderMaterial
   private aaMode: AntiAliasing = 'auto'
   private tier: QualityTierConfig = QUALITY_TIERS.medium
+  private readonly mirrorExclusions: THREE.Object3D[] = []
+  private readonly chassis = new ChassisBatches()
   private readonly roadMirror: RoadMirror
   private roadReflectionCompositeMat!: THREE.ShaderMaterial
   private contactOnly = false
@@ -337,7 +343,7 @@ export class PostFX {
     camera: THREE.PerspectiveCamera,
     opts: PostFXOptions,
   ) {
-    this.roadMirror = new RoadMirror(opts.circuit)
+    this.roadMirror = new RoadMirror(opts.circuit, opts.renderRoadReflection)
     this.renderer = renderer
     this.scene = scene
     this.camera = camera
@@ -842,8 +848,7 @@ export class PostFX {
       name
     ]
     if (!t) return this
-    this.roadMirror.scale =
-      name === 'low' ? 0.35 : name === 'ultra' ? 0.65 : 0.5
+    this.roadMirror.scale = name === 'low' ? 0.35 : 0.5
     this.settings.ao.enabled = t.aoSamples > 0
     this.settings.ao.samples = Math.max(4, t.aoSamples)
     this.tier = t
@@ -1169,6 +1174,9 @@ export class PostFX {
       defines: {
         ...(isStatic ? { STATIC_WORLD: '' } : {}),
         ...(shortGrass ? { SHORT_GRASS: '' } : {}),
+        ...(mesh.geometry.hasAttribute('previousLinkMatrix')
+          ? { MOVING_LINKS: '' }
+          : {}),
         ...(masked ? { USE_MASK: '' } : {}),
         ...(road ? { REFLECTIVE_ROAD: '' } : {}),
         ...(ground === 'runoff' ? { WET_RUNOFF: '' } : {}),
@@ -1209,7 +1217,17 @@ export class PostFX {
         : THREE.UnsignedByteType
       this.wetRoadMask.value = this.rainGrade
     }
+    // Rain always runs this prepass. Collect mirror exclusions before swapping
+    // materials, including surfaces that will be restored for the mirror.
+    const exclusions = this.mirrorExclusions
+    exclusions.length = 0
+    if (this.rainGrade) {
+      for (const mesh of this.hiddenSurfaces) {
+        if (excludeFromMirror(mesh)) exclusions.push(mesh)
+      }
+    }
     this.scene.traverseVisible((o) => {
+      if (this.rainGrade && excludeFromMirror(o)) exclusions.push(o)
       const ro = o as RenderableObject
       if (!ro.isMesh && !ro.isInstancedMesh) {
         if (ro.isPoints || ro.isLine || ro.isSprite) {
@@ -1254,10 +1272,18 @@ export class PostFX {
 
     for (let i = 0; i < swapped.length; i += 2) {
       const mesh = swapped[i] as THREE.Mesh
+      // The bound prepass material already owns the velocity history.
+      const gb = mesh.material as THREE.ShaderMaterial
+      gb.uniforms.uPrevModelMatrix?.value.copy(mesh.matrixWorld)
+      if (
+        gb.defines.MOVING_LINKS !== undefined &&
+        mesh instanceof THREE.InstancedMesh
+      ) {
+        const previous = mesh.geometry.getAttribute('previousLinkMatrix')
+        previous.array.set(mesh.instanceMatrix.array)
+        previous.needsUpdate = true
+      }
       mesh.material = swapped[i + 1] as THREE.Material
-      // Stash this frame's world matrix for next frame's velocity (dynamic meshes only).
-      const gb = this._gbMaterials.get(mesh.uuid)
-      if (gb) gb.uniforms.uPrevModelMatrix.value.copy(mesh.matrixWorld)
     }
     for (const o of hidden) o.visible = true
     swapped.length = 0
@@ -1280,7 +1306,11 @@ export class PostFX {
     )
   }
 
-  render(dt: number, profile?: GpuProfile): void {
+  render(
+    dt: number,
+    profile?: GpuProfile,
+    cars: readonly OpponentCar[] = [],
+  ): void {
     this.time += dt
     this.frameIndex++
 
@@ -1362,25 +1392,35 @@ export class PostFX {
     if (autoUpdateWorld) this.scene.updateMatrixWorld()
     this.scene.matrixWorldAutoUpdate = false
     try {
-      this.cullTerrain()
+      this.cullSurfaces()
       // Geometry prepass.
       if (needsGBuffer) {
         profile?.stage('G-buffer')
-        this._renderGBuffer()
+        try {
+          this.chassis.apply(cars, false)
+          this._renderGBuffer()
+        } finally {
+          this.chassis.restore()
+        }
       }
 
       // HDR scene colour.
       profile?.stage('Scene setup')
       r.setRenderTarget(this.sceneRT)
       r.clear(true, true, false)
-      if (profile) {
+      if (profile || cars.length) {
         const shadows = r.shadowMap
         const renderShadows = shadows.render
         shadows.render = (...args) => {
           shadows.render = renderShadows
-          profile.stage('Shadows')
-          renderShadows.apply(shadows, args)
-          profile.stage('Scene colour')
+          profile?.stage('Shadows')
+          try {
+            this.chassis.apply(cars, true)
+            renderShadows.apply(shadows, args)
+          } finally {
+            this.chassis.restore()
+          }
+          profile?.stage('Scene colour')
         }
         try {
           r.render(this.scene, cam)
@@ -1391,19 +1431,21 @@ export class PostFX {
         r.render(this.scene, cam)
       }
       if (this.rainGrade) {
-        this.restoreTerrain()
+        this.restoreSurfaces()
         profile?.stage('Wet-road reflections')
         mirrorReady = this.roadMirror.render(
           r,
-          this.scene,
           cam,
           this._unjitteredProj,
           w,
           h,
+          this.mirrorExclusions,
+          this.surfaceBounds,
         )
       }
     } finally {
-      this.restoreTerrain()
+      this.restoreSurfaces()
+      this.mirrorExclusions.length = 0
       this.scene.matrixWorldAutoUpdate = autoUpdateWorld
     }
 
@@ -1556,7 +1598,7 @@ export class PostFX {
   }
 
   dispose(): void {
-    for (const { coarse } of this.terrainBounds) coarse?.dispose()
+    for (const { coarse } of this.surfaceBounds) coarse?.dispose()
     this.quad.dispose()
     this.resolveMat.dispose()
     this.cocMat.dispose()

@@ -52,15 +52,18 @@ import {
   orientLink,
 } from './suspension'
 
+const linkTransform = new THREE.Object3D()
+
 function tyreGeometry(
   halfWidth: number,
   side: number,
   detail: DetailLevel,
   segments?: number,
 ) {
-  const key = segments === undefined
-    ? `wheels/tyre/${halfWidth}/slick/${detail}`
-    : `wheels/tyre/${halfWidth}/slick/${detail}/segments-${segments}`
+  const key =
+    segments === undefined
+      ? `wheels/tyre/${halfWidth}/slick/${detail}`
+      : `wheels/tyre/${halfWidth}/slick/${detail}/segments-${segments}`
   const base = assets.geometry(key, () =>
     buildTyreGeometry(halfWidth, detail, segments),
   )
@@ -81,6 +84,7 @@ export class WheelSet {
   tyreMaterials: THREE.MeshPhysicalMaterial[]
   discMaterials: THREE.MeshPhysicalMaterial[]
   ductMaterials: THREE.MeshPhysicalMaterial[]
+  private linkage?: THREE.InstancedMesh
   private readonly factory: WheelMaterialFactory
   _autoBlur?: number
   _blurOverride?: number
@@ -255,23 +259,6 @@ export class WheelSet {
       }
 
       const links = high ? this._cornerLinks(c) : []
-      let linkMeshes: THREE.Mesh[] | null = null
-      if (high) {
-        const linkGeo = (chord: number, thick: number): THREE.BufferGeometry =>
-          assets.geometry(geoKey(`link/${chord}/${thick}`), () =>
-            buildAeroLinkGeometry(chord, thick),
-          )
-        linkMeshes = links.map((l) => {
-          const m = new THREE.Mesh(
-            linkGeo(l.chord, l.thick),
-            this.factory.link(),
-          )
-          m.castShadow = true
-          this.group.add(m)
-          return m
-        })
-      }
-
       this.wheels.push({
         front: c.front,
         side: c.side,
@@ -283,7 +270,7 @@ export class WheelSet {
         steerPivot,
         spinGroup,
         links,
-        linkMeshes,
+        linkOffset: 0,
         tyre,
         deformation,
         tyreMat,
@@ -297,13 +284,13 @@ export class WheelSet {
       })
     }
 
-    if (!high) this._buildStaticLinkage(detail === 'low')
+    if (high) this._buildMovingLinkage()
+    else this._buildStaticLinkage(detail === 'low')
 
     if (high) this.setRubberPickup(this.pickup)
     this.setTyreTemp([85, 85, 85, 85])
     if (detail === 'low') return
     this.setBrakeGlow(0)
-    if (high) for (const w of this.wheels) this._updateLinks(w)
 
     // Route the shared brake hook to the per-wheel materials until disposal.
     const sharedSetBrakeHeat = materials.setBrakeHeat.bind(materials)
@@ -406,6 +393,26 @@ export class WheelSet {
     ]
   }
 
+  private _buildMovingLinkage() {
+    let count = 0
+    for (const wheel of this.wheels) {
+      wheel.linkOffset = count
+      count += wheel.links.length
+    }
+    // The foil profile is linear in thickness (X) and chord (Z). Stretch
+    // the same unit foil along Y between each pair of moving pickups.
+    const geometry = buildAeroLinkGeometry(1, 1)
+    const mesh = new THREE.InstancedMesh(geometry, this.factory.link(), count)
+    mesh.name = 'SuspensionLinks'
+    mesh.castShadow = true
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    this.linkage = mesh
+    this.group.add(mesh)
+    for (const w of this.wheels) this._updateLinks(w)
+    const previous = mesh.instanceMatrix.clone()
+    geometry.setAttribute('previousLinkMatrix', previous)
+  }
+
   _buildStaticLinkage(low: boolean): void {
     const { frontZ, rearZ, frontTrack, rearTrack } = this.opts
     const geo = assets.geometry(
@@ -435,7 +442,8 @@ export class WheelSet {
   }
 
   private _updateLinks(w: Wheel, steerOnly = false): void {
-    if (!w.linkMeshes) return
+    const mesh = this.linkage
+    if (!mesh) return
     const hub = w.travelPivot.position
     for (let i = 0; i < w.links.length; i++) {
       const l = w.links[i]
@@ -444,8 +452,15 @@ export class WheelSet {
       _b.copy(l.b)
       if (l.steers) _b.applyAxisAngle(_up, w.steerPivot.rotation.y)
       _b.add(hub)
-      orientLink(w.linkMeshes[i], _a, _b)
+      orientLink(linkTransform, _a, _b)
+      linkTransform.scale.x = l.thick
+      linkTransform.scale.z = l.chord
+      linkTransform.updateMatrix()
+      mesh.setMatrixAt(w.linkOffset + i, linkTransform.matrix)
     }
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.boundingSphere = null
+    mesh.boundingBox = null
   }
 
   setSteer(rad: number): void {
@@ -583,6 +598,8 @@ export class WheelSet {
 
   dispose(): void {
     this._restoreBrakeHeat?.()
+    this.linkage?.geometry.dispose()
+    this.linkage?.dispose()
     for (const w of this.wheels) w.marbles?.dispose()
     for (const m of this.tyreMaterials) m.dispose()
     for (const m of this.discMaterials) m.dispose()

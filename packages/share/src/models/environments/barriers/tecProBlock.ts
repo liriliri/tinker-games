@@ -63,7 +63,7 @@ function cap(outline: Outline, y: number, hole?: Outline) {
 }
 
 export function tecProBlockGeometry(
-  detail: 'high' | 'low' = 'high',
+  detail: 'high' | 'medium' | 'low' = 'high',
 ): THREE.BufferGeometry {
   if (detail === 'low') {
     const outline = [
@@ -78,26 +78,40 @@ export function tecProBlockGeometry(
       .add(cap(outline, HEIGHT), { mask: 1, dispose: true })
       .build()
   }
+  // At distance keep the three recessed bands and interlocking outline.
+  // The small lid pocket, clips and edge bevels only need near geometry.
+  const medium = detail === 'medium'
+  const segments = medium ? 5 : 12
   const outline = [
-    ...arc(NOSE_CENTER, HALF_WIDTH, false, -1),
+    ...arc(NOSE_CENTER, HALF_WIDTH, false, -1, segments),
     new THREE.Vector2(0.48, HALF_WIDTH),
     new THREE.Vector2(0.62, HALF_WIDTH),
-    ...arc(TAIL, HALF_WIDTH, true, -1),
+    ...arc(TAIL, HALF_WIDTH, true, -1, segments),
     new THREE.Vector2(0.62, -HALF_WIDTH),
     new THREE.Vector2(0.48, -HALF_WIDTH),
   ]
-  const heights = [
-    [0, 0.008],
-    [0.018, 0],
-    ...GROOVES.flatMap((y) => [
-      [y - 0.014, 0],
-      [y - 0.004, 0.012],
-      [y + 0.004, 0.012],
-      [y + 0.014, 0],
-    ]),
-    [HEIGHT - 0.018, 0],
-    [HEIGHT, 0.008],
-  ]
+  const heights = medium
+    ? [
+        [0, 0],
+        ...GROOVES.flatMap((y) => [
+          [y - 0.014, 0],
+          [y, 0.012],
+          [y + 0.014, 0],
+        ]),
+        [HEIGHT, 0],
+      ]
+    : [
+        [0, 0.008],
+        [0.018, 0],
+        ...GROOVES.flatMap((y) => [
+          [y - 0.014, 0],
+          [y - 0.004, 0.012],
+          [y + 0.004, 0.012],
+          [y + 0.014, 0],
+        ]),
+        [HEIGHT - 0.018, 0],
+        [HEIGHT, 0.008],
+      ]
   const rings = heights.map(([y, depth]) =>
     outline.map(({ x, y: z }) => {
       const inset =
@@ -110,39 +124,44 @@ export function tecProBlockGeometry(
     }),
   )
   const top = rings[rings.length - 1].map((p) => new THREE.Vector2(p.x, p.z))
-  const pocket = [...arc(-0.31, 0.103, false, -1), ...arc(0.32, 0.103, true, 1)]
-  const floor = pocket.map((p) => p.clone().multiplyScalar(0.95))
-  const pocketY = HEIGHT - 0.022
-  const k = new Kit(0.5)
-    .add(ringsGeometry(rings), { mask: 1, dispose: true })
-    .add(cap(top, HEIGHT, pocket), { mask: 1, dispose: true })
-    .add(cap(floor, pocketY), { mask: 1, colour: 0xc2c2c2, dispose: true })
-    .add(
-      ringsGeometry(
-        [
-          floor.map((p) => new THREE.Vector3(p.x, pocketY, p.y)),
-          pocket.map((p) => new THREE.Vector3(p.x, HEIGHT, p.y)),
-        ],
-        true,
-      ),
-      { mask: 1, colour: 0xa8a8a8, dispose: true },
-    )
-    .add(
-      cap(
-        rings[0].map((p) => new THREE.Vector2(p.x, -p.z)),
-        0,
-      ).rotateX(Math.PI),
-      { mask: 1, dispose: true },
-    )
+  const k = new Kit(0.5).add(ringsGeometry(rings), { mask: 1, dispose: true })
+  if (medium) {
+    k.add(cap(top, HEIGHT), { mask: 1, dispose: true })
+  } else {
+    const pocket = [
+      ...arc(-0.31, 0.103, false, -1),
+      ...arc(0.32, 0.103, true, 1),
+    ]
+    const floor = pocket.map((p) => p.clone().multiplyScalar(0.95))
+    const pocketY = HEIGHT - 0.022
+    k.add(cap(top, HEIGHT, pocket), { mask: 1, dispose: true })
+      .add(cap(floor, pocketY), { mask: 1, colour: 0xc2c2c2, dispose: true })
+      .add(
+        ringsGeometry(
+          [
+            floor.map((p) => new THREE.Vector3(p.x, pocketY, p.y)),
+            pocket.map((p) => new THREE.Vector3(p.x, HEIGHT, p.y)),
+          ],
+          true,
+        ),
+        { mask: 1, colour: 0xa8a8a8, dispose: true },
+      )
+      .add(
+        cap(
+          rings[0].map((p) => new THREE.Vector2(p.x, -p.z)),
+          0,
+        ).rotateX(Math.PI),
+        { mask: 1, dispose: true },
+      )
 
-  for (const y of [0.155, 0.66, 1.035]) {
-    k.box(0.005, 0.108, 0.014, {
-      x: NOSE_CENTER - HALF_WIDTH,
-      y,
-      colour: 0x292a2c,
-    })
+    for (const y of [0.155, 0.66, 1.035]) {
+      k.box(0.005, 0.108, 0.014, {
+        x: NOSE_CENTER - HALF_WIDTH,
+        y,
+        colour: 0x292a2c,
+      })
+    }
   }
-
   const geometry = k.build()
   const { position, color, aMask } = geometry.attributes
   for (let i = 0; i < position.count; i++) {

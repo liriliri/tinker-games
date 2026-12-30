@@ -1,5 +1,8 @@
 import * as THREE from 'three'
 import {
+  cloneMaps,
+  setRepeat,
+  type MaterialMaps,
   setTextureAnisotropy,
   disposeAll as disposeTextures,
 } from '../../lib/textures/surface'
@@ -129,3 +132,13 @@ class AssetRegistry {
 }
 
 export const assets = new AssetRegistry()
+
+/** Cache a cloned texture set with its UV repeat set for world-space tiling. */
+export function tiledMaps(
+  key: string,
+  create: () => MaterialMaps,
+  repeatU = 1,
+  repeatV = repeatU,
+): MaterialMaps {
+  return assets.get(key, () => setRepeat(cloneMaps(create()), repeatU, repeatV))
+}

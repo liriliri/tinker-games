@@ -46,7 +46,7 @@ import {
 import { UP } from '../../circuit/layout'
 import { appendGridIndices, ribbonGeometry } from '../geometry'
 
-import { boardMaterial, fenceTexture } from '../environment/textures'
+import { hoardingMaterial, fenceTexture } from '../environment/textures'
 import { pitDepth, pitLayout } from './pitlane'
 import type { Environment } from '../environment'
 
@@ -268,22 +268,12 @@ export const tracksidePart = {
       m.customProgramCacheKey = () => 'apex-armco-joints-weather'
       return m
     })
+    const backing = hoardBackTexture()
+    backing.repeat.set(HOARD_REPEAT / 1.2, 1)
     const hoardMaterials = trackBoardKeys.map((key) =>
-      boardMaterial(`${key}/material`, key, boardOptions[key]),
+      hoardingMaterial(key, boardOptions[key], backing),
     )
     const sponsorSamples = Math.max(1, Math.round(72 / c.step))
-    const hoardBackMat = assets.material('env/hoardingBack', () => {
-      const t = hoardBackTexture()
-      t.repeat.set(HOARD_REPEAT / 1.2, 1)
-      return new THREE.MeshStandardMaterial({
-        map: t,
-        color: 0xffffff,
-        roughness: 0.78,
-        metalness: 0.25,
-        envMapIntensity: 0.6,
-        side: THREE.BackSide,
-      })
-    })
     const fenceTex = fenceTexture()
     // The fence must be blended, not alpha-tested: coverage is ~22 %, so lower mips
     // average to alpha ≈ 0.22, and any alphaTest either erases it past ~15 m or
@@ -400,11 +390,14 @@ export const tracksidePart = {
           })
         }
 
-        const previewRows = (
+        const simplifyRows = (
           list: TrackRibbonRow[],
           mustKeep?: Set<TrackRibbonRow>,
         ): TrackRibbonRow[] => {
-          if (this.circuit.detail !== 'low' || list.length <= 2) return list
+          if (list.length <= 2) return list
+          // In game only simplify steel spans that are straight to within
+          // millimetres. Keep the original rows for posts and collisions.
+          const preview = this.circuit.detail === 'low'
           const maxSpan = Math.max(1, Math.floor(24 / c.step))
           return decimateSpan(list.length - 1, maxSpan, (start, k, end) => {
             const a = list[start]
@@ -423,9 +416,9 @@ export const tracksidePart = {
               row.r.z - lerp(a.r.z, b.r.z, t),
             )
             return Math.max(
-              posError / 0.15,
-              heightError / 0.05,
-              dirError / 0.04,
+              posError / (preview ? 0.15 : 0.004),
+              heightError / (preview ? 0.05 : 0.003),
+              dirError / (preview ? 0.04 : 0.003),
             )
           }).map((k) => list[k])
         }
@@ -437,7 +430,8 @@ export const tracksidePart = {
           withColour: boolean,
           mustKeep?: Set<TrackRibbonRow>,
         ): void => {
-          rows = previewRows(rows, mustKeep)
+          if (this.circuit.detail === 'low' || target === rail)
+            rows = simplifyRows(rows, mustKeep)
           if (rows.length < 2) return
           const b0 = target.base
           const nc = colsFor(rows[0]).length
@@ -482,26 +476,34 @@ export const tracksidePart = {
         const wall = CONCRETE_WALL_PROFILE
         const [back, top] = wall[wall.length - 1]
         const [lip, lipHeight] = wall[wall.length - 2]
-        const steel: EmitColumn[] = this.circuit.detail === 'low'
-          ? [
-              [0.11, -0.12, 1.6, 0, true],
-              [0.11, 1.19, 1.6, 1.19 * 3.2, true],
-            ]
-          : ARMCO_PROFILE.map(([o, h], k) => [
-              o,
-              k === 0 ? -0.12 : h,
-              1.6,
-              h * 3.2,
-              true,
-            ])
-        const face: EmitColumn[] = this.circuit.detail === 'low'
-          ? [
-              [0.0, -0.12, 0.5, 0, true],
-              [lip, lipHeight, 0.5, lipHeight * 0.5, true],
-            ]
-          : wall
-              .slice(0, -1)
-              .map(([o, h], k) => [o, k === 0 ? -0.12 : h, 0.5, h * 0.5, true])
+        const steel: EmitColumn[] =
+          this.circuit.detail === 'low'
+            ? [
+                [0.11, -0.12, 1.6, 0, true],
+                [0.11, 1.19, 1.6, 1.19 * 3.2, true],
+              ]
+            : ARMCO_PROFILE.map(([o, h], k) => [
+                o,
+                k === 0 ? -0.12 : h,
+                1.6,
+                h * 3.2,
+                true,
+              ])
+        const face: EmitColumn[] =
+          this.circuit.detail === 'low'
+            ? [
+                [0.0, -0.12, 0.5, 0, true],
+                [lip, lipHeight, 0.5, lipHeight * 0.5, true],
+              ]
+            : wall
+                .slice(0, -1)
+                .map(([o, h], k) => [
+                  o,
+                  k === 0 ? -0.12 : h,
+                  0.5,
+                  h * 0.5,
+                  true,
+                ])
         const terminal: EmitColumn[] = face.map(([, h, u, v, abs]) => [
           0,
           h,
@@ -619,6 +621,8 @@ export const tracksidePart = {
           ],
           false,
         )
+        const railRows =
+          this.circuit.detail === 'low' ? rows : simplifyRows(rows)
         // Each is a 45 mm chamfered ribbon standing 30 mm proud of the mesh.
         for (const [ho, hy] of [
           [0.62, y0 + 0.05],
@@ -627,7 +631,7 @@ export const tracksidePart = {
         ]) {
           emit(
             frail,
-            rows,
+            railRows,
             () => [
               [ho, hy - 0.024, 1.0, 0, true],
               [ho + 0.03, hy, 1.0, 0.5, true],
@@ -682,7 +686,6 @@ export const tracksidePart = {
         colour: boolean,
         name: string,
         shadow: boolean,
-        alsoMat: THREE.Material | null = null,
       ): void => {
         if (!t.idx.length) return
         const g = ribbonGeometry(t.pos, t.uv, colour ? t.col! : null, t.idx)
@@ -691,18 +694,10 @@ export const tracksidePart = {
         mesh.castShadow = shadow
         mesh.receiveShadow = shadow
         group.add(mesh)
-        if (alsoMat) {
-          const back = new THREE.Mesh(g, alsoMat)
-          back.receiveShadow = shadow
-          back.name = `${name}Back`
-          group.add(back)
-        }
       }
       mk(rail, railMat, true, 'Barrier', true)
       mk(concrete, wallMat, false, 'ConcreteBarrier', true)
-      ads.forEach((ad, i) =>
-        mk(ad, hoardMaterials[i], false, 'Hoarding', true, hoardBackMat),
-      )
+      ads.forEach((ad, i) => mk(ad, hoardMaterials[i], false, 'Hoarding', true))
       mk(fen, fenceMat, false, 'CatchFence', false)
       mk(frail, fenceRailMat, false, 'CatchFenceRails', false)
     }
@@ -724,7 +719,10 @@ export const tracksidePart = {
       type: 'armco',
       detail,
     })
-    const { geometry: gateGeo } = tracksidePostParts({ type: 'armco-gate', detail })
+    const { geometry: gateGeo } = tracksidePostParts({
+      type: 'armco-gate',
+      detail,
+    })
     const group = new THREE.Group()
     group.name = 'BarrierPosts'
     const line = list.filter((o) => !o.gate)
@@ -784,9 +782,10 @@ export const tracksidePart = {
     return inst
   },
   _tecpro(this: Environment, list: TecproPlacement[]): THREE.InstancedMesh {
-    const geo = this.circuit.detail === 'low'
-      ? tecProBlockGeometry('low')
-      : assets.geometry('env/tecpro', () => tecProBlockGeometry('high'))
+    const geo =
+      this.circuit.detail === 'low'
+        ? tecProBlockGeometry('low')
+        : assets.geometry('env/tecpro', () => tecProBlockGeometry('high'))
     const mat = assets.material('env/tecproMat', tecProMaterial)
     const inst = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length))
     const tecCol = new Float32Array(Math.max(1, list.length) * 3)
