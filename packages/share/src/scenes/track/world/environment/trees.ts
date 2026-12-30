@@ -22,7 +22,7 @@ interface TreeInstance {
   back?: boolean
 }
 
-function treeModel(kind: TreeInstance['species']) {
+export function treeModel(kind: TreeInstance['species']) {
   if (kind === 'pine') return pineTreeGeometry()
   return kind === 'shrub' ? ashShrubGeometry() : broadleafTree(kind)
 }
@@ -68,7 +68,7 @@ export function addTrees(
       const far = low || back
       const model = treeModel(species)
       const leafKind = species === 'shrub' ? 'ash' : species
-      const geometries = far ? model.far : model.near
+      const geometries = low ? model.far : model.near
       const foliage = treeFoliage(leafKind)
       const bark = treeBark(species)
       for (const part of ['branches', 'leaves'] as const) {

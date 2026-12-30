@@ -82,6 +82,39 @@ function drawTwig(
   ctx.stroke()
 }
 
+function drawLeaf(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle: number,
+  length: number,
+  width: number,
+) {
+  const dx = Math.cos(angle) * length
+  const dy = Math.sin(angle) * length
+  const wx = -Math.sin(angle) * width
+  const wy = Math.cos(angle) * width
+  ctx.beginPath()
+  ctx.moveTo(x - dx * 0.45, y - dy * 0.45)
+  ctx.bezierCurveTo(
+    x - dx * 0.25 + wx,
+    y - dy * 0.25 + wy,
+    x + dx * 0.2 + wx,
+    y + dy * 0.2 + wy,
+    x + dx * 0.55,
+    y + dy * 0.55,
+  )
+  ctx.bezierCurveTo(
+    x + dx * 0.25 - wx,
+    y + dy * 0.25 - wy,
+    x - dx * 0.3 - wx,
+    y - dy * 0.3 - wy,
+    x - dx * 0.45,
+    y - dy * 0.45,
+  )
+  ctx.fill()
+}
+
 function paintLeafCanvas(kind: BroadleafKind): HTMLCanvasElement {
   const style = LEAF_STYLES[kind]
   const canvas = document.createElement('canvas')
@@ -90,10 +123,10 @@ function paintLeafCanvas(kind: BroadleafKind): HTMLCanvasElement {
   const ctx = canvas.getContext('2d')!
   const rng = makeRng(style.seed)
 
-  const colorOf = (lum: number) => {
+  const colorOf = (lum: number, warmth: number) => {
     const g = clampByte(lum)
-    const r = clampByte(lum - style.rShift)
-    const b = clampByte(lum - style.bShift)
+    const r = clampByte(lum - style.rShift + warmth)
+    const b = clampByte(lum - style.bShift - warmth * 0.38)
     return `rgb(${r},${g},${b})`
   }
 
@@ -138,9 +171,10 @@ function paintLeafCanvas(kind: BroadleafKind): HTMLCanvasElement {
     }
   }
 
-  // Paint back-to-front with dark backing ellipses and layered leaf dabs.
+  // Build each cluster out of overlapping leaves, including the shaded interior.
   lobes.sort((a, b) => a.d - b.d)
   for (const lobe of lobes) {
+    const warmth = Math.sin(lobe.x * 0.019 + lobe.y * 0.027) * 9 + lobe.d * 4
     const base =
       style.baseLum + 10 * lobe.d + (1 - lobe.y / 300) * 34 + 18 * rng()
     for (let k = 0; k < 18; k++) {
@@ -151,34 +185,41 @@ function paintLeafCanvas(kind: BroadleafKind): HTMLCanvasElement {
       const jr = lobe.rad * (0.25 + 0.35 * rng())
       const lum = base + ((lobe.y - py) / lobe.rad) * 24 + rng() * 16
 
-      ctx.fillStyle = colorOf(lum - 20)
-      ctx.beginPath()
-      ctx.ellipse(px, py, jr * 0.92, jr * 0.74, a * 0.72, 0, TAU)
-      ctx.fill()
+      ctx.fillStyle = colorOf(lum - 20, warmth - 3)
+      for (let d = 0; d < 5; d++)
+        drawLeaf(ctx, px, py, a + d * GOLDEN_ANGLE, jr * 1.6, jr * 0.68)
 
       for (let d = 0; d < 21; d++) {
         const da = d * GOLDEN_ANGLE
         const dr = jr * (0.42 + rng() * 0.98)
         const lx = px + Math.sin(da) * dr
         const ly = py + Math.cos(da) * dr
-        ctx.fillStyle = colorOf(lum + 38 * rng() - 16 + (py - ly) * 1.05)
-        ctx.fillRect(lx, ly, 1.8 + rng() * 4.5, 1.6 + rng() * 3.4)
+        const leafLight = rng()
+        ctx.fillStyle = colorOf(
+          lum + 38 * leafLight - 16 + (py - ly) * 1.05,
+          warmth + (leafLight - 0.5) * 12,
+        )
+        const length = 3.8 + rng() * 5.5
+        const width = length * (kind === 'ash' ? 0.27 : 0.42)
+        drawLeaf(ctx, lx, ly, da, length, width)
       }
     }
   }
 
-  // Punch out organic alpha stipple holes so sunlight filters through the crown.
+  // Leave small irregular openings for light to filter through the crown.
   ctx.globalCompositeOperation = 'destination-out'
   for (let h = 0; h < style.holeCount; h++) {
     const hx = 30 + rng() * (SIZE - 60)
     const hy = 24 + rng() * (SIZE - 88)
     ctx.fillStyle = h % 3 ? '#000d' : '#0008'
     for (let p = 0; p < 4; p++) {
-      ctx.fillRect(
+      drawLeaf(
+        ctx,
         hx + rng() * 12,
         hy + rng() * 13,
+        rng() * TAU,
         rng() * 5 + 1,
-        rng() * 4 + 1,
+        rng() * 1.7 + 0.6,
       )
     }
   }
@@ -201,31 +242,34 @@ function paintPineCanvas(): HTMLCanvasElement {
   function spray(x: number, y: number, angle: number, length: number) {
     const dx = Math.sin(angle)
     const dy = -Math.cos(angle)
-    drawTwig(ctx, x, y, x + dx * length, y + dy * length, 3, '#554932')
-    for (let i = 0; i < length * 0.8; i++) {
+    drawTwig(ctx, x, y, x + dx * length, y + dy * length, 2.3, '#484533')
+    const light = rng() * 20
+    for (let i = 0; i < length; i++) {
       const t = rng()
       const rootX = x + dx * length * t
       const rootY = y + dy * length * t
       const side = i % 2 === 0 ? -1 : 1
       const yaw = angle + side * (0.34 + rng() * 0.9)
-      const reach = (17 + rng() * 33) * (1 - 0.48 * t)
-      const green = Math.round(55 + rng() * 62 + 12 * t)
-      ctx.fillStyle = `rgb(${green - 28},${green},${green - 21})`
+      const tuft = 0.8 + 0.2 * Math.cos(t * 24)
+      const reach = (14 + rng() * 34) * (1 - 0.43 * t) * tuft
+      const green = Math.round(59 + rng() * 38 + light + 12 * t)
+      const width = 0.85 + rng() * 0.85
+      ctx.fillStyle = `rgb(${green - 24},${green},${green - 28})`
       ctx.beginPath()
-      ctx.moveTo(rootX - 1.8 * Math.cos(yaw), rootY - 1.8 * Math.sin(yaw))
+      ctx.moveTo(rootX - width * Math.cos(yaw), rootY - width * Math.sin(yaw))
       ctx.quadraticCurveTo(
         rootX + Math.sin(yaw) * reach * 0.65,
         rootY - Math.cos(yaw) * reach * 0.65,
         rootX + Math.sin(yaw + side * 0.14) * reach,
         rootY - Math.cos(yaw + side * 0.14) * reach,
       )
-      ctx.lineTo(rootX + 1.8 * Math.cos(yaw), rootY + 1.8 * Math.sin(yaw))
+      ctx.lineTo(rootX + width * Math.cos(yaw), rootY + width * Math.sin(yaw))
       ctx.fill()
     }
   }
 
   for (let i = 0; i < 16; i++) {
-    const t = 0.08 + i * 0.05
+    const t = 0.07 + i * 0.05 + rng() * 0.025
     const side = i % 2 === 0 ? -1 : 1
     spray(
       baseX,

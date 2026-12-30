@@ -19,12 +19,16 @@ export function tiledMaps(
 
 // Scale aggregate frequency with resolution so individual chips still span
 // several texels. Both the baked pixels and the tiled clones need distinct keys.
-export function trackAsphaltMaps(kind: 'runoff' | 'pit', preview: boolean) {
+export function trackAsphaltMaps(
+  kind: 'runoff' | 'pit' | 'service',
+  preview: boolean,
+) {
   const options = trackAsphalt[kind]
-  const suffix = preview ? '/preview' : ''
+  const simplified = preview && kind !== 'service'
+  const suffix = simplified ? '/preview' : ''
   return tiledMaps(`env/${kind}Maps${suffix}`, () =>
     asphalt.create(
-      preview
+      simplified
         ? { ...options, size: 256, coarse: 0.25, key: options.key + suffix }
         : options,
     ),

@@ -6,7 +6,7 @@ export const trackAsphalt = {
   race: { size: 2048, wear: 0.24, coarse: 2.1, key: 'track/asphalt-race' },
   pit: { wear: 0.2, key: 'pit' },
   runoff: { wear: 0.75, key: 'runoff' },
-  service: { wear: 0.95, coarse: 0.8, key: 'service' },
+  service: { size: 512, wear: 0.95, coarse: 0.8, key: 'service' },
 } satisfies Record<string, AsphaltOptions>
 
 export const trackKerbs = {

@@ -1,6 +1,9 @@
 import * as THREE from 'three'
+import { assets } from 'tinker-share/models/vehicles/formula1'
+import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 import type { Environment } from '../environment'
 import { appendGridIndices, ribbonGeometry } from '../geometry'
+import { trackAsphaltMaps } from '../materials'
 
 const spacing = 24
 const halfWidth = 4.4
@@ -85,6 +88,18 @@ export function surveyRoadSection(
 
 function roadRows(env: Environment, points: THREE.Vector3[]) {
   const rows: THREE.Vector3[][] = []
+  const tangents = points.map((point, i) => {
+    const before = point
+      .clone()
+      .sub(points[Math.max(0, i - 1)])
+      .normalize()
+    const after = points[Math.min(points.length - 1, i + 1)]
+      .clone()
+      .sub(point)
+      .normalize()
+    return before.add(after).normalize()
+  })
+  const tangent = new THREE.Vector3()
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]
     const b = points[i]
@@ -93,12 +108,16 @@ function roadRows(env: Environment, points: THREE.Vector3[]) {
     const steps = Math.ceil(length / 4)
     for (let j = i === 1 ? 0 : 1; j <= steps; j++) {
       const t = j / steps
+      tangent
+        .copy(tangents[i - 1])
+        .lerp(tangents[i], t)
+        .normalize()
       const row = surveyRoadSection(
         env,
         THREE.MathUtils.lerp(a.x, b.x, t),
         THREE.MathUtils.lerp(a.z, b.z, t),
-        (b.x - a.x) / length,
-        (b.z - a.z) / length,
+        tangent.x,
+        tangent.z,
       )
       if (!row) return
       const previous = rows.at(-1)
@@ -111,6 +130,40 @@ function roadRows(env: Environment, points: THREE.Vector3[]) {
     }
   }
   return rows.length > 1 ? rows : undefined
+}
+
+// Match the actual triangles of the existing road, including its grade.
+export function roadHeightAt(
+  rows: readonly THREE.Vector3[][],
+  x: number,
+  z: number,
+): number | undefined {
+  function triangleHeight(
+    a: THREE.Vector3,
+    b: THREE.Vector3,
+    c: THREE.Vector3,
+  ) {
+    const bx = b.x - a.x
+    const bz = b.z - a.z
+    const cx = c.x - a.x
+    const cz = c.z - a.z
+    const area = bx * cz - bz * cx
+    if (Math.abs(area) < 1e-6) return
+    const u = ((x - a.x) * cz - (z - a.z) * cx) / area
+    const v = (bx * (z - a.z) - bz * (x - a.x)) / area
+    if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) return
+    return a.y + u * (b.y - a.y) + v * (c.y - a.y)
+  }
+  for (let i = 1; i < rows.length; i++) {
+    const previous = rows[i - 1]
+    const current = rows[i]
+    for (let j = 0; j < 2; j++) {
+      const y =
+        triangleHeight(previous[j], previous[j + 1], current[j]) ??
+        triangleHeight(previous[j + 1], current[j + 1], current[j])
+      if (y !== undefined) return y
+    }
+  }
 }
 
 /** Search the entire exterior before reserving any road or frontage. */
@@ -228,6 +281,58 @@ export function planExteriorRoad(
   return roadRows(env, smooth) ?? roadRows(env, path)
 }
 
+export function accessRoadMaterial(preview: boolean, shoulder = false) {
+  return assets.material(
+    shoulder ? 'env/accessRoad/shoulder' : 'env/accessRoad',
+    () => {
+      const { map, normalMap } = trackAsphaltMaps('service', preview)
+      const surface = new THREE.MeshStandardMaterial({
+        map,
+        normalMap,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        vertexColors: true,
+        roughness: 0.92,
+        transparent: shoulder,
+        depthWrite: !shoulder,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      })
+      chainCompile(
+        surface,
+        shoulder ? 'access-road-shoulder' : 'access-road-aggregate',
+        (shader) => {
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              '#include <common>',
+              `#include <common>
+            float roadWear(vec2 p) {
+              vec2 cell = floor(p);
+              vec2 f = fract(p);
+              f = f * f * (3.0 - 2.0 * f);
+              vec4 seeds = dot(cell, vec2(123.7, 67.3)) + vec4(0.0, 123.7, 67.3, 191.0);
+              vec4 n = fract(sin(seeds) * 43758.5453);
+              return mix(mix(n.x, n.y, f.x), mix(n.z, n.w, f.x), f.y);
+            }`,
+            )
+            .replace(
+              '#include <map_fragment>',
+              `vec3 aggregate = texture2D(map, vMapUv).rgb;
+            float wear = roadWear(vMapUv * 1.7) * 0.64 + roadWear(vMapUv * 0.38) * 0.36;
+            float grain = roadWear(vMapUv * 19.0);
+            float resurfaced = smoothstep(0.47, 0.69, wear + (grain - 0.5) * 0.17);
+            diffuseColor.rgb *= mix(vec3(1.0), clamp(aggregate * 8.0, 0.45, 1.65), 0.76);
+            diffuseColor.rgb *= mix(vec3(0.66, 0.69, 0.74), vec3(1.17, 1.13, 1.05), resurfaced);
+            diffuseColor.rgb *= 0.86 + grain * 0.28;
+            ${shoulder ? 'diffuseColor.a *= mix(0.62, 1.0, grain);' : ''}`,
+            )
+        },
+      )
+      return surface
+    },
+  )
+}
+
 export function addServiceRoadMesh(
   env: Environment,
   rows: THREE.Vector3[][],
@@ -255,11 +360,62 @@ export function addServiceRoadMesh(
   appendGridIndices(indices, rows.length, 3, 0, true)
   const road = new THREE.Mesh(
     ribbonGeometry(positions, uv, colours, indices),
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }),
+    accessRoadMaterial(env.detail === 'low'),
   )
   road.name = name
   road.receiveShadow = true
   env.group.add(road)
+  // The outer edge sinks below the terrain, giving elevated ribbons a
+  // sloped gravel shoulder and letting the ground interrupt the outline.
+  const shoulderPositions: number[] = []
+  const shoulderUvs: number[] = []
+  const shoulderColours: number[] = []
+  const shoulderIndices: number[] = []
+  for (const side of [0, 2]) {
+    const base = shoulderPositions.length / 3
+    for (const row of rows) {
+      const edge = row[side]
+      const dx = edge.x - row[1].x
+      const dz = edge.z - row[1].z
+      const width = 1.05 + 0.25 * Math.sin(edge.x * 0.56 + edge.z * 0.31)
+      const scale = width / Math.max(0.01, Math.hypot(dx, dz))
+      const x = edge.x + dx * scale
+      const z = edge.z + dz * scale
+      const ground = env.terrainHeightAt(x, z)
+      const outer = [x, Math.min(edge.y - 0.045, ground + 0.025), z, 0]
+      const inner = [edge.x, edge.y - 0.025, edge.z, 1]
+      for (const [px, py, pz, opacity] of side === 0
+        ? [outer, inner]
+        : [inner, outer]) {
+        shoulderPositions.push(px, py, pz)
+        shoulderUvs.push(px / 4, pz / 4)
+        shoulderColours.push(
+          brightness * 0.73,
+          brightness * 0.62,
+          brightness * 0.47,
+          opacity,
+        )
+      }
+    }
+    appendGridIndices(shoulderIndices, rows.length, 2, base, true)
+  }
+  const shoulderGeometry = ribbonGeometry(
+    shoulderPositions,
+    shoulderUvs,
+    null,
+    shoulderIndices,
+  )
+  shoulderGeometry.setAttribute(
+    'color',
+    new THREE.Float32BufferAttribute(shoulderColours, 4),
+  )
+  const shoulder = new THREE.Mesh(
+    shoulderGeometry,
+    accessRoadMaterial(env.detail === 'low', true),
+  )
+  shoulder.name = name + 'Shoulder'
+  shoulder.receiveShadow = true
+  env.group.add(shoulder)
   return distance
 }
 
@@ -268,7 +424,7 @@ export function buildExteriorRoad(
   rows: THREE.Vector3[][],
   entrance: THREE.Vector3,
 ) {
-  const length = addServiceRoadMesh(env, rows, 'ExteriorMainRoad', 0.31)
+  const length = addServiceRoadMesh(env, rows, 'ExteriorMainRoad', 0.16)
   let nextFrontage = 22
   let distance = 0
   const candidates: (typeof env.streetFrontages)[] = [[], []]

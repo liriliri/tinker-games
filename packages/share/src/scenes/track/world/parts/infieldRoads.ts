@@ -12,7 +12,11 @@ import {
 } from 'tinker-share/models/environments/pitlane'
 import { parkingLot } from 'tinker-share/models/environments/city/parkingLot'
 import type { Environment } from '../environment'
-import { addServiceRoadMesh, surveyRoadSection } from './exteriorRoad'
+import {
+  addServiceRoadMesh,
+  roadHeightAt,
+  surveyRoadSection,
+} from './exteriorRoad'
 import { Foundations, type Footprint } from './foundations'
 
 type ParcelUse = 'service' | 'parking' | 'meadow' | 'woodland'
@@ -136,15 +140,30 @@ export function planInfieldRoads(
         before + after + (lean === preferred ? 18 : 0)
       const cross = variants.sort((a, b) => score(b) - score(a))[0]
       if (!cross) continue
-      // Match the road crown at the junction and let the spine carry the crossing.
+      // Flare the approaches and match the slope of the spine across the
+      // entire crossing, including the corners of the side road.
+      const junctionRows = spine.rows.slice(i - 4, i + 5)
+      const grade =
+        (spine.rows[i + 1][1].y - spine.rows[i - 1][1].y) / (pitch * 2)
       for (const row of cross.rows) {
         const d = Math.hypot(row[1].x - center.x, row[1].z - center.z)
-        for (const point of row)
+        if (d >= 16) continue
+        const flare = 1 + 0.42 * (1 - THREE.MathUtils.smoothstep(d, 4, 12))
+        for (const point of row) {
+          point.x = THREE.MathUtils.lerp(row[1].x, point.x, flare)
+          point.z = THREE.MathUtils.lerp(row[1].z, point.z, flare)
+          const junctionY = roadHeightAt(junctionRows, point.x, point.z)
+          const along =
+            (point.x - center.x) * direction.x +
+            (point.z - center.z) * direction.z
           point.y = THREE.MathUtils.lerp(
-            center.y + 0.012,
+            (junctionY ?? center.y + grade * along) + 0.014,
             point.y,
-            THREE.MathUtils.smoothstep(d, 4.2, 12),
+            junctionY === undefined
+              ? THREE.MathUtils.smoothstep(d, 4.2, 16)
+              : 0,
           )
+        }
       }
       crosses.push({ index: i, ...cross })
       if (crosses.length === targetCrosses) break
@@ -172,9 +191,9 @@ export function buildInfieldRoads(
   },
 ) {
   const { spine, crosses, direction, across } = plan
-  addServiceRoadMesh(env, spine.rows, 'InfieldServiceSpine', 0.22)
+  addServiceRoadMesh(env, spine.rows, 'InfieldServiceSpine', 0.145)
   for (const cross of crosses)
-    addServiceRoadMesh(env, cross.rows, 'InfieldCrossRoad', 0.22)
+    addServiceRoadMesh(env, cross.rows, 'InfieldCrossRoad', 0.145)
 
   const terrain = env.terrain!.mesh.geometry
   const position = terrain.getAttribute('position')
@@ -315,15 +334,19 @@ export function buildInfieldRoads(
     for (const distance of [4, 5, 6.1]) {
       const row = [3.2, 0, -3.2].map((lane) => {
         const point = at(along + lane * parcel.side, distance * parcel.side)
-        point.y = Math.max(
-          center.y + 0.12,
-          env.terrainHeightAt(point.x, point.z) + 0.11,
-        )
+        const spineY = roadHeightAt(spine.rows, point.x, point.z)
+        point.y =
+          spineY === undefined
+            ? Math.max(
+                center.y + 0.045,
+                env.terrainHeightAt(point.x, point.z) + 0.06,
+              )
+            : spineY + 0.012
         return point
       })
       drive.push(row)
     }
-    addServiceRoadMesh(env, drive, 'InfieldParkingDrive', 0.22)
+    addServiceRoadMesh(env, drive, 'InfieldParkingDrive', 0.145)
     // Add gatehouse and spectator amenities beside the visitor parking lot.
     placeInParcel(
       parcel,
@@ -518,7 +541,11 @@ export function buildInfieldRoads(
         continue
       const facing = across.clone().multiplyScalar(-parcel.side)
       const frontages = []
-      for (let along = parcel.start + 15; along < parcel.end - 12; along += 16) {
+      for (
+        let along = parcel.start + 15;
+        along < parcel.end - 12;
+        along += 16
+      ) {
         const position = at(along, parcel.side * 15)
         if (
           !withinParcel(parcel, along, parcel.side * 15) ||
@@ -545,7 +572,10 @@ export function buildInfieldRoads(
       const along =
         cursor !== undefined
           ? cursor + 3
-          : Math.min(parcel.end - 5, Math.max(parcel.start + 5, drivePosition + 8))
+          : Math.min(
+              parcel.end - 5,
+              Math.max(parcel.start + 5, drivePosition + 8),
+            )
       const right = tryPlaceOnParcel(
         parcel,
         along,
@@ -567,8 +597,12 @@ export function buildInfieldRoads(
   const openMeadows = accessOrder.filter(
     (p) => p.use === 'meadow' && p.end - p.start >= 28,
   )
-  const reserveMeadows = openMeadows.length > 3 ? 2 : openMeadows.length > 1 ? 1 : 0
-  const activeMeadows = openMeadows.slice(0, openMeadows.length - reserveMeadows)
+  const reserveMeadows =
+    openMeadows.length > 3 ? 2 : openMeadows.length > 1 ? 1 : 0
+  const activeMeadows = openMeadows.slice(
+    0,
+    openMeadows.length - reserveMeadows,
+  )
   for (const [idx, parcel] of activeMeadows.entries()) {
     let cursor = usedCursor.get(parcel) ?? parcel.start + 5
     const placed: {

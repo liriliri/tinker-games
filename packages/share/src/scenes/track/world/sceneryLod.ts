@@ -6,7 +6,7 @@ import { marqueeGeometry } from 'tinker-share/models/environments/trackside/marq
 import { marshalCabinGeometry } from 'tinker-share/models/environments/trackside/marshalCabin'
 import { marshalPostGeometry } from 'tinker-share/models/environments/trackside/marshalPost'
 import { recoveryCraneGeometry } from 'tinker-share/models/environments/trackside/recoveryCrane'
-import { treeLevels } from './environment/trees'
+import { treeLevels, treeModel } from './environment/trees'
 import { woodlandCanopy } from './environment/woodland'
 import { figureGeometry } from 'tinker-share/models/characters/people'
 import { bushGeometry } from 'tinker-share/models/environments/vegetation/bush'
@@ -58,6 +58,7 @@ const rules: Record<string, SceneryRule> = {
   Canopy: { cell: 144, shadow: 145, range: 640 },
   Understory: { cell: 80, shadow: 65, range: 210 },
   Woodland: { cell: 480, shadow: 0, range: 1550 },
+  WoodlandCanopy: { cell: 145, shadow: 0, range: 1550 },
   'Bushes-low': { cell: 240, shadow: 0, range: 320 },
   Bushes: {
     cell: 240,
@@ -177,6 +178,19 @@ export function sceneryLevels(
   if (prop) return prop
   const [part, species] = mesh.name.split('-')
   const back = mesh.name.endsWith('-low')
+  if (part === 'WoodlandCanopy' && (species === 'oak' || species === 'pine')) {
+    const distant = woodlandCanopy(species)
+    return {
+      distances: [290, 430],
+      geometries: [
+        mesh.geometry,
+        treeModel(species).far.leaves,
+        distant.geometry,
+      ],
+      materials: [mesh.material, mesh.material, distant.material],
+      level: 0,
+    }
+  }
   if (
     part === 'Canopy' &&
     (species === 'oak' ||
@@ -186,7 +200,7 @@ export function sceneryLevels(
   ) {
     const distant = woodlandCanopy(species, false)
     const material = mesh.material
-    const switchDistance = species === 'shrub' ? 105 : 265
+    const switchDistance = species === 'shrub' ? 105 : 340
     if (back) {
       return {
         distances: [switchDistance],
@@ -197,7 +211,7 @@ export function sceneryLevels(
     }
     const [close, near] = treeLevels(mesh.name)
     return {
-      distances: [species === 'shrub' ? 40 : 235, switchDistance],
+      distances: [species === 'shrub' ? 40 : 275, switchDistance],
       geometries: [close, near, distant.geometry],
       materials: [material, material, distant.material],
       level: 1,
@@ -210,7 +224,7 @@ export function sceneryLevels(
     rule === rules.Understory
   ) {
     return {
-      distances: rule === rules.Understory ? [40, 105] : [235, 470],
+      distances: rule === rules.Understory ? [40, 105] : [275, 470],
       geometries: treeLevels(mesh.name),
       level: 1,
     }

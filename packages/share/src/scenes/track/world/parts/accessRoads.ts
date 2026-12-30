@@ -8,7 +8,12 @@ import {
   type StreetEnd,
   streetColour,
 } from './accessStreets'
-import { buildExteriorRoad, planExteriorRoad } from './exteriorRoad'
+import {
+  accessRoadMaterial,
+  buildExteriorRoad,
+  planExteriorRoad,
+  roadHeightAt,
+} from './exteriorRoad'
 import { buildInfieldRoads, planInfieldRoads } from './infieldRoads'
 import { pitDepth, pitLayout } from './pitlane'
 import { addRoadsidePlots, halfRoad, roadsidePlots } from './parking'
@@ -138,7 +143,12 @@ function gradeBlock(env: Environment, site: Site) {
   geometry.computeBoundingSphere()
 }
 
-function buildBlock(env: Environment, site: Site, junction?: THREE.Vector3) {
+function buildBlock(
+  env: Environment,
+  site: Site,
+  junction?: THREE.Vector3,
+  mainRoad?: THREE.Vector3[][],
+) {
   const { origin, yaw, plots, entrance } = site
   const { left, right, halfDepth } = plots
   gradeBlock(env, site)
@@ -153,6 +163,7 @@ function buildBlock(env: Environment, site: Site, junction?: THREE.Vector3) {
   const asphalt = new Kit()
   const paving = new Kit()
   const paint = 0xe3dfcf
+  const roadMaterial = accessRoadMaterial(env.detail === 'low')
   addRoadsidePlots(group, plots, asphalt, paving, env)
   const point = new THREE.Vector3()
   const startZ = junction
@@ -173,6 +184,13 @@ function buildBlock(env: Environment, site: Site, junction?: THREE.Vector3) {
     }
     next =
       Math.abs(end) <= halfDepth ? 0 : next + (i === segments ? 0.02 : 0.09)
+    if (junction && startZ < -halfDepth) {
+      next = THREE.MathUtils.lerp(
+        junction.y - origin.y,
+        next,
+        THREE.MathUtils.smoothstep(end - startZ, 0, 14),
+      )
+    }
     // Shear the slab instead of rotating it: neighbouring end faces meet
     // exactly even where the slope changes at the verge.
     const gradient = (next - y) / (end - start)
@@ -186,7 +204,24 @@ function buildBlock(env: Environment, site: Site, junction?: THREE.Vector3) {
       colour: streetColour,
     })
     for (let j = first; j < asphalt.pos.length; j += 3) {
+      const fromJunction = asphalt.pos[j + 2] - startZ
+      if (mainRoad) {
+        const flare = 1 - THREE.MathUtils.smoothstep(fromJunction, 3, 12)
+        asphalt.pos[j] *= 1 + flare * 0.42
+      }
       asphalt.pos[j + 1] += gradient * (asphalt.pos[j + 2] - z)
+      if (mainRoad && fromJunction < 12) {
+        point
+          .set(asphalt.pos[j], 0, asphalt.pos[j + 2])
+          .applyQuaternion(yaw)
+          .add(origin)
+        const joinedHeight = roadHeightAt(mainRoad, point.x, point.z)
+        if (joinedHeight !== undefined) {
+          // The box top and bottom share the same correction.
+          const localTop = (next + y) / 2 + gradient * (asphalt.pos[j + 2] - z)
+          asphalt.pos[j + 1] += joinedHeight - origin.y - localTop + 0.012
+        }
+      }
       if (asphalt.nrm[j + 1] === 1) {
         asphalt.nrm[j + 1] = Math.cos(slope)
         asphalt.nrm[j + 2] = Math.sin(slope)
@@ -204,8 +239,12 @@ function buildBlock(env: Environment, site: Site, junction?: THREE.Vector3) {
   }
   for (let i = 0; i < asphalt.pos.length; i += 3) {
     const uv = (i / 3) * 2
-    asphalt.uv[uv] = asphalt.pos[i] / 4
-    asphalt.uv[uv + 1] = asphalt.pos[i + 2] / 4
+    point
+      .set(asphalt.pos[i], 0, asphalt.pos[i + 2])
+      .applyQuaternion(yaw)
+      .add(origin)
+    asphalt.uv[uv] = point.x / 4
+    asphalt.uv[uv + 1] = point.z / 4
   }
   const pavingMaterial = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -214,7 +253,7 @@ function buildBlock(env: Environment, site: Site, junction?: THREE.Vector3) {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -3,
   })
-  const roads = new THREE.Mesh(asphalt.build(), pavingMaterial)
+  const roads = new THREE.Mesh(asphalt.build(), roadMaterial)
   roads.receiveShadow = true
   const sidewalks = new THREE.Mesh(paving.build(), pavingMaterial)
   sidewalks.receiveShadow = true
@@ -223,10 +262,15 @@ function buildBlock(env: Environment, site: Site, junction?: THREE.Vector3) {
   group.updateMatrixWorld()
   const ends = junction
     ? []
-    : addAccessStreets(env, group, pavingMaterial, roadStart, plots)
+    : addAccessStreets(env, group, roadMaterial, roadStart, plots)
   for (const [x, z, w, d] of [
     [(left + right) / 2, 0, right - left, 2 * halfDepth],
-    [0, (entrance + startZ) / 2, roadWidth, entrance - startZ],
+    [
+      0,
+      (entrance + startZ) / 2,
+      roadWidth * (mainRoad ? 1.42 : 1),
+      entrance - startZ,
+    ],
   ]) {
     const bounds = new THREE.Box3().setFromCenterAndSize(
       new THREE.Vector3(x, 0, z),
@@ -265,7 +309,7 @@ export function addAccessRoads(env: Environment) {
         const plan = planInfieldRoads(env, junction, tangent)
         if (!plan) continue
         env.infieldDevelopment.push(site.origin)
-        buildBlock(env, site, plan.spine.junction)
+        buildBlock(env, site, plan.spine.junction, plan.spine.rows)
         buildInfieldRoads(env, plan, site)
         planned = true
         break
@@ -332,7 +376,7 @@ export function addAccessRoads(env: Environment) {
       )[1]
       if (Math.hypot(join.x - junction.x, join.z - junction.z) > 2) continue
       // Reserve the surveyed access before assigning lots along the main road.
-      buildBlock(env, site, join)
+      buildBlock(env, site, join, main)
       buildExteriorRoad(env, main, join)
       env.exteriorDevelopment.push({ origin: site.origin, yaw: site.yaw })
       break

@@ -10,8 +10,9 @@ import { teamReception } from 'tinker-share/models/environments/pitlane'
 import type { Environment } from '../environment'
 import { appendGridIndices, ribbonGeometry } from '../geometry'
 import { Foundations, type Footprint } from './foundations'
+import { accessRoadMaterial } from './exteriorRoad'
 
-export const streetColour = 0x8e8980
+export const streetColour = 0x696a64
 const laneColour = new THREE.Color(streetColour)
 const halfLane = 3.2
 const edgeOffsets = [halfLane, 0, -halfLane]
@@ -229,11 +230,16 @@ export function connectAccessStreets(
         colours: number[] = [],
         indices: number[] = []
       const bounds: THREE.Box3[] = []
+      const finishTangent = b.outward.clone().negate()
       let previous: THREE.Vector3[] | undefined
       for (let i = 0; i <= steps; i++) {
         const t = i / steps
         const center = curve.getPointAt(t)
         const tangent = curve.getTangentAt(t).setY(0).normalize()
+        const endBlend =
+          1 - THREE.MathUtils.smoothstep(Math.min(i, steps - i), 0, 4)
+        if (i < steps / 2) tangent.lerp(a.outward, endBlend).normalize()
+        else tangent.lerp(finishTangent, endBlend).normalize()
         const row = edgeOffsets.map(
           (offset) =>
             new THREE.Vector3(
@@ -273,10 +279,7 @@ export function connectAccessStreets(
       }
       if (bounds.length !== steps) continue
       appendGridIndices(indices, steps + 1, edgeOffsets.length)
-      material ??= new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.92,
-      })
+      material ??= accessRoadMaterial(env.detail === 'low')
       const mesh = new THREE.Mesh(
         ribbonGeometry(positions, uv, colours, indices),
         material,

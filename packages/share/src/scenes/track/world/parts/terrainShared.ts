@@ -181,7 +181,7 @@ export function createTrackTurf() {
       }),
       {
         key: 'field',
-        albedoRetention: 0.48,
+        albedoRetention: 0.58,
         stochasticTiling: true,
         shadow: 0x1f251d,
         mid: 0x374032,
@@ -192,7 +192,7 @@ export function createTrackTurf() {
         stripeAmount: 0.03,
         stripeWorld: true,
         stripeAngle: 0.62,
-        fine: 0.08,
+        fine: 0.14,
       },
     ),
   )

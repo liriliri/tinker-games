@@ -32,6 +32,8 @@ interface Limb {
 
 interface CrownCluster {
   center: THREE.Vector3
+  direction: THREE.Vector3
+  conifer: boolean
   size: number
   angle: number
   shade: number
@@ -60,9 +62,11 @@ function growTree(profile: TreeProfile) {
     limbs.push({ start, end, baseRadius, tipRadius })
   }
 
-  function cluster(center: THREE.Vector3, size: number) {
+  function cluster(center: THREE.Vector3, from: THREE.Vector3, size: number) {
     crown.push({
       center,
+      direction: center.clone().sub(from).normalize(),
+      conifer: profile.conifer === true,
       size: size * (0.85 + random() * 0.3),
       angle: random() * Math.PI * 2,
       shade: 0.78 + random() * 0.2,
@@ -84,7 +88,7 @@ function growTree(profile: TreeProfile) {
       const radius = profile.trunkRadius * (0.65 + random() * 0.35)
       limb(base, bend, radius, radius * 0.62)
       limb(bend, tip, radius * 0.62, radius * 0.1)
-      cluster(tip, profile.clusterSize)
+      cluster(tip, bend, profile.clusterSize)
       for (const side of [-1, 1]) {
         const yaw = angle + side * (0.6 + random() * 0.36)
         const twig = bend
@@ -97,7 +101,7 @@ function growTree(profile: TreeProfile) {
             ),
           )
         limb(bend, twig, radius * 0.3, radius * 0.05)
-        cluster(twig, profile.clusterSize * 0.87)
+        cluster(twig, bend, profile.clusterSize * 0.87)
       }
     }
     return { limbs, crown }
@@ -128,18 +132,20 @@ function growTree(profile: TreeProfile) {
     const reach =
       profile.spread *
       (conifer
-        ? 1 - 0.84 * level
+        ? (1 - 0.84 * level) * (0.93 + 0.16 * Math.sin(i * 1.9))
         : 0.5 + 0.5 * Math.sin(Math.PI * (0.22 + level * 0.75)))
     const direction = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle))
     const bend = start.clone().addScaledVector(direction, reach * 0.55)
-    bend.y += conifer ? -0.23 + level * 0.43 : 0.45 + random() * 0.4
+    bend.y += conifer ? -0.36 + level * 0.54 : 0.45 + random() * 0.4
     const end = bend.clone().addScaledVector(direction, reach * 0.45)
     end.y += conifer ? 0.13 + random() * 0.28 : 0.54 + random() * 0.32
     const radius = profile.trunkRadius * (0.53 - 0.27 * level)
     limb(start, bend, radius, radius * 0.65)
     limb(bend, end, radius * 0.65, radius * 0.12)
-    const clusterSize = profile.clusterSize * (conifer ? 1 - level * 0.55 : 1)
-    cluster(end, clusterSize)
+    const clusterSize =
+      profile.clusterSize *
+      (conifer ? (1 - level * 0.55) * (0.94 + 0.12 * Math.cos(i * 2.7)) : 1)
+    cluster(end, bend, clusterSize)
 
     for (const side of [-1, 1]) {
       const yaw = angle + side * (0.55 + random() * 0.42)
@@ -153,11 +159,11 @@ function growTree(profile: TreeProfile) {
           ).multiplyScalar(reach * 0.4),
         )
       limb(bend, twig, radius * 0.31, radius * 0.07)
-      cluster(twig, clusterSize * 0.9)
+      cluster(twig, bend, clusterSize * 0.9)
     }
   }
 
-  cluster(trunk[3], profile.clusterSize * (conifer ? 0.46 : 0.9))
+  cluster(trunk[3], trunk[2], profile.clusterSize * (conifer ? 0.46 : 0.9))
   return { limbs, crown }
 }
 
@@ -236,17 +242,33 @@ function bakeTree(
 ) {
   const far = detail === 'far'
   const close = detail === 'close'
-  const branches = limbs.map(({ start, end, baseRadius, tipRadius }) => {
+  const branches = limbs.map(({ start, end, baseRadius, tipRadius }, index) => {
     const axis = end.clone().sub(start)
     const length = axis.length()
+    const root = close && index === 0 && start.lengthSq() === 0
     const geometry = new THREE.CylinderGeometry(
       tipRadius,
       baseRadius,
       length,
-      far ? 3 : close ? 9 : 6,
-      1,
+      root ? 14 : far ? 3 : close ? 9 : 6,
+      root ? 8 : 1,
       true,
     )
+    if (root) {
+      const position = geometry.attributes.position
+      const uv = geometry.attributes.uv
+      for (let i = 0; i < position.count; i++) {
+        const angle = uv.getX(i) * Math.PI * 2
+        const flare = Math.max(0, 1 - uv.getY(i) * 4) ** 2
+        const ribs =
+          0.54 + 0.24 * Math.cos(angle * 3) + 0.16 * Math.sin(angle * 5)
+        const scale = 1 + flare * ribs
+        position.setX(i, position.getX(i) * scale)
+        position.setZ(i, position.getZ(i) * scale)
+      }
+      geometry.computeVertexNormals()
+    }
+    geometry
       .applyQuaternion(
         new THREE.Quaternion().setFromUnitVectors(UP, axis.normalize()),
       )
@@ -262,54 +284,92 @@ function bakeTree(
   })
   const cards: THREE.BufferGeometry[] = []
   const colors: number[] = []
-  for (const { center, size, angle, shade } of solidLeaves ? [] : crown) {
+  for (const { center, direction, conifer, size, angle, shade } of solidLeaves
+    ? []
+    : crown) {
     if (close) {
-      // Spread curved sprays around the twig tip. The upper sprays catch
-      // light from above, while the low outer leaves droop over the branch.
-      for (let j = 0; j < 5; j++) {
-        const yaw = angle + j * GOLDEN_ANGLE
-        const radius = j < 3 ? 0.27 + 0.08 * Math.sin(yaw * 3) : 0.13
+      const branchYaw = Math.atan2(direction.x, direction.z)
+      // Fan flattened sprays off the branch instead of stacking regular
+      // crosses at its end. Rows taper around the transparent texture corners.
+      for (let j = 0; j < 6; j++) {
+        const upper = j >= 3
+        const fan = (j % 3) - 1
+        const phase = angle + j * GOLDEN_ANGLE
+        const yaw = branchYaw + fan * 0.91 + Math.sin(phase) * 0.29
+        const width =
+          ((upper ? 0.64 : 0.88) + 0.13 * Math.sin(phase * 1.7)) *
+          (conifer ? 0.84 : 1)
+        const reach = (upper ? 0.28 : 0.43) + 0.11 * Math.cos(phase)
         const spray = new THREE.PlaneGeometry(1, 1, 2, 2)
-        const p = spray.attributes.position
-        for (let i = 0; i < p.count; i++) {
-          const x = p.getX(i),
-            y = p.getY(i)
-          const bend = 0.5 * x * x + 0.34 * y * y
-          p.setXYZ(i, x, y * 0.94 - bend * 0.4, radius - bend)
-          const light = shade * (0.89 + y * 0.29 + (j >= 3 ? 0.09 : 0))
+        const position = spray.attributes.position
+        for (let i = 0; i < position.count; i++) {
+          const x = position.getX(i)
+          const y = position.getY(i)
+          const taper = y < 0 ? 1 + y * 0.85 : 1 - y * 0.48
+          position.setXYZ(
+            i,
+            x * taper * width,
+            y * (upper ? 0.73 : 0.96),
+            -0.55 * x * x + 0.21 * y * y,
+          )
+          const light = shade * ((upper ? 1.02 : 0.83) + y * 0.24)
           colors.push(light, light, light)
         }
         spray.computeVertexNormals()
         spray
-          .rotateZ(0.36 * Math.sin(yaw))
-          .rotateX(j < 3 ? -0.38 : -1.05)
-          .translate(0, j < 3 ? -0.06 : 0.22, 0)
+          .rotateY(Math.sin(phase) * 0.32)
+          .rotateX(
+            (upper ? 0.67 : 1.39) +
+              0.24 * Math.sin(phase) +
+              (conifer ? 0.23 : 0),
+          )
+          .translate(
+            0,
+            (upper ? 0.24 : -0.15) + direction.y * reach,
+            reach - 0.25,
+          )
           .rotateY(yaw)
           .scale(size, size, size)
           .translate(center.x, center.y, center.z)
         cards.push(spray)
-        if (j < 3) {
-          const fringe = new THREE.PlaneGeometry(0.46, 0.38)
-            .rotateZ(yaw)
-            .rotateX(-0.65)
-            .translate(0, 0.16 * Math.sin(yaw), radius + 0.18)
-            .rotateY(yaw + 0.5)
-            .scale(size, size, size)
-            .translate(center.x, center.y, center.z)
-          cards.push(fringe)
-          for (let k = 0; k < 4; k++) colors.push(shade, shade, shade)
-        }
       }
       continue
     }
     for (let face = 0; face < (far ? 1 : 2); face++) {
-      const card = new THREE.PlaneGeometry(size, size * 0.88)
-        .rotateX(face === 0 ? 0.26 : -0.42)
+      const card = new THREE.PlaneGeometry(
+        size * (conifer && !far ? 0.83 : 1),
+        size * 0.88,
+        far ? 1 : 2,
+        1,
+      )
+      const position = card.attributes.position
+      if (!far) {
+        for (let i = 0; i < position.count; i++) {
+          const x = position.getX(i)
+          position.setZ(i, -Math.abs(x) * 0.36)
+        }
+        card.computeVertexNormals()
+      }
+      const offset = far ? 0 : size * (face === 0 ? 0.14 : -0.12)
+      card
+        .rotateX(
+          conifer && !far
+            ? face === 0
+              ? 0.67
+              : -0.95
+            : face === 0
+              ? 0.26
+              : -0.58,
+        )
         .rotateY(angle + (face * Math.PI) / 2)
-        .translate(center.x, center.y, center.z)
+        .translate(
+          center.x + direction.x * offset,
+          center.y + direction.y * offset,
+          center.z + direction.z * offset,
+        )
       cards.push(card)
-      for (let i = 0; i < 4; i++) {
-        const light = shade * (i < 2 ? 1 : 0.88)
+      for (let i = 0; i < position.count; i++) {
+        const light = shade * (i < position.count / 2 ? 1 : 0.84)
         colors.push(light, light, light)
       }
     }
@@ -344,13 +404,7 @@ interface TreeSpeciesOptions {
 
 export function createTreeSpecies(
   info: ModelInfo,
-  {
-    profile,
-    height = 10,
-    leaves,
-    bark,
-    solidClose,
-  }: TreeSpeciesOptions,
+  { profile, height = 10, leaves, bark, solidClose }: TreeSpeciesOptions,
 ) {
   const leafMap = () => leafTexture(leaves)
   const barkMaterial = () => createBarkMaterial(bark)
@@ -376,8 +430,15 @@ void treeLeafDirect(
   const in vec3 normal, const in vec3 view, const in vec3 coatNormal,
   const in PhysicalMaterial material, inout ReflectedLight reflected
 ) {
-  RE_Direct_Physical(light, position, normal, view, coatNormal, material, reflected);
-  float back = saturate(-dot(normal, light.direction));
+  IncidentLight softened = light;
+  softened.color *= ${pine ? '0.88' : '1.0'};
+  RE_Direct_Physical(softened, position, normal, view, coatNormal, material, reflected);
+  float facing = dot(normal, light.direction);
+  // Each card represents leaves or needles pointing in many directions.
+  float wrap = saturate((facing + 0.45) / 1.45);
+  reflected.directDiffuse += light.color * BRDF_Lambert(material.diffuseColor) *
+    max(wrap - max(facing, 0.0), 0.0) * ${pine ? '0.65' : '0.30'};
+  float back = saturate(-facing);
   float forward = smoothstep(0.15, 0.95, -dot(view, light.direction));
   vec3 transmission = material.diffuseColor * vec3(1.12, 1.0, 0.62);
   reflected.directDiffuse += light.color * transmission *

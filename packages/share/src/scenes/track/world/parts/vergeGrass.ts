@@ -1,10 +1,11 @@
 import * as THREE from 'three'
 import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 import { smoothstep } from 'tinker-share/lib/math'
-import { makeRng } from 'tinker-share/lib/textures/noise'
+import { createFbm, makeRng } from 'tinker-share/lib/textures/noise'
 
 const CHUNK_SIZE = 20
 const DRAW_DISTANCE = 30
+const roughGrowth = createFbm({ freq: 7, octaves: 2, seed: 5729 })
 
 // Shared by the colour and G-buffer passes so their silhouettes match.
 export const SHORT_GRASS_LOD_GLSL = `
@@ -65,6 +66,7 @@ interface GrassRoot {
   y: number
   z: number
   shade: number
+  rough: boolean
 }
 
 export class VergeGrass {
@@ -82,6 +84,9 @@ export class VergeGrass {
   constructor(
     surface: THREE.BufferGeometry,
     triangles: readonly number[],
+    roughTriangles: readonly number[],
+    barrierOffsets: readonly number[],
+    serviceRoad: readonly [number, number],
     seed: number,
   ) {
     this.group.name = 'VergeShortGrass'
@@ -95,38 +100,61 @@ export class VergeGrass {
     const c = new THREE.Vector3()
     const ab = new THREE.Vector3()
     const ac = new THREE.Vector3()
-    for (let i = 0; i < triangles.length; i += 3) {
-      const ia = triangles[i]
-      const ib = triangles[i + 1]
-      const ic = triangles[i + 2]
-      a.fromBufferAttribute(position, ia)
-      b.fromBufferAttribute(position, ib)
-      c.fromBufferAttribute(position, ic)
-      ab.subVectors(b, a)
-      ac.subVectors(c, a)
-      const area = Math.abs(ab.x * ac.z - ab.z * ac.x) / 2
-      const count = Math.floor(area * 4 + rng())
-      for (let j = 0; j < count; j++) {
-        const r = Math.sqrt(rng())
-        const u = 1 - r
-        const v = r * rng()
-        const w = r - v
-        const edge =
-          u * shoulder.getX(ia) + v * shoulder.getX(ib) + w * shoulder.getX(ic)
-        if (
-          rng() >
-          smoothstep(0.18, 0.6, edge) * (1 - smoothstep(2.5, 4, edge))
-        )
-          continue
-        const x = u * a.x + v * b.x + w * c.x
-        const y = u * a.y + v * b.y + w * c.y - 0.008
-        const z = u * a.z + v * b.z + w * c.z
-        const shade =
-          u * color.getY(ia) + v * color.getY(ib) + w * color.getY(ic)
-        const key = `${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`
-        let roots = cells.get(key)
-        if (!roots) cells.set(key, (roots = []))
-        roots.push({ x, y, z, shade })
+    for (const faces of [triangles, roughTriangles]) {
+      const rough = faces === roughTriangles
+      for (let i = 0; i < faces.length; i += 3) {
+        const ia = faces[i]
+        const ib = faces[i + 1]
+        const ic = faces[i + 2]
+        a.fromBufferAttribute(position, ia)
+        b.fromBufferAttribute(position, ib)
+        c.fromBufferAttribute(position, ic)
+        ab.subVectors(b, a)
+        ac.subVectors(c, a)
+        const area = Math.abs(ab.x * ac.z - ab.z * ac.x) / 2
+        const count = Math.floor(area * (rough ? 0.9 : 4) + rng())
+        for (let j = 0; j < count; j++) {
+          const r = Math.sqrt(rng())
+          const u = 1 - r
+          const v = r * rng()
+          const w = r - v
+          const x = u * a.x + v * b.x + w * c.x
+          const z = u * a.z + v * b.z + w * c.z
+          if (rough) {
+            const offset =
+              u * barrierOffsets[ia] +
+              v * barrierOffsets[ib] +
+              w * barrierOffsets[ic]
+            if (
+              offset < 0.45 ||
+              offset > 17 ||
+              (offset > serviceRoad[0] - 0.35 && offset < serviceRoad[1] + 0.35)
+            )
+              continue
+            const patch = roughGrowth(
+              THREE.MathUtils.euclideanModulo(x * 0.041, 1),
+              THREE.MathUtils.euclideanModulo(z * 0.041, 1),
+            )
+            if (rng() > smoothstep(0.27, 0.7, patch)) continue
+          } else {
+            const edge =
+              u * shoulder.getX(ia) +
+              v * shoulder.getX(ib) +
+              w * shoulder.getX(ic)
+            if (
+              rng() >
+              smoothstep(0.18, 0.6, edge) * (1 - smoothstep(2.5, 4, edge))
+            )
+              continue
+          }
+          const y = u * a.y + v * b.y + w * c.y - 0.008
+          const shade =
+            u * color.getY(ia) + v * color.getY(ib) + w * color.getY(ic)
+          const key = `${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`
+          let roots = cells.get(key)
+          if (!roots) cells.set(key, (roots = []))
+          roots.push({ x, y, z, shade, rough })
+        }
       }
     }
 
@@ -138,10 +166,15 @@ export class VergeGrass {
         this.material,
         roots.length,
       )
-      roots.forEach(({ x, y, z, shade }, i) => {
+      roots.forEach(({ x, y, z, shade, rough }, i) => {
         pose.position.set(x, y, z)
         pose.rotation.y = rng.range(0, Math.PI * 2)
         pose.scale.setScalar(rng.range(0.75, 1.25))
+        if (rough) {
+          pose.scale.x *= 1.5
+          pose.scale.y *= rng.range(1.8, 3.7)
+          pose.scale.z *= 1.5
+        }
         pose.updateMatrix()
         mesh.setMatrixAt(i, pose.matrix)
         mesh.setColorAt(i, tint.setScalar(shade * rng.range(0.78, 1.13)))

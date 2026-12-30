@@ -25,6 +25,8 @@ import {
 const vergeNoise = createFbm({ freq: 6, octaves: 3, seed: 211 })
 const fringeNoise = createFbm({ freq: 11, octaves: 2, seed: 823 })
 const serviceNoise = createFbm({ freq: 5, octaves: 3, seed: 617 })
+const SERVICE_INNER = 3.2
+const SERVICE_OUTER = 7.9
 // Sample the same triangle as sampleTerrainHeight, after building pads and
 // woodland shading have finalised the field normals and colours.
 function blendFieldEdge(
@@ -82,6 +84,8 @@ export const vergePart = {
     const fieldBlend: number[] = []
     const idx: number[] = []
     const grassIndices: number[] = []
+    const roughGrassIndices: number[] = []
+    const barrierOffsets: number[] = []
     let base = 0
 
     const sideEdges: { side: number; edge: number; rows: number }[] = []
@@ -162,6 +166,7 @@ export const vergePart = {
             _v.y = lerp(_v.y, Math.min(_v.y, ground - 0.03), blend)
           }
           pos.push(_v.x, _v.y, _v.z)
+          barrierOffsets.push(distance - shelf)
           // Match terrain UVs across the join. The gravel fringe still uses
           // the road-relative coordinates shared with the run-off apron.
           uv.push(_v.x / 3, _v.z / 3)
@@ -182,11 +187,16 @@ export const vergePart = {
       const sideStart = idx.length
       appendGridIndices(idx, rowList.length, COLS, base)
       if (this.showShortGrass) {
-        // Only sample the two strips between the runoff and the barrier.
+        // Keep regularly mown grass inside the barrier and scatter taller
+        // tufts on the less maintained outer verge.
         const innerColumn = side < 0 ? COLS - 3 : 0
         for (let row = 0; row < rowList.length - 1; row++) {
-          const first = sideStart + (row * (COLS - 1) + innerColumn) * 6
+          const start = sideStart + row * (COLS - 1) * 6
+          const first = start + innerColumn * 6
           for (let i = first; i < first + 12; i++) grassIndices.push(idx[i])
+          const outer = side < 0 ? start : start + 12
+          for (let i = outer; i < outer + (COLS - 3) * 6; i++)
+            roughGrassIndices.push(idx[i])
         }
       }
       base += rowList.length * COLS
@@ -248,6 +258,9 @@ export const vergePart = {
       this.shortGrass = new VergeGrass(
         g,
         grassIndices,
+        roughGrassIndices,
+        barrierOffsets,
+        [SERVICE_INNER, SERVICE_OUTER],
         this.seedFor('shortGrass'),
       )
     }
@@ -314,11 +327,10 @@ export const vergePart = {
     const c = this.circuit
     const n = c.samples.length
     const COLS = c.detail === 'low' ? 2 : 3
-    const INNER = 3.2,
-      OUTER = 7.9
     const pos = [],
       uv = [],
       col = [],
+      across = [],
       idx: number[] = []
     let base = 0
 
@@ -331,7 +343,7 @@ export const vergePart = {
         if (
           this.corr.skip[ix] ||
           (side < 0 && pitDepth(c, c.samples[i].s) > -pitLayout(c).taper) ||
-          this.corr.tail[ix] < OUTER + 1.5
+          this.corr.tail[ix] < SERVICE_OUTER + 1.5
         ) {
           cur = null
           continue
@@ -355,11 +367,14 @@ export const vergePart = {
           )
           for (let cix = 0; cix < COLS; cix++) {
             const t = side < 0 ? 1 - cix / (COLS - 1) : cix / (COLS - 1)
-            const lat = side * (this.corr.barrier[ix] + lerp(INNER, OUTER, t))
+            const lat =
+              side *
+              (this.corr.barrier[ix] + lerp(SERVICE_INNER, SERVICE_OUTER, t))
             _v.copy(sm.position).addScaledVector(sm.right, lat)
             _v.y = this._vergeY(i, side, lat) + 0.035
             pos.push(_v.x, _v.y, _v.z)
             uv.push(lat / 4, sm.s / 4)
+            across.push(t)
             const edge = 1 - Math.abs(t - 0.5) * 2
             const sh = (0.72 + macro * 0.44) * lerp(0.82, 1.06, edge)
             col.push(sh * 1.02, sh, sh * 0.97)
@@ -371,10 +386,14 @@ export const vergePart = {
     }
 
     const g = ribbonGeometry(pos, uv, col, idx)
+    g.setAttribute(
+      'aServiceAcross',
+      new THREE.Float32BufferAttribute(across, 1),
+    )
 
     const preview = c.detail === 'low'
     const materialKey = 'env/serviceRoad' + (preview ? '/preview' : '')
-    const maps = trackAsphaltMaps('runoff', preview)
+    const maps = trackAsphaltMaps('service', preview)
     const mat = assets.material(materialKey, () => {
       const m = new THREE.MeshStandardMaterial({
         ...mapsToMaterial(maps),
@@ -388,7 +407,31 @@ export const vergePart = {
         dithering: true,
       })
       m.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            '#include <common>\nattribute float aServiceAcross;\nvarying float vServiceAcross;',
+          )
+          .replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\nvServiceAcross = aServiceAcross;',
+          )
         shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            '#include <common>\nvarying float vServiceAcross;',
+          )
+          .replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+            float edge = min(vServiceAcross, 1.0 - vServiceAcross);
+            float aggregate = dot(sampledDiffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+            float dustyEdge = 1.0 - smoothstep(0.0, 0.14, edge + (aggregate - 0.12) * 0.55);
+            float tyreOffset = abs(vServiceAcross - 0.5);
+            float wornWheelPaths = 1.0 - smoothstep(0.02, 0.11, abs(tyreOffset - 0.18));
+            diffuseColor.rgb *= mix(vec3(1.0), vec3(1.13, 1.04, 0.89), dustyEdge);
+            diffuseColor.rgb *= 1.0 - wornWheelPaths * 0.14;`,
+          )
           .replace(
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
