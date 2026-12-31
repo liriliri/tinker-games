@@ -15,7 +15,8 @@ const ids = new Set<string>()
 export const shaders = Object.entries(catalogs).flatMap(([path, catalog]) =>
   Object.entries(catalog).map(([key, info]) => {
     const { id, name, category, type, tags = [] } = info
-    const file = path.replace(/shaders\.ts$/, key + '.ts')
+    const base = path.replace(/shaders\.ts$/, key)
+    const file = loaders[base + '.ts'] ? base + '.ts' : base + '.tsl.ts'
     const load = loaders[file]
     if (!load) throw new Error(`Missing shader module: ${file}`)
     if (ids.has(id)) throw new Error(`Duplicate shader id: ${id}`)

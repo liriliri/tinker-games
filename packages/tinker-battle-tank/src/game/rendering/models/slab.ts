@@ -1,4 +1,4 @@
-import { slab } from 'tinker-share/shaders/surfaces/slab'
+import { createSlabMaterial as createSlabNodeMaterial } from 'tinker-share/shaders/surfaces/slab.tsl'
 import type { SurfaceMaps } from 'tinker-share/lib/textures/texture'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
@@ -11,7 +11,7 @@ export function createSlabMaterial(
   maps: SurfaceMaps,
   options: { color?: number } = {},
 ) {
-  const material = new THREE.MeshStandardMaterial({
+  return createSlabNodeMaterial({
     map: maps.map,
     roughnessMap: maps.roughnessMap,
     normalMap: maps.normalMap,
@@ -20,10 +20,6 @@ export function createSlabMaterial(
     roughness: 1,
     metalness: 0,
   })
-
-  slab.apply(material)
-
-  return material
 }
 
 /**

@@ -4,11 +4,11 @@ import {
   TRACK_MARK_LIFE,
   SNOW_TRACK_MARK_LIFE,
   type WetUniforms,
-} from 'tinker-share/shaders/surfaces/wetConcrete'
+} from 'tinker-share/shaders/surfaces/wetConcrete.tsl'
 import {
   MAX_SNOW_RUTS,
   type SnowRutUniforms,
-} from 'tinker-share/shaders/surfaces/snow'
+} from 'tinker-share/shaders/surfaces/snow.tsl'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import { bakeWetGround } from '../textures'
@@ -63,12 +63,7 @@ export interface WetGroundSystem {
     trackHalfWidth?: number,
   ) => void
   clearTank: (tankId: number) => void
-  update: (
-    renderer: THREE.WebGLRenderer,
-    scene: THREE.Scene,
-    camera: THREE.Camera,
-    timeSec: number,
-  ) => void
+  update: (timeSec: number) => void
   dispose: () => void
 }
 
@@ -461,7 +456,7 @@ export function createWetGroundSystem(
     clearTank(tankId) {
       lastTank.delete(tankId)
     },
-    update(_renderer, _scene, _camera, timeSec) {
+    update(timeSec) {
       uniforms.uTime.value = timeSec
       for (let i = 0; i < MAX_TANK_RIPPLES; i += 1) {
         if (ripples[i].w > 0 && timeSec - ripples[i].z > 1.4) {

@@ -1,4 +1,4 @@
-import { river } from 'tinker-share/shaders/water/river'
+import { createRiverMaterial as createRiverNodeMaterial } from 'tinker-share/shaders/water/river.tsl'
 import * as THREE from 'three'
 import type { SurfaceMaps } from 'tinker-share/lib/textures/texture'
 import { createConcreteMaterial } from './concrete'
@@ -71,15 +71,7 @@ export function createRiverMaterial(
     uRiverCut: { value: 0 },
   }
 
-  const material = new THREE.ShaderMaterial({
-    uniforms,
-    transparent: true,
-    depthWrite: false,
-    vertexShader: river.vertexShader,
-    fragmentShader: river.fragmentShader,
-    fog: false,
-    toneMapped: false,
-  })
+  const material = createRiverNodeMaterial(uniforms)
 
   return {
     material,

@@ -14,9 +14,12 @@ const owned = (mesh: Mesh) => [mesh.geometry, mesh.material]
 
 export const reefGarden = defineModel({
   ...models.reefGarden,
-  create({ view }: { view?: ReefView } = {}) {
+  create({
+    view,
+    createSeaweed,
+  }: { view?: ReefView; createSeaweed?: Parameters<typeof gardens>[1] } = {}) {
     const content = new Group()
-    const sway = gardens(content)
+    const sway = gardens(content, createSeaweed)
     return createInstance(content, {
       origin: view ? 'native' : 'ground',
       owned,

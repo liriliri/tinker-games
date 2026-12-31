@@ -1,5 +1,5 @@
 import type { Pass } from 'three/examples/jsm/postprocessing/Pass.js'
-import type { NodeMaterial } from 'three/webgpu'
+import type { Node, NodeMaterial } from 'three/webgpu'
 
 export interface ShaderInfo {
   id: string
@@ -9,12 +9,16 @@ export interface ShaderInfo {
   tags?: readonly string[]
 }
 
-export type ShaderDefinition = ShaderInfo &
-  (
+export type ShaderPreviewRenderer = 'webgpu' | 'webgl' | 'glsl'
+
+export type ShaderDefinition = ShaderInfo & {
+  previewRenderers?: readonly ShaderPreviewRenderer[]
+} & (
     | { type: 'shader'; vertexShader: string; fragmentShader: string }
     // A TSL program: a node material for WebGPURenderer, built from the caller's uniforms.
-    | { type: 'shader'; createMaterial: (uniforms: never) => NodeMaterial }
+    | { type: 'shader'; createMaterial: (...args: never[]) => NodeMaterial }
     // Each patch has its own material and uniform types, inferred by defineShader.
     | { type: 'patch'; apply: (material: never, ...args: never[]) => void }
     | { type: 'pass'; create: () => Pass }
+    | { type: 'pass'; createNode: (input: Node<'vec4'>) => Node<'vec4'> }
   )

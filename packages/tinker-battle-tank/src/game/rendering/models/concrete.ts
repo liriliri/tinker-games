@@ -7,7 +7,7 @@ function cloneDataTexture(source: THREE.DataTexture) {
   return texture
 }
 
-export function createConcreteMaterial(
+export function concreteMaterialParameters(
   maps: SurfaceMaps,
   options: {
     repeat?: number
@@ -33,7 +33,7 @@ export function createConcreteMaterial(
   roughnessMap.repeat.set(repeat, repeat)
   normalMap.repeat.set(repeat, repeat)
 
-  return new THREE.MeshStandardMaterial({
+  return {
     map,
     roughnessMap,
     normalMap,
@@ -41,5 +41,14 @@ export function createConcreteMaterial(
     color: options.color ?? 0xffffff,
     roughness: options.roughness ?? 1,
     metalness: options.metalness ?? 0.02,
-  })
+  }
+}
+
+export function createConcreteMaterial(
+  maps: SurfaceMaps,
+  options?: Parameters<typeof concreteMaterialParameters>[1],
+) {
+  return new THREE.MeshStandardMaterial(
+    concreteMaterialParameters(maps, options),
+  )
 }

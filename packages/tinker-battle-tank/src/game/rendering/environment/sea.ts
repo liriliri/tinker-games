@@ -3,7 +3,7 @@ import { sand as sandTexture } from 'tinker-share/textures/terrain/sand'
 import { snow as snowTexture } from 'tinker-share/textures/terrain/snow'
 import type { PhotoSurface } from 'tinker-share/textures/types'
 import { createSeaMaps } from 'tinker-share/textures/water/seaMaps'
-import { sea } from 'tinker-share/shaders/water/sea'
+import { createSeaMaterial } from 'tinker-share/shaders/water/sea.tsl'
 import * as THREE from 'three'
 import {
   BEACH_WIDTH,
@@ -153,17 +153,7 @@ export function createSea(options: {
     colors.needsUpdate = true
   }
 
-  const waterMaterial = new THREE.ShaderMaterial({
-    uniforms,
-    defines: { HAS_BED: 1 },
-    vertexShader: sea.vertexShader,
-    fragmentShader: sea.fragmentShader,
-    side: THREE.DoubleSide,
-    transparent: true,
-    depthWrite: false,
-    fog: false,
-    toneMapped: false,
-  })
+  const waterMaterial = createSeaMaterial(uniforms, true)
 
   const waterGeometry = new THREE.PlaneGeometry(
     size,

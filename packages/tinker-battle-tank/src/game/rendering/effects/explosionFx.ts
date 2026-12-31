@@ -1,4 +1,4 @@
-import { explosion } from 'tinker-share/shaders/effects/explosion'
+import { createExplosionMaterial } from 'tinker-share/shaders/effects/explosion.tsl'
 import { steel, type SteelMaps } from 'tinker-share/textures/materials/steel'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
@@ -71,10 +71,10 @@ class SoftParticles {
   private readonly aRot: THREE.InstancedBufferAttribute
   private readonly aCol: THREE.InstancedBufferAttribute
   private readonly aMisc: THREE.InstancedBufferAttribute
-  private readonly mat: THREE.ShaderMaterial
+  private readonly mat: ReturnType<typeof createExplosionMaterial>
+  private readonly shaderTime = { value: 0 }
   readonly mesh: THREE.Mesh
   private readonly particles: SoftParticle[] = []
-  private time = 0
 
   constructor(max: number, additive: boolean) {
     const base = new THREE.PlaneGeometry(1, 1)
@@ -100,17 +100,11 @@ class SoftParticles {
     this.aMisc = mk('iMisc', 4)
     this.geo.instanceCount = 0
 
-    this.mat = new THREE.ShaderMaterial({
-      vertexShader: explosion.vertexShader,
-      fragmentShader: explosion.fragmentShader,
-      transparent: true,
-      depthWrite: false,
-      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: {
-        uSunV: { value: SMOKE_SUN.clone() },
-        uTime: { value: 0 },
-      },
+    this.mat = createExplosionMaterial({
+      uSunV: { value: SMOKE_SUN.clone() },
+      uTime: this.shaderTime,
     })
+    this.mat.blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending
     this.mesh = new THREE.Mesh(this.geo, this.mat)
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = additive ? 6 : 5
@@ -145,8 +139,7 @@ class SoftParticles {
 
   /** `dt` in seconds. */
   update(dt: number) {
-    this.time += dt
-    this.mat.uniforms.uTime.value = this.time
+    this.shaderTime.value += dt
 
     const list = this.particles
     let write = 0

@@ -1,3 +1,4 @@
+import type { WebGPURenderer } from 'three/webgpu'
 import clamp from 'licia/clamp'
 import * as THREE from 'three'
 import { TANK_LEVELS, type TankLevel } from '../tanks'
@@ -108,7 +109,7 @@ type PlayerLayout = {
 }
 
 /**
- * Stage-clear board: still tank models in WebGL + a polished DOM canvas report.
+ * Stage-clear board with 3D tank models and a canvas report.
  */
 export class StatisticsView {
   private readonly scene = new THREE.Scene()
@@ -226,7 +227,7 @@ export class StatisticsView {
     this.dirty = true
   }
 
-  render(renderer: THREE.WebGLRenderer) {
+  render(renderer: WebGPURenderer) {
     if (!this.active) return
     if (this.dirty) {
       this.paintHud()

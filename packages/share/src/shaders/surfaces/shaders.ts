@@ -17,14 +17,14 @@ export default {
     id: 'slab',
     name: 'Concrete Slab',
     category: 'surfaces',
-    type: 'patch',
+    type: 'shader',
   },
-  snow: { id: 'snow', name: 'Snow', category: 'surfaces', type: 'patch' },
+  snow: { id: 'snow', name: 'Snow', category: 'surfaces', type: 'shader' },
   wetConcrete: {
     id: 'wet-concrete',
     name: 'Wet Concrete',
     category: 'surfaces',
-    type: 'patch',
+    type: 'shader',
   },
   woodTone: {
     id: 'wood-tone',
@@ -36,6 +36,6 @@ export default {
     id: 'canopy',
     name: 'Tree Canopy',
     category: 'surfaces',
-    type: 'patch',
+    type: 'shader',
   },
 } as const satisfies Record<string, ShaderInfo>

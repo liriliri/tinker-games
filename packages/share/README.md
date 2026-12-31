@@ -358,8 +358,9 @@ control. Selecting an asset starts with its defaults.
 Boolean values accept `true`, `false`, `1` or `0`. URL overrides do not change
 saved preferences. Reset restores the initial camera angles and zoom.
 
-The **Renderer** picker in the Mountain Ring parameter panel compares GLSL
-on WebGLRenderer with TSL on either WebGL 2 or WebGPU. The viewer remembers
-the choice per asset and hides the WebGPU option when no adapter is available.
+Shaders declare their supported preview backends with `previewRenderers` in
+`defineShader`. Use `glslAndTsl` when both implementations are wired into
+the preview. The **Renderer** picker remembers the choice per asset and hides
+the WebGPU option when no adapter is available.
 
 See [model conventions](src/models/README.md) for catalog registration and exports.

@@ -1,4 +1,5 @@
-import { snow, type SnowRutUniforms } from 'tinker-share/shaders/surfaces/snow'
+import { createSnowMaterial as createSnowNodeMaterial } from 'tinker-share/shaders/surfaces/snow.tsl'
+import { type SnowRutUniforms } from 'tinker-share/shaders/surfaces/snow.tsl'
 import type { PhotoSurface } from 'tinker-share/textures/types'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
@@ -334,7 +335,7 @@ export function createSnowMaterial(
   fieldSize = FIELD_SIZE,
   rutUniforms?: SnowRutUniforms,
 ) {
-  const material = new THREE.MeshStandardMaterial({
+  const parameters = {
     map: maps.map,
     normalMap: maps.normalMap,
     // Stronger than sand — snow drifts need to read from a top-down camera.
@@ -344,7 +345,7 @@ export function createSnowMaterial(
     metalness: 0,
     transparent: true,
     depthWrite: true,
-  })
+  }
 
   const uniforms = {
     uSnowMask: { value: snowMask },
@@ -354,6 +355,5 @@ export function createSnowMaterial(
     uSnowDisplace: { value: 0.11 },
   }
 
-  snow.apply(material, uniforms, rutUniforms)
-  return material
+  return createSnowNodeMaterial(parameters, uniforms, rutUniforms)
 }

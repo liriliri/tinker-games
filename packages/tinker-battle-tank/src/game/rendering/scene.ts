@@ -4,8 +4,8 @@ import clamp from 'licia/clamp'
 import each from 'licia/each'
 import random from 'licia/random'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { RenderPipeline, type WebGPURenderer } from 'three/webgpu'
+import { pass } from 'three/tsl'
 import {
   BRICK_GRID,
   BRICK_SIZE,
@@ -18,8 +18,9 @@ import {
 import type { Battlefield } from '../levels/battlefield'
 import { BrickDebrisSystem } from './effects/brickDebris'
 import { ExplosionSystem } from './effects/explosionFx'
-import { wetConcrete } from 'tinker-share/shaders/surfaces/wetConcrete'
-import { grade } from 'tinker-share/shaders/postprocessing/grade'
+import { createWetConcreteMaterial } from 'tinker-share/shaders/surfaces/wetConcrete.tsl'
+import { concreteMaterialParameters } from './models/concrete'
+import { grade } from 'tinker-share/shaders/postprocessing/grade.tsl'
 import {
   createWetGroundSystem,
   type WetGroundSystem,
@@ -186,10 +187,7 @@ function directionRotation(direction: Direction) {
 export class BattleScene {
   readonly scene = new THREE.Scene()
   readonly camera: THREE.OrthographicCamera
-  readonly renderer: THREE.WebGLRenderer
-  private readonly composer: EffectComposer
-  /** Grade + tone map + sRGB in a single full-screen pass. */
-  private readonly gradePass: ReturnType<typeof grade.create>
+  private readonly pipeline: RenderPipeline
   private readonly riverWater = createRiverMaterial(
     new THREE.Vector3(11, 13, 7),
     FIELD_SIZE,
@@ -212,7 +210,10 @@ export class BattleScene {
   private riverUnderlay?: THREE.Mesh
   private riverWallMesh?: THREE.InstancedMesh
   /** Continuous snow sheet masked to S cells (no tile seams). */
-  private snowMesh?: THREE.Mesh
+  private snowMesh?: THREE.Mesh<
+    THREE.BufferGeometry,
+    ReturnType<typeof createSnowMaterial>
+  >
   private treeMesh?: THREE.InstancedMesh
   private eagleMesh?: THREE.Group
   private eagleGlow?: THREE.MeshStandardMaterial
@@ -244,18 +245,18 @@ export class BattleScene {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
+    readonly renderer: WebGPURenderer,
     { wetGround, ...textures }: BattleTextures,
   ) {
     this.textures = textures
     this.treeFoliage = createTreeMaterial(textures.foliage)
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
     this.renderer.info.autoReset = false
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
-    // Tone mapping happens in OutputPass after the saltline-style grade.
+    // RenderPipeline applies tone mapping after the linear grade.
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.05
     this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    this.renderer.shadowMap.type = THREE.PCFShadowMap
 
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200)
     this.camera.position.set(
@@ -268,12 +269,11 @@ export class BattleScene {
     this.setupLights()
     this.buildGround(wetGround)
 
-    // Beauty (linear) → saltline grade, which also tone maps and encodes
-    // sRGB — one full-screen pass instead of two.
-    this.composer = new EffectComposer(this.renderer)
-    this.composer.addPass(new RenderPass(this.scene, this.camera))
-    this.gradePass = grade.create()
-    this.composer.addPass(this.gradePass)
+    const beauty = pass(this.scene, this.camera)
+    this.pipeline = new RenderPipeline(
+      this.renderer,
+      grade.createNode(beauty.getTextureNode()),
+    )
 
     this.resize()
 
@@ -357,13 +357,16 @@ export class BattleScene {
     this.ensureBrickDebris().setGroundY(this.groundY)
     this.ensureExplosionFx().setGroundY(this.groundY)
 
-    const arenaMaterial = createConcreteMaterial(concrete, {
+    const parameters = concreteMaterialParameters(concrete, {
       repeat: 6,
       // Slightly lighter dry slab so dark wet basins read clearly.
       color: 0xd0d5dc,
       exclusive: true,
     })
-    wetConcrete.apply(arenaMaterial, this.wetGround.uniforms)
+    const arenaMaterial = createWetConcreteMaterial(
+      parameters,
+      this.wetGround.uniforms,
+    )
 
     const arena = new THREE.Mesh(
       new THREE.PlaneGeometry(FIELD_SIZE, FIELD_SIZE),
@@ -1424,7 +1427,7 @@ export class BattleScene {
     if (this.snowMesh) {
       this.scene.remove(this.snowMesh)
       this.snowMesh.geometry.dispose()
-      const snowMat = this.snowMesh.material as THREE.MeshStandardMaterial
+      const snowMat = this.snowMesh.material
       // The wet shader samples this texture — drop it before disposal.
       this.wetGround?.setSnowMask(null)
       snowMat.userData.snowMask?.dispose()
@@ -1549,8 +1552,6 @@ export class BattleScene {
     this.camera.top = halfHeight
     this.camera.bottom = -halfHeight
     this.camera.updateProjectionMatrix()
-    this.composer.setSize(width, height)
-    this.composer.setPixelRatio(this.renderer.getPixelRatio())
     this.statisticsView.setSize(
       width,
       height,
@@ -1628,9 +1629,9 @@ export class BattleScene {
         this.eagleLight.intensity = 1.0 + wave * 0.35
       }
     }
-    this.wetGround?.update(this.renderer, this.scene, this.camera, time / 1000)
+    this.wetGround?.update(time / 1000)
     this.sea?.update()
-    this.composer.render()
+    this.pipeline.render()
   }
 }
 

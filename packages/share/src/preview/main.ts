@@ -3,9 +3,11 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js'
 import { Inspector } from './inspector'
 import { modelParameterPanel } from './modelParameters'
-import { models, type Model, type ModelOptions } from './models'
+import { models, type ModelOptions } from './models'
 import { reefLights } from '../scenes/reef/lights'
-import { shaderPreviews, type PreviewModel, type Preview } from './shaders'
+import { shaderPreviews, type PreviewModel } from './shaders'
+import type { ShaderPreviewRenderer } from '../shaders/types'
+import type { SurfaceKind } from './surfaces'
 import { materials, studioEnvironment } from './materials'
 import { createThumbnail, Library, type Catalog } from './library'
 import { pressed, PreviewUI } from './previewUI'
@@ -53,10 +55,21 @@ const rendererLabels = {
   webgl: 'TSL · WebGL 2',
   glsl: 'GLSL · WebGL 2',
 }
-function choiceFor(item: Choice) {
+function availableRenderers(renderers: readonly ShaderPreviewRenderer[]) {
+  return renderers.filter((renderer) => renderer !== 'webgpu' || gpu)
+}
+
+function choiceFor(item: Choice, renderers: ShaderPreviewRenderer[]) {
   const stored = localStorage.getItem(choiceKey(item))
-  if (stored === 'glsl' || stored === 'webgl') return stored
-  return gpu ? 'webgpu' : 'webgl'
+  const renderer = renderers.find((mode) => mode === stored) ?? renderers[0]
+  if (!renderer) throw new Error(`No supported preview renderer for ${item.id}`)
+  return renderer
+}
+
+const rendererSurfaces: Record<ShaderPreviewRenderer, SurfaceKind> = {
+  glsl: 'webgl',
+  webgl: 'webgl2',
+  webgpu: 'webgpu',
 }
 
 const camera = new T.PerspectiveCamera(36, 1, 0.01, 500)
@@ -75,18 +88,23 @@ scene.add(stage)
 
 function makeEntry(model: PreviewModel, catalog: Catalog) {
   async function create(options?: ModelOptions) {
-    const choice = choiceFor({ catalog, id: model.id })
-    const instance: Preview & Awaited<ReturnType<Model['create']>> =
-      model.createTSL && choice !== 'glsl'
-        ? await model.createTSL()
-        : await model.create(options)
+    const declared = await model.loadRenderers?.()
+    const item = { catalog, id: model.id }
+    const requested = declared
+      ? choiceFor(item, availableRenderers(declared))
+      : undefined
+    const instance = await model.create(options, requested)
     const { root } = instance
     let surface
+    let renderers
+    let renderer
     try {
       const needs = instance.needs ?? classifyMaterials(root)
-      surface = await surfaces.get(
-        needs === 'webgl' ? 'webgl' : choice === 'webgpu' ? 'webgpu' : 'webgl2',
+      renderers = availableRenderers(
+        declared ?? (needs === 'webgl' ? ['glsl'] : ['webgpu', 'webgl']),
       )
+      renderer = choiceFor(item, renderers)
+      surface = await surfaces.get(rendererSurfaces[renderer])
     } catch (error) {
       instance.dispose()
       throw error
@@ -104,6 +122,8 @@ function makeEntry(model: PreviewModel, catalog: Catalog) {
     return {
       ...instance,
       surface,
+      renderers,
+      renderer,
       center: bounds.getCenter(new T.Vector3()),
       size: bounds.getSize(new T.Vector3()),
     }
@@ -260,11 +280,8 @@ function updateModelStats(entry: Loaded) {
 /** TSL previews get a renderer picker; everything else stays on WebGL. */
 function buildPanel(item: Entry, entry: Loaded) {
   parameterPanel?.destroy()
-  const choices = Object.entries(rendererLabels).filter(([key]) =>
-    key === 'webgpu' ? gpu : key !== 'glsl' || item.createTSL,
-  )
-  const pick =
-    item.createTSL || (entry.instance.surface.kind !== 'webgl' && gpu)
+  const { renderers, renderer } = entry.instance
+  const pick = renderers.length > 1
   parameterPanel =
     !clean && (entry.instance.parameters || pick)
       ? modelParameterPanel(
@@ -285,12 +302,14 @@ function buildPanel(item: Entry, entry: Loaded) {
             : 'Model parameters',
           pick
             ? {
-                value: rendererLabels[choiceFor(item)],
-                options: choices.map(([, label]) => label),
+                value: rendererLabels[renderer],
+                options: renderers.map((mode) => rendererLabels[mode]),
                 apply: (value) => {
-                  const choice = choices.find(([, label]) => label === value)
+                  const choice = renderers.find(
+                    (mode) => rendererLabels[mode] === value,
+                  )
                   if (!choice) return
-                  localStorage.setItem(choiceKey(item), choice[0])
+                  localStorage.setItem(choiceKey(item), choice)
                   void recreate(item, lastOptions)
                 },
               }

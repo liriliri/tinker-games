@@ -1,7 +1,9 @@
 import * as T from 'three'
+import type { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu'
 import { shaders } from '../shaders/catalog'
+import type { ShaderPreviewRenderer } from '../shaders/types'
 import type { ModelInstance, ModelParameters } from '../models/types'
-import { models, type Model, type ModelOptions } from './models'
+import type { Model, ModelOptions } from './models'
 import { makeRng } from '../lib/textures/noise'
 import { isNodeRenderer, type PreviewRenderer } from './renderer'
 
@@ -52,63 +54,113 @@ function sample(
   }
 }
 
-async function graded(entry: Entry): Promise<Preview> {
-  const effect = await entry.load()
-  if (effect.type !== 'pass') throw new Error('Expected a postprocessing pass')
-  const reef = await models.find((m) => m.id === 'reef-garden')!.create()
-  const pass = effect.create()
-  pass.renderToScreen = true
-  const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType })
+const nodeStudio = new WeakMap<WebGPURenderer, T.RenderTarget>()
+
+async function studioForNode(
+  material: T.MeshStandardMaterial | MeshStandardNodeMaterial,
+  preview: Preview,
+) {
+  const { PMREMGenerator } = await import('three/webgpu')
+  const { RoomEnvironment } =
+    await import('three/addons/environments/RoomEnvironment.js')
+  return {
+    ...preview,
+    prepare(renderer: PreviewRenderer) {
+      if (!isNodeRenderer(renderer)) return
+      let target = nodeStudio.get(renderer)
+      if (!target) {
+        const room = new RoomEnvironment()
+        const generator = new PMREMGenerator(renderer)
+        try {
+          target = generator.fromScene(room)
+          nodeStudio.set(renderer, target)
+        } finally {
+          room.dispose()
+          generator.dispose()
+        }
+      }
+      if (material.envMap === target.texture) return
+      material.envMap = target.texture
+      material.needsUpdate = true
+    },
+  }
+}
+
+async function graded(): Promise<Preview> {
+  const { reefGarden } = await import('../models/environments/reef')
+  const { MeshStandardNodeMaterial, RenderPipeline } =
+    await import('three/webgpu')
+  const { positionLocal, reference, texture, uv, vec3 } =
+    await import('three/tsl')
+  const { grade } = await import('../shaders/postprocessing/grade.tsl')
+  const reef = reefGarden.create({
+    createSeaweed(parameters, current) {
+      const material = new MeshStandardNodeMaterial(parameters)
+      const time = reference('value', 'float', current)
+      const height = uv().y
+      const { x, y } = positionLocal
+      const swayX = time
+        .add(x.mul(1.4), height.mul(2))
+        .sin()
+        .mul(0.26)
+        .add(time.mul(0.61).add(y).sin().mul(0.12))
+        .mul(height.pow2())
+      const swayZ = time.mul(0.79).add(x.mul(2)).sin().mul(height, 0.18)
+      material.positionNode = positionLocal.add(vec3(swayX, 0, swayZ))
+      return material
+    },
+  })
+  const target = new T.RenderTarget(1, 1, { type: T.HalfFloatType })
   const viewport = new T.Vector4()
+  let pipeline: InstanceType<typeof RenderPipeline> | undefined
   return {
     ...reef,
+    needs: 'node',
     render(renderer, draw) {
-      // An EffectComposer pass only runs on the WebGL renderer; the gate keeps it there.
-      if (isNodeRenderer(renderer)) return
+      if (!isNodeRenderer(renderer)) return
+      pipeline ??= new RenderPipeline(
+        renderer,
+        grade.createNode(texture(target.texture)),
+      )
       renderer.getViewport(viewport)
       const ratio = renderer.getPixelRatio()
       target.setSize(
-        Math.round(viewport.z * ratio),
-        Math.round(viewport.w * ratio),
+        Math.max(1, Math.round(viewport.z * ratio)),
+        Math.max(1, Math.round(viewport.w * ratio)),
       )
+      const previous = renderer.getRenderTarget()
       renderer.setRenderTarget(target)
       try {
         draw()
       } finally {
-        renderer.setRenderTarget(null)
+        renderer.setRenderTarget(previous)
       }
-      pass.render(renderer, target, target, 0, false)
+      pipeline.render()
     },
     dispose() {
       reef.dispose()
       target.dispose()
-      pass.dispose()
+      pipeline?.dispose()
     },
   }
 }
 
 async function canopy() {
-  const { canopy } = await import('../shaders/surfaces/canopy')
   const { leaf } = await import('../textures/masks/leaf')
   const alphaMap = leaf.create()
-  const mat = new T.MeshLambertMaterial({
-    alphaMap,
-    alphaTest: 0.5,
-    side: T.DoubleSide,
-  })
+  const parameters = { alphaMap, alphaTest: 0.5, side: T.DoubleSide }
   const uTime = uniform(0)
-  canopy.apply(
-    mat,
-    {
-      uTime,
-      uLightDirection: uniform(new T.Vector3(-1, 1, 1).normalize()),
-      uLitColor: uniform(new T.Color(0x74bc30)),
-      uShadowColor: uniform(new T.Color(0x082f22)),
-      uHighlightColor: uniform(new T.Color(0xd4ec58)),
-      uLeafSparse: uniform(0),
-    },
-    0,
-  )
+  const uniforms = {
+    uTime,
+    uLightDirection: uniform(new T.Vector3(-1, 1, 1).normalize()),
+    uLitColor: uniform(new T.Color(0x74bc30)),
+    uShadowColor: uniform(new T.Color(0x082f22)),
+    uHighlightColor: uniform(new T.Color(0xd4ec58)),
+    uLeafSparse: uniform(0),
+  }
+  const { createCanopyMaterial } =
+    await import('../shaders/surfaces/canopy.tsl')
+  const mat = createCanopyMaterial(parameters, uniforms, 0)
   const random = makeRng(24)
   const positions: number[] = []
   const uv: number[] = []
@@ -204,19 +256,19 @@ async function surface(id: string, environment: () => T.Texture) {
     return sample(new T.Mesh(new T.SphereGeometry(1, 96, 64), mat))
   }
   if (id === 'slab') {
-    const { slab } = await import('../shaders/surfaces/slab')
     const { slab: slabTexture } = await import('../textures/materials/slab')
     const maps = slabTexture.create({ size: 256 })
     for (const map of Object.values(maps)) map.repeat.set(4, 4)
-    const mat = new T.MeshStandardMaterial({
+    const parameters = {
       ...maps,
-      envMap: environment(),
       envMapIntensity: 0.5,
-    })
-    slab.apply(mat)
-    return sample(new T.Mesh(horizontal(4), mat), () =>
+    }
+    const { createSlabMaterial } = await import('../shaders/surfaces/slab.tsl')
+    const mat = createSlabMaterial(parameters)
+    const preview = sample(new T.Mesh(horizontal(4), mat), () =>
       slabTexture.dispose(maps),
     )
+    return studioForNode(mat, preview)
   }
   if (id === 'wood-tone') {
     const { woodTone } = await import('../shaders/surfaces/woodTone')
@@ -239,7 +291,8 @@ async function surface(id: string, environment: () => T.Texture) {
   const uTime = uniform(0)
   const uMaskScale = uniform(1 / 4)
   if (id === 'snow') {
-    const { snow, MAX_SNOW_RUTS } = await import('../shaders/surfaces/snow')
+    const { createSnowMaterial, MAX_SNOW_RUTS } =
+      await import('../shaders/surfaces/snow.tsl')
     const { rock } = await import('../textures/terrain/rock')
     const maps = rock.create()
     const pixels = maps.map.image.data!
@@ -249,30 +302,27 @@ async function surface(id: string, environment: () => T.Texture) {
       pixels[i + 1] = Math.min(l + 5, 250)
       pixels[i + 2] = Math.min(l + 12, 255)
     }
-    const mat = new T.MeshStandardMaterial({
+    const parameters = {
       ...maps,
       normalScale: new T.Vector2(2, 2),
-      envMap: environment(),
       envMapIntensity: 0.34,
-    })
+    }
     const marks = vectors(MAX_SNOW_RUTS)
     const directions = vectors(MAX_SNOW_RUTS)
-    snow.apply(
-      mat,
-      {
-        uSnowMask: uniform(mask),
-        uMaskScale,
-        uSnowUvScale: uniform(0.45),
-        uSnowDisplace: uniform(0.24),
-      },
-      {
-        uTime,
-        uSnowRuts: uniform(marks),
-        uSnowRutDir: uniform(directions),
-        uSnowRutLife: uniform(3),
-      },
-    )
-    return sample(
+    const uniforms = {
+      uSnowMask: uniform(mask),
+      uMaskScale,
+      uSnowUvScale: uniform(0.45),
+      uSnowDisplace: uniform(0.24),
+    }
+    const ruts = {
+      uTime,
+      uSnowRuts: uniform(marks),
+      uSnowRutDir: uniform(directions),
+      uSnowRutLife: uniform(3),
+    }
+    const mat = createSnowMaterial(parameters, uniforms, ruts)
+    const preview = sample(
       new T.Mesh(horizontal(4, 112), mat),
       () => {
         mask.dispose()
@@ -295,21 +345,21 @@ async function surface(id: string, environment: () => T.Texture) {
         })
       },
     )
+    return studioForNode(mat, preview)
   }
-  const { wetConcrete, MAX_TANK_RIPPLES, MAX_TRACK_MARKS } =
-    await import('../shaders/surfaces/wetConcrete')
+  const { createWetConcreteMaterial, MAX_TANK_RIPPLES, MAX_TRACK_MARKS } =
+    await import('../shaders/surfaces/wetConcrete.tsl')
   const { pouredConcrete } =
     await import('../textures/materials/pouredConcrete')
   const { wetness } = await import('../textures/masks/wetness')
   const maps = pouredConcrete.create({ size: 256 })
   const wet = wetness.create({ size: 256, seed: 8 })
-  const mat = new T.MeshStandardMaterial({
+  const parameters = {
     ...maps,
-    envMap: environment(),
     envMapIntensity: 0.85,
-  })
+  }
   const ripples = vectors(MAX_TANK_RIPPLES)
-  wetConcrete.apply(mat, {
+  const uniforms = {
     uTime,
     uMaskScale,
     uWetG: uniform(1),
@@ -321,7 +371,8 @@ async function surface(id: string, environment: () => T.Texture) {
     uRipples: uniform(ripples),
     uTrackMarks: uniform(vectors(MAX_TRACK_MARKS)),
     uTrackMarkDir: uniform(vectors(MAX_TRACK_MARKS)),
-  })
+  }
+  const mat = createWetConcreteMaterial(parameters, uniforms)
   const basins: number[] = []
   for (let i = 0; i < wet.data.length; i += 4)
     if (wet.data[i] < 55) basins.push(i / 4)
@@ -337,7 +388,7 @@ async function surface(id: string, environment: () => T.Texture) {
       1,
     )
   }
-  return sample(
+  const preview = sample(
     new T.Mesh(horizontal(4), mat),
     () => {
       mask.dispose()
@@ -349,9 +400,18 @@ async function surface(id: string, environment: () => T.Texture) {
       ripples.forEach((r, i) => (r.z = t - ((t + i * 0.23) % 1.35)))
     },
   )
+  return studioForNode(mat, preview)
 }
 
-function explosion(mat: T.ShaderMaterial) {
+async function explosion() {
+  const uniforms = {
+    uSunV: uniform(new T.Vector3(-0.5, 1, 0.5).normalize()),
+    uTime: uniform(0),
+  }
+  const { createExplosionMaterial } =
+    await import('../shaders/effects/explosion.tsl')
+  const mat = createExplosionMaterial(uniforms)
+  const { uTime } = uniforms
   const count = 96
   const geo = new T.InstancedBufferGeometry()
   const plane = new T.PlaneGeometry()
@@ -384,35 +444,37 @@ function explosion(mat: T.ShaderMaterial) {
     ),
     seed: random(),
   }))
-  mat.uniforms.uSunV = uniform(new T.Vector3(-0.5, 1, 0.5).normalize())
-  const uTime = (mat.uniforms.uTime = uniform(0))
-  return sample(new T.Mesh(geo, mat), undefined, (t) => {
-    uTime.value = t
-    const elapsed = (t + 0.39) % 2.5
-    particles.forEach(({ dir, seed }, i) => {
-      const smoke = i < 38,
-        spark = i >= 68
-      const age = Math.max(0, elapsed - seed * 0.16)
-      const distance = (1 - Math.exp(-age * 3)) * (spark ? 1.65 : 1)
-      const rise = smoke ? age * 0.63 : spark ? -age * age * 0.83 : age * 0.23
-      pos.setXYZ(
-        i,
-        dir.x * distance,
-        dir.y * distance + rise - 0.3,
-        dir.z * distance,
-      )
-      rot.setX(i, seed * 6 + age)
-      const life = Math.max(0, 1 - age / (smoke ? 2.3 : spark ? 1.35 : 0.96))
-      size.setX(
-        i,
-        smoke ? 0.5 + age * 0.7 : spark ? life * 0.18 : life * (1.2 + seed),
-      )
-      misc.setXYZW(i, smoke ? 0 : spark ? 2 : 1, age, seed, 0)
-      if (smoke) col.setXYZW(i, 0.36, 0.33, 0.31, life * 0.78)
-      else col.setXYZW(i, 1, 0.12 + 0.56 * life * seed, 0.02, life)
-    })
-    for (const a of [pos, size, rot, col, misc]) a.needsUpdate = true
-  })
+  return sample(
+    new T.Mesh(geo, mat),
+    () => plane.dispose(),
+    (t) => {
+      uTime.value = t
+      const elapsed = (t + 0.39) % 2.5
+      particles.forEach(({ dir, seed }, i) => {
+        const smoke = i < 38,
+          spark = i >= 68
+        const age = Math.max(0, elapsed - seed * 0.16)
+        const distance = (1 - Math.exp(-age * 3)) * (spark ? 1.65 : 1)
+        const rise = smoke ? age * 0.63 : spark ? -age * age * 0.83 : age * 0.23
+        pos.setXYZ(
+          i,
+          dir.x * distance,
+          dir.y * distance + rise - 0.3,
+          dir.z * distance,
+        )
+        rot.setX(i, seed * 6 + age)
+        const life = Math.max(0, 1 - age / (smoke ? 2.3 : spark ? 1.35 : 0.96))
+        size.setX(
+          i,
+          smoke ? 0.5 + age * 0.7 : spark ? life * 0.18 : life * (1.2 + seed),
+        )
+        misc.setXYZW(i, smoke ? 0 : spark ? 2 : 1, age, seed, 0)
+        if (smoke) col.setXYZW(i, 0.36, 0.33, 0.31, life * 0.78)
+        else col.setXYZW(i, 1, 0.12 + 0.56 * life * seed, 0.02, life)
+      })
+      for (const a of [pos, size, rot, col, misc]) a.needsUpdate = true
+    },
+  )
 }
 
 async function cards(id: string, mat: T.ShaderMaterial) {
@@ -485,8 +547,6 @@ async function program(entry: Entry) {
   })
   if (['spectators', 'waving-flag'].includes(entry.id))
     return cards(entry.id, mat)
-  if (entry.id === 'explosion') return explosion(mat)
-  const uSunDir = uniform(new T.Vector3(-0.35, 0.65, 0.75).normalize())
   if (entry.id === 'volumetric-clouds') {
     const { Sky } = await import('../lib/rendering/atmosphericSky')
     const { detailedSkyDefines } =
@@ -568,15 +628,22 @@ async function program(entry: Entry) {
     )
     return { ...preview, parameters, applyParameters }
   }
-  if (entry.id === 'sky') {
-    mat.side = T.FrontSide
-    mat.uniforms = {
+  throw new Error('Missing preview for ' + entry.id)
+}
+
+async function environmentProgram(id: string) {
+  const uSunDir = uniform(new T.Vector3(-0.35, 0.65, 0.75).normalize())
+  if (id === 'sky') {
+    const uniforms = {
       uSunDir,
       uZenith: uniform(new T.Color(0x5289d6)),
       uHorizon: uniform(new T.Color(0xc8d6e6)),
       uGround: uniform(new T.Color(0x8a93a0)),
       uSunColor: uniform(new T.Color(0xffe8c8)),
     }
+    const { createSkyMaterial } = await import('../shaders/environment/sky.tsl')
+    const mat = createSkyMaterial(uniforms)
+    mat.side = T.FrontSide
     return sample(
       new T.Mesh(new T.SphereGeometry(1, 96, 64), mat),
       undefined,
@@ -586,17 +653,9 @@ async function program(entry: Entry) {
           .normalize(),
     )
   }
-  if (entry.category !== 'water')
-    throw new Error('Missing preview for ' + entry.id)
-  // Both water programs output linear color for the game's postprocessing pass.
-  // Here they render straight to the display.
-  mat.fragmentShader = mat.fragmentShader.replace(
-    /}\s*$/,
-    '\n#include <colorspace_fragment>\n}',
-  )
   uSunDir.value.set(-0.48, 0.86, -0.25).normalize()
   const uTime = uniform(0)
-  if (entry.id === 'sea') {
+  if (id === 'sea') {
     const { createSeaMaps } = await import('../textures/water/seaMaps')
     const seaMaps = createSeaMaps(
       import('../textures/water/seaDetail').then(({ seaDetail }) =>
@@ -605,7 +664,8 @@ async function program(entry: Entry) {
     )
     const size = 28
     // Keep the entire sample offshore, including the centre of the plane.
-    mat.uniforms = {
+    const sand = white()
+    const uniforms = {
       ...seaMaps.uniforms,
       uTime,
       uSunDir,
@@ -614,25 +674,27 @@ async function program(entry: Entry) {
       uShore: uniform(-size),
       uSeaSize: uniform(size),
       uBeachSnow: uniform(0),
-      uSandMap: uniform(null),
+      uSandMap: uniform(sand),
       uSandRepeat: uniform(new T.Vector2()),
     }
+    const { createSeaMaterial } = await import('../shaders/water/sea.tsl')
+    const mat = createSeaMaterial(uniforms)
     return sample(
       new T.Mesh(horizontal(size, 144), mat),
-      () => seaMaps.dispose(),
+      () => {
+        seaMaps.dispose()
+        sand.dispose()
+      },
       (t) => (uTime.value = t),
     )
   }
 
   const size = 5
   const uEye = uniform(new T.Vector3())
-  const water = new T.Mesh(horizontal(size, 144), mat)
-  water.onBeforeRender = (_renderer, _scene, camera) =>
-    uEye.value.copy(camera.position)
   const { rock } = await import('../textures/terrain/rock')
   const maps = rock.create({ size: 128 })
   const mask = white()
-  mat.uniforms = {
+  const uniforms = {
     uTime,
     uSunDir,
     uEye,
@@ -640,6 +702,11 @@ async function program(entry: Entry) {
     uRiverMask: uniform(mask),
     uMaskScale: uniform(1 / size),
   }
+  const { createRiverMaterial } = await import('../shaders/water/river.tsl')
+  const mat = createRiverMaterial(uniforms)
+  const water = new T.Mesh(horizontal(size, 144), mat)
+  water.onBeforeRender = (_renderer, _scene, camera) =>
+    uEye.value.copy(camera.position)
   const bed = new T.Mesh(
     horizontal(size),
     new T.MeshBasicMaterial({
@@ -758,8 +825,7 @@ async function mountainRing(node: boolean): Promise<Preview> {
     } finally {
       renderer.setClearColor(color, alpha)
       if (isNodeRenderer(renderer)) renderer.setRenderTarget(previous)
-      else if (!previous || previous instanceof T.WebGLRenderTarget)
-        renderer.setRenderTarget(previous)
+      else renderer.setRenderTarget(previous as T.WebGLRenderTarget | null)
     }
   }
   const parameters = {
@@ -820,10 +886,30 @@ async function mountainRing(node: boolean): Promise<Preview> {
   }
 }
 
-export type PreviewModel = Model & { createTSL?: () => Promise<Preview> }
+export type PreviewModel = Omit<Model, 'create'> & {
+  loadRenderers?: () => Promise<readonly ShaderPreviewRenderer[]>
+  create(
+    options?: ModelOptions,
+    renderer?: ShaderPreviewRenderer,
+  ): Promise<Preview>
+}
 export function shaderPreviews(environment: () => T.Texture): PreviewModel[] {
   return shaders.map((entry) => {
     const { id, name, category, type, search } = entry
+    async function create(
+      _options?: ModelOptions,
+      renderer: ShaderPreviewRenderer = 'glsl',
+    ) {
+      const node = renderer !== 'glsl'
+      if (id === 'mountain-ring') return mountainRing(node)
+      if (type === 'pass') return graded()
+      if (id === 'explosion') return explosion()
+      if (id === 'sky' || category === 'water') return environmentProgram(id)
+      if (id === 'canopy') return canopy()
+      if (category === 'surfaces' || type === 'patch')
+        return surface(id, environment)
+      return program(entry)
+    }
     const flat =
       id !== 'canopy' && (category === 'water' || category === 'surfaces')
     return {
@@ -836,13 +922,10 @@ export function shaderPreviews(environment: () => T.Texture): PreviewModel[] {
         id === 'volumetric-clouds' || id === 'mountain-ring'
           ? { elevation: 0 }
           : { elevation: flat ? 0.92 : 0.12 },
-      createTSL: id === 'mountain-ring' ? () => mountainRing(true) : undefined,
-      async create() {
-        if (id === 'mountain-ring') return mountainRing(false)
-        if (type === 'pass') return graded(entry)
-        if (type === 'shader') return program(entry)
-        return id === 'canopy' ? canopy() : surface(id, environment)
+      async loadRenderers() {
+        return (await entry.load()).previewRenderers ?? ['glsl']
       },
+      create,
     }
   })
 }

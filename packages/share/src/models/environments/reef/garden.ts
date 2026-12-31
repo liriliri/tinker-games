@@ -21,7 +21,12 @@ function tint(geo: T.BufferGeometry, base: number, tip: number) {
 }
 
 // Bake each patch once so individual twigs don't cost a draw call.
-function garden(side: number, near: boolean) {
+type SeaweedMaterial = (
+  parameters: T.MeshStandardMaterialParameters,
+  current: { value: number },
+) => T.Material
+
+function garden(side: number, near: boolean, createSeaweed: SeaweedMaterial) {
   let seed = side * (near ? 451 : 912)
   const random = () => T.MathUtils.seededRandom(seed++)
   const parts: T.BufferGeometry[] = []
@@ -172,12 +177,18 @@ function garden(side: number, near: boolean) {
     mergeGeometries(parts),
     new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.74 }),
   )
-  const seaweed = new T.MeshStandardMaterial({
-    vertexColors: true,
-    side: T.DoubleSide,
-    roughness: 0.5,
-  })
   const current = { value: 0 }
+  const seaweed = createSeaweed(
+    { vertexColors: true, side: T.DoubleSide, roughness: 0.5 },
+    current,
+  )
+  group.add(solid, new T.Mesh(mergeGeometries(blades), seaweed))
+  group.scale.x = -side
+  return { group, current, side, near }
+}
+
+const glslSeaweed: SeaweedMaterial = (parameters, current) => {
+  const seaweed = new T.MeshStandardMaterial(parameters)
   seaweed.onBeforeCompile = (shader) => {
     shader.uniforms.current = current
     shader.vertexShader =
@@ -192,17 +203,15 @@ function garden(side: number, near: boolean) {
  `,
       )
   }
-  group.add(solid, new T.Mesh(mergeGeometries(blades), seaweed))
-  group.scale.x = -side
-  return { group, current, side, near }
+  return seaweed
 }
 
-export function gardens(scene: T.Object3D) {
+export function gardens(scene: T.Object3D, createSeaweed = glslSeaweed) {
   const patches = [
-    garden(-1, false),
-    garden(1, false),
-    garden(-1, true),
-    garden(1, true),
+    garden(-1, false, createSeaweed),
+    garden(1, false, createSeaweed),
+    garden(-1, true, createSeaweed),
+    garden(1, true, createSeaweed),
   ]
   for (const patch of patches) scene.add(patch.group)
   return (time: number, width: number, x: number, y: number) => {

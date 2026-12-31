@@ -1,3 +1,4 @@
+import { WebGPURenderer } from 'three/webgpu'
 import { preloadBattleTextures } from './game/rendering/textures'
 import { Game } from './game/game'
 import { preloadEagleModel } from './game/rendering/models'
@@ -25,8 +26,11 @@ async function init() {
   const uiContainer = document.createElement('div')
   root.append(canvas, uiContainer)
 
+  const renderer = new WebGPURenderer({ canvas, antialias: true })
+  await renderer.init()
+
   const ui = new GameUI(uiContainer)
-  const game = new Game(canvas, ui, textures)
+  const game = new Game(canvas, renderer, ui, textures)
   game.start()
   if (isDev()) {
     new DiagnosticsPanel(root, { renderer: game.renderer })

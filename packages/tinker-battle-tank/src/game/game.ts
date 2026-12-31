@@ -1,3 +1,4 @@
+import type { WebGPURenderer } from 'three/webgpu'
 import type { BattleTextures } from './rendering/textures'
 import clamp from 'licia/clamp'
 import contain from 'licia/contain'
@@ -156,8 +157,13 @@ export class Game {
   private gameOverReason: GameOverReason = 'dead'
   private gameOverShown = false
 
-  constructor(canvas: HTMLCanvasElement, ui: GameUI, textures: BattleTextures) {
-    this.scene = new BattleScene(canvas, textures)
+  constructor(
+    canvas: HTMLCanvasElement,
+    renderer: WebGPURenderer,
+    ui: GameUI,
+    textures: BattleTextures,
+  ) {
+    this.scene = new BattleScene(canvas, renderer, textures)
     this.input = new GameInput()
     this.audio = new AudioManager()
     this.ui = ui
@@ -180,7 +186,7 @@ export class Game {
 
   start() {
     this.lastFrame = performance.now()
-    requestAnimationFrame(this.loop)
+    void this.renderer.setAnimationLoop(this.loop)
   }
 
   debugState() {
@@ -366,7 +372,6 @@ export class Game {
   // ------------------------------------------------------------------- update
 
   private loop = (now: number) => {
-    requestAnimationFrame(this.loop)
     const dt = clamp(now - this.lastFrame, 0, 60)
     this.lastFrame = now
     this.clock += dt

@@ -18,6 +18,10 @@ export function createSeaMaps(ready: Promise<THREE.Texture>) {
     1,
     1,
   )
+  neutral.minFilter = THREE.LinearMipmapLinearFilter
+  neutral.magFilter = THREE.LinearFilter
+  neutral.wrapS = neutral.wrapT = THREE.RepeatWrapping
+  neutral.generateMipmaps = true
   neutral.needsUpdate = true
   const detail = { value: neutral as THREE.Texture }
   let disposed = false
