@@ -1,10 +1,10 @@
 import * as THREE from 'three'
-import { makeRng, hashSeed } from '../../../lib/textures/noise'
+import { makeRng, hashSeed } from '../../lib/textures/noise'
 import {
   paintCanvasTexture,
   type Canvas2D,
   type Ctx2D,
-} from '../../../lib/textures/canvas'
+} from '../../lib/textures/canvas'
 export function facadeTexture(): THREE.CanvasTexture<Canvas2D> {
   return paintCanvasTexture(256, 256, (ctx: Ctx2D, w: number, h: number) => {
     const r = makeRng(hashSeed('facade'))

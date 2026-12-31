@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import type { Sky } from '../atmosphericSky'
-import { mountainRing } from '../mountainRing'
-import mountainPanoramaBakeVert from './mountainPanoramaBake.vert?raw'
-import panoramaDisplayVert from './panoramaDisplay.vert?raw'
-import mountainPanoramaDisplayFrag from './mountainPanoramaDisplay.frag?raw'
+import type { Sky } from './atmosphericSky'
+import { mountainRing } from '../../shaders/environment/mountainRing'
+import mountainPanoramaBakeVert from '../../shaders/environment/panorama/mountainPanoramaBake.vert?raw'
+import panoramaDisplayVert from '../../shaders/environment/panorama/panoramaDisplay.vert?raw'
+import mountainPanoramaDisplayFrag from '../../shaders/environment/panorama/mountainPanoramaDisplay.frag?raw'
 
 export interface MountainPanoramaBakeOptions {
   haze?: number
@@ -28,7 +28,10 @@ export class MountainPanorama {
   private readonly target: THREE.WebGLRenderTarget
   private readonly bakeScene = new THREE.Scene()
   private readonly bakeCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-  private readonly bakeMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
+  private readonly bakeMesh: THREE.Mesh<
+    THREE.PlaneGeometry,
+    THREE.ShaderMaterial
+  >
   private readonly uniforms = {
     uSunDir: { value: new THREE.Vector3(0.55, 0.36, -0.75).normalize() },
     uHorizonColor: { value: new THREE.Color(0.6, 0.71, 0.84) },
@@ -39,7 +42,10 @@ export class MountainPanorama {
     uLinearOutput: { value: 1.0 },
   }
 
-  constructor(private readonly sky: Sky, maxTextureSize = 4096) {
+  constructor(
+    private readonly sky: Sky,
+    maxTextureSize = 4096,
+  ) {
     const width = Math.min(PANO_WIDTH, Math.max(2048, maxTextureSize))
     this.target = new THREE.WebGLRenderTarget(width, PANO_HEIGHT, {
       type: THREE.HalfFloatType,

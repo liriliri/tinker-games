@@ -28,10 +28,4 @@ export default {
     type: 'shader',
     tags: ['sky', 'weather', 'perlin-worley'],
   },
-  canopy: {
-    id: 'canopy',
-    name: 'Tree Canopy',
-    category: 'environment',
-    type: 'patch',
-  },
 } as const satisfies Record<string, ShaderInfo>

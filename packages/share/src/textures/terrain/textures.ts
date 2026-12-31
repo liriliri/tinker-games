@@ -1,13 +1,6 @@
 import type { TextureInfo } from '../types'
 
 export default {
-  treeMass: {
-    id: 'tree-mass',
-    name: 'Woodland',
-    category: 'terrain',
-    type: 'sprite',
-    ownership: 'owned',
-  },
   grassGround: {
     id: 'grass-ground',
     name: 'Grass Ground',

@@ -34,7 +34,7 @@ import * as THREE from 'three'
 
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { Input } from '../lib/input'
-import { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
+import { Sky } from 'tinker-share/lib/rendering/atmosphericSky'
 import { installAerialPerspective } from 'tinker-share/shaders/environment/aerialFog'
 import {
   StaticShadows,
@@ -42,8 +42,8 @@ import {
 } from './rendering/staticShadows'
 import { TrackProbes } from './rendering/trackProbes'
 import { Lighting } from './rendering/lighting'
-import { SkyPanorama } from 'tinker-share/shaders/environment/panorama/skyPanorama'
-import { MountainPanorama } from 'tinker-share/shaders/environment/panorama/mountainPanorama'
+import { SkyPanorama } from 'tinker-share/lib/rendering/skyPanorama'
+import { MountainPanorama } from 'tinker-share/lib/rendering/mountainPanorama'
 import {
   DEFAULT_WEATHER_ID,
   WeatherController,

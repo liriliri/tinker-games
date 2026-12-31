@@ -23,9 +23,9 @@ import {
   disposeCarbonTwill,
   type CarbonTwillMaps,
 } from 'tinker-share/models/vehicles/formula1'
-import { facadeTexture } from 'tinker-share/models/environments/city'
+import { facadeTexture } from 'tinker-share/textures/materials/facade'
 import { garageInteriorTexture } from 'tinker-share/models/environments/pitlane'
-import { chainLinkTexture } from 'tinker-share/models/environments/barriers'
+import { chainLinkTexture } from 'tinker-share/textures/materials/chainLink'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { concrete } from 'tinker-share/textures/road/concrete'
 import { kerbStripe } from 'tinker-share/textures/road/kerbStripe'

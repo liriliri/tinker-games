@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
+import type { Sky } from 'tinker-share/lib/rendering/atmosphericSky'
 import type { OpponentCar } from '../../car/opponents'
 import type { Circuit } from 'tinker-share/scenes/track/circuit'
 import isStr from 'licia/isStr'

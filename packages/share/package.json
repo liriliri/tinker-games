@@ -9,6 +9,7 @@
     "format": "prettier \"src/**/*.ts\" \"*.{html,json,ts}\" --write"
   },
   "exports": {
+    "./scenes/reef/*": "./src/scenes/reef/*.ts",
     "./scenes/track": "./src/scenes/track/index.ts",
     "./scenes/track/world/environment": "./src/scenes/track/world/environment/index.ts",
     "./scenes/track/circuit": "./src/scenes/track/circuit/index.ts",
@@ -26,6 +27,7 @@
     "./lib/math": "./src/lib/math.ts",
     "./lib/models/*": "./src/lib/models/*.ts",
     "./lib/shaders/*": "./src/lib/shaders/*.ts",
+    "./lib/rendering/*": "./src/lib/rendering/*.ts",
     "./lib/scale": "./src/lib/scale.ts",
     "./lib/textures/bakeTexture": "./src/lib/textures/bakeTexture.ts",
     "./lib/textures/canvas": "./src/lib/textures/canvas.ts",

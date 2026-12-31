@@ -6,7 +6,7 @@ import {
   type Ctx2D,
   type PaintOptions,
 } from 'tinker-share/lib/textures/canvas'
-import { chainLinkTexture } from 'tinker-share/models/environments/barriers'
+import { chainLinkTexture } from 'tinker-share/textures/materials/chainLink'
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'

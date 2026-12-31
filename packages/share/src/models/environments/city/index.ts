@@ -1,5 +1,4 @@
 export * from './building'
-export { facadeTexture } from './facade'
 export {
   parkingLot,
   parkingFootprint,

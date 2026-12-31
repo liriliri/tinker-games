@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { reefLights } from 'tinker-share/models/environments/reef/lights'
+import { reefLights } from 'tinker-share/scenes/reef/lights'
 import { reefGarden, fishSchool } from 'tinker-share/models/environments/reef'
 import { sunlight } from './sunlight'
 

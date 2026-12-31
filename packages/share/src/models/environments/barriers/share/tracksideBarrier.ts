@@ -12,7 +12,7 @@ import {
   type Material,
 } from 'three'
 import { assets } from '../../../../lib/models/assets'
-import { chainLinkTexture } from './chainLink'
+import { chainLinkTexture } from '../../../../textures/materials/chainLink'
 import {
   createInstance,
   defineModel,

@@ -32,4 +32,10 @@ export default {
     category: 'surfaces',
     type: 'patch',
   },
+  canopy: {
+    id: 'canopy',
+    name: 'Tree Canopy',
+    category: 'surfaces',
+    type: 'patch',
+  },
 } as const satisfies Record<string, ShaderInfo>

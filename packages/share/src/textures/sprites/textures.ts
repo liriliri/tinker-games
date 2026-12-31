@@ -22,4 +22,11 @@ export default {
     type: 'sprite',
     ownership: 'shared',
   },
+  treeMass: {
+    id: 'tree-mass',
+    name: 'Woodland',
+    category: 'sprites',
+    type: 'sprite',
+    ownership: 'owned',
+  },
 } as const satisfies Record<string, TextureInfo>

@@ -2,11 +2,11 @@ import * as THREE from 'three'
 import {
   atmosphericSkyFragment,
   detailedSkyDefines,
-  type Sky,
-} from '../atmosphericSky'
-import skyPanoramaBakeVert from './skyPanoramaBake.vert?raw'
-import panoramaDisplayVert from './panoramaDisplay.vert?raw'
-import skyPanoramaDisplayFrag from './skyPanoramaDisplay.frag?raw'
+} from '../../shaders/environment/atmosphericSky'
+import type { Sky } from './atmosphericSky'
+import skyPanoramaBakeVert from '../../shaders/environment/panorama/skyPanoramaBake.vert?raw'
+import panoramaDisplayVert from '../../shaders/environment/panorama/panoramaDisplay.vert?raw'
+import skyPanoramaDisplayFrag from '../../shaders/environment/panorama/skyPanoramaDisplay.frag?raw'
 
 const PANO_WIDTH = 6144
 const PANO_HEIGHT = 1536

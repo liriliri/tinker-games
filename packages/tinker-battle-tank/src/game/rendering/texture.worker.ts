@@ -1,7 +1,7 @@
 import { createTextureWorker } from 'tinker-share/lib/textures/worker'
 import { crater } from 'tinker-share/textures/decals/crater'
 import { leaf } from 'tinker-share/textures/masks/leaf'
-import { seaDetail } from 'tinker-share/textures/masks/seaDetail'
+import { seaDetail } from 'tinker-share/textures/water/seaDetail'
 import { wetness } from 'tinker-share/textures/masks/wetness'
 import { brick } from 'tinker-share/textures/materials/brick'
 import { pouredConcrete } from 'tinker-share/textures/materials/pouredConcrete'

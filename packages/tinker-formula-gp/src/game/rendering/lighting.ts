@@ -1,7 +1,7 @@
 /** Key light, cascaded shadows, IBL and exposure. CSM patches three's lighting chunks globally, never per material; `environmentIntensity` is the live ratio over calibrated `baseEnvironmentIntensity`, and `sunBoost` sets the key's share. */
 
 import * as THREE from 'three'
-import type { Sky } from 'tinker-share/shaders/environment/atmosphericSky'
+import type { Sky } from 'tinker-share/lib/rendering/atmosphericSky'
 import isNil from 'licia/isNil'
 import { luma } from '../../lib/util'
 import { TRACK_PROBE_CUBE_SIZE } from './trackProbes'

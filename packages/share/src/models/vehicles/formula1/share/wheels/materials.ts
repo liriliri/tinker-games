@@ -1,4 +1,4 @@
-import { tyreDeformation } from '../../../../../shaders/effects/tyreDeformation'
+import { tyreDeformation } from '../../../../../shaders/deformation/tyreDeformation'
 import { setEnvGain } from '../materials/environment'
 import {
   COVER_OUTER,

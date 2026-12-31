@@ -12,4 +12,3 @@ export const debrisFencePost = withTracksideBarrierPreview(
 export { concreteWall } from './concreteWall'
 export { tecProBlock } from './tecProBlock'
 export { tyreStack } from './tyreStack'
-export { chainLinkTexture } from './share/chainLink'

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { clamp } from '../../../../lib/math'
-import { toByte, dataToTexture } from '../../../../lib/textures/texture'
+import { clamp } from '../../lib/math'
+import { toByte, dataToTexture } from '../../lib/textures/texture'
 /**
  * Debris-fence mesh. One tile = 0.8 m of real fence, so a 512 tile puts the
  * 50 mm chain-link aperture at 32 px. The wire is DARK: galvanised steel at

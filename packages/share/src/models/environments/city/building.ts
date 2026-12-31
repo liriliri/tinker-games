@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Kit } from '../../../lib/models/kit'
 import { assets } from '../../../lib/models/assets'
-import { facadeTexture } from './facade'
+import { facadeTexture } from '../../../textures/materials/facade'
 import models from './models'
 import { defineProp } from '../../defineModel'
 export function cityHasStoreys(kind: number): boolean {

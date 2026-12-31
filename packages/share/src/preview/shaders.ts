@@ -88,7 +88,7 @@ async function graded(entry: Entry): Promise<Preview> {
 }
 
 async function canopy() {
-  const { canopy } = await import('../shaders/environment/canopy')
+  const { canopy } = await import('../shaders/surfaces/canopy')
   const { leaf } = await import('../textures/masks/leaf')
   const alphaMap = leaf.create()
   const mat = new T.MeshLambertMaterial({
@@ -164,7 +164,7 @@ async function surface(id: string, environment: () => T.Texture) {
   }
   if (id === 'tyre-deformation') {
     const { tyreDeformation } =
-      await import('../shaders/effects/tyreDeformation')
+      await import('../shaders/deformation/tyreDeformation')
     const mat = new T.MeshStandardMaterial({
       color: 0x464950,
       roughness: 0.62,
@@ -488,7 +488,8 @@ async function program(entry: Entry) {
   if (entry.id === 'explosion') return explosion(mat)
   const uSunDir = uniform(new T.Vector3(-0.35, 0.65, 0.75).normalize())
   if (entry.id === 'volumetric-clouds') {
-    const { Sky, detailedSkyDefines } =
+    const { Sky } = await import('../lib/rendering/atmosphericSky')
+    const { detailedSkyDefines } =
       await import('../shaders/environment/atmosphericSky')
     const { createCloudField } =
       await import('../shaders/environment/cloudField')
@@ -596,9 +597,9 @@ async function program(entry: Entry) {
   uSunDir.value.set(-0.48, 0.86, -0.25).normalize()
   const uTime = uniform(0)
   if (entry.id === 'sea') {
-    const { createSeaMaps } = await import('../shaders/water/sea')
+    const { createSeaMaps } = await import('../textures/water/seaMaps')
     const seaMaps = createSeaMaps(
-      import('../textures/masks/seaDetail').then(({ seaDetail }) =>
+      import('../textures/water/seaDetail').then(({ seaDetail }) =>
         seaDetail.create(),
       ),
     )
@@ -823,7 +824,8 @@ export type PreviewModel = Model & { createTSL?: () => Promise<Preview> }
 export function shaderPreviews(environment: () => T.Texture): PreviewModel[] {
   return shaders.map((entry) => {
     const { id, name, category, type, search } = entry
-    const flat = category === 'water' || category === 'surfaces'
+    const flat =
+      id !== 'canopy' && (category === 'water' || category === 'surfaces')
     return {
       id,
       name,

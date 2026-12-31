@@ -2,13 +2,13 @@ import { surfaceOptions } from '../../textures/surfaceOptions'
 import {
   buildingGeometry,
   cityHasStoreys,
-  facadeTexture,
 } from 'tinker-share/models/environments/city'
+import { facadeTexture } from 'tinker-share/textures/materials/facade'
 /** Vegetation, spectator estate, far landscape and distant buildings. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { concrete } from 'tinker-share/textures/road/concrete'
-import { treeMass } from 'tinker-share/textures/terrain/treeMass'
+import { treeMass } from 'tinker-share/textures/sprites/treeMass'
 
 import { setShadows } from 'tinker-share/lib/models/shadow'
 
