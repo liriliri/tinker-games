@@ -5,10 +5,12 @@ import { Inspector } from './inspector'
 import { modelParameterPanel } from './modelParameters'
 import { models, type Model, type ModelOptions } from './models'
 import { reefLights } from '../models/environments/reef/lights'
-import { shaderPreviews, type Preview } from './shaders'
+import { shaderPreviews, type PreviewModel, type Preview } from './shaders'
 import { materials, studioEnvironment } from './materials'
 import { createThumbnail, Library, type Catalog } from './library'
 import { pressed, PreviewUI } from './previewUI'
+import { classifyMaterials, isNodeRenderer, supportsWebGPU } from './renderer'
+import { createSurfaces } from './surfaces'
 import { trackScenes } from './scenes'
 import './style.css'
 
@@ -29,10 +31,36 @@ const elevation = numeric('elevation')
 const zoom = numeric('zoom') ?? 1
 const time = numeric('time')
 const ui = new PreviewUI(document.getElementById('preview')!, clean)
-const { canvas } = ui
-const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
+let dirty = true
+function invalidate() {
+  dirty = true
+}
+// Two renderers share the viewer: WebGLRenderer draws everything that is not
+// TSL, and WebGPURenderer draws the TSL previews on the backend they pick.
+const gpu = await supportsWebGPU()
+const surfaces = createSurfaces(ui.views, invalidate)
+const webglSurface = await surfaces.get('webgl')
+if (isNodeRenderer(webglSurface.renderer))
+  throw new Error('Expected WebGLRenderer')
+const environment = studioEnvironment(webglSurface.renderer)
+
+type Choice = { catalog: Catalog; id: string }
+function choiceKey(item: Choice) {
+  return `renderer:${item.catalog}:${item.id}`
+}
+const rendererLabels = {
+  webgpu: 'TSL · WebGPU',
+  webgl: 'TSL · WebGL 2',
+  glsl: 'GLSL · WebGL 2',
+}
+function choiceFor(item: Choice) {
+  const stored = localStorage.getItem(choiceKey(item))
+  if (stored === 'glsl' || stored === 'webgl') return stored
+  return gpu ? 'webgpu' : 'webgl'
+}
+
 const camera = new T.PerspectiveCamera(36, 1, 0.01, 500)
-const controls = new OrbitControls(camera, canvas)
+const controls = new OrbitControls(camera, ui.views)
 controls.enableDamping = true
 controls.autoRotateSpeed = 1
 const scene = new T.Scene()
@@ -45,11 +73,24 @@ scene.add(softbox)
 const stage = new T.Group()
 scene.add(stage)
 
-function makeEntry(model: Model, catalog: Catalog) {
+function makeEntry(model: PreviewModel, catalog: Catalog) {
   async function create(options?: ModelOptions) {
+    const choice = choiceFor({ catalog, id: model.id })
     const instance: Preview & Awaited<ReturnType<Model['create']>> =
-      await model.create(options)
+      model.createTSL && choice !== 'glsl'
+        ? await model.createTSL()
+        : await model.create(options)
     const { root } = instance
+    let surface
+    try {
+      const needs = instance.needs ?? classifyMaterials(root)
+      surface = await surfaces.get(
+        needs === 'webgl' ? 'webgl' : choice === 'webgpu' ? 'webgpu' : 'webgl2',
+      )
+    } catch (error) {
+      instance.dispose()
+      throw error
+    }
     // Morph bounds include the full tail bend. Measure the initial pose once
     // in model space so neither swimming nor preview yaw shifts the pivot.
     const fish = model.group === 'Fish'
@@ -62,6 +103,7 @@ function makeEntry(model: Model, catalog: Catalog) {
     else bounds.setFromObject(root)
     return {
       ...instance,
+      surface,
       center: bounds.getCenter(new T.Vector3()),
       size: bounds.getSize(new T.Vector3()),
     }
@@ -102,7 +144,6 @@ function makeEntry(model: Model, catalog: Catalog) {
     button,
   }
 }
-const environment = studioEnvironment(renderer)
 const entries = [
   ...models.map((m) => makeEntry(m, 'Models')),
   ...materials(environment).map((m) => makeEntry(m, 'Materials')),
@@ -116,16 +157,12 @@ function selectionHash(item: Entry) {
 }
 let selected: Loaded | undefined
 let requested: Entry
-let dirty = true
-function invalidate() {
-  dirty = true
-}
 const inspector = new Inspector(ui.inspector, scene, invalidate)
 let parameterPanel: ReturnType<typeof modelParameterPanel>
 let parameterRevision = 0
+let lastOptions: ModelOptions | undefined
 controls.addEventListener('change', invalidate)
-canvas.addEventListener('webglcontextrestored', invalidate)
-const flight = new PointerLockControls(camera, canvas)
+const flight = new PointerLockControls(camera, ui.views)
 const keys = new Set<string>()
 const play = ui.button('play')
 const rotate = ui.button('rotate')
@@ -213,10 +250,86 @@ function updateModelStats(entry: Loaded) {
     vertices += positions.count * copies
     const elementCount = geometry.index?.count ?? positions.count
     const { start, count } = geometry.drawRange
-    triangles += Math.floor(Math.max(0, Math.min(count, elementCount - start)) / 3) * copies
+    triangles +=
+      Math.floor(Math.max(0, Math.min(count, elementCount - start)) / 3) *
+      copies
   })
-  ui.modelStats.value =
-    `${countFormat.format(triangles)} triangles · ${countFormat.format(vertices)} vertices`
+  ui.modelStats.value = `${countFormat.format(triangles)} triangles · ${countFormat.format(vertices)} vertices`
+}
+
+/** TSL previews get a renderer picker; everything else stays on WebGL. */
+function buildPanel(item: Entry, entry: Loaded) {
+  parameterPanel?.destroy()
+  const choices = Object.entries(rendererLabels).filter(([key]) =>
+    key === 'webgpu' ? gpu : key !== 'glsl' || item.createTSL,
+  )
+  const pick =
+    item.createTSL || (entry.instance.surface.kind !== 'webgl' && gpu)
+  parameterPanel =
+    !clean && (entry.instance.parameters || pick)
+      ? modelParameterPanel(
+          ui.parameterHost,
+          entry.instance.parameters,
+          (options) => {
+            lastOptions = options
+            if (!entry.instance.applyParameters) {
+              void recreate(item, options)
+              return
+            }
+            entry.instance.applyParameters(options)
+            updateModelStats(entry)
+            invalidate()
+          },
+          entry.catalog === 'Shaders'
+            ? 'Shader parameters'
+            : 'Model parameters',
+          pick
+            ? {
+                value: rendererLabels[choiceFor(item)],
+                options: choices.map(([, label]) => label),
+                apply: (value) => {
+                  const choice = choices.find(([, label]) => label === value)
+                  if (!choice) return
+                  localStorage.setItem(choiceKey(item), choice[0])
+                  void recreate(item, lastOptions)
+                },
+              }
+            : undefined,
+          lastOptions,
+        )
+      : undefined
+  ui.parameterHost.hidden = !parameterPanel
+}
+
+/** Rebuild the selected preview, for a parameter set or another renderer. */
+async function recreate(item: Entry, options?: ModelOptions) {
+  const previous = selected
+  if (!previous || requested !== item || previous.button !== item.button) return
+  const revision = ++parameterRevision
+  try {
+    const instance = await item.create(options)
+    if (
+      revision !== parameterRevision ||
+      selected !== previous ||
+      requested !== item
+    ) {
+      instance.dispose()
+      return
+    }
+    if (options) instance.applyParameters?.(options)
+    const animation = Object.values(previous.instance.animations)[0]
+    if (animation) instance.update?.(animation.time)
+    selected = { ...previous, instance, release: () => instance.dispose() }
+    span = instance.size.length()
+    surfaces.show(instance.surface)
+    mount(selected)
+    updateModelStats(selected)
+    previous.release()
+    buildPanel(item, selected)
+    invalidate()
+  } catch (error) {
+    console.error('Failed to rebuild the preview', error)
+  }
 }
 
 let sceneLoad: ReturnType<Entry['load']> | undefined
@@ -246,32 +359,17 @@ async function select(item: Entry) {
   if (revision !== selectionRevision) return entry?.release()
   if (world) {
     ui.sceneStatus.hidden = !!entry
-    if (!entry) ui.sceneStatus.textContent = `Could not load ${item.name}. Select it to retry.`
+    if (!entry)
+      ui.sceneStatus.textContent = `Could not load ${item.name}. Select it to retry.`
   }
   if (!entry) return
   selected?.release()
   selected?.button.removeAttribute('aria-current')
   selected = entry
+  lastOptions = undefined
   parameterRevision++
-  parameterPanel?.destroy()
-  parameterPanel =
-    !clean && entry.instance.parameters
-      ? modelParameterPanel(
-          ui.parameterHost,
-          entry.instance.parameters,
-          (options) => {
-            if (!entry.instance.applyParameters)
-              return applyModelOptions(item, options)
-            entry.instance.applyParameters(options)
-            updateModelStats(entry)
-            invalidate()
-          },
-          entry.catalog === 'Shaders'
-            ? 'Shader parameters'
-            : 'Model parameters',
-        )
-      : undefined
-  ui.parameterHost.hidden = !parameterPanel
+  surfaces.show(entry.instance.surface)
+  buildPanel(item, entry)
   updateModelStats(entry)
   // Keep atlases, decals and masks facing forward by default.
   const flat =
@@ -300,38 +398,12 @@ async function select(item: Entry) {
   reset()
 }
 
-async function applyModelOptions(item: Entry, options: ModelOptions) {
-  const previous = selected
-  if (!previous || requested !== item || previous.button !== item.button) return
-  const revision = ++parameterRevision
-  try {
-    const instance = await item.create(options)
-    if (
-      revision !== parameterRevision ||
-      selected !== previous ||
-      requested !== item
-    ) {
-      instance.dispose()
-      return
-    }
-    const animation = Object.values(previous.instance.animations)[0]
-    if (animation) instance.update?.(animation.time)
-    selected = { ...previous, instance, release: () => instance.dispose() }
-    span = instance.size.length()
-    mount(selected)
-    updateModelStats(selected)
-    previous.release()
-    invalidate()
-  } catch (error) {
-    console.error('Failed to apply model parameters', error)
-  }
-}
-
 function resize() {
   invalidate()
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
-  renderer.setSize(canvas.clientWidth, canvas.clientHeight, false)
-  const aspect = canvas.clientWidth / canvas.clientHeight
+  const surface = surfaces.current
+  if (!surface) return
+  surfaces.resize(surface)
+  const aspect = surface.canvas.clientWidth / surface.canvas.clientHeight
   if (selected && controls.enabled) {
     const scale =
       fitDistance(selected, aspect) / fitDistance(selected, camera.aspect)
@@ -347,28 +419,34 @@ function resize() {
 const thumbnailCamera = camera.clone()
 const pending = new Set<Loaded>()
 function render(entry: Loaded, view: T.PerspectiveCamera) {
+  const { surface } = entry.instance
   // Preserve depth precision on distant models without clipping close inspections.
   const clearance = view.position.length() - entry.instance.size.length() / 2
   const near =
     entry.catalog === 'Scenes'
-      ? T.MathUtils.clamp(view.position.distanceTo(controls.target) * 0.001, 0.1, 10)
+      ? T.MathUtils.clamp(
+          view.position.distanceTo(controls.target) * 0.001,
+          0.1,
+          10,
+        )
       : entry.catalog === 'Models'
-      ? T.MathUtils.clamp(clearance * 0.01, 0.01, 1)
-      : 0.01
+        ? T.MathUtils.clamp(clearance * 0.01, 0.01, 1)
+        : 0.01
   const far = entry.catalog === 'Scenes' ? Math.max(20000, span * 10) : 500
   if (view.near !== near || view.far !== far) {
     view.near = near
     view.far = far
     view.updateProjectionMatrix()
   }
-  entry.instance.prepare?.(renderer)
+  entry.instance.prepare?.(surface.renderer)
   const paint = () =>
     view === thumbnailCamera
-      ? renderer.render(scene, view)
-      : inspector.draw(renderer, view)
+      ? surface.renderer.render(scene, view)
+      : inspector.draw(surface.renderer, view)
   const bypass =
     view !== thumbnailCamera && original.getAttribute('aria-pressed') === 'true'
-  if (entry.instance.render && !bypass) entry.instance.render(renderer, paint)
+  if (entry.instance.render && !bypass)
+    entry.instance.render(surface.renderer, paint)
   else paint()
 }
 function renderThumbnail() {
@@ -378,27 +456,31 @@ function renderThumbnail() {
   observer.unobserve(entry.button)
   const { thumbnail } = entry
   const { width, height } = thumbnail
+  const { surface } = entry.instance
+  // A thumbnail draws on the canvas of its own renderer, then the viewer goes back.
+  surfaces.show(surface)
   thumbnailCamera.aspect = width / height
   frame(entry, thumbnailCamera)
-  const ratio = renderer.getPixelRatio()
-  renderer.setViewport(0, 0, width / ratio, height / ratio)
+  const ratio = surface.renderer.getPixelRatio()
+  surface.renderer.setViewport(0, 0, width / ratio, height / ratio)
   render(entry, thumbnailCamera)
+  // WebGL viewports start at the bottom left, WebGPURenderer's at the top.
+  const sourceY = isNodeRenderer(surface.renderer)
+    ? 0
+    : surface.canvas.height - height
   thumbnail
     .getContext('2d')!
-    .drawImage(
-      canvas,
-      0,
-      canvas.height - height,
-      width,
-      height,
-      0,
-      0,
-      width,
-      height,
-    )
-  renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight)
-  if (selected) mount(selected)
-  else stage.clear()
+    .drawImage(surface.canvas, 0, sourceY, width, height, 0, 0, width, height)
+  surface.renderer.setViewport(
+    0,
+    0,
+    surface.canvas.clientWidth,
+    surface.canvas.clientHeight,
+  )
+  if (selected) {
+    surfaces.show(selected.instance.surface)
+    mount(selected)
+  } else stage.clear()
   entry.release()
 }
 const byButton = new Map<Element, Entry>(
@@ -442,7 +524,8 @@ const observer = new IntersectionObserver((changes) => {
   }
 })
 for (const entry of entries) {
-  const track = entry.catalog === 'Scenes' && trackScenes.find(({ id }) => id === entry.id)
+  const track =
+    entry.catalog === 'Scenes' && trackScenes.find(({ id }) => id === entry.id)
   if (track) track.drawThumbnail(entry.thumbnail)
   else observer.observe(entry.button)
 }
@@ -472,7 +555,7 @@ new Library(ui.library, entries, first, (item) => {
   void select(item)
 })
 select(first)
-new ResizeObserver(resize).observe(canvas)
+new ResizeObserver(resize).observe(ui.views)
 
 function setRotate(value: boolean) {
   controls.autoRotate = value
@@ -502,7 +585,7 @@ function setFlight(active: boolean) {
   }
   controls.enabled = !active
   rotate.disabled = active
-  canvas.classList.toggle('flight', active)
+  ui.views.classList.toggle('flight', active)
   person.classList.toggle('alternate', active)
   person.title = active
     ? 'Orbit view'
@@ -524,7 +607,7 @@ const useOrbit =
   elevation !== undefined ||
   zoom !== 1
 setFlight(!useOrbit && localStorage.getItem('viewMode') === 'firstPerson')
-ui.listen('click', '#view', () => {
+ui.listen('click', '#views', () => {
   if (!controls.enabled) flight.lock()
 })
 window.onkeydown = (e) => {
@@ -550,7 +633,8 @@ ui.listen('click', '#fullscreen', () =>
     : document.documentElement.requestFullscreen(),
 )
 const clock = new T.Clock()
-renderer.setAnimationLoop(() => {
+function tick() {
+  requestAnimationFrame(tick)
   const dt = Math.min(clock.getDelta(), 0.05)
   if (playing && selected?.instance.update) {
     selected.instance.update(dt)
@@ -566,4 +650,5 @@ renderer.setAnimationLoop(() => {
   if (pending.size) renderThumbnail()
   if (selected) render(selected, camera)
   dirty = false
-})
+}
+requestAnimationFrame(tick)

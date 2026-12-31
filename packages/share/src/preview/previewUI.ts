@@ -5,7 +5,8 @@ export function pressed(button: HTMLButtonElement, value: boolean) {
 }
 
 export class PreviewUI extends Component {
-  readonly canvas: HTMLCanvasElement
+  /** Holds the canvas of whichever renderer is drawing. */
+  readonly views: HTMLElement
   readonly library: HTMLElement
   readonly inspector: HTMLElement
   readonly parameterHost: HTMLElement
@@ -19,7 +20,7 @@ export class PreviewUI extends Component {
     this.setHtml(`
     <nav aria-label="Asset library"></nav>
     <main>
-      <canvas id="view" aria-label="3D preview"></canvas>
+      <div id="views"></div>
       <output id="scene-status" role="status" hidden></output>
       <output id="model-stats" aria-label="Model geometry" hidden></output>
       <div id="model-parameters" role="region" aria-label="Model parameters" hidden></div>
@@ -74,7 +75,7 @@ export class PreviewUI extends Component {
     </main>
     <aside hidden></aside>
     `)
-    this.canvas = this.find('#view').get(0) as HTMLCanvasElement
+    this.views = this.find('#views').get(0) as HTMLElement
     this.library = this.find('nav').get(0) as HTMLElement
     this.inspector = this.find('aside').get(0) as HTMLElement
     this.parameterHost = this.find('#model-parameters').get(0) as HTMLElement
@@ -93,7 +94,7 @@ export class PreviewUI extends Component {
       this.inspector.hidden = !this.inspector.hidden
       pressed(this.button('inspect'), !this.inspector.hidden)
     })
-    this.listen('click', '#view', () => {
+    this.listen('click', '#views', () => {
       this.hideLibraryOnNarrowScreen()
       if (this.narrow.matches) this.closeInspector()
     })

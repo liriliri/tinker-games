@@ -53,9 +53,20 @@ export default shaders.sea
 
 - `shader` exposes `vertexShader` and `fragmentShader`; supply the uniforms
   from the scene.
+- `shader` may instead expose `createMaterial(uniforms)`, a TSL program that
+  returns a `NodeMaterial`. One program covers both backends of
+  `WebGPURenderer`: it compiles to WGSL on WebGPU and to GLSL on the WebGL 2
+  backend. During migration keep the GLSL entry at its original path and
+  put its node counterpart alongside it with a `.tsl.ts` suffix. For example,
+  Formula GP imports `environment/panorama/mountainPanorama` for WebGLRenderer.
+  Node renderer consumers import `environment/panorama/mountainPanorama.tsl`.
 - `patch` exposes `apply(material, ...args)`. Combine patches with
   `lib/shaders/chainCompile`.
 - `pass` exposes `create()` for a fresh postprocessing pass.
+
+When a TSL program bakes into a render target, sample that target with `v`
+flipped: `WebGPURenderer` keeps the top of the image in row 0 on both of its
+backends, so a plain mesh-uv lookup comes out upside down.
 
 Keep GLSL in `.glsl`, `.vert` and `.frag` files and import it with Vite's
 `?raw` suffix. Compose shared chunks with `composeShader`; templates mark
@@ -346,5 +357,9 @@ control. Selecting an asset starts with its defaults.
 
 Boolean values accept `true`, `false`, `1` or `0`. URL overrides do not change
 saved preferences. Reset restores the initial camera angles and zoom.
+
+The **Renderer** picker in the Mountain Ring parameter panel compares GLSL
+on WebGLRenderer with TSL on either WebGL 2 or WebGPU. The viewer remembers
+the choice per asset and hides the WebGPU option when no adapter is available.
 
 See [model conventions](src/models/README.md) for catalog registration and exports.

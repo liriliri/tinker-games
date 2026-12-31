@@ -3,13 +3,16 @@ import { shaders } from '../shaders/catalog'
 import type { ModelInstance, ModelParameters } from '../models/types'
 import { models, type Model, type ModelOptions } from './models'
 import { makeRng } from '../lib/textures/noise'
+import { isNodeRenderer, type PreviewRenderer } from './renderer'
 
 export interface Preview extends ModelInstance {
   bounds?: T.Box3
   parameters?: ModelParameters
+  /** Which renderer draws it; materials in `root` decide when it is absent. */
+  needs?: 'node' | 'webgl'
   applyParameters?(options: ModelOptions): void
-  prepare?(renderer: T.WebGLRenderer): void
-  render?(renderer: T.WebGLRenderer, draw: () => void): void
+  prepare?(renderer: PreviewRenderer): void
+  render?(renderer: PreviewRenderer, draw: () => void): void
 }
 
 type Entry = (typeof shaders)[number]
@@ -60,6 +63,8 @@ async function graded(entry: Entry): Promise<Preview> {
   return {
     ...reef,
     render(renderer, draw) {
+      // An EffectComposer pass only runs on the WebGL renderer; the gate keeps it there.
+      if (isNodeRenderer(renderer)) return
       renderer.getViewport(viewport)
       const ratio = renderer.getPixelRatio()
       target.setSize(
@@ -469,7 +474,8 @@ async function cards(id: string, mat: T.ShaderMaterial) {
 
 async function program(entry: Entry) {
   const shader = await entry.load()
-  if (shader.type !== 'shader') throw new Error('Expected a shader program')
+  if (shader.type !== 'shader' || 'createMaterial' in shader)
+    throw new Error('Expected a GLSL shader program')
   const mat = new T.ShaderMaterial({
     vertexShader: shader.vertexShader,
     fragmentShader: shader.fragmentShader,
@@ -579,120 +585,6 @@ async function program(entry: Entry) {
           .normalize(),
     )
   }
-  if (entry.id === 'mountain-ring') {
-    mat.vertexShader = `
-      varying vec3 vDir;
-      void main() {
-        vec2 uv = position.xy / vec2(3.4, 1.2) + 0.5;
-        float az = (uv.x - 0.5) * 0.46;
-        float y = mix(-0.02, 0.14, uv.y);
-        float r = sqrt(max(0.0, 1.0 - y * y));
-        // Keep interpolated azimuth independent of elevation.
-        vDir = vec3(sin(az), y / r, -cos(az));
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `
-    mat.uniforms = {
-      uSunDir,
-      uHorizonColor: uniform(new T.Color(0x6e849e)),
-      uHazeAmount: uniform(0.42),
-      uSeed: uniform(3),
-      uElevationScale: uniform(0.24),
-      uSnowLineOffset: uniform(0),
-      uOvercast: uniform(0),
-    }
-    // The ray directions depend only on plane coordinates, not the orbit camera.
-    const target = new T.WebGLRenderTarget(1024, 360, {
-      depthBuffer: false,
-      generateMipmaps: true,
-      minFilter: T.LinearMipmapLinearFilter,
-    })
-    const camera = new T.OrthographicCamera(-1.7, 1.7, 0.6, -0.6, 0, 2)
-    camera.position.z = 1
-    const source = new T.Mesh(new T.PlaneGeometry(3.4, 1.2, 32, 4), mat)
-    mat.side = T.FrontSide
-    mat.transparent = false
-    const display = new T.MeshBasicMaterial({
-      map: target.texture,
-      side: T.DoubleSide,
-      toneMapped: false,
-    })
-    // Bake linear radiance, then convert to the display colour space once.
-    mat.uniforms.uLinearOutput = uniform(1)
-    const mountains = new T.Mesh(new T.PlaneGeometry(3.4, 1.2), display)
-    let dirty = true
-    function prepare(renderer: T.WebGLRenderer) {
-      if (!dirty) return
-      const previous = renderer.getRenderTarget()
-      const color = renderer.getClearColor(new T.Color())
-      const alpha = renderer.getClearAlpha()
-      try {
-        renderer.setRenderTarget(target)
-        renderer.setClearColor(0x709bc7, 1)
-        renderer.clear()
-        renderer.render(source, camera)
-        dirty = false
-      } finally {
-        renderer.setClearColor(color, alpha)
-        renderer.setRenderTarget(previous)
-      }
-    }
-    const parameters = {
-      seed: { label: 'Seed', initial: 3, min: 0, max: 100, step: 1 },
-      height: {
-        label: 'Height',
-        initial: 0.24,
-        min: 0.1,
-        max: 0.3,
-        step: 0.01,
-      },
-      snow: {
-        label: 'Snow line',
-        initial: 1.18,
-        min: 0.6,
-        max: 1.8,
-        step: 0.02,
-      },
-      haze: { label: 'Haze', initial: 0.42, min: 0.02, max: 2, step: 0.02 },
-      overcast: { label: 'Overcast', initial: 0, min: 0, max: 1, step: 0.05 },
-      azimuth: {
-        label: 'Sun azimuth',
-        initial: -32,
-        min: -180,
-        max: 180,
-        step: 1,
-      },
-      altitude: { label: 'Sun height', initial: 32, min: 5, max: 85, step: 1 },
-    }
-    function applyParameters(values: ModelOptions) {
-      dirty = true
-      mat.uniforms.uSeed.value = Number(values.seed)
-      mat.uniforms.uElevationScale.value = Number(values.height)
-      mat.uniforms.uSnowLineOffset.value = Number(values.snow) - 1.18
-      mat.uniforms.uHazeAmount.value = Number(values.haze)
-      mat.uniforms.uOvercast.value = Number(values.overcast)
-      uSunDir.value.setFromSphericalCoords(
-        1,
-        T.MathUtils.degToRad(90 - Number(values.altitude)),
-        T.MathUtils.degToRad(Number(values.azimuth)),
-      )
-    }
-    applyParameters(
-      Object.fromEntries(
-        Object.entries(parameters).map(([key, field]) => [key, field.initial]),
-      ),
-    )
-    return {
-      ...sample(mountains, () => {
-        source.geometry.dispose()
-        mat.dispose()
-        target.dispose()
-      }),
-      parameters,
-      applyParameters,
-      prepare,
-    }
-  }
   if (entry.category !== 'water')
     throw new Error('Missing preview for ' + entry.id)
   // Both water programs output linear color for the game's postprocessing pass.
@@ -765,7 +657,170 @@ async function program(entry: Entry) {
   )
 }
 
-export function shaderPreviews(environment: () => T.Texture): Model[] {
+async function mountainRing(node: boolean): Promise<Preview> {
+  const uSunDir = uniform(new T.Vector3(-0.35, 0.65, 0.75).normalize())
+  const uniforms = {
+    uSunDir,
+    uHorizonColor: uniform(new T.Color(0x6e849e)),
+    uHazeAmount: uniform(0.42),
+    uSeed: uniform(3),
+    uElevationScale: uniform(0.24),
+    uSnowLineOffset: uniform(0),
+    uOvercast: uniform(0),
+    // Bake linear radiance, then convert to the display colour space once.
+    uLinearOutput: uniform(1),
+  }
+  async function bakeMaterial() {
+    if (!node) {
+      const { mountainRing } =
+        await import('../shaders/environment/mountainRing')
+      return new T.ShaderMaterial({
+        uniforms,
+        fragmentShader: mountainRing.fragmentShader,
+        vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vec2 uv = position.xy / vec2(3.4, 1.2) + 0.5;
+        float az = (uv.x - 0.5) * 0.46;
+        float y = mix(-0.02, 0.14, uv.y);
+        float r = sqrt(max(0.0, 1.0 - y * y));
+        // Keep interpolated azimuth independent of elevation.
+        vDir = vec3(sin(az), y / r, -cos(az));
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+      })
+    }
+    const { NodeMaterial } = await import('three/webgpu')
+    const {
+      cos,
+      float,
+      max,
+      mix,
+      positionLocal,
+      sin,
+      sqrt,
+      varying,
+      vec2,
+      vec3,
+    } = await import('three/tsl')
+    const { mountainRingColor } =
+      await import('../shaders/environment/mountainRing.tsl')
+    const direction = () => {
+      const uv = positionLocal.xy.div(vec2(3.4, 1.2)).add(0.5)
+      const az = uv.x.sub(0.5).mul(0.46)
+      const y = mix(-0.02, 0.14, uv.y)
+      const r = sqrt(max(0.0, float(1.0).sub(y.mul(y))))
+      // Keep interpolated azimuth independent of elevation.
+      return vec3(sin(az), y.div(r), cos(az).negate())
+    }
+    const mat = new NodeMaterial()
+    mat.name = 'MountainRingBake'
+    mat.fragmentNode = mountainRingColor(varying(direction(), 'vDir'), uniforms)
+    return mat
+  }
+  const mat = await bakeMaterial()
+  // The ray directions depend only on plane coordinates, not the orbit camera.
+  const target = new T.WebGLRenderTarget(1024, 360, {
+    depthBuffer: false,
+    generateMipmaps: true,
+    minFilter: T.LinearMipmapLinearFilter,
+  })
+  const camera = new T.OrthographicCamera(-1.7, 1.7, 0.6, -0.6, 0, 2)
+  camera.position.z = 1
+  const source = new T.Mesh(new T.PlaneGeometry(3.4, 1.2, 32, 4), mat)
+  const display = new T.MeshBasicMaterial({
+    map: target.texture,
+    side: T.DoubleSide,
+    toneMapped: false,
+  })
+  const shown = new T.PlaneGeometry(3.4, 1.2)
+  // A WebGPURenderer target keeps the top of the image in row 0 on both
+  // backends, so the lookup flips v to keep the baked ring upright.
+  if (node) {
+    const shownUv = shown.getAttribute('uv')
+    for (let i = 0; i < shownUv.count; i++) shownUv.setY(i, 1 - shownUv.getY(i))
+  }
+  const mountains = new T.Mesh(shown, display)
+  let dirty = true
+  function prepare(renderer: PreviewRenderer) {
+    if (!dirty) return
+    const previous = renderer.getRenderTarget()
+    const color = renderer.getClearColor(new T.Color())
+    const alpha = renderer.getClearAlpha()
+    try {
+      renderer.setRenderTarget(target)
+      renderer.setClearColor(0x709bc7, 1)
+      renderer.clear()
+      renderer.render(source, camera)
+      dirty = false
+    } finally {
+      renderer.setClearColor(color, alpha)
+      if (isNodeRenderer(renderer)) renderer.setRenderTarget(previous)
+      else if (!previous || previous instanceof T.WebGLRenderTarget)
+        renderer.setRenderTarget(previous)
+    }
+  }
+  const parameters = {
+    seed: { label: 'Seed', initial: 3, min: 0, max: 100, step: 1 },
+    height: {
+      label: 'Height',
+      initial: 0.24,
+      min: 0.1,
+      max: 0.3,
+      step: 0.01,
+    },
+    snow: {
+      label: 'Snow line',
+      initial: 1.18,
+      min: 0.6,
+      max: 1.8,
+      step: 0.02,
+    },
+    haze: { label: 'Haze', initial: 0.42, min: 0.02, max: 2, step: 0.02 },
+    overcast: { label: 'Overcast', initial: 0, min: 0, max: 1, step: 0.05 },
+    azimuth: {
+      label: 'Sun azimuth',
+      initial: -32,
+      min: -180,
+      max: 180,
+      step: 1,
+    },
+    altitude: { label: 'Sun height', initial: 32, min: 5, max: 85, step: 1 },
+  }
+  function applyParameters(values: ModelOptions) {
+    dirty = true
+    uniforms.uSeed.value = Number(values.seed)
+    uniforms.uElevationScale.value = Number(values.height)
+    uniforms.uSnowLineOffset.value = Number(values.snow) - 1.18
+    uniforms.uHazeAmount.value = Number(values.haze)
+    uniforms.uOvercast.value = Number(values.overcast)
+    uSunDir.value.setFromSphericalCoords(
+      1,
+      T.MathUtils.degToRad(90 - Number(values.altitude)),
+      T.MathUtils.degToRad(Number(values.azimuth)),
+    )
+  }
+  applyParameters(
+    Object.fromEntries(
+      Object.entries(parameters).map(([key, field]) => [key, field.initial]),
+    ),
+  )
+  return {
+    ...sample(mountains, () => {
+      source.geometry.dispose()
+      mat.dispose()
+      target.dispose()
+    }),
+    needs: node ? 'node' : 'webgl',
+    parameters,
+    applyParameters,
+    prepare,
+  }
+}
+
+export type PreviewModel = Model & { createTSL?: () => Promise<Preview> }
+export function shaderPreviews(environment: () => T.Texture): PreviewModel[] {
   return shaders.map((entry) => {
     const { id, name, category, type, search } = entry
     const flat = category === 'water' || category === 'surfaces'
@@ -779,11 +834,12 @@ export function shaderPreviews(environment: () => T.Texture): Model[] {
         id === 'volumetric-clouds' || id === 'mountain-ring'
           ? { elevation: 0 }
           : { elevation: flat ? 0.92 : 0.12 },
+      createTSL: id === 'mountain-ring' ? () => mountainRing(true) : undefined,
       async create() {
+        if (id === 'mountain-ring') return mountainRing(false)
         if (type === 'pass') return graded(entry)
         if (type === 'shader') return program(entry)
-        if (id === 'canopy') return canopy()
-        return surface(id, environment)
+        return id === 'canopy' ? canopy() : surface(id, environment)
       },
     }
   })

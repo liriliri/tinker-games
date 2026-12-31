@@ -1,8 +1,9 @@
 import Component from 'licia/Component'
 import * as T from 'three'
+import type { PreviewRenderer } from './renderer'
 
 export class Inspector extends Component {
-  readonly draw: (renderer: T.WebGLRenderer, camera: T.Camera) => void
+  readonly draw: (renderer: PreviewRenderer, camera: T.Camera) => void
 
   constructor(panel: HTMLElement, scene: T.Scene, invalidate: () => void) {
     super(panel)
