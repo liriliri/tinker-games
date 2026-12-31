@@ -10,10 +10,6 @@ import {
 } from '../../shaders/environment/panorama/mountainPanorama.tsl'
 import * as THREE from 'three'
 import type { Sky } from './atmosphericSky'
-import { mountainRing } from '../../shaders/environment/mountainRing'
-import mountainPanoramaBakeVert from '../../shaders/environment/panorama/mountainPanoramaBake.vert?raw'
-import panoramaDisplayVert from '../../shaders/environment/panorama/panoramaDisplay.vert?raw'
-import mountainPanoramaDisplayFrag from '../../shaders/environment/panorama/mountainPanoramaDisplay.frag?raw'
 
 export interface MountainPanoramaBakeOptions {
   haze?: number
@@ -24,8 +20,6 @@ export interface MountainPanoramaBakeOptions {
 
 const PANO_WIDTH = 8192
 const PANO_HEIGHT = 512
-const MIN_Y = -0.02
-const MAX_Y = 0.11
 const DEFAULT_ELEVATION_SCALE = 0.24
 
 /**
@@ -34,11 +28,11 @@ const DEFAULT_ELEVATION_SCALE = 0.24
  * sky dome with a single texture lookup per pixel.
  */
 export class MountainPanorama {
-  readonly mesh: THREE.Mesh<THREE.BoxGeometry, THREE.Material>
-  private readonly target: THREE.WebGLRenderTarget
+  readonly mesh: THREE.Mesh<THREE.BoxGeometry, NodeMaterial>
+  private readonly target: THREE.RenderTarget
   private readonly bakeScene = new THREE.Scene()
   private readonly bakeCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-  private readonly bakeMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.Material>
+  private readonly bakeMesh: THREE.Mesh<THREE.PlaneGeometry, NodeMaterial>
   private readonly uniforms = {
     uSunDir: { value: new THREE.Vector3(0.55, 0.36, -0.75).normalize() },
     uHorizonColor: { value: new THREE.Color(0.6, 0.71, 0.84) },
@@ -53,10 +47,10 @@ export class MountainPanorama {
   constructor(
     private readonly sky: Sky,
     maxTextureSize = 4096,
-    nodeMaterials = false,
+    _nodeMaterials = true,
   ) {
     const width = Math.min(PANO_WIDTH, Math.max(2048, maxTextureSize))
-    this.target = new THREE.WebGLRenderTarget(width, PANO_HEIGHT, {
+    this.target = new THREE.RenderTarget(width, PANO_HEIGHT, {
       type: THREE.HalfFloatType,
       depthBuffer: false,
       stencilBuffer: false,
@@ -70,67 +64,30 @@ export class MountainPanorama {
     })
 
     const bakeGeo = new THREE.PlaneGeometry(2, 2, 128, 32)
-    const bakeMat = new THREE.ShaderMaterial({
-      name: 'MountainPanoramaBake',
-      uniforms: this.uniforms,
-      defines: {
-        MIN_Y: MIN_Y.toFixed(2),
-        MAX_Y: MAX_Y.toFixed(2),
-      },
-      depthTest: false,
-      depthWrite: false,
-      transparent: true,
-      toneMapped: false,
-      vertexShader: mountainPanoramaBakeVert,
-      fragmentShader: mountainRing.fragmentShader,
-    })
-    const bake = nodeMaterials ? new NodeMaterial() : bakeMat
-    if (bake instanceof NodeMaterial) {
-      bakeMat.dispose()
-      bake.depthTest = false
-      bake.depthWrite = false
-      bake.transparent = true
-      bake.toneMapped = false
-      bake.vertexNode = vec4(positionLocal.xy, 0, 1)
-      bake.fragmentNode = mountainRingColor(
-        varying(bakeDirection()),
-        this.uniforms,
-      )
-    }
+    const bake = new NodeMaterial()
+    bake.name = 'MountainPanoramaBake'
+    bake.depthTest = false
+    bake.depthWrite = false
+    bake.transparent = true
+    bake.toneMapped = false
+    bake.vertexNode = vec4(positionLocal.xy, 0, 1)
+    bake.fragmentNode = mountainRingColor(
+      varying(bakeDirection()),
+      this.uniforms,
+    )
     this.bakeMesh = new THREE.Mesh(bakeGeo, bake)
     this.bakeMesh.frustumCulled = false
     this.bakeScene.add(this.bakeMesh)
 
     const displayGeo = new THREE.BoxGeometry(2, 2, 2)
-    const displayMat = new THREE.ShaderMaterial({
-      name: 'MountainPanoramaDisplay',
-      uniforms: {
-        uPano: { value: this.target.texture },
-      },
-      defines: {
-        MIN_Y: MIN_Y.toFixed(2),
-        MAX_Y: MAX_Y.toFixed(2),
-        RANGE_Y: (MAX_Y - MIN_Y).toFixed(2),
-      },
-      side: THREE.BackSide,
-      transparent: true,
-      depthWrite: false,
-      depthTest: true,
-      fog: false,
-      toneMapped: true,
-      vertexShader: panoramaDisplayVert,
-      fragmentShader: mountainPanoramaDisplayFrag,
-    })
-    const display = nodeMaterials ? new NodeMaterial() : displayMat
-    if (display instanceof NodeMaterial) {
-      displayMat.dispose()
-      display.side = THREE.BackSide
-      display.transparent = true
-      display.depthWrite = false
-      display.fog = false
-      display.vertexNode = farPlaneClip(positionLocal)
-      display.fragmentNode = displayColor(this.target.texture)
-    }
+    const display = new NodeMaterial()
+    display.name = 'MountainPanoramaDisplay'
+    display.side = THREE.BackSide
+    display.transparent = true
+    display.depthWrite = false
+    display.fog = false
+    display.vertexNode = farPlaneClip(positionLocal)
+    display.fragmentNode = displayColor(this.target.texture)
     this.mesh = new THREE.Mesh(displayGeo, display)
     this.mesh.name = 'MountainPanorama'
     this.mesh.frustumCulled = false
@@ -140,7 +97,7 @@ export class MountainPanorama {
   }
 
   bake(
-    renderer: THREE.WebGLRenderer | WebGPURenderer,
+    renderer: WebGPURenderer,
     {
       haze = 0.72,
       overcast = 0.0,
@@ -166,11 +123,7 @@ export class MountainPanorama {
       renderer.render(this.bakeScene, this.bakeCamera)
     } finally {
       renderer.setClearColor(prevClearColor, prevClearAlpha)
-      if (renderer instanceof THREE.WebGLRenderer) {
-        renderer.setRenderTarget(prevTarget as THREE.WebGLRenderTarget | null)
-      } else {
-        renderer.setRenderTarget(prevTarget)
-      }
+      renderer.setRenderTarget(prevTarget)
     }
   }
 

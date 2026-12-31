@@ -317,9 +317,7 @@ Register toggles and selects with `controls` or add them later with
 `diagnostics.addControl()`. Call `diagnostics.destroy()` when tearing down
 the game.
 
-`GpuProfile` from the same module measures WebGL2 rendering stages and exports
-a JSON summary when sampling stops. Each game supplies the DevTools track
-group, filename prefix, and stage names.
+`GpuProfile` was removed with the WebGL2 path.
 
 ## Model, material and shader preview
 

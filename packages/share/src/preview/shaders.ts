@@ -814,7 +814,7 @@ async function environmentProgram(id: string) {
   )
 }
 
-async function mountainRing(node: boolean): Promise<Preview> {
+async function mountainRing(): Promise<Preview> {
   const uSunDir = uniform(new T.Vector3(-0.35, 0.65, 0.75).normalize())
   const uniforms = {
     uSunDir,
@@ -828,26 +828,6 @@ async function mountainRing(node: boolean): Promise<Preview> {
     uLinearOutput: uniform(1),
   }
   async function bakeMaterial() {
-    if (!node) {
-      const { mountainRing } =
-        await import('../shaders/environment/mountainRing')
-      return new T.ShaderMaterial({
-        uniforms,
-        fragmentShader: mountainRing.fragmentShader,
-        vertexShader: `
-      varying vec3 vDir;
-      void main() {
-        vec2 uv = position.xy / vec2(3.4, 1.2) + 0.5;
-        float az = (uv.x - 0.5) * 0.46;
-        float y = mix(-0.02, 0.14, uv.y);
-        float r = sqrt(max(0.0, 1.0 - y * y));
-        // Keep interpolated azimuth independent of elevation.
-        vDir = vec3(sin(az), y / r, -cos(az));
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-      })
-    }
     const { NodeMaterial } = await import('three/webgpu')
     const {
       cos,
@@ -878,7 +858,7 @@ async function mountainRing(node: boolean): Promise<Preview> {
   }
   const mat = await bakeMaterial()
   // The ray directions depend only on plane coordinates, not the orbit camera.
-  const target = new T.WebGLRenderTarget(1024, 360, {
+  const target = new T.RenderTarget(1024, 360, {
     depthBuffer: false,
     generateMipmaps: true,
     minFilter: T.LinearMipmapLinearFilter,
@@ -894,14 +874,12 @@ async function mountainRing(node: boolean): Promise<Preview> {
   const shown = new T.PlaneGeometry(3.4, 1.2)
   // A WebGPURenderer target keeps the top of the image in row 0 on both
   // backends, so the lookup flips v to keep the baked ring upright.
-  if (node) {
-    const shownUv = shown.getAttribute('uv')
-    for (let i = 0; i < shownUv.count; i++) shownUv.setY(i, 1 - shownUv.getY(i))
-  }
+  const shownUv = shown.getAttribute('uv')
+  for (let i = 0; i < shownUv.count; i++) shownUv.setY(i, 1 - shownUv.getY(i))
   const mountains = new T.Mesh(shown, display)
   let dirty = true
   function prepare(renderer: PreviewRenderer) {
-    if (!dirty) return
+    if (!dirty || !isNodeRenderer(renderer)) return
     const previous = renderer.getRenderTarget()
     const color = renderer.getClearColor(new T.Color())
     const alpha = renderer.getClearAlpha()
@@ -913,8 +891,7 @@ async function mountainRing(node: boolean): Promise<Preview> {
       dirty = false
     } finally {
       renderer.setClearColor(color, alpha)
-      if (isNodeRenderer(renderer)) renderer.setRenderTarget(previous)
-      else renderer.setRenderTarget(previous as T.WebGLRenderTarget | null)
+      renderer.setRenderTarget(previous)
     }
   }
   const parameters = {
@@ -968,7 +945,7 @@ async function mountainRing(node: boolean): Promise<Preview> {
       mat.dispose()
       target.dispose()
     }),
-    needs: node ? 'node' : 'webgl',
+    needs: 'node',
     parameters,
     applyParameters,
     prepare,
@@ -993,7 +970,7 @@ export function shaderPreviews(environment: () => T.Texture): PreviewModel[] {
       if (loadPreview)
         return (await loadPreview()).default({ environment, renderer })
       const node = renderer !== 'glsl'
-      if (id === 'mountain-ring') return mountainRing(node)
+      if (id === 'mountain-ring') return mountainRing()
       if (type === 'pass') return graded()
       if (id === 'explosion') return explosion()
       if (id === 'sky' || category === 'water') return environmentProgram(id)

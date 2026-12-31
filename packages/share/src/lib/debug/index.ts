@@ -3,8 +3,6 @@ import type { WebGLRenderer } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import './debug.css'
 
-export { GpuProfile, type GpuProfileOptions } from './gpuProfile'
-
 export function isDev(): boolean {
   return import.meta.env.DEV
 }

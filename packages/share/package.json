@@ -16,7 +16,6 @@
     "./scenes/track/*": "./src/scenes/track/*.ts",
     "./textures/*": "./src/textures/*.ts",
     "./shaders/*": "./src/shaders/*.ts",
-    "./lib/antiAliasing": "./src/lib/antiAliasing.ts",
     "./lib/audio/*": "./src/lib/audio/*.ts",
     "./lib/bounds": "./src/lib/bounds.ts",
     "./lib/debug": "./src/lib/debug/index.ts",
