@@ -44,7 +44,25 @@ export function racingLineFor(circuit: AICircuit): RacingLine {
   return line
 }
 
-function buildRacingLine(circuit: AICircuit): RacingLine {
+export function installRacingLine(
+  circuit: AICircuit,
+  offsets: Float32Array,
+  limit: number,
+): void {
+  const line: RacingLine = offsets.slice()
+  line.limit = limit
+  _lineCache.set(circuit, line)
+}
+
+export function buildRacingLine(circuit: {
+  step: number
+  halfWidth: number
+  samples: readonly {
+    position: { x: number; z: number }
+    right: { x: number; z: number }
+    curvature: number
+  }[]
+}): RacingLine & { limit: number } {
   const n = circuit.samples.length
   const step = circuit.step
   const limit = Math.max(0.6, circuit.halfWidth - CAR_HALF_WIDTH + EDGE_MARGIN)
@@ -126,8 +144,7 @@ function buildRacingLine(circuit: AICircuit): RacingLine {
       t = f - Math.floor(f)
     out[i] = clamp(lerp(off[a], off[(a + 1) % n], t), -limit, limit)
   }
-  out.limit = limit
-  return out
+  return Object.assign(out, { limit })
 }
 
 const _profileCache = new WeakMap<AICircuit, SpeedProfile>()

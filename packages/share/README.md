@@ -32,6 +32,12 @@ orbit, right-drag to pan and scroll to zoom. Reset Camera returns to an
 overview of the circuit precinct. Link directly to a circuit with
 `#scenes/spielberg` or another track ID.
 
+`loadCircuitLayout(track)` from `tinker-share/scenes/track/loadCircuitLayout`
+prepares the centreline, DRS zones, racing line and braking profile in a Web
+Worker. Pending and completed results are shared by track definition. Pass the
+result as `layout` to `new Circuit({ track, layout })` to build the renderable
+circuit on the main thread.
+
 ## Shaders
 
 Import from `tinker-share/shaders/<category>/<file>`. Each category's

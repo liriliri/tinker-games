@@ -5,7 +5,6 @@ import random from 'licia/random'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { fullGrid, randomEntryIndex, withLivery } from './car/teams'
 import { prewarmTitleTextures } from './rendering/textures/prewarmTextures'
-import { Circuit } from 'tinker-share/scenes/track/circuit'
 
 const LIGHT_PALETTES = [
   ['65 110 249', '255 72 100', '#263858'],
@@ -17,7 +16,6 @@ const LIGHT_PALETTES = [
 
 /** A single display car over a CSS light-trail background. */
 export class TitleScene {
-  readonly circuit = new Circuit()
   readonly ready: Promise<void>
   private renderer!: FormulaRenderer
   private readonly scene = new THREE.Scene()
@@ -75,7 +73,6 @@ export class TitleScene {
     const livery = random(0, 2)
     const texturesReady = prewarmTitleTextures(driver, livery)
 
-    this.circuit.prepareLayout()
     const rendererReady = createRenderer({
       canvas,
       antialias: true,

@@ -6,7 +6,8 @@
  * start/finish line, and `curvature` is positive when the track turns right.
  */
 import * as THREE from 'three'
-import { getTrackDefinition, TrackLayout } from 'tinker-share/scenes/track'
+import { getTrackDefinition } from '../index'
+import { CircuitLayout } from '../circuitLayout'
 import type {
   CircuitOptions,
   DrsZone,
@@ -14,19 +15,15 @@ import type {
   NearestResult,
   Sample,
 } from './types'
-import { circuitRacingPart } from './racing'
 import { circuitSurfacePart } from './surface'
 import { circuitKerbsPart } from './kerbs'
 import { circuitQueryPart } from './query'
 
-export class Circuit extends TrackLayout {
+export class Circuit extends CircuitLayout {
   id: string
   nameKey: string
   readonly detail: 'high' | 'low'
-  readonly siteDepression = 6
   group = new THREE.Group()
-  drsZones: DrsZone[] = []
-  brakeProfile?: Float32Array
   _built = false
   _repaveA?: number
   _repaveB?: number
@@ -37,20 +34,12 @@ export class Circuit extends TrackLayout {
     this.nameKey = this.track.nameKey
     this.detail = opts.detail ?? 'high'
     this.group.name = 'Circuit'
-  }
-
-  prepareLayout(): void {
-    if (this.samples.length) return
-    super.prepareLayout()
-    for (const sample of this.samples) sample.position.y -= this.siteDepression
-    this._findDrsZones()
+    if (opts.layout) this.restoreLayout(opts.layout)
   }
 
   build(): THREE.Group {
     if (this._built) return this.group
-    this.prepareLayout()
-    this._computeRacingLine()
-    this._computeSpeedProfile()
+    this.prepareRacing()
     this.group.add(this._buildRoad())
     this.group.add(this._buildKerbs())
     this.group.add(this._buildLines())
@@ -61,9 +50,6 @@ export class Circuit extends TrackLayout {
 }
 
 interface CircuitParts {
-  _computeRacingLine(): void
-  _computeSpeedProfile(): void
-  _findDrsZones(): void
   _trackMaterial(): THREE.MeshStandardMaterial
   _buildRoad(): THREE.Mesh
   _buildLines(): THREE.Mesh
@@ -90,7 +76,6 @@ export interface Circuit extends CircuitParts {}
 
 Object.assign(
   Circuit.prototype,
-  circuitRacingPart,
   circuitSurfacePart,
   circuitKerbsPart,
   circuitQueryPart,

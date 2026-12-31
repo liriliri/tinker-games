@@ -34,6 +34,7 @@ export {
   numberPanelTextureKey,
 } from './share/livery/decals'
 export { buildLiveryTexture, liveryTextureKey } from './share/livery/texture'
+export { liveryBaseColour, setLiveryBaseColour } from './share/livery/baseColour'
 export type {
   CarEntry,
   DetailLevel,

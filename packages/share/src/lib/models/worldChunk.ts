@@ -34,6 +34,7 @@ export interface ChunkWorldOptions<
   TRule extends WorldChunkRule = WorldChunkRule,
 > {
   meshChunkCount?: (mesh: THREE.Mesh) => number | undefined
+  partitions?: ReadonlyMap<THREE.Mesh, Uint32Array[] | null>
   shadowRange?: number
   protect?: RegExp
   ruleFor?: (mesh: THREE.InstancedMesh) => TRule | undefined
@@ -214,12 +215,53 @@ function boundsFromIndex(
   return out
 }
 
-/** Split one oversized mesh; null if it is not a safe or worthwhile candidate. */
-function chunkMesh(
-  mesh: THREE.Mesh | THREE.InstancedMesh,
+export type WorldPartitionInput =
+  | {
+      kind: 'instances'
+      matrices: Float32Array
+      count: number
+      want: number
+      cell?: number
+    }
+  | {
+      kind: 'triangles'
+      positions: THREE.TypedArray
+      index?: THREE.TypedArray
+      count: number
+      want: number
+    }
+
+export function partitionWorldMesh(
+  input: WorldPartitionInput,
+): Uint32Array[] | null {
+  const { count, want } = input
+  const cx = new Float32Array(count)
+  const cz = new Float32Array(count)
+  if (input.kind === 'instances') {
+    for (let i = 0; i < count; i++) {
+      cx[i] = input.matrices[i * 16 + 12]
+      cz[i] = input.matrices[i * 16 + 14]
+    }
+    return bucketXZ(count, cx, cz, want, input.cell)
+  }
+
+  const { index, positions } = input
+  for (let i = 0; i < count; i++) {
+    const t = i * 3
+    const a = (index ? index[t] : t) * 3
+    const b = (index ? index[t + 1] : t + 1) * 3
+    const c = (index ? index[t + 2] : t + 2) * 3
+    cx[i] = (positions[a] + positions[b] + positions[c]) / 3
+    cz[i] = (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3
+  }
+  return bucketXZ(count, cx, cz, want)
+}
+
+function partitionInput(
+  mesh: THREE.Mesh,
   ruleFor?: (mesh: THREE.InstancedMesh) => WorldChunkRule | undefined,
   meshChunkCount?: (mesh: THREE.Mesh) => number | undefined,
-): (THREE.Mesh | THREE.InstancedMesh)[] | null {
+): WorldPartitionInput | null {
   if (mesh.userData.keepWhole) return null
   const geo = mesh.geometry
   const mat = mesh.material
@@ -237,20 +279,76 @@ function chunkMesh(
     const n = mesh.count
     const rule = ruleFor?.(mesh)
     if (!rule && (n < 16 || baseTris * n < CHUNK_MIN_TRIS)) return null
-    const cx = new Float32Array(n),
-      cz = new Float32Array(n)
-    for (let i = 0; i < n; i++) {
-      mesh.getMatrixAt(i, _mA)
-      cx[i] = _mA.elements[12]
-      cz[i] = _mA.elements[14]
-    }
     const want = Math.min(
       CHUNK_MAX,
       Math.max(2, Math.round((baseTris * n) / CHUNK_TARGET_TRIS)),
     )
-    const buckets = bucketXZ(n, cx, cz, want, rule?.cell)
-    if (!buckets) return null
+    return {
+      kind: 'instances',
+      matrices: mesh.instanceMatrix.array as Float32Array,
+      count: n,
+      want,
+      cell: rule?.cell,
+    }
+  }
 
+  if (baseTris < CHUNK_MIN_TRIS) return null
+  const count = baseTris | 0
+  const want =
+    meshChunkCount?.(mesh) ??
+    Math.min(CHUNK_MAX, Math.max(2, Math.round(count / CHUNK_TARGET_TRIS)))
+  return {
+    kind: 'triangles',
+    positions: pos.array,
+    index: geo.index?.array,
+    count,
+    want,
+  }
+}
+
+function worldMeshes(root: THREE.Object3D, protect: RegExp): THREE.Mesh[] {
+  const meshes: THREE.Mesh[] = []
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return
+    if (!o.visible || !o.parent?.visible) return
+    let cur: THREE.Object3D | null = o
+    while (cur && cur !== root.parent) {
+      if (protect.test(cur.name || '')) return
+      cur = cur.parent
+    }
+    meshes.push(o)
+  })
+  return meshes
+}
+
+export function worldPartitionJobs<TRule extends WorldChunkRule>(
+  roots: readonly THREE.Object3D[],
+  options: Pick<
+    ChunkWorldOptions<unknown, TRule>,
+    'protect' | 'ruleFor' | 'meshChunkCount'
+  >,
+): Map<THREE.Mesh, WorldPartitionInput> {
+  const jobs = new Map<THREE.Mesh, WorldPartitionInput>()
+  for (const root of roots) {
+    for (const mesh of worldMeshes(root, options.protect ?? DEFAULT_PROTECT)) {
+      const input = partitionInput(
+        mesh,
+        options.ruleFor,
+        options.meshChunkCount,
+      )
+      if (input) jobs.set(mesh, input)
+    }
+  }
+  return jobs
+}
+
+function chunkMesh(
+  mesh: THREE.Mesh,
+  buckets: Uint32Array[],
+): (THREE.Mesh | THREE.InstancedMesh)[] {
+  const geo = mesh.geometry
+  const mat = mesh.material as THREE.Material
+  if (mesh instanceof THREE.InstancedMesh) {
     const out: THREE.InstancedMesh[] = []
     for (const pick of buckets) {
       const g = shareGeometry(geo, null, pick)
@@ -278,27 +376,10 @@ function chunkMesh(
     return out
   }
 
-  if (baseTris < CHUNK_MIN_TRIS) return null
-  const nTris = baseTris | 0
+  const pos = geo.attributes.position as THREE.BufferAttribute
   const idx = geo.index
-  const cx = new Float32Array(nTris),
-    cz = new Float32Array(nTris)
-  const px = pos.array
   const at = (t: number, c: number): number =>
     idx ? idx.getX(t * 3 + c) : t * 3 + c
-  for (let t = 0; t < nTris; t++) {
-    const a = at(t, 0) * 3,
-      b = at(t, 1) * 3,
-      c = at(t, 2) * 3
-    cx[t] = (px[a] + px[b] + px[c]) / 3
-    cz[t] = (px[a + 2] + px[b + 2] + px[c + 2]) / 3
-  }
-  const want =
-    meshChunkCount?.(mesh) ??
-    Math.min(CHUNK_MAX, Math.max(2, Math.round(nTris / CHUNK_TARGET_TRIS)))
-  const buckets = bucketXZ(nTris, cx, cz, want)
-  if (!buckets) return null
-
   const out: THREE.Mesh[] = []
   for (const pick of buckets) {
     const index = new Uint32Array(pick.length * 3)
@@ -339,20 +420,16 @@ export function chunkWorld<
     after = 0
   for (const root of roots) {
     root.updateMatrixWorld(true)
-    const jobs: THREE.Mesh[] = []
-    root.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return
-      if (!o.visible || !o.parent?.visible) return
-      let cur: THREE.Object3D | null = o
-      while (cur && cur !== root.parent) {
-        if (protect.test(cur.name || '')) return
-        cur = cur.parent
-      }
-      jobs.push(o)
-    })
-    for (const o of jobs) {
+    for (const o of worldMeshes(root, protect)) {
       before++
-      const parts = chunkMesh(o, ruleFor, options.meshChunkCount)
+      const prepared = options.partitions?.get(o)
+      const input =
+        prepared === undefined
+          ? partitionInput(o, ruleFor, options.meshChunkCount)
+          : null
+      const buckets =
+        prepared === undefined ? input && partitionWorldMesh(input) : prepared
+      const parts = buckets && chunkMesh(o, buckets)
       if (!parts) {
         after++
         continue

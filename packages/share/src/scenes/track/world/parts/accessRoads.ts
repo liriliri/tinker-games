@@ -281,106 +281,121 @@ function buildBlock(
   return ends
 }
 
-export function addAccessRoads(env: Environment) {
-  for (const exterior of [true, false]) {
-    const rng = env.rngFor(
-      exterior ? 'access/exterior/plots' : 'access/infield/plots',
-    )
-    const side = rng() < 0.5 ? -1 : 1
-    const roll = rng()
-    const extra = roll < 0.2 ? 'hotel' : roll < 0.5 ? 'parking' : 'none'
-    if (!exterior) {
-      const primaryPlots = roadsidePlots(side, 'none', { width: 72, depth: 44 })
-      let planned = false
-      for (const sector of [0, 0.33, 0.67]) {
-        const site =
-          findSite(env, false, primaryPlots, sector) ??
-          findSite(
-            env,
-            false,
-            roadsidePlots(side, 'none', { width: 42, depth: 28 }),
-            sector,
-          )
-        if (!site) continue
-        const junction = new THREE.Vector3(0, 0, -site.plots.halfDepth - 38)
-          .applyQuaternion(site.yaw)
-          .add(site.origin)
-        const tangent = new THREE.Vector3(1, 0, 0).applyQuaternion(site.yaw)
-        const plan = planInfieldRoads(env, junction, tangent)
-        if (!plan) continue
-        env.infieldDevelopment.push(site.origin)
-        buildBlock(env, site, plan.spine.junction, plan.spine.rows)
-        buildInfieldRoads(env, plan, site)
-        planned = true
-        break
-      }
-      if (planned) continue
-      const occupied = env.infieldDevelopment
-      const streetEnds: StreetEnd[][] = []
-      const districts = THREE.MathUtils.clamp(
-        Math.floor(env.circuit.length / 1600),
-        1,
-        3,
-      )
-      for (let i = 0; i < districts; i++) {
-        const primary = i === 0
-        const large = {
-          width: (primary ? 85 : 60) + Math.floor(rng() * 4) * 6,
-          depth: (primary ? 54 : 36) + Math.floor(rng() * 3) * 6,
-        }
-        const site =
-          findSite(
-            env,
-            false,
-            roadsidePlots(side, 'none', large),
-            i / districts,
-            occupied,
-          ) ??
-          findSite(
-            env,
-            false,
-            roadsidePlots(side, 'none', { width: 55, depth: 38 }),
-            i / districts,
-            occupied,
-          ) ??
-          findSite(
-            env,
-            false,
-            roadsidePlots(side, 'none', { width: 34, depth: 28 }),
-            i / districts,
-            occupied,
-          )
-        if (!site) continue
-        occupied.push(site.origin)
-        streetEnds.push(buildBlock(env, site))
-      }
-      connectAccessStreets(env, streetEnds, true)
-      continue
-    }
-    for (const sector of [0, 0.5, 0.25]) {
-      const site =
-        findSite(env, true, roadsidePlots(side, extra), sector) ??
-        findSite(env, true, roadsidePlots(side, 'none'), sector)
-      if (!site) continue
-      const junction = new THREE.Vector3(0, 0, -site.plots.halfDepth - 42)
-        .applyQuaternion(site.yaw)
-        .add(site.origin)
-      const tangent = new THREE.Vector3(1, 0, 0).applyQuaternion(site.yaw)
-      const main = planExteriorRoad(env, junction, tangent)
-      if (!main) continue
-      const join = main.reduce((a, b) =>
-        Math.hypot(a[1].x - junction.x, a[1].z - junction.z) <
-        Math.hypot(b[1].x - junction.x, b[1].z - junction.z)
-          ? a
-          : b,
-      )[1]
-      if (Math.hypot(join.x - junction.x, join.z - junction.z) > 2) continue
-      // Reserve the surveyed access before assigning lots along the main road.
-      buildBlock(env, site, join, main)
-      buildExteriorRoad(env, main, join)
-      env.exteriorDevelopment.push({ origin: site.origin, yaw: site.yaw })
-      break
-    }
+export interface ExteriorAccessPlan {
+  site: Site
+  main: THREE.Vector3[][]
+  join: THREE.Vector3
+}
+
+export function planExteriorAccess(
+  env: Environment,
+): ExteriorAccessPlan | undefined {
+  const rng = env.rngFor('access/exterior/plots')
+  const side = rng() < 0.5 ? -1 : 1
+  const roll = rng()
+  const extra = roll < 0.2 ? 'hotel' : roll < 0.5 ? 'parking' : 'none'
+  for (const sector of [0, 0.5, 0.25]) {
+    const site =
+      findSite(env, true, roadsidePlots(side, extra), sector) ??
+      findSite(env, true, roadsidePlots(side, 'none'), sector)
+    if (!site) continue
+    const junction = new THREE.Vector3(0, 0, -site.plots.halfDepth - 42)
+      .applyQuaternion(site.yaw)
+      .add(site.origin)
+    const tangent = new THREE.Vector3(1, 0, 0).applyQuaternion(site.yaw)
+    const main = planExteriorRoad(env, junction, tangent)
+    if (!main) continue
+    const join = main.reduce((a, b) =>
+      Math.hypot(a[1].x - junction.x, a[1].z - junction.z) <
+      Math.hypot(b[1].x - junction.x, b[1].z - junction.z)
+        ? a
+        : b,
+    )[1]
+    if (Math.hypot(join.x - junction.x, join.z - junction.z) > 2) continue
+    return { site, main, join }
   }
+}
+
+function buildInfieldAccess(env: Environment): void {
+  const rng = env.rngFor('access/infield/plots')
+  const side = rng() < 0.5 ? -1 : 1
+  rng() // Preserve the plot sequence used for infield districts.
+  const primaryPlots = roadsidePlots(side, 'none', { width: 72, depth: 44 })
+  for (const sector of [0, 0.33, 0.67]) {
+    const site =
+      findSite(env, false, primaryPlots, sector) ??
+      findSite(
+        env,
+        false,
+        roadsidePlots(side, 'none', { width: 42, depth: 28 }),
+        sector,
+      )
+    if (!site) continue
+    const junction = new THREE.Vector3(0, 0, -site.plots.halfDepth - 38)
+      .applyQuaternion(site.yaw)
+      .add(site.origin)
+    const tangent = new THREE.Vector3(1, 0, 0).applyQuaternion(site.yaw)
+    const plan = planInfieldRoads(env, junction, tangent)
+    if (!plan) continue
+    env.infieldDevelopment.push(site.origin)
+    buildBlock(env, site, plan.spine.junction, plan.spine.rows)
+    buildInfieldRoads(env, plan, site)
+    return
+  }
+  const occupied = env.infieldDevelopment
+  const streetEnds: StreetEnd[][] = []
+  const districts = THREE.MathUtils.clamp(
+    Math.floor(env.circuit.length / 1600),
+    1,
+    3,
+  )
+  for (let i = 0; i < districts; i++) {
+    const primary = i === 0
+    const large = {
+      width: (primary ? 85 : 60) + Math.floor(rng() * 4) * 6,
+      depth: (primary ? 54 : 36) + Math.floor(rng() * 3) * 6,
+    }
+    const site =
+      findSite(
+        env,
+        false,
+        roadsidePlots(side, 'none', large),
+        i / districts,
+        occupied,
+      ) ??
+      findSite(
+        env,
+        false,
+        roadsidePlots(side, 'none', { width: 55, depth: 38 }),
+        i / districts,
+        occupied,
+      ) ??
+      findSite(
+        env,
+        false,
+        roadsidePlots(side, 'none', { width: 34, depth: 28 }),
+        i / districts,
+        occupied,
+      )
+    if (!site) continue
+    occupied.push(site.origin)
+    streetEnds.push(buildBlock(env, site))
+  }
+  connectAccessStreets(env, streetEnds, true)
+}
+
+export function addAccessRoads(
+  env: Environment,
+  prepared?: { plan: ExteriorAccessPlan | undefined },
+): void {
+  const exterior = prepared ? prepared.plan : planExteriorAccess(env)
+  if (exterior) {
+    const { site, main, join } = exterior
+    // Reserve the surveyed access before assigning lots along the main road.
+    buildBlock(env, site, join, main)
+    buildExteriorRoad(env, main, join)
+    env.exteriorDevelopment.push({ origin: site.origin, yaw: site.yaw })
+  }
+  buildInfieldAccess(env)
   addStreetBuildings(env)
 }

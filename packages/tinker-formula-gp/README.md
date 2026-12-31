@@ -77,6 +77,14 @@ src/
   ui/                menus and heads-up display
 ```
 
+## Race preparation
+
+One Worker handles track and texture preparation. The track selector caches
+layout, terrain buffers and the AI racing line for the race. Track requests
+take priority over queued texture work. Exterior road planning uses the
+placed trackside exclusions, and static mesh partitioning uses the built
+geometry. Both calculations run through the same Worker during loading.
+
 ## Debug
 
 - `?ui=0` - hide the title and menus

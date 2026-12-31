@@ -92,48 +92,6 @@ export function profileAtV(v: number): number[] {
   ]
 }
 
-// The paint material is white under the texture. Estimate the base coat from its most common colour.
-export function liveryBaseColour(
-  paintMaterial?:
-    | THREE.MeshPhysicalMaterial
-    | import('three/webgpu').MeshPhysicalNodeMaterial
-    | null,
-): THREE.Color {
-  const fallback = () => new THREE.Color(0x2a2c33)
-  const img = paintMaterial?.map?.image as unknown as
-    { width?: number } | undefined
-  if (!img || !img.width) return fallback()
-  try {
-    const N = 256,
-      M = 128
-    const { x } = canvas2d(N, M, true)
-    x.imageSmoothingEnabled = false
-    x.drawImage(img as unknown as CanvasImageSource, 0, 0, N, M)
-    const d = x.getImageData(0, 0, N, M).data
-    const bins = new Map<number, number[]>()
-    let best: number[] | null = null
-    for (let i = 0; i < d.length; i += 4) {
-      const key = ((d[i] >> 4) << 8) | ((d[i + 1] >> 4) << 4) | (d[i + 2] >> 4)
-      let b = bins.get(key)
-      if (!b) bins.set(key, (b = [0, 0, 0, 0]))
-      b[0] += d[i]
-      b[1] += d[i + 1]
-      b[2] += d[i + 2]
-      b[3]++
-      if (!best || b[3] > best[3]) best = b
-    }
-    if (!best) return fallback()
-    return new THREE.Color().setRGB(
-      best[0] / best[3] / 255,
-      best[1] / best[3] / 255,
-      best[2] / best[3] / 255,
-      THREE.SRGBColorSpace,
-    )
-  } catch {
-    return fallback()
-  }
-}
-
 function grainTile(seed: string, contrast: number): Canvas2D {
   const N = 256
   const { c, x } = canvas2d(N, N)

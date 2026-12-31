@@ -1,13 +1,9 @@
 import * as THREE from 'three'
 import type { Sample, TrackDefinition } from 'tinker-share/scenes/track'
+import type { PreparedCircuitLayout } from '../circuitLayout'
 export type * from 'tinker-share/scenes/track/types'
 
-export interface DrsZone {
-  detectS: number
-  startS: number
-  endS: number
-  length: number
-}
+export type { DrsZone } from '../circuitLayout'
 
 export interface NearestResult {
   s: number
@@ -30,6 +26,7 @@ export interface CircuitOptions {
   track?: TrackDefinition
   trackId?: string
   detail?: 'high' | 'low'
+  layout?: PreparedCircuitLayout
 }
 
 export type { RibbonBuffer } from '../../../lib/models/ribbon'

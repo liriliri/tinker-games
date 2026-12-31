@@ -81,13 +81,28 @@ export function sampleTerrainHeight(
   x: number,
   z: number,
 ): number {
-  const i = terrainCell(grid.x, x)
-  const j = terrainCell(grid.z, z)
-  const u = clamp((x - grid.x[i]) / (grid.x[i + 1] - grid.x[i]), 0, 1)
-  const v = clamp((z - grid.z[j]) / (grid.z[j + 1] - grid.z[j]), 0, 1)
-  const stride = grid.x.length
+  return sampleTerrainGridHeight(
+    grid.x,
+    grid.z,
+    grid.mesh.geometry.getAttribute('position'),
+    x,
+    z,
+  )
+}
+
+export function sampleTerrainGridHeight(
+  axisX: number[],
+  axisZ: number[],
+  positions: Pick<THREE.BufferAttribute, 'getY'>,
+  x: number,
+  z: number,
+): number {
+  const i = terrainCell(axisX, x)
+  const j = terrainCell(axisZ, z)
+  const u = clamp((x - axisX[i]) / (axisX[i + 1] - axisX[i]), 0, 1)
+  const v = clamp((z - axisZ[j]) / (axisZ[j + 1] - axisZ[j]), 0, 1)
+  const stride = axisX.length
   const a = j * stride + i
-  const positions = grid.mesh.geometry.getAttribute('position')
   const right = positions.getY(a + 1)
   const back = positions.getY(a + stride)
   return u + v <= 1
@@ -97,6 +112,16 @@ export function sampleTerrainHeight(
         back * (1 - u)
 }
 
+export interface TerrainBuffers {
+  ax: number[]
+  az: number[]
+  region: GridRegion
+  pos: Float32Array
+  uv: Float32Array
+  col: Float32Array
+  fieldDistance: Float64Array
+}
+
 const meadowNoise = createFbm({ freq: 7, octaves: 3, seed: 91 })
 const pastureNoise = createFbm({ freq: 3, octaves: 3, seed: 33 })
 const detailNoise = createFbm({ freq: 9, octaves: 2, seed: 77 })
@@ -104,7 +129,7 @@ const FLAT_BORDER = 160
 const TERRAIN_TRANSITION_END = 240
 
 export const terrainMeshPart = {
-  _buildTerrain(this: Environment): TerrainGrid {
+  _prepareTerrainMesh(this: Environment): TerrainBuffers {
     const heightStart = performance.now()
     const b = this.bounds
     const { minX, maxX, minZ, maxZ } = this.trackBox
@@ -393,6 +418,13 @@ export const terrainMeshPart = {
       }
     }
     performance.measure('track:terrain:colors', { start: colorStart })
+    return { ax, az, region, pos, uv, col, fieldDistance }
+  },
+
+  _buildTerrain(this: Environment, buffers: TerrainBuffers): TerrainGrid {
+    const { ax, az, region, pos, uv, col, fieldDistance } = buffers
+    const yCur = new Float32Array(ax.length * az.length)
+    const c = this.circuit
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))

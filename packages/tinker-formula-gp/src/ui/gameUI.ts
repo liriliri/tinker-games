@@ -1,6 +1,5 @@
-import { Circuit } from 'tinker-share/scenes/track/circuit'
 import { fullGrid, modelEntries } from '../game/car/teams'
-import { TRACKS } from 'tinker-share/scenes/track'
+import { getTrackDefinition, TRACKS } from 'tinker-share/scenes/track'
 import Component from 'licia/Component'
 import { t } from 'tinker-share/lib/i18n'
 import { carPaintId } from '../game/rules'
@@ -40,7 +39,6 @@ export class GameUI extends Component {
       this.engine?.audio?.setMasterVolume?.(volume)
     },
   }
-  private menuCircuit!: Circuit
   private createRace!: (config: FrontEndConfig) => Promise<void>
   private showPreview!: (visible: boolean, showCar?: boolean) => void
   private _settingsFrom: Screen | null = null
@@ -160,12 +158,10 @@ export class GameUI extends Component {
   }
 
   openMenu(
-    circuit: Circuit,
     laps: number,
     createRace: (config: FrontEndConfig) => Promise<void>,
     showPreview: (visible: boolean, showCar?: boolean) => void,
   ): void {
-    this.menuCircuit = circuit
     this.createRace = createRace
     this.showPreview = showPreview
     this.hidden = false
@@ -173,12 +169,6 @@ export class GameUI extends Component {
       sessionType: 'race',
       ...loadPrefs(laps),
     }
-    if (this.config.trackId !== this.menuCircuit.id) {
-      const next = new Circuit({ trackId: this.config.trackId })
-      next.prepareLayout()
-      this.menuCircuit = next
-    }
-
     window.addEventListener('keydown', this.onKeyDown)
     this.show('title')
   }
@@ -230,7 +220,7 @@ export class GameUI extends Component {
     root.appendChild(el)
     const { session, config, menuActions } = this
     const createPanel = {
-      title: () => new MainMenu(el, this.menuCircuit, config, menuActions),
+      title: () => new MainMenu(el, menuActions),
       tracks: () => new TrackSelect(el, config, menuActions),
       cars: () => new CarSelect(el, config, menuActions),
       pause: () => new PauseMenu(el, session, menuActions),
@@ -284,9 +274,6 @@ export class GameUI extends Component {
         0,
         TRACKS.findIndex((tr) => tr.id === c.trackId),
       )
-      const next = new Circuit({ track: TRACKS[idx] })
-      next.prepareLayout()
-      this.menuCircuit = next
       if (this.activePanel instanceof TrackSelect) {
         this.activePanel.showTrack(idx)
       }
@@ -427,7 +414,7 @@ export class GameUI extends Component {
     this.menuRoot.querySelector('.intro')?.remove()
     const el = document.createElement('div')
     el.className = 'intro'
-    el.innerHTML = `<div class="lab" style="letter-spacing:6px;margin-bottom:8px">${t(this.menuCircuit.nameKey)}</div>
+    el.innerHTML = `<div class="lab" style="letter-spacing:6px;margin-bottom:8px">${t(getTrackDefinition(this.config.trackId).nameKey)}</div>
                     <div class="big">${t(text)}</div>`
     el.style.transition = 'opacity .5s ease'
     this.menuRoot.classList.remove('hidden')

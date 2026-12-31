@@ -5,9 +5,9 @@ import {
 import { DIFFICULTIES, RACE_LAPS, STARTING_GRID_OPTIONS } from '../game/rules'
 import * as THREE from 'three'
 import { t } from 'tinker-share/lib/i18n'
-import { Circuit } from 'tinker-share/scenes/track/circuit'
+import type { PreparedCircuitLayout } from 'tinker-share/scenes/track/circuitLayout'
+import { prepareTrack } from '../game/prepareTrack'
 import { TRACKS } from 'tinker-share/scenes/track'
-import type { TrackDefinition } from 'tinker-share/scenes/track/circuit/types'
 import { WEATHER_LIST } from '../game/rendering/weather'
 import type { FrontEndConfig } from '../game/types'
 import { boundsOfXZ } from 'tinker-share/lib/bounds'
@@ -21,23 +21,12 @@ import {
   type MenuActions,
 } from './menuPanel'
 
-const _circuitCache = new Map<string, Circuit>()
-
-function getCachedCircuit(track: TrackDefinition): Circuit {
-  const hit = _circuitCache.get(track.id)
-  if (hit) return hit
-  const c = new Circuit({ track })
-  c.prepareLayout()
-  _circuitCache.set(track.id, c)
-  return c
-}
-
 /** Length, corner count and DRS zones, as the overlay prints them. */
-function trackStats(circuit: Circuit): string {
+function trackStats(circuit: PreparedCircuitLayout): string {
   return `${(circuit.length / 1000).toFixed(3)} KM · ${circuit.corners.length} ${t('corners')} · ${circuit.drsZones.length} DRS`
 }
 
-function buildTrack3D(circuit: Circuit): THREE.Group {
+function buildTrack3D(circuit: PreparedCircuitLayout): THREE.Group {
   const group = new THREE.Group()
   const samples = circuit.samples
   const n = samples.length
@@ -262,6 +251,7 @@ export class TrackSelect extends MenuPanel {
     '(prefers-reduced-motion: reduce)',
   )
   private currentIndex = 0
+  private layoutRequest = 0
   private readonly onResize = () => this.resize()
 
   constructor(
@@ -274,7 +264,6 @@ export class TrackSelect extends MenuPanel {
       TRACKS.findIndex((tr) => tr.id === config.trackId),
     )
     const tr = TRACKS[startIdx]
-    const c = getCachedCircuit(tr)
     const dots = renderDots(
       TRACKS.map((item) => ({ value: item.id, label: t(item.nameKey) })),
       startIdx,
@@ -294,7 +283,7 @@ export class TrackSelect extends MenuPanel {
             <div class="track-overlay">
               <div class="track-counter num">${renderCounter(startIdx, TRACKS.length)}</div>
               <div class="track-title">${t(tr.nameKey)}</div>
-              <div class="track-stats">${trackStats(c)}</div>
+              <div class="track-stats">${t('loadingTrackLayout')}</div>
             </div>
           </div>
           ${renderNavButton('nextTrack', t('nextTrack'), 'next')}
@@ -405,17 +394,13 @@ export class TrackSelect extends MenuPanel {
     const n = TRACKS.length
     this.currentIndex = ((index % n) + n) % n
     const tr = TRACKS[this.currentIndex]
-    const circuit = getCachedCircuit(tr)
+    const request = ++this.layoutRequest
 
     if (this.currentMesh) {
       this.pivot.remove(this.currentMesh)
       disposeGroup(this.currentMesh)
       this.currentMesh = null
     }
-    this.currentMesh = buildTrack3D(circuit)
-    this.pivot.add(this.currentMesh)
-    this.pivot.rotation.y = 0.35
-
     const counter = this.container.querySelector('.track-counter')
     if (counter) {
       counter.textContent = renderCounter(this.currentIndex, n)
@@ -423,13 +408,25 @@ export class TrackSelect extends MenuPanel {
     const title = this.container.querySelector('.track-title')
     if (title) title.textContent = t(tr.nameKey)
     const stats = this.container.querySelector('.track-stats')
-    if (stats) {
-      stats.textContent = trackStats(circuit)
-    }
+    if (stats) stats.textContent = t('loadingTrackLayout')
     this.container.querySelectorAll('.track-dot').forEach((el, i) => {
       el.classList.toggle('on', i === this.currentIndex)
     })
     this.renderer?.render(this.scene, this.camera)
+    void prepareTrack(tr)
+      .then(({ layout }) => {
+        if (this.destroyed || request !== this.layoutRequest) return
+        this.currentMesh = buildTrack3D(layout)
+        this.pivot.add(this.currentMesh)
+        this.pivot.rotation.y = 0.35
+        if (stats) stats.textContent = trackStats(layout)
+        this.renderer?.render(this.scene, this.camera)
+      })
+      .catch((error) => {
+        if (this.destroyed || request !== this.layoutRequest) return
+        if (stats) stats.textContent = t('trackPreviewUnavailable')
+        console.warn('[formula] track preview layout failed', error)
+      })
   }
 
   get trackIndex(): number {

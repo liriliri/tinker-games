@@ -30,7 +30,8 @@ import type {
 import { surfaceSections } from '../geometry'
 import type { InfieldZone } from '../parts/infieldRoads'
 import { buildPedestrianCrossing } from '../parts/pedestrianCrossing'
-import { addAccessRoads } from '../parts/accessRoads'
+import { addAccessRoads, type ExteriorAccessPlan } from '../parts/accessRoads'
+import type { TerrainBuffers } from '../parts/terrainMesh'
 import { infieldTest } from './infield'
 import { createDensityFields } from './forestField'
 import { terrainPart, type TerrainGrid } from '../parts/terrain'
@@ -40,6 +41,24 @@ import { pitlanePart } from '../parts/pitlane'
 import { signagePart } from '../parts/signage'
 import type { VergeGrass } from '../parts/vergeGrass'
 import { sceneryPart } from '../parts/scenery'
+export interface PreparedTerrain {
+  trackBox: Bounds2D
+  bounds: Bounds2D
+  centre: { x: number; y: number; z: number }
+  radius: number
+  elevationRange: number
+  corridor: CorridorData
+  pitFrom: number
+  pitTo: number
+  field: BaseField
+  buffers: TerrainBuffers
+}
+
+interface EnvironmentBuildOptions {
+  terrain?: PreparedTerrain
+  planExterior?: (env: Environment) => Promise<ExteriorAccessPlan | undefined>
+}
+
 export class Environment {
   circuit: EnvironmentCircuit
   readonly landscape: ReturnType<typeof resolveTrackEnvironment>
@@ -121,16 +140,51 @@ export class Environment {
     return makeRng(this.seedFor(module))
   }
 
-  async build(step: (message: string) => Promise<void>): Promise<THREE.Group> {
-    await step('loadingTerrain')
-    const terrainStart = performance.now()
+  prepareTerrain(): PreparedTerrain {
     this._computeBounds()
     this._computeCorridor()
     const baseFieldStart = performance.now()
     this._buildBaseField()
     performance.measure('track:terrain:base-field', { start: baseFieldStart })
+    return {
+      trackBox: this.trackBox,
+      bounds: this.bounds,
+      centre: this.centre,
+      radius: this.radius,
+      elevationRange: this.elevationRange,
+      corridor: this.corr,
+      pitFrom: this.pitFrom,
+      pitTo: this.pitTo,
+      field: this._field,
+      buffers: this._prepareTerrainMesh(),
+    }
+  }
 
-    const terrain = this._buildTerrain()
+  async build(
+    step: (message: string) => Promise<void>,
+    options: EnvironmentBuildOptions = {},
+  ): Promise<THREE.Group> {
+    await step('loadingTerrain')
+    const terrainStart = performance.now()
+    let buffers: TerrainBuffers
+    if (options.terrain) {
+      const prepared = options.terrain
+      this.trackBox = prepared.trackBox
+      this.bounds = prepared.bounds
+      this.centre = new THREE.Vector3().copy(prepared.centre)
+      this.radius = prepared.radius
+      this.elevationRange = prepared.elevationRange
+      this.corr = prepared.corridor
+      this.pitFrom = prepared.pitFrom
+      this.pitTo = prepared.pitTo
+      this._field = prepared.field
+      // Foundations and vegetation edit positions and colors in-place.
+      const data = prepared.buffers
+      buffers = { ...data, pos: data.pos.slice(), col: data.col.slice() }
+    } else {
+      buffers = this.prepareTerrain().buffers
+    }
+    const terrain = this._buildTerrain(buffers)
     performance.measure('track:terrain', { start: terrainStart })
     this.terrain = terrain
     this.group.add(terrain.mesh)
@@ -157,7 +211,12 @@ export class Environment {
     this.group.add(this._buildMarshalPosts())
     this.group.add(this._buildTowers())
     this.group.add(this._buildLandmarks())
-    addAccessRoads(this)
+    if (options.planExterior) {
+      const plan = await options.planExterior(this)
+      addAccessRoads(this, { plan })
+    } else {
+      addAccessRoads(this)
+    }
     this.group.add(this._buildTracksideFurniture())
     await step('loadingScenery')
     this.group.add(this._buildDistantBuildings(terrain))
@@ -222,7 +281,8 @@ interface EnvironmentParts {
     trackMin: number,
     trackMax: number,
   ): number[]
-  _buildTerrain(): TerrainGrid
+  _prepareTerrainMesh(): TerrainBuffers
+  _buildTerrain(buffers: TerrainBuffers): TerrainGrid
   _buildRunOff(): THREE.Mesh
   _buildVerge(): { mesh: THREE.Mesh; finish(terrain: TerrainGrid): void }
   _buildServiceRoad(material: THREE.Mesh['material']): THREE.Mesh

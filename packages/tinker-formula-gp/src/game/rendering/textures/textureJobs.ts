@@ -9,6 +9,8 @@ import {
   assets,
   buildLiveryTexture,
   liveryTextureKey,
+  liveryBaseColour,
+  setLiveryBaseColour,
   flakeNormalMap,
   bodySurfaceMaps,
   tyreMaps,
@@ -84,7 +86,11 @@ import {
 export type BakedTexture =
   | { kind: 'surface'; pixels: SurfacePixels }
   | { kind: 'texture'; pixels: TexturePixels }
-  | { kind: 'maps'; maps: Record<string, TexturePixels> }
+  | {
+      kind: 'maps'
+      maps: Record<string, TexturePixels>
+      liveryColour?: [number, number, number]
+    }
   | {
       kind: 'board'
       map: TexturePixels
@@ -291,24 +297,30 @@ function liveryJob(entry: GridEntry): TextureJob {
   const key = `prewarm:${liveryKey}`
   return {
     key,
-    bake: () => ({
-      kind: 'maps',
-      maps: {
-        [liveryKey]: packTexture(buildLiveryTexture(team, driver, seat)),
-        [numberPanelTextureKey(team, driver)]: packTexture(
-          numberPanelTexture(team, driver),
-        ),
-        [helmetTextureKey(entry, false)]: packTexture(
-          paintHelmet(entry, false),
-        ),
-        ['sleeve/' + team.primary]: packTexture(sleeveMap(team.primary)),
-        ['torso/' + team.primary]: packTexture(torsoMap(team.primary)),
-      },
-    }),
+    bake() {
+      const livery = buildLiveryTexture(team, driver, seat)
+      const { r, g, b } = liveryBaseColour(livery)
+      return {
+        kind: 'maps',
+        liveryColour: [r, g, b],
+        maps: {
+          [liveryKey]: packTexture(livery),
+          [numberPanelTextureKey(team, driver)]: packTexture(
+            numberPanelTexture(team, driver),
+          ),
+          [helmetTextureKey(entry, false)]: packTexture(paintHelmet(entry, false)),
+          ['sleeve/' + team.primary]: packTexture(sleeveMap(team.primary)),
+          ['torso/' + team.primary]: packTexture(torsoMap(team.primary)),
+        },
+      }
+    },
     install(result) {
       if (result.kind !== 'maps') throw new Error('Expected car textures')
-      for (const [name, pixels] of Object.entries(result.maps))
-        assets.texture(name, () => unpackTexture(pixels))
+      for (const [name, pixels] of Object.entries(result.maps)) {
+        const texture = assets.texture(name, () => unpackTexture(pixels))
+        if (name === liveryKey && result.liveryColour)
+          setLiveryBaseColour(texture, result.liveryColour)
+      }
       assets.get(key, () => true)
     },
   }
@@ -322,6 +334,10 @@ export const FIXED_TEXTURE_JOBS: TextureJob[] = [
   surface(gravel, {}, 'gravel'),
   surface(concrete, serviceRoadConcrete, 'service road concrete'),
   surface(concrete, surfaceOptions.city, 'city'),
+  surface(concrete, { stain: 0.55 }, 'trackside concrete'),
+  surface(brushedMetal, { roughBase: 0.45 }, 'trackside galvanised steel'),
+  surface(fabric, { size: 256, colour: [1, 1, 1] }, 'traffic seat fabric'),
+  surface(rubber, { size: 256, scuff: 0.16 }, 'traffic tyres'),
   surface(concrete, surfaceOptions.negativeKerb, 'negative kerb'),
   surface(kerbStripe, trackKerbs.flat, 'flat kerb'),
   surface(kerbStripe, trackKerbs.sausage, 'sausage kerb'),

@@ -1,14 +1,85 @@
-/** Racing line, speed profile and DRS zones derived from the path. */
-import { clamp, smoothLoop } from 'tinker-share/lib/math'
-import type { Circuit } from '.'
-export const circuitRacingPart = {
+import { Vector3 } from 'three'
+import { clamp, smoothLoop } from '../../lib/math'
+import { TrackLayout } from './trackLayout'
+import type { CornerInfo, Sample, TrackDefinition } from './types'
+
+export interface DrsZone {
+  detectS: number
+  startS: number
+  endS: number
+  length: number
+}
+
+type Coordinates = Pick<Vector3, 'x' | 'y' | 'z'>
+
+type PreparedSample = Omit<Sample, 'position' | 'tangent' | 'right' | 'up'> & {
+  position: Coordinates
+  tangent: Coordinates
+  right: Coordinates
+  up: Coordinates
+}
+
+/** Structured-cloneable data produced before creating any scene objects. */
+export interface PreparedCircuitLayout {
+  trackId: string
+  halfWidth: number
+  length: number
+  step: number
+  samples: readonly PreparedSample[]
+  corners: readonly CornerInfo[]
+  sectorStarts: readonly number[]
+  drsZones: readonly DrsZone[]
+  brakeProfile: Float32Array
+}
+
+export class CircuitLayout extends TrackLayout {
+  readonly siteDepression = 6
+  drsZones: DrsZone[] = []
+  brakeProfile?: Float32Array
+
+  override prepareLayout(): void {
+    if (this.samples.length) return
+    super.prepareLayout()
+    for (const sample of this.samples) sample.position.y -= this.siteDepression
+    this._findDrsZones()
+  }
+
+  protected restoreLayout(layout: PreparedCircuitLayout): void {
+    if (layout.trackId !== this.track.id || layout.halfWidth !== this.halfWidth)
+      throw new Error('Prepared circuit layout does not match the circuit')
+    this.length = layout.length
+    this.step = layout.step
+    this.corners = layout.corners.map((corner) => ({ ...corner }))
+    this.sectorStarts = [...layout.sectorStarts]
+    this.drsZones = layout.drsZones.map((zone) => ({ ...zone }))
+    this.brakeProfile = layout.brakeProfile.slice()
+    // Structured clone preserves the coordinates but drops Vector3 methods.
+    this.samples = layout.samples.map((sample) => ({
+      ...sample,
+      position: new Vector3().copy(sample.position),
+      tangent: new Vector3().copy(sample.tangent),
+      right: new Vector3().copy(sample.right),
+      up: new Vector3().copy(sample.up),
+    }))
+    this._buildSpatialIndex()
+  }
+
+  prepareRacing(): Float32Array {
+    this.prepareLayout()
+    if (!this.brakeProfile) {
+      this._computeRacingLine()
+      this.brakeProfile = this._computeSpeedProfile()
+    }
+    return this.brakeProfile
+  }
+
   /**
    * Minimum-curvature racing line under the track-width constraint: for
    * `centre(s) + right(s) * o(s)`, curvature is `k(s) + o''(s)` to second order,
    * so relaxing `o` toward `-k * step^2 / 2` straightens the path.
    */
 
-  _computeRacingLine(this: Circuit): void {
+  private _computeRacingLine(): void {
     const n = this.samples.length
     const h2 = (this.step * this.step) / 2
     const limit = new Float32Array(n)
@@ -39,10 +110,10 @@ export const circuitRacingPart = {
 
     for (let i = 0; i < n; i++)
       this.samples[i].racing = clamp(off[i], -limit[i], limit[i])
-  },
+  }
   /** Quasi-static speed profile along the racing line; its braking trace drives rubber build-up. */
 
-  _computeSpeedProfile(this: Circuit): void {
+  private _computeSpeedProfile(): Float32Array {
     const n = this.samples.length
     const A_LAT = 29,
       A_BRAKE = 44,
@@ -93,9 +164,9 @@ export const circuitRacingPart = {
       const decel = (v[i] * v[i] - v[j] * v[j]) / (2 * step)
       brake[i] = clamp(decel / A_BRAKE, 0, 1)
     }
-    this.brakeProfile = smoothLoop(brake, Math.round(6 / step), 2)
-  },
-  _findDrsZones(this: Circuit): void {
+    return smoothLoop(brake, Math.round(6 / step), 2)
+  }
+  private _findDrsZones(): void {
     const n = this.samples.length
     const straight = (i: number): boolean =>
       Math.abs(this.samples[i % n].curvature) < 0.0026
@@ -140,5 +211,24 @@ export const circuitRacingPart = {
       if (this.drsZones.length >= 3) break
     }
     this.drsZones.sort((a, b) => a.startS - b.startS)
-  },
+  }
+}
+
+export function prepareCircuitLayout(
+  track: TrackDefinition,
+  width?: number,
+): PreparedCircuitLayout {
+  const layout = new CircuitLayout(track, width)
+  const brakeProfile = layout.prepareRacing()
+  return {
+    trackId: track.id,
+    halfWidth: layout.halfWidth,
+    length: layout.length,
+    step: layout.step,
+    samples: layout.samples,
+    corners: layout.corners,
+    sectorStarts: layout.sectorStarts,
+    drsZones: layout.drsZones,
+    brakeProfile,
+  }
 }

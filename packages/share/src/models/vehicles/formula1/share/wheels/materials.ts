@@ -1,3 +1,4 @@
+import { liveryBaseColour } from '../livery/baseColour'
 import { MeshPhysicalNodeMaterial } from 'three/webgpu'
 import {
   abs,
@@ -26,7 +27,6 @@ import {
   TYRE_SQUASH_STATIC,
   tyreBulge,
   bandColour,
-  liveryBaseColour,
 } from './tyre'
 import * as THREE from 'three'
 
@@ -110,7 +110,7 @@ export class WheelMaterialFactory {
   cover(): MeshPhysicalNodeMaterial {
     if (!this._coverMat) {
       const m = this.materials.paintSecondary.clone()
-      const base = liveryBaseColour(this.materials.paint)
+      const base = liveryBaseColour(this.materials.paint.map)
       const mx = Math.max(base.r, base.g, base.b, 1e-4)
       const K = 0.2
       const BINDER = 0.32

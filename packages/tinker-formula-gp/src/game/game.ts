@@ -54,6 +54,8 @@ import {
 import { Circuit } from 'tinker-share/scenes/track/circuit'
 import { resolveTrackEnvironment } from 'tinker-share/scenes/track/circuit/environment'
 import { getTrackDefinition } from 'tinker-share/scenes/track'
+import { prepareExteriorAccess, prepareTrack, prepareWorldPartitions } from './prepareTrack'
+import { installRacingLine } from './car/racingLine'
 import {
   prewarmTextures,
   prewarmPlayerLivery,
@@ -365,19 +367,16 @@ export class Engine {
       driver: config?.driver ?? 0,
       livery: config ? carPaintId(config.livery, config.palette) : 0,
     }
-    const [circuit] = await Promise.all([
-      Promise.resolve().then(() => {
-        this.lifetime.signal.throwIfAborted()
-        const circuit = new Circuit({ track })
-        circuit.prepareLayout()
-        return circuit
-      }),
+    const [preparedTrack] = await Promise.all([
+      prepareTrack(track),
       prewarmTextures(player, (completed, total) =>
         this.ui.loadingProgress(completed, total),
       ),
     ])
     this.lifetime.signal.throwIfAborted()
-    this.circuit = circuit
+    this.circuit = new Circuit({ track, layout: preparedTrack.layout })
+    if (preparedTrack.ai)
+      installRacingLine(this.circuit, preparedTrack.ai.offsets, preparedTrack.ai.limit)
 
     await this.ui.loadingStep('buildingCircuit')
     this.environment = new Environment(this.circuit, {
@@ -407,8 +406,16 @@ export class Engine {
         { once: true },
       )
     }
-    const envGroup = await this.environment.build((step) =>
-      this.ui.loadingStep(step),
+    const envGroup = await this.environment.build(
+      (step) => this.ui.loadingStep(step),
+      {
+        terrain: preparedTrack.terrain,
+        planExterior: async (env) => {
+          const plan = await prepareExteriorAccess(env, track, preparedTrack)
+          this.lifetime.signal.throwIfAborted()
+          return plan
+        },
+      },
     )
     const convertTrackMaterial = useNodeTrackMaterials(
       envGroup,
@@ -434,14 +441,15 @@ export class Engine {
     if (getUrlParam('chunk') !== '0') {
       await this.ui.loadingStep('loadingCulling')
       const batched = batchScenery(envGroup, this.lifetime.signal)
-      const r = chunkWorld([this.circuit.group, envGroup], {
+      const worldRoots = [this.circuit.group, envGroup]
+      const chunkOptions = {
         // Split lap-length strips by extent even when they have few triangles.
-        meshChunkCount: ({ name }) => {
+        meshChunkCount: ({ name }: THREE.Mesh) => {
           if (name === 'KerbsPainted') return 32
           if (name === 'TrackSurface' || name === 'RunOff' || name === 'Verge')
             return 24
         },
-        ruleFor: (mesh) => {
+        ruleFor: (mesh: THREE.InstancedMesh) => {
           const rule = sceneryRule(mesh)
           // Each pose and outfit already has its own instance batch. A larger
           // cell avoids splitting small groups of people into several draws.
@@ -449,13 +457,16 @@ export class Engine {
             ? { ...rule, cell: 64 }
             : rule
         },
-        levelsFor: (mesh) => {
+        levelsFor: (mesh: THREE.Mesh) => {
           const levels = sceneryLevels(mesh, sceneryRule(mesh))
           if (levels?.materials)
             levels.materials = levels.materials.map(convertTrackMaterial)
           return levels
         },
-      })
+      }
+      const partitions = await prepareWorldPartitions(worldRoots, chunkOptions)
+      this.lifetime.signal.throwIfAborted()
+      const r = chunkWorld(worldRoots, { ...chunkOptions, partitions })
       this._worldChunks = r.chunks
       this.reflectionLodChunks = r.chunks.filter((chunk) => chunk.lod)
       this.reflectionTrees = this.reflectionLodChunks.filter(

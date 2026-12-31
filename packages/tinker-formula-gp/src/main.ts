@@ -131,18 +131,13 @@ async function init() {
           throw error
         }
       }
-      ui.openMenu(
-        title.circuit,
-        laps,
-        startRace,
-        (visible, showCar = visible) => {
-          raceCanvas.style.display = visible ? 'none' : ''
-          title.setCarVisible(showCar)
-          title.setVisible(visible)
-          if (visible) game?.pause()
-          else game?.start()
-        },
-      )
+      ui.openMenu(laps, startRace, (visible, showCar = visible) => {
+        raceCanvas.style.display = visible ? 'none' : ''
+        title.setCarVisible(showCar)
+        title.setVisible(visible)
+        if (visible) game?.pause()
+        else game?.start()
+      })
     }
     ui.hideLoading()
   } catch (error) {
