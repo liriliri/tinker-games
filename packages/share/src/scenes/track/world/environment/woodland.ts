@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { assets } from 'tinker-share/lib/models/assets'
-import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
+import { createWoodlandMaterial } from './woodland.tsl'
 import {
   broadleafTree,
   type BroadleafSpecies,
@@ -126,63 +126,15 @@ export function woodlandCanopy(
       const map = new THREE.CanvasTexture(canvas)
       map.colorSpace = THREE.SRGBColorSpace
       map.anisotropy = 4
-      const material = aerialPerspective(
-        new THREE.MeshStandardMaterial({
-          map,
-          alphaTest: kind === 'pine' ? 0.3 : 0.385,
-          side: THREE.DoubleSide,
-          color: 0xb8b8b8,
-          roughness: 0.95,
-        }),
-        { key: 'woodland-canopy' },
-      )
-      material.userData.woodlandAtlas = true
-      chainCompile(material, 'woodland-canopy-impostor', (shader) => {
-        const viewVarying = 'varying vec3 vCanopyViewBlend;'
-        shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', `#include <common>\n${viewVarying}`)
-          .replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
-  mat4 treeWorld = modelMatrix;
-  #ifdef USE_INSTANCING
-    treeWorld = modelMatrix * instanceMatrix;
-  #endif
-  vec3 toCamera = cameraPosition - treeWorld[3].xyz;
-  vec2 localView = vec2(dot(toCamera, normalize(treeWorld[0].xyz)),
-                        dot(toCamera, normalize(treeWorld[2].xyz)));
-  vec2 heading = length(localView) > 0.001 ? normalize(localView) : vec2(0.0, 1.0);
-  transformed.xz = vec2(heading.y, -heading.x) * position.x;
-  float azimuth = atan(heading.x, heading.y);
-  float frame = azimuth * ${VIEW_COUNT.toFixed(1)} / 6.2831853;
-  float current = mod(floor(frame), ${VIEW_COUNT.toFixed(1)});
-  float next = mod(current + 1.0, ${VIEW_COUNT.toFixed(1)});
-  vec2 grid = vec2(${VIEW_COLUMNS.toFixed(1)}, ${VIEW_ROWS.toFixed(1)});
-  vec2 tile = vec2(mod(current, grid.x), grid.y - 1.0 - floor(current / grid.x));
-  vec2 nextTile = vec2(mod(next, grid.x), grid.y - 1.0 - floor(next / grid.x));
-  vCanopyViewBlend = vec3((nextTile - tile) / grid, fract(frame));
-  vMapUv = (vMapUv + tile) / grid;`,
-          )
-        shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', `#include <common>\n${viewVarying}`)
-          .replace(
-            '#include <map_fragment>',
-            `vec4 canopyA = texture2D(map, vMapUv);
-  vec4 canopyB = texture2D(map, vMapUv + vCanopyViewBlend.xy);
-  // Blend covered pixels so transparent atlas borders cannot darken the crown.
-  float canopyAlpha = mix(canopyA.a, canopyB.a, vCanopyViewBlend.z);
-  vec3 canopyColor = mix(canopyA.rgb * canopyA.a, canopyB.rgb * canopyB.a,
-                        vCanopyViewBlend.z);
-  diffuseColor *= vec4(canopyColor / max(canopyAlpha, 0.0001), canopyAlpha);`,
-          )
-          .replace(
-            '#include <normal_fragment_begin>',
-            `#include <normal_fragment_begin>
-  // The snapshot already contains shading within the crown.
-  vec3 canopyUp = normalize(mat3(viewMatrix) * vec3(0.0, 1.0, 0.0));
-  normal = normalize(mix(vec3(0.0, 0.0, 1.0), canopyUp, 0.65));`,
-          )
+      const baseMat = new THREE.MeshStandardMaterial({
+        map,
+        alphaTest: kind === 'pine' ? 0.3 : 0.385,
+        side: THREE.DoubleSide,
+        color: 0xb8b8b8,
+        roughness: 0.95,
       })
+      const material = createWoodlandMaterial(baseMat)
+      baseMat.dispose()
       return { geometry, material, map }
     },
     ({ geometry, material, map }) => {

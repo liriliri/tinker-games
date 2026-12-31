@@ -2,12 +2,9 @@
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { gravel } from 'tinker-share/textures/terrain/gravel'
-import runoffGravelGLSL from '../../shaders/runoffGravel.glsl?raw'
-import runoffReliefGLSL from '../../shaders/runoffRelief.glsl?raw'
-import shoulderJoinGLSL from '../../shaders/shoulderJoin.glsl?raw'
+import { createRunOffNodeMaterial } from '../../shaders/runOff.tsl'
 import { seamlessFbm } from 'tinker-share/lib/textures/noise'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
-import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { type PaintBucket, _v } from '../environment/common'
 import { appendGridIndices, ribbonGeometry, stripGeometry } from '../geometry'
@@ -127,176 +124,26 @@ export const runOffPart = {
         dithering: true,
       })
       const K = (4 / 1.5).toFixed(4) // asphalt worldSize / gravel worldSize
-      m.onBeforeCompile = (shader) => {
-        shader.uniforms.uGravelMap = { value: gravelMaps.map }
-        shader.uniforms.uGravelNrm = { value: gravelMaps.normalMap }
-        shader.uniforms.uRunoffTurfMap = { value: turfMaps().map }
-        shader.uniforms.uRunoffTurfTrim = {
-          value: new THREE.Color(TURF_ALBEDO_TRIM),
-        }
-        // Run-off paint: dust, tyre rubber and two winters of UV, so the green is
-        // muted rather than a bright display colour.
-        shader.uniforms.uPaintA = { value: new THREE.Color(0x4a6b40) }
-        shader.uniforms.uPaintB = { value: new THREE.Color(0x2f5580) }
-        shader.uniforms.uAstro = { value: new THREE.Color(0x3f5c37) }
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            '#include <common>',
-            '#include <common>\nattribute vec4 aBlend;\nattribute float aEdge;\nattribute vec2 aSurfaceEdges;\nvarying vec4 vBlend;\nvarying float vEdge;\nvarying vec2 vSurfaceEdges;',
-          )
-          .replace(
-            '#include <begin_vertex>',
-            '#include <begin_vertex>\n\tvBlend = aBlend;\n\tvEdge = aEdge;\n\tvSurfaceEdges = aSurfaceEdges;',
-          )
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            '#include <common>',
-            `#include <common>
-uniform sampler2D uGravelMap;
-uniform sampler2D uGravelNrm;
-uniform sampler2D uRunoffTurfMap;
-uniform vec3 uRunoffTurfTrim;
-uniform vec3 uPaintA;
-uniform vec3 uPaintB;
-uniform vec3 uAstro;
-varying vec4 vBlend;
-varying float vEdge;
-varying vec2 vSurfaceEdges;
-${shoulderJoinGLSL}
-${runoffGravelGLSL}`,
-          )
-          .replace('void main() {', `${runoffReliefGLSL}\nvoid main() {`)
-          .replace(
-            '#include <map_fragment>',
-            `// The road overlaps the first 0.45 m. Ease into the brighter, flatter apron beyond it.
-float shoulderFade = smoothstep(0.45, 0.82, vSurfaceEdges.x);
-float sandCover = 0.0;
-float runoffTurf = 0.0;
-vec2 gravelUv = vMapUv * ${K};
-vec2 runoffTurfUv = vMapUv * (4.0 / 3.0);
-
-vec2 pavedUv = vMapUv;
-float chipShadow = 0.0;
-float compaction = 0.0;
-float runoffFringe = 0.0;
-vec3 runoffFringeColor = vec3(0.0);
-{
-  float runoffWidth = vSurfaceEdges.x + vSurfaceEdges.y;
-  float boundary = runoffWidth * (0.43 + (1.0 - vBlend.x) * 1.28);
-  // Let sand drift between the exposed chips along an uneven edge.
-  vec2 metres = vMapUv * 4.0;
-  vec2 gravelField = runoffGravelField(uGravelMap, metres);
-  float bed = gravelField.x;
-  float pockets = gravelField.y;
-  vec4 gravelSurface = texture2D(uGravelMap, gravelUv);
-  float drift = shoulderVariation(metres.y * 0.15) - 0.5;
-  // Vary the bank over metres, then let sand fill the gaps between
-  // individual stones. Limit the drift on narrow shoulders.
-  float bank = drift * 0.85 + (bed - 0.6) * 0.56 + (pockets - 0.6) * 0.46;
-  float edge = vSurfaceEdges.x - boundary + bank * smoothstep(1.0, 5.0, runoffWidth);
-  float spread = min(runoffWidth * 0.28, mix(0.42, 1.05, bed));
-  float deposit = smoothstep(-spread, spread + 0.001, edge);
-  deposit *= shoulderFade * smoothstep(0.18, 0.45, vBlend.x);
-  vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
-  sandCover = deposit;
-  if (deposit > 0.0 && deposit < 1.0) {
-    float depth = stoneDepth(vMapUv, dx, dy);
-    float fill = deposit + 4.0 * deposit * (1.0 - deposit)
-               * (0.62 * (depth - 0.5) + 0.44 * (gravelSurface.a - 0.58));
-    sandCover = smoothstep(0.08, 0.92, fill);
-  }
-  mat3 frame = getTangentFrame(-vViewPosition, normalize(vNormal), vMapUv);
-  vec3 eye = transpose(frame) * normalize(vViewPosition);
-  float nearField = (1.0 - smoothstep(4.0, 15.0, length(vViewPosition)))
-                  * shoulderFade * smoothstep(0.0, 0.15, vSurfaceEdges.y);
-  // Only the exposed chips cast micro-shadows. Fade their depth into the sand.
-  float relief = nearField * (1.0 - sandCover);
-  pavedUv += stoneOffset(pavedUv, eye, relief, dx, dy);
-  #if NUM_DIR_LIGHTS > 0
-    if (relief > 0.01) {
-      vec3 sun = transpose(frame) * directionalLights[0].direction;
-      chipShadow = relief * stoneShadow(pavedUv, sun, dx, dy);
-    }
-  #endif
-  diffuseColor.rgb *= textureGrad(map, pavedUv, dx, dy).rgb;
-  // Broken tyre scuffs wander along the shoulder and fade at both joins.
-  vec2 tracks = vec2(vSurfaceEdges.x + drift * 0.52 + pockets * 0.05, metres.y);
-  float wear = shoulderFade * smoothstep(0.0, 0.25, vSurfaceEdges.y);
-  compaction = wear * runoffGravelCompaction(uGravelMap, tracks, bed);
-  float pv = vBlend.y * ( 1.0 - smoothstep( 0.0, 0.3, sandCover ) ) * 0.88;
-  vec3 paint = mix( uPaintA, uPaintB, vBlend.z );
-  float luma = dot( diffuseColor.rgb, vec3( 0.333 ) );
-  diffuseColor.rgb = mix( diffuseColor.rgb, paint * ( 0.62 + 1.9 * luma ), pv );
-  vec3 sandColor = runoffGravelColor(uGravelMap, gravelUv, gravelSurface.a);
-  diffuseColor.rgb = mix(diffuseColor.rgb, sandColor, sandCover);
-  // Fine chips collect in pockets. Use the displaced UVs so the two
-  // grain sizes stay together as the camera moves.
-  vec3 fineChips = textureGrad(map, pavedUv * 2.35, dFdx(vMapUv) * 2.35, dFdy(vMapUv) * 2.35).rgb;
-  float fineCover = wear * (1.0 - pv) * smoothstep(0.50, 0.84, pockets);
-  diffuseColor.rgb = mix(diffuseColor.rgb, fineChips, 0.32 * fineCover * (1.0 - sandCover));
-  diffuseColor.rgb *= mix(vec3(1.0), runoffGravelTint(gravelField), wear * (1.0 - pv));
-  diffuseColor.rgb *= 1.0 - mix(0.24, 0.14, sandCover) * compaction;
-  diffuseColor.rgb = mix( diffuseColor.rgb,
-    diffuseColor.rgb * vec3( 0.90, 0.82, 0.70 ) + vec3( 0.030, 0.024, 0.014 ),
-    vBlend.w * 0.22 * smoothstep(0.45, 0.92, vSurfaceEdges.x) );
-  {
-    float av = clamp( vEdge, 0.0, 1.0 ) * ( 1.0 - sandCover );
-    float pile = 0.70 + 0.60 * texture2D( uGravelMap, vMapUv * vec2( 8.0, 1.4 ) ).g;
-    float luma = dot( diffuseColor.rgb, vec3( 0.333 ) );
-    diffuseColor.rgb = mix( diffuseColor.rgb, uAstro * pile * ( 0.55 + 1.5 * luma ), av * 0.90 );
-  }
-  runoffFringe = fringeAmountAt(vSurfaceEdges.y);
-  if (runoffFringe > 0.001) {
-    vec3 grass = texture2D(uRunoffTurfMap, runoffTurfUv).rgb * uRunoffTurfTrim;
-    vec4 edge = grassFringe(vMapUv * 4.0, -vSurfaceEdges.y, gravelSurface, grass);
-    runoffTurf = edge.a * runoffFringe;
-    runoffFringeColor = edge.rgb;
-  }
-}`,
-          )
-          .replace(
-            '#include <normal_fragment_maps>',
-            THREE.ShaderChunk.normal_fragment_maps.replace(
-              'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
-              `vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
-               vec3 mapN = mix( textureGrad(normalMap, pavedUv, dx, dy).xyz,
-                                texture2D(uGravelNrm, gravelUv * gravelFineScale).xyz, sandCover ) * 2.0 - 1.0;
-               // Preserve the road join and soften relief under the turf.
-               float reliefScale = mix(1.55, gravelNormalStrength, sandCover) * (1.0 - 0.38 * compaction);
-               mapN.xy *= mix(1.0, reliefScale, shoulderFade) * (1.0 - runoffTurf * 0.7);`,
-            ),
-          )
-          .replace(
-            '#include <color_fragment>',
-            `#include <color_fragment>
-            diffuseColor.rgb *= mix(0.94, 1.0, shoulderFade);
-            diffuseColor.rgb = mix(diffuseColor.rgb, runoffFringeColor, runoffFringe);`,
-          )
-          .replace(
-            '#include <roughnessmap_fragment>',
-            `#include <roughnessmap_fragment>
-            roughnessFactor = mix(roughnessFactor, 1.0, 0.85);
-            roughnessFactor = mix(roughnessFactor, gravelRoughness, sandCover);
-            roughnessFactor = mix(roughnessFactor, 0.98, runoffFringe);`,
-          )
-          .replace(
-            '#include <aomap_fragment>',
-            THREE.ShaderChunk.aomap_fragment.replace(
-              'texture2D( aoMap, vAoMapUv ).r',
-              'mix(textureGrad(aoMap, pavedUv, dFdx(vMapUv), dFdy(vMapUv)).r, gravelOcclusion, sandCover)',
-            ),
-          )
-          .replace(
-            '#include <lights_fragment_end>',
-            `#include <lights_fragment_end>
-            reflectedLight.directDiffuse *= 1.0 - 0.78 * chipShadow;
-            reflectedLight.indirectDiffuse *= 1.0 - 0.32 * chipShadow;
-            reflectedLight.directSpecular *= 0.12;
-            reflectedLight.indirectSpecular *= 0.16;`,
-          )
+      const runoffTurfMap = turfMaps().map
+      const runoffTurfTrim = new THREE.Color(TURF_ALBEDO_TRIM)
+      // Run-off paint: dust, tyre rubber and two winters of UV, so the green is
+      // muted rather than a bright display colour.
+      const paintA = new THREE.Color(0x4a6b40)
+      const paintB = new THREE.Color(0x2f5580)
+      const astro = new THREE.Color(0x3f5c37)
+      const runoffData = {
+        gravelMap: gravelMaps.map,
+        gravelNormal: gravelMaps.normalMap,
+        runoffTurfMap,
+        runoffTurfTrim,
+        paintA,
+        paintB,
+        astro,
+        gravelScale: 4 / 1.5,
       }
-      m.customProgramCacheKey = () => 'env-runoff'
-      return m
+      const nodeMat = createRunOffNodeMaterial(m, runoffData)
+      m.dispose()
+      return nodeMat
     })
 
     const mesh = new THREE.Mesh(g, mat)

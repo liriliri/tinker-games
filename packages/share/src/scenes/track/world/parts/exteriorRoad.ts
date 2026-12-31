@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
-import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
+import { createAccessRoadNodeMaterial } from '../../shaders/trackside.tsl'
 import type { Environment } from '../environment'
 import { appendGridIndices, ribbonGeometry } from '../geometry'
 import {
@@ -305,33 +305,9 @@ export function accessRoadMaterial(preview: boolean, shoulder = false) {
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     })
-    chainCompile(surface, 'access-road-shoulder', (shader) => {
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-            float roadWear(vec2 p) {
-              vec2 cell = floor(p);
-              vec2 f = fract(p);
-              f = f * f * (3.0 - 2.0 * f);
-              vec4 seeds = dot(cell, vec2(123.7, 67.3)) + vec4(0.0, 123.7, 67.3, 191.0);
-              vec4 n = fract(sin(seeds) * 43758.5453);
-              return mix(mix(n.x, n.y, f.x), mix(n.z, n.w, f.x), f.y);
-            }`,
-        )
-        .replace(
-          '#include <map_fragment>',
-          `vec3 aggregate = texture2D(map, vMapUv).rgb;
-            float wear = roadWear(vMapUv * 1.7) * 0.64 + roadWear(vMapUv * 0.38) * 0.36;
-            float grain = roadWear(vMapUv * 19.0);
-            float resurfaced = smoothstep(0.47, 0.69, wear + (grain - 0.5) * 0.17);
-            diffuseColor.rgb *= mix(vec3(1.0), clamp(aggregate * 8.0, 0.45, 1.65), 0.76);
-            diffuseColor.rgb *= mix(vec3(0.66, 0.69, 0.74), vec3(1.17, 1.13, 1.05), resurfaced);
-            diffuseColor.rgb *= 0.86 + grain * 0.28;
-            diffuseColor.a *= mix(0.62, 1.0, grain);`,
-        )
-    })
-    return surface
+    const nodeMat = createAccessRoadNodeMaterial(surface)
+    surface.dispose()
+    return nodeMat
   })
 }
 

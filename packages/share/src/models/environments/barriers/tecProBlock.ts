@@ -179,7 +179,7 @@ export function tecProBlockGeometry(
   return geometry
 }
 
-export function tecProMaterial(): THREE.MeshStandardMaterial {
+export function tecProMaterial(): THREE.Material {
   return applyInstanceMaskTint(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,

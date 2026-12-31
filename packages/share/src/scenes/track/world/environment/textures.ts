@@ -8,6 +8,10 @@ import {
 } from 'tinker-share/lib/textures/canvas'
 import { chainLinkTexture } from 'tinker-share/textures/materials/chainLink'
 import * as THREE from 'three'
+import {
+  createBoardLodNodeMaterial,
+  createHoardingNodeMaterial,
+} from '../../shaders/trackside.tsl'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { makeRng, hashSeed, type Rng } from 'tinker-share/lib/textures/noise'
 
@@ -738,46 +742,10 @@ export function hoardingMaterial(
       shadowSide: THREE.BackSide,
     })
     m.userData.trackBoard = true
-    m.onBeforeCompile = (shader) => {
-      shader.uniforms.uHoardBack = { value: backing }
-      shader.uniforms.uHoardRepeat = { value: backing.repeat }
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          uniform vec2 uHoardRepeat;
-          varying vec2 vHoardBackUv;`,
-        )
-        .replace(
-          '#include <uv_vertex>',
-          `#include <uv_vertex>
-          vHoardBackUv = uv * uHoardRepeat;`,
-        )
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          uniform sampler2D uHoardBack;
-          varying vec2 vHoardBackUv;`,
-        )
-        .replace(
-          '#include <map_fragment>',
-          `
-          diffuseColor *= gl_FrontFacing
-            ? texture2D(map, vMapUv)
-            : texture2D(uHoardBack, vHoardBackUv);`,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          'float roughnessFactor = gl_FrontFacing ? roughness : 0.78;',
-        )
-        .replace(
-          '#include <metalnessmap_fragment>',
-          'float metalnessFactor = gl_FrontFacing ? metalness : 0.25;',
-        )
-    }
-    m.customProgramCacheKey = () => 'apex-hoarding'
-    return m
+    const nodeMat = createHoardingNodeMaterial(m, { backing })
+    nodeMat.userData.trackBoard = true
+    m.dispose()
+    return nodeMat
   })
 }
 
@@ -786,7 +754,7 @@ export function boardMaterial(
   texKey: string,
   opts: BoardTexturesOptions,
   extra: THREE.MeshStandardMaterialParameters = {},
-): THREE.MeshStandardMaterial {
+): THREE.Material {
   return assets.material(matKey, () => {
     const b = boardTextures(texKey, opts)
     const m = new THREE.MeshStandardMaterial({
@@ -799,33 +767,13 @@ export function boardMaterial(
     })
     m.userData.trackBoard = true
     if (!b.tint) return m
-    m.onBeforeCompile = (shader) => {
-      shader.uniforms.uBoardTint = { value: b.tint }
-      shader.uniforms.uBoardPanels = { value: opts.panels ?? 8 }
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nuniform sampler2D uBoardTint;\nuniform float uBoardPanels;',
-        )
-        .replace(
-          '#include <map_fragment>',
-          `
-          #include <map_fragment>
-          {
-            /**
-             * THE LOD QUANTITY IS SCREEN PIXELS PER PANEL, not texels per pixel:
-             * a panel is gone by ~20 px on screen.
-            */
-            float apexPx = 1.0 / max( 1e-6,
-              length( vec2( dFdx( vMapUv.x ), dFdy( vMapUv.x ) ) ) * uBoardPanels );
-            float apexFar = 1.0 - smoothstep( 20.0, 62.0, apexPx );
-            vec4 apexTint = texture2D( uBoardTint, vec2( vMapUv.x, 0.5 ) );
-            diffuseColor.rgb = mix( diffuseColor.rgb, apexTint.rgb, apexFar );
-          }`,
-        )
-    }
-    m.customProgramCacheKey = () => 'apex-board-lod'
-    return m
+    const nodeMat = createBoardLodNodeMaterial(m, {
+      tint: b.tint,
+      panels: opts.panels ?? 8,
+    })
+    nodeMat.userData.trackBoard = true
+    m.dispose()
+    return nodeMat
   })
 }
 

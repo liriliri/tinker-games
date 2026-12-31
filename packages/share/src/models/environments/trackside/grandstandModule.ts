@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+import { diffuseColor, vec3 } from 'three/tsl'
 import { Kit } from '../../../lib/models/kit'
 import { assets } from '../../../lib/models/assets'
 import { drawCanvasTexture } from '../../../lib/textures/canvas'
@@ -292,19 +294,15 @@ export function grandstandModuleGeometry(
 }
 
 export function grandstandMaterial() {
-  const material = new THREE.MeshStandardMaterial({
+  const material = new MeshStandardNodeMaterial({
     map: assets.texture('env/standSeats', seatTexture),
     vertexColors: true,
     roughness: 0.74,
     metalness: 0.08,
   })
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <emissivemap_fragment>',
-      'totalEmissiveRadiance = diffuseColor.rgb * vec3(0.38, 0.384, 0.401) + vec3(0.012);',
-    )
-  }
-  material.customProgramCacheKey = () => 'apex-stand-bounce'
+  material.emissiveNode = diffuseColor.rgb
+    .mul(vec3(0.38, 0.384, 0.401))
+    .add(0.012)
   return material
 }
 

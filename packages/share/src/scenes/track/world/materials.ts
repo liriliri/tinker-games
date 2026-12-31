@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { concrete } from 'tinker-share/textures/road/concrete'
 import { serviceRoadConcrete, trackAsphalt } from '../textures/surfaceOptions'
@@ -40,13 +39,6 @@ export function createServiceRoadConcreteMaterial() {
     polygonOffsetUnits: -1,
     dithering: true,
   })
-  chainCompile(material, 'matte-service-concrete', (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <lights_fragment_end>',
-      `#include <lights_fragment_end>
-      reflectedLight.directSpecular *= 0.22;
-      reflectedLight.indirectSpecular *= 0.22;`,
-    )
-  })
+  material.envMapIntensity = 0.22
   return material
 }

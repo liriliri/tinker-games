@@ -2,6 +2,10 @@ import { hoardBackTexture } from '../environment/staticTextures'
 import { boardOptions, trackBoardKeys } from '../../textures/boardOptions'
 /** Barriers, hoardings, catch fence and tyre walls along the run-off edge. */
 import * as THREE from 'three'
+import {
+  createArmcoNodeMaterial,
+  createCatchFenceNodeMaterial,
+} from '../../shaders/trackside.tsl'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import {
   ARMCO_PROFILE,
@@ -225,48 +229,9 @@ export const tracksidePart = {
          */
         side: THREE.DoubleSide,
       })
-      // Each panel joint is a 20 mm dark line plus a lap shadow; without them the ribbon has no rhythm.
-      m.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            '#include <common>',
-            `#include <common>
-          // Filter before wrapping the phase. Conserve the average darkness
-          // of subpixel seams and bolts instead of switching them on and off.
-          float railMark(float phase, float width) {
-            float span = max(width, fwidth(phase));
-            float d = abs(fract(phase + 0.5) - 0.5);
-            float mark = (1.0 - smoothstep(0.0, span, d)) * width / span;
-            return mix(mark, width, smoothstep(0.25, 0.5, span));
-          }`,
-          )
-          .replace(
-            '#include <map_fragment>',
-            `
-            // Brush along the rail. Its cross-section already supplies the normals.
-            vec3 brushed = texture2D(map, vMapUv.yx * vec2(0.36, 0.24)).rgb;
-            diffuseColor.rgb *= mix(vec3(0.60), brushed, 0.18);
-            float joint = railMark(vMapUv.x / 6.4, 0.0095);
-            float bolt = railMark(vMapUv.x * 1.25, 0.04);
-            float row = railMark(vMapUv.y * 0.539 - 0.30, 0.03);
-            diffuseColor.rgb *= (1.0 - 0.41 * joint) * (1.0 - 0.26 * bolt * row);
-            // W-beam panels weather at different rates and the bottom 300 mm
-            // stays soiled by runoff. vMapUv.y is metres * 3.2 from the ground;
-            // vMapUv.x is metres * 1.6 along the run.
-            float apexPnl = floor( vMapUv.x / 6.4 );
-            float apexAge = fract( sin( apexPnl * 12.9898 ) * 43758.5453 );
-            diffuseColor.rgb *= 0.88 + 0.20 * apexAge;
-            float apexSoil = 1.0 - smoothstep( 0.35, 1.35, vMapUv.y );
-            float apexStreak = 0.62 + 0.15 * apexAge;
-            diffuseColor.rgb = mix( diffuseColor.rgb,
-              diffuseColor.rgb * vec3( 0.62, 0.58, 0.52 ), apexSoil * 0.80 * apexStreak );
-            float apexRust = smoothstep( 0.90, 1.0, apexAge )
-              * railMark(vMapUv.x * 1.25, 0.14) * ( 1.0 - smoothstep( 1.4, 2.8, vMapUv.y ) );
-            diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.26, 0.16, 0.10 ), apexRust * 0.26 );`,
-          )
-      }
-      m.customProgramCacheKey = () => 'apex-armco-joints-weather'
-      return m
+      const nodeMat = createArmcoNodeMaterial(m)
+      m.dispose()
+      return nodeMat
     })
     const backing = hoardBackTexture()
     backing.repeat.set(HOARD_REPEAT / 1.2, 1)
@@ -294,40 +259,9 @@ export const tracksidePart = {
         color: 0x4a5056,
         envMapIntensity: 0.3,
       })
-      // `fwidth(vMapUv) * CELLS_PER_TILE` is how many 50 mm apertures a pixel
-      // covers, self-antialiased in focus. A distance-only ramp (5..34 m) cannot
-      // work: it returns the tile's area average (~0.18), whereas a real fence becomes ~0.75.
-      m.onBeforeCompile = (shader) => {
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            '#include <common>',
-            '#include <common>\nvarying vec3 vApexNrm;\nvarying vec3 vApexView;',
-          )
-          .replace(
-            '#include <project_vertex>',
-            '#include <project_vertex>\nvApexView = -mvPosition.xyz;\n' +
-              'vApexNrm = normalize( normalMatrix * normal );',
-          )
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            '#include <common>',
-            '#include <common>\nvarying vec3 vApexNrm;\nvarying vec3 vApexView;',
-          )
-          .replace(
-            '#include <alphatest_fragment>',
-            `
-            float apexCells = max( fwidth( vMapUv.x ), fwidth( vMapUv.y ) ) * 16.0;
-            float apexCov = diffuseColor.a;
-            apexCov *= smoothstep( 0.028, 0.150, apexCells );
-            float apexObl = 1.0 / max( 0.26, abs( dot( normalize( vApexView ), normalize( vApexNrm ) ) ) );
-            float apexFar = 1.0 + 2.1 * smoothstep( 0.50, 3.20, apexCells );
-            float apexLayers = clamp( apexObl * apexFar, 1.0, 7.0 );
-            diffuseColor.a = 1.0 - pow( max( 0.0, 1.0 - apexCov ), apexLayers );
-            #include <alphatest_fragment>`,
-          )
-      }
-      m.customProgramCacheKey = () => 'apex-catchfence-footprint'
-      return m
+      const nodeMat = createCatchFenceNodeMaterial(m)
+      m.dispose()
+      return nodeMat
     })
     const fenceRailMat = assets.material(
       'env/fenceRail',

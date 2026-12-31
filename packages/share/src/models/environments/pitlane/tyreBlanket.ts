@@ -81,7 +81,7 @@ export function tyreBlanketGeometry(distant = false): THREE.BufferGeometry {
   return k.build()
 }
 
-export function pitBlanketMaterial(): THREE.MeshStandardMaterial {
+export function pitBlanketMaterial(): THREE.Material {
   return applyInstanceMaskTint(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,

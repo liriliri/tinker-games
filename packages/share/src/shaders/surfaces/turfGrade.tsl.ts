@@ -180,7 +180,9 @@ export function applyTurfGrade<T extends MeshStandardNodeMaterial>(
     const m3 = turfNoise(positionWorld.xz.mul(0.115).add(7.3))
     const mm = clamp(m1.mul(0.58).add(m2.mul(0.42)), 0.0, 1.0)
     turf.assign(mix(turf, uDry, smoothstep(0.54, 0.96, mm).mul(0.72)))
-    turf.assign(mix(turf, uShadow, smoothstep(0.46, 0.06, mm).mul(0.58)))
+    turf.assign(
+      mix(turf, uShadow, float(1.0).sub(smoothstep(0.06, 0.46, mm)).mul(0.58)),
+    )
     turf.mulAssign(float(0.88).add(m3.mul(0.24)))
 
     const turfFar = float(1.0).sub(
@@ -205,7 +207,7 @@ export function applyTurfGrade<T extends MeshStandardNodeMaterial>(
       const ph2 = turfHash(pi.add(71.3))
       const ph3 = turfHash(pi.mul(1.37).add(11.9))
       const pf = abs(fract(pq).sub(0.5))
-      const edgeSoft = smoothstep(0.5, 0.36, max(pf.x, pf.y))
+      const edgeSoft = float(1.0).sub(smoothstep(0.36, 0.5, max(pf.x, pf.y)))
       const amt = mix(0.55, 1.0, edgeSoft).mul(parcelAmt)
       const plough = smoothstep(0.7, 0.97, ph2)
       turf.assign(mix(turf, uDry, amt.mul(smoothstep(0.38, 1.0, ph))))

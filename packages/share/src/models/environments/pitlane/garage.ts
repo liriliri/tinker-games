@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+import { attribute, diffuseColor, float, varying, vec3 } from 'three/tsl'
 import {
   DEFAULT_DETAIL,
   DETAIL_PARAMETERS,
@@ -441,7 +443,7 @@ function glazingTexture() {
   })
 }
 
-function garageMaterial(): THREE.MeshStandardMaterial {
+function garageMaterial(): THREE.Material {
   return garageFillMaterial(
     {
       vertexColors: true,
@@ -542,43 +544,19 @@ function garageInteriorGeometry(): THREE.BufferGeometry {
 
 function garageFillMaterial(
   parameters: THREE.MeshStandardMaterialParameters,
-  cacheKey: string,
+  _cacheKey: string,
   lampBoost = false,
-): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial(parameters)
-  m.userData.garageFillLampBoost = lampBoost
-  const fill = lampBoost
-    ? `totalEmissiveRadiance = diffuseColor.rgb * vec3( 0.142, 0.135, 0.118 )
-                                  * ( 1.0 + 3.0 * vApexLamp )
-                                  + vec3( 0.0140, 0.0128, 0.0106 );`
-    : `totalEmissiveRadiance = diffuseColor.rgb * vec3( 0.142, 0.135, 0.118 )
-                                  + vec3( 0.0140, 0.0128, 0.0106 );`
-  m.onBeforeCompile = (shader) => {
-    if (lampBoost) {
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nattribute float aMask;\nvarying float vApexLamp;',
-        )
-        .replace(
-          '#include <color_vertex>',
-          '#include <color_vertex>\nvApexLamp = aMask;',
-        )
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <common>',
-        '#include <common>\nvarying float vApexLamp;',
-      )
-    }
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <emissivemap_fragment>',
-      `#include <emissivemap_fragment>\n${fill}`,
-    )
-  }
-  m.customProgramCacheKey = () => cacheKey
+): THREE.Material {
+  const m = new MeshStandardNodeMaterial(parameters)
+  const fill = diffuseColor.rgb.mul(vec3(0.142, 0.135, 0.118))
+  const boost = lampBoost
+    ? varying(attribute<'float'>('aMask', 'float')).mul(3).add(1)
+    : float(1)
+  m.emissiveNode = fill.mul(boost).add(vec3(0.014, 0.0128, 0.0106))
   return m
 }
 
-function garageInteriorMaterial(): THREE.MeshStandardMaterial {
+function garageInteriorMaterial(): THREE.Material {
   return garageFillMaterial(
     {
       map: assets.texture('env/garageInteriorSheet', garageInteriorTexture),
@@ -749,7 +727,7 @@ function garageFitoutGeometry(detail: DetailLevel): THREE.BufferGeometry {
   return k.build()
 }
 
-function garageFitoutMaterial(): THREE.MeshStandardMaterial {
+function garageFitoutMaterial(): THREE.Material {
   return garageFillMaterial(
     {
       color: 0xf2f4f6,
@@ -821,27 +799,6 @@ function garageGlazingMaterial(): THREE.Material {
       specularIntensity: 1,
       ior: 1.65,
     })
-    // The standalone viewer has no sky probe. Approximate the sky and grandstand
-    // in reflection space there, leaving the race's environment lighting in charge.
-    glass.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        `
-        #ifndef USE_ENVMAP
-          vec3 eye = normalize(vViewPosition);
-          vec3 ray = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
-          float sky = smoothstep(0.035, 0.09, ray.y);
-          float horizon = exp(-abs(ray.y - 0.1) * 5.0);
-          float canopy = smoothstep(0.005, 0.018, ray.y) * (1.0 - smoothstep(0.03, 0.045, ray.y));
-          vec3 reflected = mix(vec3(0.018, 0.034, 0.05),
-            vec3(0.12, 0.27, 0.46) + horizon * vec3(0.4, 0.42, 0.43), sky);
-          reflected += canopy * vec3(0.09, 0.12, 0.14);
-          float fresnel = pow(1.0 - clamp(dot(eye, normal), 0.0, 1.0), 4.0);
-          outgoingLight += reflected * (0.16 + 0.55 * fresnel);
-        #endif
-        #include <opaque_fragment>`,
-      )
-    }
     return glass
   })
 }

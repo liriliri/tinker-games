@@ -197,7 +197,7 @@ export function connectAccessStreets(
     )
     .sort((a, b) => a.length - b.length)
   const groups = districts.map((_, i) => i)
-  let material: THREE.MeshStandardMaterial | undefined
+  let material: THREE.Material | undefined
   for (const { from, to, a, b, length } of edges) {
     if (groups[from] === groups[to] || length < 32 || length > 780) continue
     const direction = b.position.clone().sub(a.position).setY(0).normalize()

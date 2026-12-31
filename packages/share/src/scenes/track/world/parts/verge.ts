@@ -2,10 +2,25 @@
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { gravel } from 'tinker-share/textures/terrain/gravel'
-import shoulderJoinGLSL from '../../shaders/shoulderJoin.glsl?raw'
+import {
+  attribute,
+  float,
+  mix,
+  normalMap,
+  normalViewGeometry,
+  texture,
+  uniform,
+  uv as tslUv,
+  varying,
+  vec2,
+} from 'three/tsl'
+import type { Node } from 'three/webgpu'
+import {
+  fringeAmountAt,
+  grassFringe,
+} from '../../shaders/shoulderJoin.tsl'
 import { createFbm } from 'tinker-share/lib/textures/noise'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
-import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 import { VERGE_DROP, _v } from '../environment/common'
 import { appendGridIndices, ribbonGeometry } from '../geometry'
@@ -270,47 +285,30 @@ export const vergePart = {
       material.polygonOffsetFactor = 1
       material.polygonOffsetUnits = 1
       const gravelMaps = tiledMaps('env/gravelMaps', () => gravel.create({}))
-      chainCompile(material, 'verge-height-blend', (shader) => {
-        shader.uniforms.uVergeGravel = { value: gravelMaps.map }
-        shader.uniforms.uVergeTurfTrim = {
-          value: new THREE.Color(TURF_ALBEDO_TRIM),
-        }
-        shader.vertexShader = shader.vertexShader
-          .replace(
-            '#include <common>',
-            '#include <common>\nattribute vec3 aShoulder;\nvarying vec3 vShoulder;',
-          )
-          .replace(
-            '#include <begin_vertex>',
-            '#include <begin_vertex>\nvShoulder = aShoulder;',
-          )
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            '#include <common>',
-            `#include <common>
-            varying vec3 vShoulder;
-            uniform sampler2D uVergeGravel;
-            uniform vec3 uVergeTurfTrim;
-            ${shoulderJoinGLSL}`,
-          )
-          .replace(
-            '#include <roughnessmap_fragment>',
-            `#include <roughnessmap_fragment>
-            float fringeAmount = fringeAmountAt(vShoulder.x);
-            float fringeGrass = 1.0;
-            if (fringeAmount > 0.001) {
-              vec4 stones = texture2D(uVergeGravel, vShoulder.yz * 2.0);
-              vec3 grass = turfTileColor.rgb * uVergeTurfTrim;
-              vec4 edge = grassFringe(vShoulder.yz * 3.0, vShoulder.x, stones, grass);
-              fringeGrass = edge.a;
-              diffuseColor.rgb = mix(diffuseColor.rgb, edge.rgb, fringeAmount);
-            }`,
-          )
-          .replace(
-            '// TURF_NORMAL_MAPPED',
-            'normal = normalize(mix(normal, nonPerturbedNormal, fringeAmount * (1.0 - fringeGrass) * 0.65));',
-          )
-      })
+      const vShoulder = varying(attribute<'vec3'>('aShoulder', 'vec3'))
+      const fringeAmount = fringeAmountAt(vShoulder.x)
+      const stones = texture(gravelMaps.map, vShoulder.yz.mul(2.0))
+      const uTurfTrim = uniform(new THREE.Color(TURF_ALBEDO_TRIM))
+      const turfTileColor = texture(material.map!, tslUv()).rgb.mul(uTurfTrim)
+      const edge = grassFringe(
+        vShoulder.yz.mul(3.0),
+        vShoulder.x,
+        stones,
+        turfTileColor,
+      )
+      const baseColor = material.colorNode as Node<'vec3'>
+      material.colorNode = mix(baseColor, edge.rgb, fringeAmount)
+
+      // Unconditional normalMap call so TBN is always initialized on WGSL.
+      const baseNormalTex = material.normalMap!
+      material.normalMap = null
+      const nScale = vec2(material.normalScale.x, material.normalScale.y)
+      const mapped = normalMap(
+        texture(baseNormalTex, tslUv()).xyz,
+        nScale,
+      ) as unknown as Node<'vec3'>
+      const flatten = fringeAmount.mul(float(1.0).sub(edge.a)).mul(0.65)
+      material.normalNode = mix(mapped, normalViewGeometry, flatten).normalize()
       return material
     })
     const mesh = new THREE.Mesh(g, mat)
@@ -392,14 +390,7 @@ export const vergePart = {
         polygonOffsetUnits: -1,
       })
       surface.color.setScalar(0.96)
-      chainCompile(surface, 'service-road-aggregate', (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <lights_fragment_end>',
-          `#include <lights_fragment_end>
-          reflectedLight.directSpecular *= 0.12;
-          reflectedLight.indirectSpecular *= 0.16;`,
-        )
-      })
+      surface.envMapIntensity = 0.08
       return surface
     })
     const mesh = new THREE.Mesh(geometry, material)

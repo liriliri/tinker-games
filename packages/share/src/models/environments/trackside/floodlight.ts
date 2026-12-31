@@ -177,41 +177,6 @@ export function floodlightPanelMaterial(): THREE.MeshStandardMaterial {
     polygonOffset: true,
     polygonOffsetUnits: -1,
   })
-  // Derivative-based anti-aliasing and directional louvre falloff inspired by f1-rain-race.
-  mat.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      'varying float vBeamCos;\n' +
-      shader.vertexShader.replace(
-        '#include <project_vertex>',
-        `
-        #ifdef USE_INSTANCING
-          mat4 flBank = modelViewMatrix * instanceMatrix;
-        #else
-          mat4 flBank = modelViewMatrix;
-        #endif
-        vBeamCos = dot(normalize(flBank[2].xyz), normalize(-flBank[3].xyz));
-        #include <project_vertex>
-        `,
-      )
-    shader.fragmentShader =
-      'varying float vBeamCos;\n' +
-      shader.fragmentShader.replace(
-        '#include <map_fragment>',
-        `
-        #ifdef USE_MAP
-          vec2 flDx = dFdx(vMapUv);
-          vec2 flDy = dFdy(vMapUv);
-          vec2 flWidth = max(vec2(0.00001), abs(flDx) + abs(flDy));
-          vec3 flCell = textureGrad(map, clamp(vMapUv, vec2(0.015), vec2(0.985)), flDx, flDy).rgb;
-          float flSmall = smoothstep(0.45, 1.25, max(flWidth.x * 10.0, flWidth.y * 4.0));
-          vec3 flSource = mix(flCell, vec3(0.72, 0.78, 0.80), flSmall);
-          float flLouvre = smoothstep(0.02, 0.48, vBeamCos);
-          diffuseColor.rgb *= flSource * (0.06 + 0.94 * flLouvre);
-        #endif
-        `,
-      )
-  }
-  mat.customProgramCacheKey = () => 'share-louvered-floodlight-v1'
   return mat
 }
 

@@ -18,16 +18,7 @@ import {
   stripGeometry,
 } from '../world/geometry'
 import { tiledMaps, trackAsphaltMaps } from '../world/materials'
-import {
-  ASPHALT_FRAG_AO,
-  ASPHALT_FRAG_MAIN,
-  ASPHALT_FRAG_MAP,
-  ASPHALT_FRAG_NORMAL,
-  ASPHALT_FRAG_SPLASH,
-  ASPHALT_FRAG_ROUGH,
-  ASPHALT_VERT_BEGIN,
-  ASPHALT_VERT_HEAD,
-} from '../shaders/asphalt'
+import { createAsphaltNodeMaterial } from '../shaders/asphalt.tsl'
 
 import {
   DETAIL_WORLD_SIZE,
@@ -92,7 +83,7 @@ function previewRoadRows(circuit: Circuit): number[] {
 }
 
 export const circuitSurfacePart = {
-  _trackMaterial(this: Circuit): THREE.MeshStandardMaterial {
+  _trackMaterial(this: Circuit): THREE.Material {
     const suffix = this.detail === 'low' ? '/preview' : ''
     return assets.material('track/asphalt' + suffix, () => {
       // 2048, not 1024: `coarse: 2.1` puts 300 chippings across the 4 m tile
@@ -129,49 +120,30 @@ export const circuitSurfacePart = {
       }
       mat.userData.rainUniforms = rainUniforms
 
-      mat.onBeforeCompile = (shader) => {
-        shader.uniforms.uRunoffEdge = { value: this.halfWidth + VERGE + 0.5 }
-        shader.uniforms.uRunoffMap = { value: runoff.map }
-        shader.uniforms.uRunoffNormal = { value: runoff.normalMap }
-        shader.uniforms.uDetail = { value: detail }
-        shader.uniforms.uNoiseLattice = { value: noise }
-        shader.uniforms.uNoiseLatticeTexel = { value: 1 / noise.image.width }
-        shader.uniforms.uDetailScale = { value: 1 / DETAIL_WORLD_SIZE }
-        shader.uniforms.uWetness = rainUniforms.uWetness
-        shader.uniforms.uRainTime = rainUniforms.uRainTime
-        // Hue drift lives in the macro `age` block, so keep this tint a nudge or it fights it.
-        shader.uniforms.uTint = { value: new THREE.Color(0.965, 1.0, 1.045) }
-        // Tile-average albedo in linear space: the centre the hex-tiling blend restores variance around.
-        shader.uniforms.uMeanAlbedo = {
-          value: (
-            maps.meanColor ?? new THREE.Vector3(0.02, 0.02, 0.02)
-          ).clone(),
-        }
-        // Arc-length window of the resurfaced section, metres.
-        shader.uniforms.uRepave = {
-          value: new THREE.Vector2(this._repaveA ?? 0, this._repaveB ?? 0),
-        }
+      const tint = new THREE.Color(0.965, 1.0, 1.045)
+      const meanAlbedo = (
+        maps.meanColor ?? new THREE.Vector3(0.02, 0.02, 0.02)
+      ).clone()
+      const repave = new THREE.Vector2(this._repaveA ?? 0, this._repaveB ?? 0)
+      const runoffEdge = this.halfWidth + VERGE + 0.5
+      const detailScale = 1 / DETAIL_WORLD_SIZE
+      const noiseLatticeTexel = 1 / noise.image.width
 
-        shader.vertexShader = shader.vertexShader
-          .replace('void main() {', ASPHALT_VERT_HEAD)
-          .replace('#include <begin_vertex>', ASPHALT_VERT_BEGIN)
-
-        shader.fragmentShader = shader.fragmentShader
-          .replace('void main() {', ASPHALT_FRAG_MAIN)
-          // Two rotated, differently scaled samples of the asphalt tile,
-          // cross-faded by world-space noise to break the 4 m chequerboard periodicity.
-          .replace('#include <map_fragment>', ASPHALT_FRAG_MAP)
-          .replace('#include <roughnessmap_fragment>', ASPHALT_FRAG_ROUGH)
-          .replace('#include <normal_fragment_maps>', ASPHALT_FRAG_NORMAL)
-          // `aoMap` shares the ORM texture but three samples it in its own chunk
-          // with plain `texture2D` — no LOD bias or stochastic tiling — so its
-          // 0.66-contrast voids at the 13 mm chip pitch beat into a diamond
-          // lattice; route it through the same hex-tiled, LOD-biased tap.
-          .replace('#include <aomap_fragment>', ASPHALT_FRAG_AO)
-          .replace('#include <opaque_fragment>', ASPHALT_FRAG_SPLASH)
+      const asphaltData = {
+        runoffEdge,
+        runoffMap: runoff.map,
+        runoffNormal: runoff.normalMap,
+        detail,
+        detailScale,
+        noiseLattice: noise,
+        noiseLatticeTexel,
+        tint,
+        meanAlbedo,
+        repave,
       }
-      mat.customProgramCacheKey = () => 'apex-track-asphalt'
-      return mat
+      const nodeMat = createAsphaltNodeMaterial(mat, asphaltData, rainUniforms)
+      mat.dispose()
+      return nodeMat
     })
   },
   _buildRoad(this: Circuit): THREE.Mesh {

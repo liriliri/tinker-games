@@ -1,20 +1,29 @@
 import * as THREE from 'three'
-import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+import {
+  Fn,
+  cameraPosition,
+  distance,
+  dot,
+  faceDirection,
+  float,
+  fract,
+  mix,
+  modelWorldMatrix,
+  normalViewGeometry,
+  positionLocal,
+  sin,
+  smoothstep as tslSmoothstep,
+  vec2,
+  vec4,
+} from 'three/tsl'
+import { instanceMatrixNode } from 'tinker-share/lib/shaders/instanceMatrix.tsl'
 import { smoothstep } from 'tinker-share/lib/math'
 import { createFbm, makeRng } from 'tinker-share/lib/textures/noise'
 
 const CHUNK_SIZE = 20
 const DRAW_DISTANCE = 30
 const roughGrowth = createFbm({ freq: 7, octaves: 2, seed: 5729 })
-
-// Shared by the colour and G-buffer passes so their silhouettes match.
-export const SHORT_GRASS_LOD_GLSL = `
-float shortGrassScale(vec3 root, vec3 eye) {
-  float drawTo = mix(16.0, ${DRAW_DISTANCE.toFixed(1)},
-    fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453));
-  return 1.0 - smoothstep(drawTo - 6.0, drawTo, distance(root, eye));
-}
-`
 
 function makeClump() {
   const rng = makeRng(2981)
@@ -72,7 +81,7 @@ interface GrassRoot {
 export class VergeGrass {
   readonly group = new THREE.Group()
   private readonly geometry = makeClump()
-  private readonly material = new THREE.MeshStandardMaterial({
+  private readonly material = new MeshStandardNodeMaterial({
     color: 0x4e5839,
     side: THREE.DoubleSide,
     vertexColors: true,
@@ -191,23 +200,21 @@ export class VergeGrass {
       this.group.add(mesh)
     }
 
-    chainCompile(this.material, 'verge-short-grass', (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          '#include <common>\n' + SHORT_GRASS_LOD_GLSL,
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-        vec3 root = (modelMatrix * instanceMatrix[3]).xyz;
-        transformed *= shortGrassScale(root, cameraPosition);`,
-        )
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <normal_fragment_begin>',
-        '#include <normal_fragment_begin>\nnormal *= faceDirection;',
+    this.material.positionNode = Fn((builder) => {
+      const instance = instanceMatrixNode(builder.object)
+      const world = instance ? modelWorldMatrix.mul(instance) : modelWorldMatrix
+      const root = world.mul(vec4(0, 0, 0, 1)).xyz
+      const drawTo = mix(
+        16.0,
+        DRAW_DISTANCE,
+        fract(sin(dot(root.xz, vec2(12.9898, 78.233))).mul(43758.5453)),
       )
-    })
+      const scale = float(1.0).sub(
+        tslSmoothstep(drawTo.sub(6.0), drawTo, distance(root, cameraPosition)),
+      )
+      return positionLocal.mul(scale)
+    })()
+    this.material.normalNode = normalViewGeometry.mul(faceDirection)
   }
 
   update(cameraPosition: THREE.Vector3) {

@@ -1,9 +1,13 @@
-import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
 import { min } from 'three/tsl'
-import type { Node, NodeBuilder } from 'three/webgpu'
-import { PMREMGenerator } from 'three/webgpu'
+import {
+  PMREMGenerator,
+  ShadowNode,
+  type Node,
+  type NodeBuilder,
+  type NodeFrame,
+} from 'three/webgpu'
 import type { FormulaRenderer } from './renderer'
-/** Key light, cascaded shadows, IBL and exposure. */
+/** Key light, dynamic car + static track shadows, IBL and exposure. */
 
 import * as THREE from 'three'
 import type { Sky } from 'tinker-share/lib/rendering/atmosphericSky'
@@ -12,7 +16,8 @@ import { luma } from '../../lib/util'
 import { TRACK_PROBE_CUBE_SIZE } from './trackProbes'
 import { StaticTrackShadows } from './staticShadows'
 
-const CAR_SHADOW_DISTANCE = 100
+const CAR_SHADOW_HALF = 45
+const CAR_SHADOW_DEPTH = 140
 const _camDir = new THREE.Vector3()
 const _colour = new THREE.Color()
 const _envC = new THREE.Color()
@@ -21,6 +26,9 @@ const _rayPerp = new THREE.Vector3()
 const _rayOrigin = new THREE.Vector3()
 const _rayDir = new THREE.Vector3()
 const _camFwd = new THREE.Vector3()
+const _shadowRight = new THREE.Vector3()
+const _shadowUp = new THREE.Vector3()
+const _shadowPos = new THREE.Vector3()
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0)
 
@@ -99,30 +107,75 @@ interface KeyRescueLog {
   hits: KeyProbeHit[] | null
 }
 
-class FormulaShadowCascades extends CSMShadowNode {
+class DynamicCarShadows extends ShadowNode {
   staticShadows?: StaticTrackShadows
+  readonly carLight: THREE.DirectionalLight
+
+  constructor(
+    private readonly key: THREE.DirectionalLight,
+    private readonly focus: THREE.Vector3,
+    mapSize: number,
+  ) {
+    const light = new THREE.DirectionalLight()
+    light.name = 'Cars'
+    light.shadow.mapSize.setScalar(mapSize)
+    light.shadow.bias = -0.0002
+    light.shadow.normalBias = 0.04
+    const cam = light.shadow.camera
+    cam.left = -CAR_SHADOW_HALF
+    cam.right = CAR_SHADOW_HALF
+    cam.top = CAR_SHADOW_HALF
+    cam.bottom = -CAR_SHADOW_HALF
+    cam.near = 1
+    cam.far = CAR_SHADOW_DEPTH * 2
+    cam.updateProjectionMatrix()
+    super(light, light.shadow)
+    this.carLight = light
+  }
 
   override setup(builder: NodeBuilder) {
-    const initializing = this.camera === null
     const node = super.setup(builder)
-    if (initializing) {
-      for (const light of this.lights) {
-        const shadow = light.shadow
-        if (!shadow) continue
-        light.name = 'Cars'
-        // Configure the cloned cascade before Three allocates its depth map.
-        shadow.camera.far = this.lightMargin + this.maxFar * 1.7
-        shadow.camera.updateProjectionMatrix()
-        shadow.bias = -0.000035
-        shadow.normalBias = 0.025
-      }
-    }
     return node && this.staticShadows
       ? min(
           node as Node<'vec4'>,
           this.staticShadows as unknown as Node<'float'>,
         )
       : node
+  }
+
+  override updateBefore(frame: NodeFrame): boolean | undefined {
+    const light = this.carLight
+    const shadow = light.shadow
+    shadow.intensity = this.key.shadow.intensity
+    if (!shadow.autoUpdate && !shadow.needsUpdate) return undefined
+
+    _rayDir
+      .subVectors(this.key.position, this.key.target.position)
+      .normalize()
+    // Snap shadow camera target to texel grid to prevent shimmering.
+    _shadowRight.crossVectors(WORLD_UP, _rayDir)
+    if (_shadowRight.lengthSq() < 1e-6) _shadowRight.set(1, 0, 0)
+    else _shadowRight.normalize()
+    _shadowUp.crossVectors(_rayDir, _shadowRight).normalize()
+
+    const texel = (CAR_SHADOW_HALF * 2) / shadow.mapSize.x
+    const tx = Math.round(this.focus.dot(_shadowRight) / texel) * texel
+    const ty = Math.round(this.focus.dot(_shadowUp) / texel) * texel
+    const tz = this.focus.dot(_rayDir)
+    _shadowPos
+      .set(0, 0, 0)
+      .addScaledVector(_shadowRight, tx)
+      .addScaledVector(_shadowUp, ty)
+      .addScaledVector(_rayDir, tz)
+
+    light.target.position.copy(_shadowPos)
+    light.position
+      .copy(_shadowPos)
+      .addScaledVector(_rayDir, CAR_SHADOW_DEPTH)
+    light.updateMatrixWorld(true)
+    light.target.updateMatrixWorld(true)
+    shadow.updateMatrices(light)
+    return super.updateBefore(frame)
   }
 }
 
@@ -185,8 +238,7 @@ export class Lighting {
   _shadowSideSeen?: WeakSet<THREE.Material>
   private towerLightLimit = 4
   ev100?: number
-  private readonly nodeCascades: FormulaShadowCascades
-  private readonly cascadeProjection = new THREE.Matrix4()
+  private readonly nodeCascades: DynamicCarShadows
   keyAmbientRatio?: number
 
   constructor(
@@ -273,13 +325,11 @@ export class Lighting {
     )
     if (q.has('exposure'))
       this.exposureOverride = parseFloat(q.get('exposure')!)
-    this.nodeCascades = new FormulaShadowCascades(this.sun, {
-      cascades: 1,
-      maxFar: CAR_SHADOW_DISTANCE,
-      lightMargin: 35,
-      mode: 'uniform',
-    })
-    this.nodeCascades.fade = true
+    this.nodeCascades = new DynamicCarShadows(
+      this.sun,
+      this._focus,
+      opts.carShadowSize ?? 1536,
+    )
     Object.assign(this.sun.shadow, { shadowNode: this.nodeCascades })
     if (q.get('csm') === '0') this.sun.castShadow = false
 
@@ -794,49 +844,28 @@ export class Lighting {
   }
 
   _fitCascades(): void {
-    const camera = this._camera
-    if (
-      camera &&
-      this.nodeCascades.camera &&
-      !this.cascadeProjection.equals(camera.projectionMatrix)
-    ) {
-      this.cascadeProjection.copy(camera.projectionMatrix)
-      this.nodeCascades.updateFrustums()
-    }
-    // CSMShadowNode snapshots the sun's map size when its graph is compiled.
-    // Resizing an already-bound cascade can destroy a texture queued for submission.
-    for (const light of this.nodeCascades.lights) {
-      if (!light.shadow) continue
-      light.shadow.intensity = this.shadowIntensity
-    }
+    this.nodeCascades.carLight.shadow.intensity = this.shadowIntensity
   }
 
   get shadowsReady(): boolean {
     return (
-      !this.sun.castShadow ||
-      (this.nodeCascades.lights.length > 0 &&
-        this.nodeCascades.lights.every((light) => light.shadow?.map != null))
+      !this.sun.castShadow || this.nodeCascades.carLight.shadow.map != null
     )
   }
 
   reuseShadowsDuring<T>(render: () => T): T {
-    const shadows = this.nodeCascades.lights.flatMap((light) =>
-      light.shadow ? [light.shadow] : [],
-    )
-    const autoUpdate = shadows.map((shadow) => shadow.autoUpdate)
-    const needsUpdate = shadows.map((shadow) => shadow.needsUpdate)
+    const shadow = this.nodeCascades.carLight.shadow
+    const autoUpdate = shadow.autoUpdate
+    const needsUpdate = shadow.needsUpdate
     try {
-      for (const shadow of shadows) {
-        if (!shadow.map) continue
+      if (shadow.map) {
         shadow.autoUpdate = false
         shadow.needsUpdate = false
       }
       return render()
     } finally {
-      shadows.forEach((shadow, i) => {
-        shadow.autoUpdate = autoUpdate[i]
-        shadow.needsUpdate = needsUpdate[i]
-      })
+      shadow.autoUpdate = autoUpdate
+      shadow.needsUpdate = needsUpdate
     }
   }
 

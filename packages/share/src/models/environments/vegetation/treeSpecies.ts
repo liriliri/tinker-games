@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { assets } from '../../../lib/models/assets'
 import { mergeGeometries } from '../../../lib/models/geometry'
-import { chainCompile } from '../../../lib/shaders/chainCompile'
 import { makeRng } from '../../../lib/textures/noise'
 import { createInstance, defineModel } from '../../defineModel'
 import type { ModelInfo } from '../../types'
@@ -496,46 +495,12 @@ export function createTreeSpecies(
   const barkMaterial = () => createBarkMaterial(bark)
 
   function leafMaterial() {
-    const material = new THREE.MeshStandardMaterial({
+    return new THREE.MeshLambertMaterial({
       map: leafMap(),
       vertexColors: true,
       alphaTest: pine ? 0.3 : 0.385,
       side: THREE.DoubleSide,
-      roughness: 0.95,
     })
-    chainCompile(
-      material,
-      pine ? 'pine-transmission' : 'leaf-transmission',
-      (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <lights_physical_pars_fragment>',
-          `#include <lights_physical_pars_fragment>
-void treeLeafDirect(
-  const in IncidentLight light, const in vec3 position,
-  const in vec3 normal, const in vec3 view, const in vec3 coatNormal,
-  const in PhysicalMaterial material, inout ReflectedLight reflected
-) {
-  IncidentLight softened = light;
-  softened.color *= ${pine ? '0.88' : '1.0'};
-  RE_Direct_Physical(softened, position, normal, view, coatNormal, material, reflected);
-  float facing = dot(normal, light.direction);
-  // Each card represents leaves or needles pointing in many directions.
-  float wrap = saturate((facing + 0.45) / 1.45);
-  reflected.directDiffuse += light.color * BRDF_Lambert(material.diffuseColor) *
-    max(wrap - max(facing, 0.0), 0.0) * ${pine ? '0.65' : '0.30'};
-  float back = saturate(-facing);
-  float forward = smoothstep(0.15, 0.95, -dot(view, light.direction));
-  vec3 transmission = material.diffuseColor * vec3(1.12, 1.0, 0.62);
-  reflected.directDiffuse += light.color * transmission *
-    (back * mix(0.3, 1.0, forward) * ${pine ? '0.09' : '0.22'});
-}
-#undef RE_Direct
-#define RE_Direct treeLeafDirect
-`,
-        )
-      },
-    )
-    return material
   }
 
   function geometries() {

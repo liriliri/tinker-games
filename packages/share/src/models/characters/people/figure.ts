@@ -6,6 +6,14 @@ import {
   type DetailLevel,
 } from '../../../lib/models/detail'
 import * as THREE from 'three'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+import {
+  attribute,
+  diffuseColor,
+  materialEmissive,
+  varying,
+  vec3,
+} from 'three/tsl'
 import { FigureKit, type Section } from './figureKit'
 import models from './models'
 import { defineProp } from '../../defineModel'
@@ -646,42 +654,31 @@ export function figureGeometry(
   return build()
 }
 export function figureMaterial() {
-  const m = new THREE.MeshStandardMaterial({
+  const m = new MeshStandardNodeMaterial({
     color: 0xffffff,
-    vertexColors: true,
+    vertexColors: false,
     roughness: 0.82,
     metalness: 0.02,
     envMapIntensity: 0.8,
     emissive: 0xffffff,
     emissiveIntensity: 1.0,
   })
-  m.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nattribute vec3 aKit;\nattribute vec3 aSkin;\nattribute float aMask;\n' +
-          'attribute float aFill;\nvarying float vApexFill;',
-      )
-      .replace(
-        '#include <color_vertex>',
-        `
-          #include <color_vertex>
-          vApexFill = aFill;
-          vColor.xyz *= aMask < 0.5 ? vec3( 1.0 ) : ( aMask < 1.5 ? aKit : aSkin );`,
-      )
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nvarying float vApexFill;',
-      )
-      // The fill tints the kit hue instead of turning the figure white.
-      .replace(
-        '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vApexFill * diffuseColor.rgb;',
-      )
-  }
-  m.userData.figureTint = true
-  m.customProgramCacheKey = () => 'apex-figure-kit-fill'
+  const mask = attribute<'float'>('aMask', 'float')
+  const tint = mask
+    .lessThan(0.5)
+    .select(
+      vec3(1),
+      mask
+        .lessThan(1.5)
+        .select(
+          attribute<'vec3'>('aKit', 'vec3'),
+          attribute<'vec3'>('aSkin', 'vec3'),
+        ),
+    )
+  m.colorNode = varying(attribute<'vec3'>('color', 'vec3').mul(tint))
+  m.emissiveNode = materialEmissive
+    .mul(diffuseColor.rgb)
+    .mul(varying(attribute<'float'>('aFill', 'float')))
   return m
 }
 
