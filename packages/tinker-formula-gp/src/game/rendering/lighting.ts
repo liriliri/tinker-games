@@ -1,5 +1,6 @@
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
-import type { NodeBuilder } from 'three/webgpu'
+import { min } from 'three/tsl'
+import type { Node, NodeBuilder } from 'three/webgpu'
 import { PMREMGenerator } from 'three/webgpu'
 import type { FormulaRenderer } from './renderer'
 /** Key light, cascaded shadows, IBL and exposure. */
@@ -9,8 +10,9 @@ import type { Sky } from 'tinker-share/lib/rendering/atmosphericSky'
 import isNil from 'licia/isNil'
 import { luma } from '../../lib/util'
 import { TRACK_PROBE_CUBE_SIZE } from './trackProbes'
-const CASCADES = 4
-const CASCADE_FAR = 260
+import { StaticTrackShadows } from './staticShadows'
+
+const CAR_SHADOW_DISTANCE = 100
 const _camDir = new THREE.Vector3()
 const _colour = new THREE.Color()
 const _envC = new THREE.Color()
@@ -65,9 +67,7 @@ const KEY_RESCUE_TRIGGER = 0.99
 const KEY_RESCUE_ACCEPT = 0.2
 
 interface LightingOptions {
-  cascadeFar?: number
-  splitLambda?: number
-  mapSizes?: readonly number[]
+  carShadowSize?: number
   envRefreshInterval?: number
   environmentIntensity?: number
   bounceGain?: number
@@ -100,24 +100,29 @@ interface KeyRescueLog {
 }
 
 class FormulaShadowCascades extends CSMShadowNode {
+  staticShadows?: StaticTrackShadows
+
   override setup(builder: NodeBuilder) {
     const initializing = this.camera === null
     const node = super.setup(builder)
     if (initializing) {
-      for (const [index, light] of this.lights.entries()) {
+      for (const light of this.lights) {
         const shadow = light.shadow
         if (!shadow) continue
+        light.name = 'Cars'
         // Configure the cloned cascade before Three allocates its depth map.
-        const size =
-          index === 0 ? shadow.mapSize.x : Math.min(512, shadow.mapSize.x)
-        shadow.mapSize.set(size, size)
         shadow.camera.far = this.lightMargin + this.maxFar * 1.7
         shadow.camera.updateProjectionMatrix()
         shadow.bias = -0.000035
-        shadow.normalBias = index < 2 ? 0.025 : 0.055
+        shadow.normalBias = 0.025
       }
     }
-    return node
+    return node && this.staticShadows
+      ? min(
+          node as Node<'vec4'>,
+          this.staticShadows as unknown as Node<'float'>,
+        )
+      : node
   }
 }
 
@@ -126,8 +131,6 @@ export class Lighting {
   scene: THREE.Scene
   sky: Sky
 
-  cascadeFar: number
-  splitLambda: number
   sun: THREE.DirectionalLight
   fill: THREE.HemisphereLight
   floodlights: THREE.DirectionalLight[]
@@ -182,7 +185,7 @@ export class Lighting {
   _shadowSideSeen?: WeakSet<THREE.Material>
   private towerLightLimit = 4
   ev100?: number
-  private readonly nodeCascades: CSMShadowNode
+  private readonly nodeCascades: FormulaShadowCascades
   private readonly cascadeProjection = new THREE.Matrix4()
   keyAmbientRatio?: number
 
@@ -196,17 +199,10 @@ export class Lighting {
     this.scene = scene
     this.sky = sky
 
-    // Never larger than CASCADE_FAR: that constant is compiled into the shader.
-    this.cascadeFar = Math.min(opts.cascadeFar ?? CASCADE_FAR, CASCADE_FAR)
-    // 0.92 is nearly a pure logarithmic split; the uniform term keeps cascade 0 from collapsing.
-    this.splitLambda = opts.splitLambda ?? 0.92
-    // Near cascades use 4096 for sharper contact shadows; the far cascade stays at 2048, where a car is only ~25 px tall beyond 78 m.
     this.sun = new THREE.DirectionalLight(0xffffff, 3.4)
     this.sun.name = 'Sun'
     this.sun.castShadow = true
-    this.sun.shadow.mapSize
-      .setScalar(opts.mapSizes?.[0] ?? 1024)
-      .clampScalar(512, 1024)
+    this.sun.shadow.mapSize.setScalar(opts.carShadowSize ?? 1536)
     this.sun.shadow.camera.near = 1
     this.sun.shadow.radius = 1.05
     scene.add(this.sun, this.sun.target)
@@ -214,7 +210,7 @@ export class Lighting {
     this.fill = new THREE.HemisphereLight(0x9fc0ff, 0x2a2622, 0.35)
     scene.add(this.fill)
 
-    // Two cross-lit, non-shadowing night floodlight banks, added after the cascades so three's uniform packing keeps shadow casters in the first four slots.
+    // Two cross-lit night floodlight banks.
     this.floodlights = []
     for (let i = 0; i < 2; i++) {
       const l = new THREE.DirectionalLight(0xfff2df, 0)
@@ -277,28 +273,14 @@ export class Lighting {
     )
     if (q.has('exposure'))
       this.exposureOverride = parseFloat(q.get('exposure')!)
-    {
-      this.nodeCascades = new FormulaShadowCascades(this.sun, {
-        cascades: CASCADES,
-        maxFar: this.cascadeFar,
-        lightMargin: 240,
-        mode: 'custom',
-        customSplitsCallback: (amount, near, far, breaks) => {
-          for (let i = 1; i < amount; i++) {
-            const fraction = i / amount
-            const logarithmic = near * Math.pow(far / near, fraction)
-            const uniform = near + (far - near) * fraction
-            breaks.push(
-              THREE.MathUtils.lerp(uniform, logarithmic, this.splitLambda) /
-                far,
-            )
-          }
-          breaks.push(1)
-        },
-      })
-      this.nodeCascades.fade = true
-      Object.assign(this.sun.shadow, { shadowNode: this.nodeCascades })
-    }
+    this.nodeCascades = new FormulaShadowCascades(this.sun, {
+      cascades: 1,
+      maxFar: CAR_SHADOW_DISTANCE,
+      lightMargin: 35,
+      mode: 'uniform',
+    })
+    this.nodeCascades.fade = true
+    Object.assign(this.sun.shadow, { shadowNode: this.nodeCascades })
     if (q.get('csm') === '0') this.sun.castShadow = false
 
     /** Direction the key light comes FROM: the sun by day, the main floodlight bank at night. */
@@ -346,6 +328,8 @@ export class Lighting {
       this.keyDirection.copy(s.sunDirection)
     }
 
+    this.sun.position.copy(this.keyDirection).multiplyScalar(100)
+    this.nodeCascades.staticShadows?.invalidate()
     this.sun.color.copy(_colour)
     this.sun.shadow.intensity = this.shadowIntensity
     this._applyKeyIntensity()
@@ -797,10 +781,19 @@ export class Lighting {
     })
   }
 
+  setStaticShadowCasters(
+    roots: readonly THREE.Object3D[],
+    dryScenery: THREE.Object3D,
+  ): void {
+    if (this.sun.castShadow)
+      this.nodeCascades.staticShadows = new StaticTrackShadows(
+        this.sun,
+        roots,
+        dryScenery,
+      )
+  }
+
   _fitCascades(): void {
-    const dir = this.keyDirection
-    this.sun.position.copy(dir).multiplyScalar(100)
-    this.sun.target.position.set(0, 0, 0)
     const camera = this._camera
     if (
       camera &&
@@ -815,7 +808,6 @@ export class Lighting {
     for (const light of this.nodeCascades.lights) {
       if (!light.shadow) continue
       light.shadow.intensity = this.shadowIntensity
-      light.shadow.autoUpdate = true
     }
   }
 
@@ -850,16 +842,6 @@ export class Lighting {
 
   setReducedDetail(reduced: boolean): void {
     this.towerLightLimit = reduced ? 3 : 4
-    // Ultra uses small distant maps and refreshes them each frame, so fast
-    // moving cars and overlapping cascades agree on the shadow position.
-    this.invalidateShadows()
-  }
-
-  /** Force all shadow cascades to re-render cleanly (e.g. after a weather switch). */
-  invalidateShadows(): void {
-    for (const light of this.nodeCascades.lights) {
-      if (light.shadow) light.shadow.needsUpdate = true
-    }
   }
 
   setEnvironmentIntensity(v: number): void {
@@ -868,6 +850,7 @@ export class Lighting {
   }
 
   dispose(): void {
+    this.nodeCascades.staticShadows?.dispose()
     this.nodeCascades.dispose()
     if (this.envRT) this.envRT.dispose()
     for (const m of [this.envGround, this.envBand]) {

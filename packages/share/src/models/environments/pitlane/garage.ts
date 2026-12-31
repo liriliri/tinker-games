@@ -546,6 +546,7 @@ function garageFillMaterial(
   lampBoost = false,
 ): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial(parameters)
+  m.userData.garageFillLampBoost = lampBoost
   const fill = lampBoost
     ? `totalEmissiveRadiance = diffuseColor.rgb * vec3( 0.142, 0.135, 0.118 )
                                   * ( 1.0 + 3.0 * vApexLamp )
@@ -581,8 +582,6 @@ function garageInteriorMaterial(): THREE.MeshStandardMaterial {
   return garageFillMaterial(
     {
       map: assets.texture('env/garageInteriorSheet', garageInteriorTexture),
-      emissive: 0xffffff,
-      emissiveIntensity: 1.0,
       roughness: 0.86,
       metalness: 0.0,
       envMapIntensity: 0.5,
@@ -757,8 +756,6 @@ function garageFitoutMaterial(): THREE.MeshStandardMaterial {
       vertexColors: true,
       roughness: 0.8,
       metalness: 0.15,
-      emissive: 0xffffff,
-      emissiveIntensity: 1.0,
       envMapIntensity: 0.4,
     },
     'apex-garage-fitout-fill',

@@ -24,8 +24,8 @@ export const BODY_SHADOW_LOD: Record<string, number> = {
   exhaust: 0,
 }
 
-/** Metres past which nothing needs to cast. Must clear the CSM's last cascade box (~424 m reach plus headroom); the ladder is anchored to the CAMERA. */
-export const SHADOW_CAST_RANGE = 620
+// Includes the 100 m shadow frustum and space for cars casting into its edges.
+const SHADOW_CAST_RANGE = 160
 
 interface LODEntry {
   obj: THREE.Object3D
@@ -139,6 +139,7 @@ export class CarLOD {
         camera.projectionMatrix,
         camera.matrixWorldInverse,
       ),
+      camera.coordinateSystem,
     )
 
     for (const car of cars) {

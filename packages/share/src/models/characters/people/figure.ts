@@ -680,6 +680,7 @@ export function figureMaterial() {
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vApexFill * diffuseColor.rgb;',
       )
   }
+  m.userData.figureTint = true
   m.customProgramCacheKey = () => 'apex-figure-kit-fill'
   return m
 }

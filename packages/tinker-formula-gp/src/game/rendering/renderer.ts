@@ -1,5 +1,7 @@
 import { createWoodlandMaterial } from 'tinker-share/scenes/track/world/environment/woodland.tsl'
 import {
+  attribute,
+  diffuseColor,
   float,
   materialColor,
   materialEmissive,
@@ -11,6 +13,8 @@ import {
   texture,
   uniform,
   uv,
+  varying,
+  vec3,
   vec4,
 } from 'three/tsl'
 import type { RoadMirror } from './roadMirror'
@@ -30,9 +34,47 @@ export async function createRenderer(
     'antialias' | 'alpha' | 'powerPreference' | 'stencil' | 'depth'
   > & { canvas: HTMLCanvasElement },
 ): Promise<FormulaRenderer> {
-  const renderer = new WebGPURenderer(options)
+  const renderer = new WebGPURenderer({ ...options, trackTimestamp: true })
   await renderer.init()
+  // Enable queries only for frames selected by the race profiler.
+  Object.assign(renderer.backend, { trackTimestamp: false })
   return renderer
+}
+
+function createFigureMaterial(source: THREE.MeshStandardMaterial) {
+  const material = new MeshStandardNodeMaterial().copy(source)
+  const mask = attribute<'float'>('aMask', 'float')
+  const tint = mask
+    .lessThan(0.5)
+    .select(
+      vec3(1),
+      mask
+        .lessThan(1.5)
+        .select(
+          attribute<'vec3'>('aKit', 'vec3'),
+          attribute<'vec3'>('aSkin', 'vec3'),
+        ),
+    )
+  // Apply the figure mask before interpolation, as in the original vertex hook.
+  material.vertexColors = false
+  material.colorNode = varying(attribute<'vec3'>('color', 'vec3').mul(tint))
+  material.emissiveNode = materialEmissive
+    .mul(diffuseColor.rgb)
+    .mul(varying(attribute<'float'>('aFill', 'float')))
+  return material
+}
+
+function createGarageFillMaterial(
+  source: THREE.MeshStandardMaterial,
+  lampBoost: boolean,
+) {
+  const material = new MeshStandardNodeMaterial().copy(source)
+  const fill = diffuseColor.rgb.mul(vec3(0.142, 0.135, 0.118))
+  const boost = lampBoost
+    ? varying(attribute<'float'>('aMask', 'float')).mul(3).add(1)
+    : float(1)
+  material.emissiveNode = fill.mul(boost).add(vec3(0.014, 0.0128, 0.0106))
+  return material
 }
 
 export function useNodeTrackMaterials(
@@ -46,10 +88,23 @@ export function useNodeTrackMaterials(
     const atlas = material.userData.woodlandAtlas && material.map
     const matteFoliage = material.userData.matteFoliage
     const barkAlbedo = material.userData.barkAlbedo as number | undefined
-    if (!atlas && !matteFoliage && barkAlbedo === undefined) return material
+    const figureTint = material.userData.figureTint
+    const garageFillLampBoost = material.userData.garageFillLampBoost
+    if (
+      !atlas &&
+      !matteFoliage &&
+      barkAlbedo === undefined &&
+      !figureTint &&
+      garageFillLampBoost === undefined
+    )
+      return material
     let replacement = surfaces.get(material)
     if (!replacement) {
-      if (atlas) {
+      if (figureTint) {
+        replacement = createFigureMaterial(material)
+      } else if (typeof garageFillLampBoost === 'boolean') {
+        replacement = createGarageFillMaterial(material, garageFillLampBoost)
+      } else if (atlas) {
         replacement = createWoodlandMaterial(material)
       } else {
         replacement = new THREE.MeshLambertMaterial({

@@ -18,7 +18,7 @@ import {
   updateSceneryLevel,
   type SceneryLevels,
 } from 'tinker-share/scenes/track/world/sceneryLod'
-import { CarLOD, SHADOW_CAST_RANGE } from './rendering/lod/carLod'
+import { CarLOD } from './rendering/lod/carLod'
 import {
   CHUNK_PAD,
   chunkWorld,
@@ -42,6 +42,8 @@ import { Input } from '../lib/input'
 import { Sky } from 'tinker-share/lib/rendering/atmosphericSky'
 import { TrackProbes } from './rendering/trackProbes'
 import { Lighting } from './rendering/lighting'
+import { batchScenery } from './rendering/sceneryBatches'
+import type { GpuProfile } from './rendering/gpuProfile'
 import { SkyPanorama } from 'tinker-share/lib/rendering/skyPanorama'
 import { MountainPanorama } from 'tinker-share/lib/rendering/mountainPanorama'
 import {
@@ -137,7 +139,6 @@ interface EngineStats {
   carLod: [number, number, number, number]
   carsOffscreen: number
   worldChunks: number
-  castersGated: number
 }
 
 const RESOLUTION_STEP = 0.05
@@ -163,6 +164,7 @@ export class Engine {
   skyPanorama!: SkyPanorama
   mountainPanorama!: MountainPanorama
   lighting!: Lighting
+  gpuProfile?: GpuProfile
   weather!: WeatherController
   private readonly rainFlows: THREE.Vector3[] = []
   private readonly nodeBodyRain = new WeakMap<
@@ -261,7 +263,6 @@ export class Engine {
       carLod: [0, 0, 0, 0],
       carsOffscreen: 0,
       worldChunks: 0,
-      castersGated: 0,
     }
     this.carLod = new CarLOD()
     this.lodEnabled = true
@@ -299,7 +300,6 @@ export class Engine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.0
     this.renderer.shadowMap.enabled = true
-    // PCFSoftShadowMap is deprecated in three r185 and falls back to PCFShadowMap, so ask for what we get; lighting.js runs its own cascaded PCSS kernel.
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.renderer.info.autoReset = false
 
@@ -337,9 +337,9 @@ export class Engine {
     this.mountainPanorama = new MountainPanorama(this.sky, 4096)
     this.scene.add(this.mountainPanorama.mesh)
     this.lighting = new Lighting(this.renderer, this.scene, this.sky, {
-      mapSizes: QUALITY[this.quality].shadows,
+      carShadowSize: QUALITY[this.quality].carShadowSize,
     })
-    this.lighting.setCamera(this.camera) // cascaded shadows are fitted to the view frustum
+    this.lighting.setCamera(this.camera)
     this.lighting.setReducedDetail(this.quality === 'ultra')
     this.weather = new WeatherController(
       this.scene,
@@ -358,6 +358,7 @@ export class Engine {
 
     this.fog = new THREE.FogExp2(0x9fb6cf, 0.00085)
     this.scene.fog = this.fog
+    this._syncFog()
 
     await this.ui.loadingStep('loadingTextures')
     const player = {
@@ -421,23 +422,35 @@ export class Engine {
       this.environment.floodlightMats,
     )
 
-    // Split track-wide meshes so the frustum and shadow cascades can reject them; `?chunk=0` skips it.
+    this.lighting.setStaticShadowCasters(
+      [this.circuit.group, envGroup],
+      this.environment.dryWeatherSpectators,
+    )
+
+    // Split track-wide meshes for frustum culling and scenery LOD.
     this._worldChunks = []
     this.reflectionLodChunks = []
     this.reflectionTrees = []
     if (getUrlParam('chunk') !== '0') {
       await this.ui.loadingStep('loadingCulling')
+      const batched = batchScenery(envGroup, this.lifetime.signal)
       const r = chunkWorld([this.circuit.group, envGroup], {
-        shadowRange: SHADOW_CAST_RANGE,
         // Split lap-length strips by extent even when they have few triangles.
         meshChunkCount: ({ name }) => {
           if (name === 'KerbsPainted') return 32
           if (name === 'TrackSurface' || name === 'RunOff' || name === 'Verge')
             return 24
         },
-        ruleFor: sceneryRule,
-        levelsFor: (mesh, rule) => {
-          const levels = sceneryLevels(mesh, rule)
+        ruleFor: (mesh) => {
+          const rule = sceneryRule(mesh)
+          // Each pose and outfit already has its own instance batch. A larger
+          // cell avoids splitting small groups of people into several draws.
+          return rule && mesh.name.startsWith('People-')
+            ? { ...rule, cell: 64 }
+            : rule
+        },
+        levelsFor: (mesh) => {
+          const levels = sceneryLevels(mesh, sceneryRule(mesh))
           if (levels?.materials)
             levels.materials = levels.materials.map(convertTrackMaterial)
           return levels
@@ -451,7 +464,7 @@ export class Engine {
       this.stats.worldChunks = r.after
       console.info(
         `[formula] world chunking: split ${r.replaced} oversized meshes; ` +
-          `static world meshes ${r.before} -> ${r.after}, ${r.chunks.length} shadow casters gated per frame`,
+          `static world meshes ${r.before} -> ${r.after}, ${batched} building meshes merged`,
       )
       if (getUrlParam('chunk') === 'log')
         console.info('[formula] chunked: ' + r.log.join(' '))
@@ -790,12 +803,20 @@ export class Engine {
     this.sky.time = Math.random() * 18000
     this.sky.update(0)
     this._bakePanoramas()
+    this._syncFog()
     void this._rebakeStaticLighting()
     if (this.particles) this.particles.wet = this.weather.isWet
     if (this.postfx) {
       this.postfx.rainGrade = this.weather.isWet
       this.postfx.overcastGrade = this.weather.id === 'overcast'
     }
+  }
+
+  private _syncFog(): void {
+    if (!this.fog) return
+    this.weather.fogColor(this.fog.color)
+    const sunUp = clamp(this.sky.sunDirection.y, 0, 1)
+    this.fog.density = this.weather.fogDensity(sunUp, this._fogK ?? 1)
   }
 
   /** Re-bake both sky panoramas for the current weather; `seed` re-rolls the ridgeline. */
@@ -1033,7 +1054,6 @@ export class Engine {
     this._prevCamPos.copy(this.camera.position)
     this._camCut = false
     if (cut) {
-      if (this.quality === 'ultra') this.lighting.invalidateShadows()
       _camVel.set(0, 0, 0)
     } else {
       _camVel.divideScalar(Math.max(dt, 1e-4))
@@ -1046,10 +1066,7 @@ export class Engine {
     if (!this.frozen) this.weather.update(dt)
 
     const sunUp = clamp(this.sky.sunDirection.y, 0, 1)
-    if (this.fog) {
-      this.weather.fogColor(this.sky.skyColour(), this.fog.color)
-      this.fog.density = this.weather.fogDensity(sunUp, this._fogK ?? 1)
-    }
+    this._syncFog()
 
     const fwd = this.camera.getWorldDirection(_fwd)
     const sunWorld = _tmp
@@ -1170,11 +1187,10 @@ export class Engine {
     const chunks = this._worldChunks
     if (!chunks || !chunks.length) return
     const p = this.camera.position
-    const shadowScale = QUALITY[this.quality].sceneryScale
-    const scale = Math.max(1, 55 / this.camera.fov) * shadowScale
+    const scale =
+      Math.max(1, 55 / this.camera.fov) * QUALITY[this.quality].sceneryScale
     const halfProjectionY = this.camera.projectionMatrix.elements[5] * 0.5
     const reduceWetDistance = this.quality === 'ultra' && this.weather.isWet
-    let gated = 0
     for (let i = 0; i < chunks.length; i++) {
       const c = chunks[i]
       if (c.fadeDepth) {
@@ -1205,20 +1221,7 @@ export class Engine {
             : distance / (scale * distanceScale),
           halfProjectionY,
         )
-      if (!c.shadow) continue
-      const on =
-        distance <
-        Math.min(
-          SHADOW_CAST_RANGE,
-          c.shadow *
-            shadowScale *
-            distanceScale *
-            (c.mesh.castShadow ? 1.05 : 0.95),
-        )
-      if (c.mesh.castShadow !== on) c.mesh.castShadow = on
-      if (!on) gated++
     }
-    this.stats.castersGated = gated
   }
 
   private renderReflection(
@@ -1266,7 +1269,7 @@ export class Engine {
     if (!this.nodeRoadMirror) return
     const { mirror, ready, exclusions } = this.nodeRoadMirror
     ready.value = 0
-    if (!this.weather.isWet) return
+    if (!this.weather.isWet || !this.lighting.shadowsReady) return
     mirror.scale = this.quality === 'low' ? 0.35 : 0.5
     const resolution = this.renderer.getDrawingBufferSize(this.reflectionSize)
     this.scene.traverseVisible((object) => {
@@ -1312,6 +1315,7 @@ export class Engine {
     const target = (this.mirrorTarget ??= new THREE.RenderTarget(576, 96, {
       type: THREE.HalfFloatType,
     }))
+    target.texture.name = 'Cockpit mirror'
     const camera = this.mirrorCamera
     const car = model.group
     camera.position
@@ -1353,6 +1357,7 @@ export class Engine {
 
   render(dt: number): void {
     const t0 = performance.now()
+    this.gpuProfile?.beginFrame()
     this.renderer.info.reset()
     const cockpit = this.rig.mode === 'cockpit' && !this.rig.lookBack
     for (const car of this.field.activeCars) {
@@ -1375,6 +1380,11 @@ export class Engine {
     this.stats.drawCalls = this.renderer.info.render.drawCalls
     this.stats.triangles = this.renderer.info.render.triangles
     this.stats.renderMs = performance.now() - t0
+    this.gpuProfile?.endFrame(
+      this.stats.renderMs,
+      this.stats.drawCalls,
+      this.stats.triangles,
+    )
     const t = this.carLod.tiers
     this.stats.carLod[0] = t[0]
     this.stats.carLod[1] = t[1]
@@ -1458,9 +1468,8 @@ export class Engine {
   /** Await pending pre-bakes, environment probes and shader compilation. */
   async settle(step?: (message: string) => Promise<void>): Promise<void> {
     this.lifetime.signal.throwIfAborted()
-    this.lighting._rescueKey()
-    this.lighting.externalEnvironment = null
-    const fallbackEnv = this.lighting.refreshEnvironment()
+    this.lighting.update(0, this.player.vehicle.position)
+    const fallbackEnv = this.lighting.envRT?.texture ?? null
 
     await step?.('loadingShaders')
     // Warm-up passes render the near models.
@@ -1468,8 +1477,12 @@ export class Engine {
     // The WebGL 2 backend polls parallel shader compilation from animation
     // frames. Its shaders warm up in the render passes below.
     if (this.renderer.coordinateSystem === THREE.WebGPUCoordinateSystem) {
-      await this.renderer.compileAsync(this.scene, this.camera)
+      await this.postfx.compileScene()
     }
+    if (this.lighting.sun.castShadow) await step?.('bakingStaticShadows')
+    this.lifetime.signal.throwIfAborted()
+    // Initialize the main shadow maps before the reflection probes capture the world.
+    this.postfx.render()
     if (this.trackProbes) {
       await step?.('bakingEnvironmentProbes')
       this.lifetime.signal.throwIfAborted()
@@ -1497,8 +1510,8 @@ export class Engine {
     }
 
     await step?.('loadingWarmup')
-    this.postfx.render()
-    this.postfx.render()
+    this.lifetime.signal.throwIfAborted()
+    this.render(0)
     await sleep(0)
   }
 

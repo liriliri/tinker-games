@@ -1,6 +1,7 @@
 import { initLanguage, locale, registerI18n } from 'tinker-share/lib/i18n'
 import { DiagnosticsPanel } from 'tinker-share/lib/debug'
 import type { Engine } from './game/game'
+import { GpuProfile } from './game/rendering/gpuProfile'
 import type { FrontEndConfig } from './game/types'
 import enUS from './i18n/en-US.json'
 import zhCN from './i18n/zh-CN.json'
@@ -50,19 +51,45 @@ async function init() {
     }
     game = engine
     window.FORMULA_ENGINE = game
+    const gpuProfile = new GpuProfile(engine.renderer, () => ({
+      quality: engine.qualityTier,
+      weather: engine.weather.id,
+      camera: engine.rig.mode,
+      fps: engine.fps,
+    }))
+    engine.gpuProfile = gpuProfile
     const diagnostics = new DiagnosticsPanel(root, {
       enabled: true,
+      controls: [
+        {
+          type: 'toggle',
+          label: 'GPU profiling',
+          getValue: () => gpuProfile.enabled,
+          setValue: (enabled) => gpuProfile.setEnabled(enabled),
+          disabled: !gpuProfile.supported,
+          text: gpuProfile.supported ? undefined : () => 'unavailable',
+        },
+      ],
       renderer: engine.renderer,
       fps: () => engine.fps,
       rows: () => [
         ['sim', `${engine.stats.simMs.toFixed(2)} ms`],
         ['render', `${engine.stats.renderMs.toFixed(2)} ms`],
         ['camera', engine.rig.mode],
+        ...(gpuProfile.enabled && gpuProfile.lastSample
+          ? [
+              ['gpu', `${gpuProfile.lastSample.gpuRenderMs.toFixed(2)} ms`] as [
+                string,
+                string,
+              ],
+            ]
+          : []),
       ],
     })
     engine.lifetime.signal.addEventListener(
       'abort',
       () => {
+        gpuProfile.dispose()
         diagnostics.destroy()
       },
       { once: true },

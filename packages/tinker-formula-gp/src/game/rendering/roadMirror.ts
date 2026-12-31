@@ -155,6 +155,7 @@ export class RoadMirror {
     const previous = renderer.getRenderTarget()
     try {
       for (const obj of exclusions) obj.visible = false
+      this.target.texture.name = 'Road reflection'
       renderer.setRenderTarget(this.target)
       renderer.clear()
       this.renderReflection(camera, this.target.height / height)

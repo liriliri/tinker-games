@@ -33,6 +33,9 @@ import { smaa } from 'three/addons/tsl/display/SMAANode.js'
 import { createGradeLut } from './textures/lookOptions'
 import type { AntiAliasing, QualityTier } from './quality'
 
+// Cap the extra samples independently of the selected framebuffer resolution.
+const SUPERSAMPLE_PIXELS = 1920 * 1080
+
 export class NodePostFX {
   readonly settings = { dof: { enabled: false, focus: 20 } }
   rainGrade = false
@@ -43,6 +46,8 @@ export class NodePostFX {
   private readonly bloomNode
   private readonly ambientOcclusion
   private readonly gradeLut = createGradeLut()
+  private readonly bufferSize = new Vector2()
+  private supersample = false
   private readonly exposure = uniform(1)
   private readonly focus = uniform(20)
   private readonly shutter = uniform(0.1)
@@ -72,6 +77,7 @@ export class NodePostFX {
   ) {
     this.quality = quality
     this.scenePass = pass(scene, camera)
+    this.scenePass.renderTarget.texture.name = 'Main scene'
     this.pipeline = new RenderPipeline(renderer)
     this.pipeline.outputColorTransform = false
     const sceneColor = this.scenePass.getTextureNode()
@@ -124,9 +130,10 @@ export class NodePostFX {
     const color = this.scenePass.getTextureNode()
     const aa =
       this.aa === 'auto' ? (this.quality === 'low' ? 'fxaa' : 'smaa') : this.aa
-    const supersample =
-      (aa === 'smaa' || aa === 'taa') && this.quality !== 'low'
-    this.scenePass.setResolutionScale(supersample ? 1.15 : 1)
+    this.supersample =
+      (aa === 'smaa' || aa === 'taa') &&
+      (this.quality === 'high' || this.quality === 'ultra')
+    this.updateSceneResolution()
     let result = color.mul(1)
     if (this.enabled.get('ao') && this.quality !== 'low') {
       result = vec4(
@@ -301,11 +308,30 @@ export class NodePostFX {
       this.blurLimitPixels.value = Math.max(1, maxPixels)
   }
 
+  async compileScene(): Promise<void> {
+    if (this.bypass) {
+      await this.renderer.compileAsync(this.scenePass.scene, this.camera)
+      return
+    }
+    await this.scenePass.compileAsync(this.renderer)
+  }
+
+  private updateSceneResolution(): void {
+    if (!this.supersample) {
+      this.scenePass.setResolutionScale(1)
+      return
+    }
+    const { x, y } = this.renderer.getDrawingBufferSize(this.bufferSize)
+    const scale = Math.sqrt(SUPERSAMPLE_PIXELS / (x * y))
+    this.scenePass.setResolutionScale(Math.max(1, Math.min(1.15, scale)))
+  }
+
   render(): void {
     if (this.bypass) {
       this.renderer.render(this.scenePass.scene, this.camera)
       return
     }
+    this.updateSceneResolution()
     this.exposure.value = this.renderer.toneMappingExposure
     this.focus.value = this.settings.dof.focus
     this.wet.value = Number(this.rainGrade)

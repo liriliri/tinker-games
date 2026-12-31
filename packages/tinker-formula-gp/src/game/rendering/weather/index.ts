@@ -50,7 +50,6 @@ export interface WeatherFogProfile {
   densityScale: number
   /** 0 keeps the raw sky hue, 1 turns the distance haze completely neutral. */
   desaturate: number
-  brightness: number
 }
 
 export interface WeatherDef {
@@ -130,7 +129,6 @@ export const WEATHER_DEFS: Record<WeatherId, WeatherDef> = {
     fog: {
       densityScale: 0.27,
       desaturate: 0.0,
-      brightness: 1.15,
     },
   },
   overcast: {
@@ -169,7 +167,6 @@ export const WEATHER_DEFS: Record<WeatherId, WeatherDef> = {
     fog: {
       densityScale: 1.15,
       desaturate: 0.44,
-      brightness: 0.62,
     },
   },
   rain: {
@@ -209,7 +206,6 @@ export const WEATHER_DEFS: Record<WeatherId, WeatherDef> = {
     fog: {
       densityScale: 1.95,
       desaturate: 0.42,
-      brightness: 0.31,
     },
     wetSurface: true,
     effects: ['rain'],
@@ -318,7 +314,6 @@ export class WeatherController {
     this.lighting.aerialBrightness = l.aerialBrightness
     this.lighting.floodlightLevel = l.floodlight ?? 0
     this.lighting.syncToSky()
-    this.lighting.invalidateShadows()
     this.lighting.refreshEnvironment()
 
     this.mountEffects(def)
@@ -333,16 +328,21 @@ export class WeatherController {
     )
   }
 
-  fogColor(skyColor: THREE.Color, target: THREE.Color): THREE.Color {
+  fogColor(target: THREE.Color): THREE.Color {
     const f = this.current.fog
-    target.copy(skyColor)
+    const sky = this.sky
+    // Match the scene-linear horizon radiance used by the mountain panorama.
+    // The normalized sky tint used for lighting has no weather brightness.
+    target.copy(sky.horizonRadiance).lerp(sky.zenithRadiance, 0.12)
     if (f.desaturate > 0) {
       const y = luma(target.r, target.g, target.b)
       target.r += (y - target.r) * f.desaturate
       target.g += (y - target.g) * f.desaturate
       target.b += (y - target.b) * f.desaturate
     }
-    return target.multiplyScalar(f.brightness)
+    return target.multiplyScalar(
+      sky.uniforms.uIntensity.value * this.lighting.aerialBrightness,
+    )
   }
 
   update(dt: number): void {
