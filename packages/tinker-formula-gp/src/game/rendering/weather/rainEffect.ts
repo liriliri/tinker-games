@@ -5,11 +5,8 @@ import type { OpponentCar } from '../../car/opponents'
 import type { WeatherEffect, WeatherEffectContext } from '.'
 import { RainLights } from './rainLights'
 import { BodySplashes } from './bodySplashes'
-import rainStreaksVert from '../shaders/rain/rainStreaks.vert?raw'
-import rainStreaksFrag from '../shaders/rain/rainStreaks.frag?raw'
-import roadPuddles from 'tinker-share/scenes/track/shaders/roadPuddles.glsl?raw'
-import tyreSprayVert from '../shaders/rain/tyreSpray.vert?raw'
-import tyreSprayFrag from '../shaders/rain/tyreSpray.frag?raw'
+import { rainStreaks } from 'tinker-share/shaders/weather/rainStreaks'
+import { tyreSpray } from 'tinker-share/shaders/weather/tyreSpray'
 
 const RAIN_NEAR_COUNT = 720
 const RAIN_FAR_COUNT = 4800
@@ -133,8 +130,8 @@ function buildRainStreaks() {
     depthTest: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    vertexShader: rainStreaksVert,
-    fragmentShader: rainStreaksFrag,
+    vertexShader: rainStreaks.vertexShader,
+    fragmentShader: rainStreaks.fragmentShader,
   })
 
   const mesh = new THREE.Mesh(geo, mat)
@@ -178,8 +175,8 @@ function buildSprayPlumes() {
     transparent: true,
     depthTest: true,
     depthWrite: false,
-    vertexShader: roadPuddles + tyreSprayVert,
-    fragmentShader: tyreSprayFrag,
+    vertexShader: tyreSpray.vertexShader,
+    fragmentShader: tyreSpray.fragmentShader,
   })
 
   const mesh = new THREE.Mesh(geo, mat)

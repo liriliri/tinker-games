@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { composeShader } from '../composeShader'
+import { composeShader } from '../../lib/shaders/composeShader'
 import atmosphereGLSL from './atmosphericSky/atmosphere.glsl?raw'
 import noiseGLSL from './atmosphericSky/noise.glsl?raw'
 import SKY_VERT from './atmosphericSky/sky.vert?raw'

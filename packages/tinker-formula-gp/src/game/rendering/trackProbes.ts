@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import type { Circuit } from 'tinker-share/scenes/track/circuit'
 import { setSceneProbeStrength } from 'tinker-share/shaders/lighting/groundProbe'
+import { trackProbeBlend } from 'tinker-share/shaders/lighting/trackProbeBlend'
 import { nextFrame } from '../../lib/util'
 import type { QualityTier } from './quality'
 import type { WeatherId } from './weather'
@@ -53,25 +54,8 @@ export class TrackProbes {
       depthTest: false,
       depthWrite: false,
       toneMapped: false,
-      vertexShader:
-        'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: `
-        uniform sampler2D uProbeA;
-        uniform sampler2D uProbeB;
-        uniform float uMix;
-        uniform float uGain;
-        varying vec2 vUv;
-        void main() {
-          vec4 a = texture(uProbeA, vUv);
-          vec4 b = texture(uProbeB, vUv);
-          vec3 col = mix(a.rgb, b.rgb, uMix) * uGain;
-          // Soft HDR shoulder prevents close white walls & floodlight halos from inflating diffuse IBL.
-          float peak = max(col.r, max(col.g, col.b));
-          if (peak > 1.65) {
-            col *= (1.65 + (peak - 1.65) / (1.0 + (peak - 1.65) * 0.38)) / peak;
-          }
-          gl_FragColor = vec4(col, 1.0);
-        }`,
+      vertexShader: trackProbeBlend.vertexShader,
+      fragmentShader: trackProbeBlend.fragmentShader,
     })
     this.blendQuad = new FullScreenQuad(this.blendMat)
   }

@@ -1,4 +1,4 @@
-import { textureUniform } from '../textureUniform.tsl'
+import { textureUniform } from '../../lib/shaders/textureUniform.tsl'
 import {
   cameraProjectionMatrix,
   cameraViewMatrix,

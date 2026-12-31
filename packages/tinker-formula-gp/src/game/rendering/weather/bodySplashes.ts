@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { makeRng } from 'tinker-share/lib/textures/noise'
-import bodySplashesVert from '../shaders/rain/bodySplashes.vert?raw'
-import bodySplashesFrag from '../shaders/rain/bodySplashes.frag?raw'
+import { bodySplashes } from 'tinker-share/shaders/weather/bodySplashes'
 
 const STRIKES = 280
 const PARTICLES = 5
@@ -46,8 +45,8 @@ export class BodySplashes {
       speed: { value: 0 },
       height: { value: 720 },
     },
-    vertexShader: bodySplashesVert,
-    fragmentShader: bodySplashesFrag,
+    vertexShader: bodySplashes.vertexShader,
+    fragmentShader: bodySplashes.fragmentShader,
   })
   private readonly points = new THREE.Points(this.geometry, this.material)
 

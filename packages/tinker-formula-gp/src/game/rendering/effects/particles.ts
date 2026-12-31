@@ -22,8 +22,7 @@ import type {
 } from './particleTypes'
 import { Pool } from './Pool'
 import type { VehicleSurface } from '../../car/vehicle/types'
-import glowVert from '../shaders/particles/glow.vert?raw'
-import glowFrag from '../shaders/particles/glow.frag?raw'
+import { glow } from 'tinker-share/shaders/effects/glow'
 
 // -- Spark glow --
 
@@ -62,8 +61,8 @@ class SparkGlow {
     this.slots = []
     for (let i = 0; i < slots; i++) {
       const m = new THREE.ShaderMaterial({
-        vertexShader: glowVert,
-        fragmentShader: glowFrag,
+        vertexShader: glow.vertexShader,
+        fragmentShader: glow.fragmentShader,
         uniforms: {
           uColour: { value: new THREE.Color(1.0, 0.4, 0.11) },
           uIntensity: { value: 0 },

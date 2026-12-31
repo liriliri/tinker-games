@@ -1,7 +1,7 @@
 /** The particle pool: one draw call for every live particle. */
 import * as THREE from 'three'
 import type { ParticleSpawnOptions, PoolOptions } from './particleTypes'
-import { FRAG, VERT } from '../shaders/particles'
+import { particle } from 'tinker-share/shaders/effects/particle'
 
 const SORT_BUCKETS = 512
 const SORT_RANGE = 260 // Metres; farther particles share the far bucket.
@@ -136,8 +136,8 @@ export class Pool {
         uRefract: { value: o.refract ?? 0 },
         uTime: { value: 0 },
       },
-      vertexShader: VERT,
-      fragmentShader: FRAG,
+      vertexShader: particle.vertexShader,
+      fragmentShader: particle.fragmentShader,
       transparent: true,
       depthWrite: o.depthWrite ?? false,
       depthTest: true,

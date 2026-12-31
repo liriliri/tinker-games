@@ -1,6 +1,5 @@
 import * as THREE from 'three'
-import RIBBON_VERT from '../shaders/particles/smokeRibbon.vert?raw'
-import RIBBON_FRAG from '../shaders/particles/smokeRibbon.frag?raw'
+import { smokeRibbon } from 'tinker-share/shaders/effects/smokeRibbon'
 
 const MAX_TRAILS = 16
 const MAX_NODES = 24
@@ -82,8 +81,8 @@ export class SmokeRibbon {
         uFogColour: { value: new THREE.Color(0x9fb6cf) },
         uFogDensity: { value: 0 },
       },
-      vertexShader: RIBBON_VERT,
-      fragmentShader: RIBBON_FRAG,
+      vertexShader: smokeRibbon.vertexShader,
+      fragmentShader: smokeRibbon.fragmentShader,
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,

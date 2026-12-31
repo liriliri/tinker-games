@@ -7,4 +7,11 @@ export default {
     category: 'lighting',
     type: 'patch',
   },
+  trackProbeBlend: {
+    id: 'track-probe-blend',
+    name: 'Track Probe Blend',
+    category: 'lighting',
+    type: 'shader',
+    tags: ['ibl', 'probe', 'hdr', 'lighting'],
+  },
 } as const satisfies Record<string, ShaderInfo>

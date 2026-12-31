@@ -23,7 +23,7 @@ import {
   vec4,
 } from 'three/tsl'
 import type * as THREE from 'three'
-import { textureUniform } from '../textureUniform.tsl'
+import { textureUniform } from '../../lib/shaders/textureUniform.tsl'
 
 export const MAX_SNOW_RUTS = 48
 

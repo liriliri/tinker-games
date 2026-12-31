@@ -38,4 +38,11 @@ export default {
     category: 'surfaces',
     type: 'shader',
   },
+  drivingGuide: {
+    id: 'driving-guide',
+    name: 'Driving Guide',
+    category: 'surfaces',
+    type: 'patch',
+    tags: ['track', 'chevron', 'racing'],
+  },
 } as const satisfies Record<string, ShaderInfo>

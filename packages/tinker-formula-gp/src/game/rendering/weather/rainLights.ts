@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import type { OpponentCar } from '../../car/opponents'
-import rainLightsVert from '../shaders/rain/rainLights.vert?raw'
-import rainLightsFrag from '../shaders/rain/rainLights.frag?raw'
+import { rainLights } from 'tinker-share/shaders/weather/rainLights'
 
 // The lamp centres follow the three LED arrays on the rear crash structure and wing.
 const LAMPS = [
@@ -17,8 +16,8 @@ export class RainLights {
     transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
-    vertexShader: rainLightsVert,
-    fragmentShader: rainLightsFrag,
+    vertexShader: rainLights.vertexShader,
+    fragmentShader: rainLights.fragmentShader,
   })
   readonly mesh: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
 

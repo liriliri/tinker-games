@@ -6,6 +6,23 @@ import type { ModelInstance, ModelParameters } from '../models/types'
 import type { Model, ModelOptions } from './models'
 import { makeRng } from '../lib/textures/noise'
 import { isNodeRenderer, type PreviewRenderer } from './renderer'
+import {
+  sample,
+  uniform,
+  white,
+  type ShaderPreviewModule,
+} from './shaderHelpers'
+
+const previewFiles = import.meta.glob<ShaderPreviewModule>(
+  '../shaders/*/*.preview.ts',
+)
+const previewLoaders = new Map(
+  Object.entries(previewFiles).map(([path, load]) => {
+    const file = path.split('/').pop()!.replace(/\.preview\.ts$/, '')
+    const id = file.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
+    return [id, load]
+  }),
+)
 
 export interface Preview extends ModelInstance {
   bounds?: T.Box3
@@ -18,41 +35,10 @@ export interface Preview extends ModelInstance {
 }
 
 type Entry = (typeof shaders)[number]
-const uniform = <T>(value: T) => ({ value })
 const vectors = (count: number) =>
   Array.from({ length: count }, () => new T.Vector4(0, 0, 0, 0))
 const horizontal = (size: number, segments = 1) =>
   new T.PlaneGeometry(size, size, segments, segments).rotateX(-Math.PI / 2)
-function white() {
-  const mask = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
-  mask.needsUpdate = true
-  return mask
-}
-
-// Each sample owns its meshes and generated maps. The studio probe is shared.
-function sample(
-  root: T.Object3D,
-  release?: () => void,
-  animate?: (time: number) => void,
-): Preview {
-  let time = 0
-  animate?.(time)
-  return {
-    root,
-    anchors: {},
-    animations: {},
-    update: animate ? (dt) => animate((time += dt)) : undefined,
-    dispose() {
-      root.traverse((node) => {
-        if (node instanceof T.Mesh) {
-          node.geometry.dispose()
-          node.material.dispose()
-        }
-      })
-      release?.()
-    },
-  }
-}
 
 const nodeStudio = new WeakMap<WebGPURenderer, T.RenderTarget>()
 
@@ -900,6 +886,8 @@ export function shaderPreviews(environment: () => T.Texture): PreviewModel[] {
       _options?: ModelOptions,
       renderer: ShaderPreviewRenderer = 'glsl',
     ) {
+      const loadPreview = previewLoaders.get(id)
+      if (loadPreview) return (await loadPreview()).default({ environment })
       const node = renderer !== 'glsl'
       if (id === 'mountain-ring') return mountainRing(node)
       if (type === 'pass') return graded()

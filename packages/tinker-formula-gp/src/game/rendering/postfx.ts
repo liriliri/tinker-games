@@ -15,7 +15,6 @@ import { SpatialAA, taaJitter } from 'tinker-share/lib/antiAliasing'
 import type { AntiAliasing } from './quality'
 import { excludeFromMirror, RoadMirror } from './roadMirror'
 import type { Circuit } from 'tinker-share/scenes/track/circuit'
-import roadReflectionCompositeFrag from './shaders/postfx/roadReflectionComposite.frag?raw'
 import { clamp } from 'tinker-share/lib/math'
 import {
   BLOOM_DOWN_FRAG,
@@ -32,8 +31,9 @@ import {
   NEIGHBOUR_MAX_FRAG,
   QUAD_VERT,
   RESOLVE_FRAG,
+  ROAD_REFLECTION_COMPOSITE_FRAG as roadReflectionCompositeFrag,
   TILE_MAX_FRAG,
-} from './shaders/postfx'
+} from 'tinker-share/shaders/postprocessing/formulaPostfx'
 
 const ROAD_MARKINGS = new Set(['TrackLines', 'StartLine', 'GridBoxes'])
 

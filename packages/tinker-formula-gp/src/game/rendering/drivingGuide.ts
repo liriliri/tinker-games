@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { clamp, smoothLoop } from 'tinker-share/lib/math'
+import { drivingGuide } from 'tinker-share/shaders/surfaces/drivingGuide'
 import { sampleProfile } from '../car/racingLine'
 import type { Circuit } from 'tinker-share/scenes/track/circuit'
 
@@ -94,28 +95,7 @@ export class DrivingGuide extends THREE.Mesh<
     this.geometry.setAttribute('position', this.positions)
     this.geometry.setAttribute('color', this.colors)
     this.geometry.setAttribute('uv', this.uvs)
-    this.material.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nvarying vec2 vGuideUv;',
-        )
-        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvGuideUv = uv;')
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nvarying vec2 vGuideUv;',
-        )
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-          float chevron = vGuideUv.y + abs(vGuideUv.x - 0.5) * 0.65;
-          float aa = clamp(fwidth(chevron), 0.001, 0.22);
-          float band = abs(fract(chevron) - 0.5);
-          diffuseColor.a *= 1.0 - smoothstep(0.11 - aa, 0.11 + aa, band);`,
-        )
-    }
-    this.material.customProgramCacheKey = () => 'driving-guide-chevrons'
+    drivingGuide.apply(this.material)
     const indices: number[] = []
     for (let i = 0; i < MAX_SEGMENTS; i++) {
       const v = i * 2

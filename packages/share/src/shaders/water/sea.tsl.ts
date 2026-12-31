@@ -16,7 +16,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { textureUniform } from '../textureUniform.tsl'
+import { textureUniform } from '../../lib/shaders/textureUniform.tsl'
 import { NodeMaterial } from 'three/webgpu'
 import {
   DoubleSide,

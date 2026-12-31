@@ -1,4 +1,4 @@
-import { composeShader } from '../composeShader'
+import { composeShader } from '../../lib/shaders/composeShader'
 import { defineShader } from '../defineShader'
 import shaders from './shaders'
 import * as THREE from 'three'
