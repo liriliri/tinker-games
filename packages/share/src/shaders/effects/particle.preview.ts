@@ -1,16 +1,14 @@
 import * as T from 'three'
 import { makeRng } from '../../lib/textures/noise'
-import { particle } from './particle'
 import {
   createSoftNoiseTexture,
   sample,
-  shaderMaterial,
   uniform,
   white,
   type ShaderPreviewContext,
 } from '../../preview/shaderHelpers'
 
-export default async function preview({ renderer }: ShaderPreviewContext) {
+export default async function preview(_ctx?: ShaderPreviewContext) {
   const count = 48
   const rng = makeRng(1337)
   const positions = new Float32Array(count * 3)
@@ -65,44 +63,25 @@ export default async function preview({ renderer }: ShaderPreviewContext) {
     uMaxStreak: uniform(0),
     uMaxPx: uniform(220),
   }
-  const node = renderer !== 'glsl'
-  let lifeAttr: T.BufferAttribute | T.InstancedBufferAttribute
-  let obj: T.Object3D
-  if (node) {
-    const base = new T.PlaneGeometry(1, 1)
-    const geo = new T.InstancedBufferGeometry()
-    geo.index = base.index
-    geo.setAttribute('position', base.attributes.position)
-    geo.setAttribute('uv', base.attributes.uv)
-    base.dispose()
-    geo.setAttribute('aPos', new T.InstancedBufferAttribute(positions, 3))
-    geo.setAttribute('aSize', new T.InstancedBufferAttribute(sizes, 1))
-    lifeAttr = new T.InstancedBufferAttribute(lives, 1)
-    geo.setAttribute('aLife', lifeAttr)
-    geo.setAttribute('aColour', new T.InstancedBufferAttribute(colours, 3))
-    geo.setAttribute('aSeed', new T.InstancedBufferAttribute(seeds, 1))
-    geo.setAttribute('aVel', new T.InstancedBufferAttribute(vels, 3))
-    geo.setAttribute('aAlpha', new T.InstancedBufferAttribute(alphas, 1))
-    geo.instanceCount = count
-    const { createParticleMaterial } = await import('./particle.tsl')
-    const mat = createParticleMaterial(uniforms)
-    const mesh = new T.Mesh(geo, mat)
-    mesh.frustumCulled = false
-    obj = mesh
-  } else {
-    const geo = new T.BufferGeometry()
-    geo.setAttribute('position', new T.BufferAttribute(positions, 3))
-    geo.setAttribute('aSize', new T.BufferAttribute(sizes, 1))
-    lifeAttr = new T.BufferAttribute(lives, 1)
-    geo.setAttribute('aLife', lifeAttr)
-    geo.setAttribute('aColour', new T.BufferAttribute(colours, 3))
-    geo.setAttribute('aSeed', new T.BufferAttribute(seeds, 1))
-    geo.setAttribute('aVel', new T.BufferAttribute(vels, 3))
-    geo.setAttribute('aAlpha', new T.BufferAttribute(alphas, 1))
-    const sMat = shaderMaterial(particle)
-    sMat.uniforms = uniforms
-    obj = new T.Points(geo, sMat)
-  }
+  const base = new T.PlaneGeometry(1, 1)
+  const geo = new T.InstancedBufferGeometry()
+  geo.index = base.index
+  geo.setAttribute('position', base.attributes.position)
+  geo.setAttribute('uv', base.attributes.uv)
+  base.dispose()
+  geo.setAttribute('aPos', new T.InstancedBufferAttribute(positions, 3))
+  geo.setAttribute('aSize', new T.InstancedBufferAttribute(sizes, 1))
+  const lifeAttr = new T.InstancedBufferAttribute(lives, 1)
+  geo.setAttribute('aLife', lifeAttr)
+  geo.setAttribute('aColour', new T.InstancedBufferAttribute(colours, 3))
+  geo.setAttribute('aSeed', new T.InstancedBufferAttribute(seeds, 1))
+  geo.setAttribute('aVel', new T.InstancedBufferAttribute(vels, 3))
+  geo.setAttribute('aAlpha', new T.InstancedBufferAttribute(alphas, 1))
+  geo.instanceCount = count
+  const { createParticleMaterial } = await import('./particle.tsl')
+  const mat = createParticleMaterial(uniforms)
+  const obj = new T.Mesh(geo, mat)
+  obj.frustumCulled = false
   const root = new T.Group()
   root.add(obj)
   return {
@@ -122,6 +101,6 @@ export default async function preview({ renderer }: ShaderPreviewContext) {
         obj.rotation.y = t * 0.25
       },
     ),
-    needs: node ? ('node' as const) : ('webgl' as const),
+    needs: 'node' as const,
   }
 }

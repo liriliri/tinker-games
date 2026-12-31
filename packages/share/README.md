@@ -81,7 +81,6 @@ demand. Games import the individual file to keep its exact uniform types.
 ### Anti-aliasing
 
 Import `SpatialAA` and `taaJitter` from `tinker-share/lib/antiAliasing`.
-Import `fxaaGLSL` and `taaGLSL` from `tinker-share/shaders/postprocessing/antiAliasing`.
 
 - Embed `fxaaGLSL` in a final colour pass and call
   `ApplyFXAA(texture, inverseSize, uv)` before grain and dithering.

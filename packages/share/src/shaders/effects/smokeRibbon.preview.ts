@@ -1,14 +1,12 @@
 import * as T from 'three'
-import { smokeRibbon } from './smokeRibbon'
 import {
   createSoftNoiseTexture,
   sample,
-  shaderMaterial,
   uniform,
   type ShaderPreviewContext,
 } from '../../preview/shaderHelpers'
 
-export default async function preview({ renderer }: ShaderPreviewContext) {
+export default async function preview(_ctx?: ShaderPreviewContext) {
   const segs = 32
   const positions = new Float32Array((segs + 1) * 2 * 3)
   const uvs = new Float32Array((segs + 1) * 2 * 2)
@@ -47,18 +45,9 @@ export default async function preview({ renderer }: ShaderPreviewContext) {
     uFogColour: uniform(new T.Color(0.6, 0.66, 0.74)),
     uFogDensity: uniform(0.0),
   }
-  const node = renderer !== 'glsl'
-  let mat: T.Material
-  if (node) {
-    const { createSmokeRibbonMaterial } = await import('./smokeRibbon.tsl')
-    const nMat = createSmokeRibbonMaterial(uniforms)
-    nMat.side = T.DoubleSide
-    mat = nMat
-  } else {
-    const sMat = shaderMaterial(smokeRibbon)
-    sMat.uniforms = uniforms
-    mat = sMat
-  }
+  const { createSmokeRibbonMaterial } = await import('./smokeRibbon.tsl')
+  const mat = createSmokeRibbonMaterial(uniforms)
+  mat.side = T.DoubleSide
   const root = new T.Group()
   root.add(new T.Mesh(geo, mat))
   return {
@@ -69,6 +58,6 @@ export default async function preview({ renderer }: ShaderPreviewContext) {
         uniforms.uTime.value = t
       },
     ),
-    needs: node ? ('node' as const) : ('webgl' as const),
+    needs: 'node' as const,
   }
 }

@@ -1,15 +1,13 @@
 import * as T from 'three'
 import { makeRng } from '../../lib/textures/noise'
-import { tyreSpray } from './tyreSpray'
 import {
   createSoftNoiseTexture,
   sample,
-  shaderMaterial,
   uniform,
   type ShaderPreviewContext,
 } from '../../preview/shaderHelpers'
 
-export default async function preview({ renderer }: ShaderPreviewContext) {
+export default async function preview(_ctx?: ShaderPreviewContext) {
   const count = 96
   const rng = makeRng(404)
   const base = new T.PlaneGeometry(2, 2)
@@ -42,18 +40,9 @@ export default async function preview({ renderer }: ShaderPreviewContext) {
     uTime: uniform(0),
     uFilm: uniform(film),
   }
-  const node = renderer !== 'glsl'
-  let mat: T.Material
-  if (node) {
-    const { createTyreSprayMaterial } = await import('./tyreSpray.tsl')
-    const nMat = createTyreSprayMaterial(uniforms)
-    nMat.side = T.DoubleSide
-    mat = nMat
-  } else {
-    const sMat = shaderMaterial(tyreSpray)
-    sMat.uniforms = uniforms
-    mat = sMat
-  }
+  const { createTyreSprayMaterial } = await import('./tyreSpray.tsl')
+  const mat = createTyreSprayMaterial(uniforms)
+  mat.side = T.DoubleSide
   const mesh = new T.Mesh(geo, mat)
   mesh.frustumCulled = false
   const root = new T.Group()
@@ -72,6 +61,6 @@ export default async function preview({ renderer }: ShaderPreviewContext) {
         uniforms.uTime.value = now
       },
     ),
-    needs: node ? ('node' as const) : ('webgl' as const),
+    needs: 'node' as const,
   }
 }

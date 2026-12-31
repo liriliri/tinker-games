@@ -635,29 +635,10 @@ async function program(entry: Entry, node = false) {
       cirrusAmount: 0.24,
       cirrusOpacity: 0.26,
     })
-    let mat: T.Material
-    if (node) {
-      const { createVolumetricCloudsMaterial } =
-        await import('../shaders/environment/volumetricClouds.tsl')
-      mat = createVolumetricCloudsMaterial(sky.uniforms)
-      mat.side = T.FrontSide
-    } else {
-      const shader = await entry.load()
-      if (shader.type !== 'shader' || 'createMaterial' in shader)
-        throw new Error('Expected a GLSL shader program')
-      const { detailedSkyDefines } =
-        await import('../shaders/environment/atmosphericSky')
-      const sMat = new T.ShaderMaterial({
-        vertexShader: shader.vertexShader,
-        fragmentShader: shader.fragmentShader,
-        transparent: true,
-        depthWrite: false,
-        side: T.FrontSide,
-        uniforms: sky.uniforms,
-        defines: { ...detailedSkyDefines },
-      })
-      mat = sMat
-    }
+    const { createVolumetricCloudsMaterial } =
+      await import('../shaders/environment/volumetricClouds.tsl')
+    const mat = createVolumetricCloudsMaterial(sky.uniforms)
+    mat.side = T.FrontSide
     const u = sky.uniforms
     const parameters: ModelParameters = {
       seed: { label: 'Seed', initial: seed, min: 0, max: 9999, step: 1 },
@@ -717,7 +698,7 @@ async function program(entry: Entry, node = false) {
     )
     return {
       ...preview,
-      needs: node ? ('node' as const) : ('webgl' as const),
+      needs: 'node' as const,
       parameters,
       applyParameters,
     }

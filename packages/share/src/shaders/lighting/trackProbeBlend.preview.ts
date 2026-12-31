@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { trackProbeBlend } from './trackProbeBlend'
 import {
   sample,
   uniform,
@@ -25,7 +24,7 @@ function gradientProbe(top: T.Color, bottom: T.Color, size = 64) {
   return tex
 }
 
-export default async function preview({ renderer }: ShaderPreviewContext) {
+export default async function preview(_ctx?: ShaderPreviewContext) {
   const probeA = gradientProbe(
     new T.Color(0.28, 0.56, 0.96),
     new T.Color(0.25, 0.24, 0.22),
@@ -40,23 +39,10 @@ export default async function preview({ renderer }: ShaderPreviewContext) {
     uMix: uniform(0.5),
     uGain: uniform(1.0),
   }
-  const node = renderer !== 'glsl'
-  let mat: T.Material
-  if (node) {
-    const { createTrackProbeBlendMaterial } =
-      await import('./trackProbeBlend.tsl')
-    const nMat = createTrackProbeBlendMaterial(uniforms, false)
-    nMat.side = T.DoubleSide
-    mat = nMat
-  } else {
-    mat = new T.ShaderMaterial({
-      vertexShader:
-        'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: trackProbeBlend.fragmentShader,
-      uniforms,
-      side: T.DoubleSide,
-    })
-  }
+  const { createTrackProbeBlendMaterial } =
+    await import('./trackProbeBlend.tsl')
+  const mat = createTrackProbeBlendMaterial(uniforms, false)
+  mat.side = T.DoubleSide
   const root = new T.Group()
   root.add(new T.Mesh(new T.PlaneGeometry(3, 1.6), mat))
   return {
@@ -70,6 +56,6 @@ export default async function preview({ renderer }: ShaderPreviewContext) {
         uniforms.uMix.value = 0.5 + 0.5 * Math.sin(t * 1.2)
       },
     ),
-    needs: node ? ('node' as const) : ('webgl' as const),
+    needs: 'node' as const,
   }
 }
