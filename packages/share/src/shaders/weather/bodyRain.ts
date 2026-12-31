@@ -1,11 +1,12 @@
 import type * as THREE from 'three'
-import { defineShader } from '../defineShader'
+import { defineShader, glslAndTsl } from '../defineShader'
 import bodyRainGLSL from './bodyRain.glsl?raw'
 import shaders from './shaders'
 
 // Keep the car's ground probe and livery shader patches in the same program.
 export const bodyRain = defineShader({
   ...shaders.bodyRain,
+  previewRenderers: glslAndTsl,
   apply(material: THREE.Material, flow: THREE.Vector3, gloves = false) {
     const compile = material.onBeforeCompile
     const key = material.customProgramCacheKey()

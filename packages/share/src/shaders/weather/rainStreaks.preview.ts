@@ -1,9 +1,14 @@
 import * as T from 'three'
 import { makeRng } from '../../lib/textures/noise'
 import { rainStreaks } from './rainStreaks'
-import { sample, shaderMaterial, uniform } from '../../preview/shaderHelpers'
+import {
+  sample,
+  shaderMaterial,
+  uniform,
+  type ShaderPreviewContext,
+} from '../../preview/shaderHelpers'
 
-export default function preview() {
+export default async function preview({ renderer }: ShaderPreviewContext) {
   const nearCount = 220
   const farCount = 480
   const total = nearCount + farCount
@@ -22,9 +27,7 @@ export default function preview() {
   }
   geo.setAttribute('aSeed', new T.InstancedBufferAttribute(seeds, 4))
   geo.instanceCount = total
-  const mat = shaderMaterial(rainStreaks)
-  mat.defines = { RAIN_NEAR_COUNT: nearCount }
-  mat.uniforms = {
+  const uniforms = {
     uCentre: uniform(new T.Vector3(0, 1, 0)),
     uDrift: uniform(new T.Vector3()),
     uWind: uniform(new T.Vector3(1.4, 0, -0.5)),
@@ -33,11 +36,27 @@ export default function preview() {
     uGroundY: uniform(-1.5),
     uDensity: uniform(1.0),
   }
+  const node = renderer !== 'glsl'
+  let mat: T.Material
+  if (node) {
+    const { createRainStreaksMaterial } = await import('./rainStreaks.tsl')
+    const nMat = createRainStreaksMaterial(uniforms, nearCount)
+    nMat.side = T.DoubleSide
+    mat = nMat
+  } else {
+    const sMat = shaderMaterial(rainStreaks)
+    sMat.defines = { RAIN_NEAR_COUNT: nearCount }
+    sMat.uniforms = uniforms
+    mat = sMat
+  }
   const mesh = new T.Mesh(geo, mat)
   mesh.frustumCulled = false
   const root = new T.Group()
   root.add(mesh)
-  return sample(root, undefined, (t) => {
-    mat.uniforms.uDrift.value.set(1.4 * t, -t, -0.5 * t)
-  })
+  return {
+    ...sample(root, undefined, (t) => {
+      uniforms.uDrift.value.set(1.4 * t, -t, -0.5 * t)
+    }),
+    needs: node ? ('node' as const) : ('webgl' as const),
+  }
 }

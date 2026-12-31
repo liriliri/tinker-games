@@ -1,5 +1,5 @@
 import type { Material } from 'three'
-import { defineShader } from '../defineShader'
+import { defineShader, glslAndTsl } from '../defineShader'
 import { chainCompile } from '../../lib/shaders/chainCompile'
 import shaders from './shaders'
 
@@ -51,6 +51,7 @@ function apply(
 
 export const tyreDeformation = defineShader({
   ...shaders.tyreDeformation,
+  previewRenderers: glslAndTsl,
   apply,
 })
 export default shaders.tyreDeformation

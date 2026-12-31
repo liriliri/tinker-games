@@ -1,4 +1,4 @@
-import { defineShader } from '../defineShader'
+import { defineShader, glslAndTsl } from '../defineShader'
 import shaders from './shaders'
 import { chainCompile } from '../../lib/shaders/chainCompile'
 import * as THREE from 'three'
@@ -38,6 +38,10 @@ function apply<T extends THREE.Material>(
   return material
 }
 
-export const woodTone = defineShader({ ...shaders.woodTone, apply })
+export const woodTone = defineShader({
+  ...shaders.woodTone,
+  previewRenderers: glslAndTsl,
+  apply,
+})
 
 export default shaders.woodTone

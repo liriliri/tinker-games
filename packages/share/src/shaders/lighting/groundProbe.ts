@@ -1,5 +1,5 @@
 import { clamp } from '../../lib/math'
-import { defineShader } from '../defineShader'
+import { defineShader, glslAndTsl } from '../defineShader'
 import shaders from './shaders'
 import * as THREE from 'three'
 
@@ -88,6 +88,10 @@ function apply(
     debug ? 'apexEnvGain-debug' : 'apexEnvGain'
 }
 
-export const groundProbe = defineShader({ ...shaders.groundProbe, apply })
+export const groundProbe = defineShader({
+  ...shaders.groundProbe,
+  previewRenderers: glslAndTsl,
+  apply,
+})
 
 export default shaders.groundProbe

@@ -1,5 +1,5 @@
 import { composeShader } from '../../lib/shaders/composeShader'
-import { defineShader } from '../defineShader'
+import { defineShader, glslAndTsl } from '../defineShader'
 import shaders from './shaders'
 import * as THREE from 'three'
 import { CROWD_COLS, CROWD_ROWS } from '../../textures/sprites/crowd'
@@ -31,6 +31,7 @@ export function spriteMaterial(
 
 export const spectators = defineShader({
   ...shaders.spectators,
+  previewRenderers: glslAndTsl,
   vertexShader,
   fragmentShader,
 })

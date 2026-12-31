@@ -42,7 +42,7 @@ const horizontal = (size: number, segments = 1) =>
 
 const nodeStudio = new WeakMap<WebGPURenderer, T.RenderTarget>()
 
-async function studioForNode(
+export async function studioForNode(
   material: T.MeshStandardMaterial | MeshStandardNodeMaterial,
   preview: Preview,
 ) {
@@ -185,11 +185,32 @@ async function canopy() {
   )
 }
 
-async function surface(id: string, environment: () => T.Texture) {
+async function surface(
+  id: string,
+  environment: () => T.Texture,
+  node = false,
+) {
   if (id === 'break-tiling' || id === 'turf-grade') {
     const { turf } = await import('../textures/terrain/turf')
     const map = turf.create().map.clone()
     map.repeat.set(12, 12)
+    if (node) {
+      const { MeshStandardNodeMaterial } = await import('three/webgpu')
+      const mat = new MeshStandardNodeMaterial({ map })
+      if (id === 'break-tiling') {
+        const { applyBreakTiling } =
+          await import('../shaders/surfaces/breakTiling.tsl')
+        applyBreakTiling(mat)
+      } else {
+        const { applyTurfGrade } =
+          await import('../shaders/surfaces/turfGrade.tsl')
+        applyTurfGrade(mat, { stripeMetres: 3 })
+      }
+      return studioForNode(
+        mat,
+        sample(new T.Mesh(horizontal(12), mat), () => map.dispose()),
+      )
+    }
     const mat = new T.MeshStandardMaterial({ map, envMap: environment() })
     if (id === 'break-tiling') {
       const { breakTiling } = await import('../shaders/surfaces/breakTiling')
@@ -201,30 +222,70 @@ async function surface(id: string, environment: () => T.Texture) {
     return sample(new T.Mesh(horizontal(12), mat), () => map.dispose())
   }
   if (id === 'tyre-deformation') {
-    const { tyreDeformation } =
-      await import('../shaders/deformation/tyreDeformation')
-    const mat = new T.MeshStandardMaterial({
-      color: 0x464950,
-      roughness: 0.62,
-      envMap: environment(),
-    })
     const tyre = new T.Mesh(
       new T.TorusGeometry(0.74, 0.26, 48, 128).rotateY(Math.PI / 2),
-      mat,
     )
-    const load = tyreDeformation.apply(mat, { radius: 1, halfWidth: 0.26 })
+    let load: {
+      uSquash: { value: number }
+      uBulge: { value: number }
+      uSpin: { value: number }
+    }
+    let nodeMat: MeshStandardNodeMaterial | undefined
+    if (node) {
+      const { MeshStandardNodeMaterial } = await import('three/webgpu')
+      const { applyTyreDeformation } =
+        await import('../shaders/deformation/tyreDeformation.tsl')
+      nodeMat = new MeshStandardNodeMaterial({
+        color: 0x464950,
+        roughness: 0.62,
+      })
+      tyre.material = nodeMat
+      load = applyTyreDeformation(nodeMat, { radius: 1, halfWidth: 0.26 })
+    } else {
+      const { tyreDeformation } =
+        await import('../shaders/deformation/tyreDeformation')
+      const mat = new T.MeshStandardMaterial({
+        color: 0x464950,
+        roughness: 0.62,
+        envMap: environment(),
+      })
+      tyre.material = mat
+      load = tyreDeformation.apply(mat, { radius: 1, halfWidth: 0.26 })
+    }
     const root = new T.Group()
     root.rotation.y = -Math.PI / 3
     root.add(tyre)
-    return sample(root, undefined, (t) => {
+    const preview = sample(root, undefined, (t) => {
       const compression = 0.08 + 0.07 * Math.sin(2 * t)
       load.uSquash.value = compression
       load.uBulge.value = compression * 1.8
       tyre.rotation.x = load.uSpin.value = t
       tyre.position.y = -compression
     })
+    return nodeMat ? studioForNode(nodeMat, preview) : preview
   }
   if (id === 'ground-probe') {
+    if (node) {
+      const { MeshPhysicalNodeMaterial } = await import('three/webgpu')
+      const { applyGroundProbe } =
+        await import('../shaders/lighting/groundProbe.tsl')
+      const mat = new MeshPhysicalNodeMaterial({
+        color: 0xb02a14,
+        metalness: 0.55,
+        roughness: 0.21,
+        clearcoat: 1,
+      })
+      applyGroundProbe(
+        mat,
+        new T.Vector3(0.6, 0.75, 0.12),
+        uniform(new T.Vector4(0.13, 0.124, 0.118, 0.4)),
+        uniform(new T.Vector3(0.45, 1.6, 0.9)),
+      )
+      return studioForNode(
+        mat,
+        sample(new T.Mesh(new T.SphereGeometry(1, 96, 64), mat)),
+      )
+    }
     const { groundProbe } = await import('../shaders/lighting/groundProbe')
     const mat = new T.MeshPhysicalMaterial({
       color: 0xb02a14,
@@ -257,9 +318,23 @@ async function surface(id: string, environment: () => T.Texture) {
     return studioForNode(mat, preview)
   }
   if (id === 'wood-tone') {
-    const { woodTone } = await import('../shaders/surfaces/woodTone')
     const { woodGolden } = await import('../textures/materials/woodGolden')
     const maps = woodGolden.create({ repeat: 2 })
+    if (node) {
+      const { MeshStandardNodeMaterial } = await import('three/webgpu')
+      const { applyWoodTone } = await import('../shaders/surfaces/woodTone.tsl')
+      const mat = new MeshStandardNodeMaterial({
+        map: maps.map,
+        normalMap: maps.normalMap,
+        envMapIntensity: 0.5,
+      })
+      applyWoodTone(mat)
+      return studioForNode(
+        mat,
+        sample(new T.Mesh(horizontal(4), mat), () => woodGolden.dispose(maps)),
+      )
+    }
+    const { woodTone } = await import('../shaders/surfaces/woodTone')
     const mat = new T.MeshStandardMaterial({
       map: maps.map,
       normalMap: maps.normalMap,
@@ -463,13 +538,18 @@ async function explosion() {
   )
 }
 
-async function cards(id: string, mat: T.ShaderMaterial) {
+async function cards(id: string, mat?: T.ShaderMaterial, node = false) {
   const people = id === 'spectators'
   const flag = id === 'waving-flag'
   const atlas = people ? await import('../textures/sprites/crowd') : undefined
   const count = atlas ? Math.min(atlas.CROWD_COLS, 6) : 1
   const geo = new T.PlaneGeometry(flag ? 2 : 1, 1, 32, 8)
-  const mesh = new T.InstancedMesh(geo, mat, count)
+  const placeholder: T.Material = mat ?? new T.MeshBasicMaterial()
+  const mesh = new T.InstancedMesh<T.BufferGeometry, T.Material>(
+    geo,
+    placeholder,
+    count,
+  )
   const phases = [],
     cells = [],
     tints = []
@@ -501,7 +581,7 @@ async function cards(id: string, mat: T.ShaderMaterial) {
   )
   const map = atlas ? atlas.crowd.create() : white()
   const uTime = uniform(0)
-  mat.uniforms = {
+  const uniforms = {
     uTime,
     uMap: uniform(map),
     uWidth: uniform(2),
@@ -510,33 +590,36 @@ async function cards(id: string, mat: T.ShaderMaterial) {
     uTurf: uniform(new T.Color(0x708940)),
     uTurfDry: uniform(new T.Color(0xb4b056)),
   }
-  return sample(
-    mesh,
-    () => {
-      mesh.dispose()
-      if (!people) map.dispose()
-    },
-    (t) => (uTime.value = t),
-  )
+  if (node) {
+    placeholder.dispose()
+    if (people) {
+      const { createSpectatorsMaterial } =
+        await import('../shaders/environment/spectators.tsl')
+      mesh.material = createSpectatorsMaterial(uniforms, mesh.instanceMatrix)
+    } else {
+      const { createWavingFlagMaterial } =
+        await import('../shaders/environment/wavingFlag.tsl')
+      mesh.material = createWavingFlagMaterial(uniforms, mesh.instanceMatrix)
+    }
+  } else if (mat) {
+    mat.uniforms = uniforms
+  }
+  return {
+    ...sample(
+      mesh,
+      () => {
+        mesh.dispose()
+        if (!people) map.dispose()
+      },
+      (t) => (uTime.value = t),
+    ),
+    needs: node ? ('node' as const) : ('webgl' as const),
+  }
 }
 
-async function program(entry: Entry) {
-  const shader = await entry.load()
-  if (shader.type !== 'shader' || 'createMaterial' in shader)
-    throw new Error('Expected a GLSL shader program')
-  const mat = new T.ShaderMaterial({
-    vertexShader: shader.vertexShader,
-    fragmentShader: shader.fragmentShader,
-    transparent: true,
-    depthWrite: false,
-    side: T.DoubleSide,
-  })
-  if (['spectators', 'waving-flag'].includes(entry.id))
-    return cards(entry.id, mat)
+async function program(entry: Entry, node = false) {
   if (entry.id === 'volumetric-clouds') {
     const { Sky } = await import('../lib/rendering/atmosphericSky')
-    const { detailedSkyDefines } =
-      await import('../shaders/environment/atmosphericSky')
     const { createCloudField } =
       await import('../shaders/environment/cloudField')
     let seed = 8207
@@ -552,9 +635,29 @@ async function program(entry: Entry) {
       cirrusAmount: 0.24,
       cirrusOpacity: 0.26,
     })
-    mat.side = T.FrontSide
-    mat.uniforms = sky.uniforms
-    mat.defines = { ...detailedSkyDefines }
+    let mat: T.Material
+    if (node) {
+      const { createVolumetricCloudsMaterial } =
+        await import('../shaders/environment/volumetricClouds.tsl')
+      mat = createVolumetricCloudsMaterial(sky.uniforms)
+      mat.side = T.FrontSide
+    } else {
+      const shader = await entry.load()
+      if (shader.type !== 'shader' || 'createMaterial' in shader)
+        throw new Error('Expected a GLSL shader program')
+      const { detailedSkyDefines } =
+        await import('../shaders/environment/atmosphericSky')
+      const sMat = new T.ShaderMaterial({
+        vertexShader: shader.vertexShader,
+        fragmentShader: shader.fragmentShader,
+        transparent: true,
+        depthWrite: false,
+        side: T.FrontSide,
+        uniforms: sky.uniforms,
+        defines: { ...detailedSkyDefines },
+      })
+      mat = sMat
+    }
     const u = sky.uniforms
     const parameters: ModelParameters = {
       seed: { label: 'Seed', initial: seed, min: 0, max: 9999, step: 1 },
@@ -612,7 +715,26 @@ async function program(entry: Entry) {
         previousTime = t
       },
     )
-    return { ...preview, parameters, applyParameters }
+    return {
+      ...preview,
+      needs: node ? ('node' as const) : ('webgl' as const),
+      parameters,
+      applyParameters,
+    }
+  }
+  if (['spectators', 'waving-flag'].includes(entry.id)) {
+    if (node) return cards(entry.id, undefined, true)
+    const shader = await entry.load()
+    if (shader.type !== 'shader' || 'createMaterial' in shader)
+      throw new Error('Expected a GLSL shader program')
+    const mat = new T.ShaderMaterial({
+      vertexShader: shader.vertexShader,
+      fragmentShader: shader.fragmentShader,
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+    })
+    return cards(entry.id, mat, false)
   }
   throw new Error('Missing preview for ' + entry.id)
 }
@@ -887,7 +1009,8 @@ export function shaderPreviews(environment: () => T.Texture): PreviewModel[] {
       renderer: ShaderPreviewRenderer = 'glsl',
     ) {
       const loadPreview = previewLoaders.get(id)
-      if (loadPreview) return (await loadPreview()).default({ environment })
+      if (loadPreview)
+        return (await loadPreview()).default({ environment, renderer })
       const node = renderer !== 'glsl'
       if (id === 'mountain-ring') return mountainRing(node)
       if (type === 'pass') return graded()
@@ -895,8 +1018,8 @@ export function shaderPreviews(environment: () => T.Texture): PreviewModel[] {
       if (id === 'sky' || category === 'water') return environmentProgram(id)
       if (id === 'canopy') return canopy()
       if (category === 'surfaces' || type === 'patch')
-        return surface(id, environment)
-      return program(entry)
+        return surface(id, environment, node)
+      return program(entry, node)
     }
     const flat =
       id !== 'canopy' && (category === 'water' || category === 'surfaces')

@@ -1,9 +1,14 @@
 import * as T from 'three'
 import { makeRng } from '../../lib/textures/noise'
 import { bodySplashes } from './bodySplashes'
-import { sample, shaderMaterial, uniform } from '../../preview/shaderHelpers'
+import {
+  sample,
+  shaderMaterial,
+  uniform,
+  type ShaderPreviewContext,
+} from '../../preview/shaderHelpers'
 
-export default function preview() {
+export default async function preview({ renderer }: ShaderPreviewContext) {
   const sites = 180
   const parts = 5
   const rng = makeRng(21983)
@@ -20,26 +25,54 @@ export default function preview() {
       pos.set([x, y, z], (i * parts + p) * 3)
     }
   }
-  const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.BufferAttribute(pos, 3))
-  const mat = shaderMaterial(bodySplashes)
-  mat.defines = { PARTICLES: parts }
-  mat.uniforms = {
+  const uniforms = {
     time: uniform(0),
     speed: uniform(16),
     height: uniform(720),
   }
-  const body = new T.Mesh(
-    new T.SphereGeometry(0.98, 48, 32),
-    new T.MeshStandardMaterial({
+  const node = renderer !== 'glsl'
+  let splashes: T.Object3D
+  let bodyMat: T.Material
+  if (node) {
+    const { MeshStandardNodeMaterial } = await import('three/webgpu')
+    const { createBodySplashesMaterial } = await import('./bodySplashes.tsl')
+    const base = new T.PlaneGeometry(1, 1)
+    const geo = new T.InstancedBufferGeometry()
+    geo.index = base.index
+    geo.setAttribute('position', base.attributes.position)
+    geo.setAttribute('uv', base.attributes.uv)
+    base.dispose()
+    geo.setAttribute('aOrigin', new T.InstancedBufferAttribute(pos, 3))
+    geo.instanceCount = sites * parts
+    const mat = createBodySplashesMaterial(uniforms, parts)
+    const mesh = new T.Mesh(geo, mat)
+    mesh.frustumCulled = false
+    splashes = mesh
+    bodyMat = new MeshStandardNodeMaterial({
       color: 0x242830,
       roughness: 0.35,
       metalness: 0.4,
-    }),
-  )
+    })
+  } else {
+    const geo = new T.BufferGeometry()
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3))
+    const sMat = shaderMaterial(bodySplashes)
+    sMat.defines = { PARTICLES: parts }
+    sMat.uniforms = uniforms
+    splashes = new T.Points(geo, sMat)
+    bodyMat = new T.MeshStandardMaterial({
+      color: 0x242830,
+      roughness: 0.35,
+      metalness: 0.4,
+    })
+  }
+  const body = new T.Mesh(new T.SphereGeometry(0.98, 48, 32), bodyMat)
   const root = new T.Group()
-  root.add(body, new T.Points(geo, mat))
-  return sample(root, undefined, (t) => {
-    mat.uniforms.time.value = t
-  })
+  root.add(body, splashes)
+  return {
+    ...sample(root, undefined, (t) => {
+      uniforms.time.value = t
+    }),
+    needs: node ? ('node' as const) : ('webgl' as const),
+  }
 }

@@ -1,9 +1,11 @@
 import * as T from 'three'
 import { makeRng } from '../lib/textures/noise'
+import type { ShaderPreviewRenderer } from '../shaders/types'
 import type { Preview } from './shaders'
 
 export interface ShaderPreviewContext {
   environment: () => T.Texture
+  renderer: ShaderPreviewRenderer
 }
 
 export interface ShaderPreviewModule {

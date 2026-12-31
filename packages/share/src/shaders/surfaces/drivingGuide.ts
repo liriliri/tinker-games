@@ -1,9 +1,10 @@
 import type * as THREE from 'three'
-import { defineShader } from '../defineShader'
+import { defineShader, glslAndTsl } from '../defineShader'
 import shaders from './shaders'
 
 export const drivingGuide = defineShader({
   ...shaders.drivingGuide,
+  previewRenderers: glslAndTsl,
   apply(material: THREE.Material) {
     material.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader

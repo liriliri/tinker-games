@@ -1,4 +1,4 @@
-import { defineShader } from '../defineShader'
+import { defineShader, glslAndTsl } from '../defineShader'
 import shaders from './shaders'
 import { chainCompile } from '../../lib/shaders/chainCompile'
 import * as THREE from 'three'
@@ -224,5 +224,9 @@ ${
   return mat
 }
 
-export const turfGrade = defineShader({ ...shaders.turfGrade, apply })
+export const turfGrade = defineShader({
+  ...shaders.turfGrade,
+  previewRenderers: glslAndTsl,
+  apply,
+})
 export default shaders.turfGrade

@@ -1,4 +1,4 @@
-import { defineShader } from '../defineShader'
+import { defineShader, glslAndTsl } from '../defineShader'
 import shaders from './shaders'
 import vertexShader from './wavingFlag.vert?raw'
 import fragmentShader from './wavingFlag.frag?raw'
@@ -11,6 +11,7 @@ import fragmentShader from './wavingFlag.frag?raw'
  */
 export const wavingFlag = defineShader({
   ...shaders.wavingFlag,
+  previewRenderers: glslAndTsl,
   vertexShader,
   fragmentShader,
 })

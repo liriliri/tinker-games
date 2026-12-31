@@ -1,4 +1,4 @@
-import { defineShader } from '../defineShader'
+import { defineShader, glslAndTsl } from '../defineShader'
 import shaders from './shaders'
 import { chainCompile } from '../../lib/shaders/chainCompile'
 import * as THREE from 'three'
@@ -24,5 +24,9 @@ function apply<T extends THREE.Material>(
   return mat
 }
 
-export const breakTiling = defineShader({ ...shaders.breakTiling, apply })
+export const breakTiling = defineShader({
+  ...shaders.breakTiling,
+  previewRenderers: glslAndTsl,
+  apply,
+})
 export default shaders.breakTiling

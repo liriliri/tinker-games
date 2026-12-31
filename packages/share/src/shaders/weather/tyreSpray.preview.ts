@@ -6,9 +6,10 @@ import {
   sample,
   shaderMaterial,
   uniform,
+  type ShaderPreviewContext,
 } from '../../preview/shaderHelpers'
 
-export default function preview() {
+export default async function preview({ renderer }: ShaderPreviewContext) {
   const count = 96
   const rng = makeRng(404)
   const base = new T.PlaneGeometry(2, 2)
@@ -37,26 +38,40 @@ export default function preview() {
   geo.setAttribute('aContact', new T.InstancedBufferAttribute(contacts, 3))
   geo.instanceCount = count
   const film = createSoftNoiseTexture(128, 17)
-  const mat = shaderMaterial(tyreSpray)
-  mat.uniforms = {
+  const uniforms = {
     uTime: uniform(0),
     uFilm: uniform(film),
+  }
+  const node = renderer !== 'glsl'
+  let mat: T.Material
+  if (node) {
+    const { createTyreSprayMaterial } = await import('./tyreSpray.tsl')
+    const nMat = createTyreSprayMaterial(uniforms)
+    nMat.side = T.DoubleSide
+    mat = nMat
+  } else {
+    const sMat = shaderMaterial(tyreSpray)
+    sMat.uniforms = uniforms
+    mat = sMat
   }
   const mesh = new T.Mesh(geo, mat)
   mesh.frustumCulled = false
   const root = new T.Group()
   root.add(mesh)
-  return sample(
-    root,
-    () => film.dispose(),
-    (t) => {
-      const now = t % life
-      for (let i = 0; i < count; i++) {
-        const birth = -((i / count) * life)
-        origins[i * 4 + 3] = now - ((now - birth + life) % life)
-      }
-      geo.attributes.aOrigin.needsUpdate = true
-      mat.uniforms.uTime.value = now
-    },
-  )
+  return {
+    ...sample(
+      root,
+      () => film.dispose(),
+      (t) => {
+        const now = t % life
+        for (let i = 0; i < count; i++) {
+          const birth = -((i / count) * life)
+          origins[i * 4 + 3] = now - ((now - birth + life) % life)
+        }
+        geo.attributes.aOrigin.needsUpdate = true
+        uniforms.uTime.value = now
+      },
+    ),
+    needs: node ? ('node' as const) : ('webgl' as const),
+  }
 }
