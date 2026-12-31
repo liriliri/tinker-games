@@ -30,6 +30,9 @@ export type ModelParameter = { label: string } & (
 
 export type ModelParameters = Record<string, ModelParameter>
 
+/** The option bag a consumer hands to `create`, as the viewer builds it. */
+export type ModelOptions = Record<string, string | number>
+
 export interface ModelDefinition<
   Options = void,
   PreviewOptions = Options,

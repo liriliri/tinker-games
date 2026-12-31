@@ -9,7 +9,6 @@
     "format": "prettier \"src/**/*.ts\" \"*.{html,json,ts}\" --write"
   },
   "exports": {
-    "./scenes/reef/*": "./src/scenes/reef/*.ts",
     "./scenes/track": "./src/scenes/track/index.ts",
     "./scenes/track/world/environment": "./src/scenes/track/world/environment/index.ts",
     "./scenes/track/circuit": "./src/scenes/track/circuit/index.ts",
@@ -39,6 +38,7 @@
     "./lib/textures/texture": "./src/lib/textures/texture.ts",
     "./lib/textures/textureTransfer": "./src/lib/textures/textureTransfer.ts",
     "./lib/textures/worker": "./src/lib/textures/worker.ts",
+    "./models/catalog": "./src/models/catalog.ts",
     "./models/*": "./src/models/*/index.ts",
     "./models/vehicles/tank/*": "./src/models/vehicles/tank/*.ts",
     "./models/vehicles/formula1/*": "./src/models/vehicles/formula1/*.ts",

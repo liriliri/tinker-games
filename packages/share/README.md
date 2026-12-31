@@ -362,5 +362,3 @@ Shaders declare their supported preview backends with `previewRenderers` in
 `defineShader`. Use `glslAndTsl` when both implementations are wired into
 the preview. The **Renderer** picker remembers the choice per asset and hides
 the WebGPU option when no adapter is available.
-
-See [model conventions](src/models/README.md) for catalog registration and exports.

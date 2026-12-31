@@ -4,7 +4,7 @@ import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockCont
 import { Inspector } from './inspector'
 import { modelParameterPanel } from './modelParameters'
 import { models, type ModelOptions } from './models'
-import { reefLights } from '../scenes/reef/lights'
+import { reefLights } from '../models/environments/reef/lights'
 import { shaderPreviews, type PreviewModel } from './shaders'
 import type { ShaderPreviewRenderer } from '../shaders/types'
 import type { SurfaceKind } from './surfaces'
