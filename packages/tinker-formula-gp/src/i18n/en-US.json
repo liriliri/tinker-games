@@ -28,7 +28,7 @@
   "loadingSystems": "INITIALIZING CAMERAS, HUD AND AUDIO…",
   "loadingPostFX": "INITIALIZING POST-PROCESSING…",
   "loadingSession": "SETTING UP THE RACE SESSION…",
-  "loadingShaders": "COMPILING WEBGL SHADERS…",
+  "loadingShaders": "COMPILING SHADERS…",
   "loadingWarmup": "WARMING UP RENDERING AND UPLOADING TEXTURES…",
   "quickRace": "QUICK RACE",
   "timeTrial": "TIME TRIAL",

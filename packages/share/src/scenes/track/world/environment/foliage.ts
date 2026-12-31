@@ -7,6 +7,8 @@ export function aerialPerspective<T extends THREE.Material>(
   mat: T,
   { k = AP_K, max = 0.46, desat = 0.42, key }: AerialPerspectiveOptions,
 ): T {
+  if (key === 'tree-leaves' || key === 'woodland-card')
+    mat.userData.matteFoliage = true
   chainCompile(mat, `apex-ap-${key}`, (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <fog_fragment>',

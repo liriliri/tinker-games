@@ -13,6 +13,10 @@ export type BarkKind = keyof typeof profiles
 export function createBarkMaterial(kind: BarkKind) {
   const { shadow, plate, relief } = profiles[kind]
   const material = new THREE.MeshStandardMaterial({ roughness: 0.96 })
+  // Match barkSurface's filtered average when the renderer uses node materials.
+  material.userData.barkAlbedo = new THREE.Color(shadow)
+    .lerp(new THREE.Color(plate), 0.52)
+    .getHex()
   chainCompile(material, `tree-bark-${kind}`, (shader) => {
     shader.uniforms.uBarkShadow = { value: new THREE.Color(shadow) }
     shader.uniforms.uBarkPlate = { value: new THREE.Color(plate) }

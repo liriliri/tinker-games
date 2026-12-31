@@ -1,8 +1,9 @@
 import * as THREE from 'three'
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
+import { QuadMesh, type PMREMGenerator } from 'three/webgpu'
+import { setSceneProbeStrength } from 'tinker-share/shaders/lighting/groundProbe.tsl'
+import { createTrackProbeBlendMaterial } from 'tinker-share/shaders/lighting/trackProbeBlend.tsl'
+import type { FormulaRenderer } from './renderer'
 import type { Circuit } from 'tinker-share/scenes/track/circuit'
-import { setSceneProbeStrength } from 'tinker-share/shaders/lighting/groundProbe'
-import { trackProbeBlend } from 'tinker-share/shaders/lighting/trackProbeBlend'
 import { nextFrame } from '../../lib/util'
 import type { QualityTier } from './quality'
 import type { WeatherId } from './weather'
@@ -25,39 +26,37 @@ export interface TrackProbesBakeHooks {
   /** Objects to hide while baking static environment probes (cars, driving guide, particles). */
   excludeObjects?: readonly (THREE.Object3D | undefined | null)[]
   /** Dynamic shadow lights to temporarily disable shadow casting during 360° probe capture. */
-  cascadeLights?: readonly THREE.DirectionalLight[]
+  reuseShadows?: <T>(capture: () => T) => T
+  isStale?: () => boolean
   onProgress?: (completed: number, total: number) => void
 }
 
 /** Pre-bakes 3D CubeUV PMREM probes along the circuit and blends adjacent probes only when `trackS` advances. */
 export class TrackProbes {
-  private probes: { s: number; target: THREE.WebGLRenderTarget }[] = []
-  private blendedTarget: THREE.WebGLRenderTarget | null = null
-  private readonly blendMat: THREE.ShaderMaterial
-  private readonly blendQuad: FullScreenQuad
+  private probes: { s: number; target: THREE.RenderTarget }[] = []
+  private blendedTarget: THREE.RenderTarget | null = null
+  private readonly blendUniforms = {
+    uProbeA: { value: null as THREE.Texture | null },
+    uProbeB: { value: null as THREE.Texture | null },
+    uMix: { value: 0 },
+    uGain: { value: 0.78 },
+  }
+  private readonly blendMat: THREE.Material
+  private readonly drawBlend: () => void
   private lastS = -1e9
   private lastPairKey = -1
 
   constructor(
-    private readonly renderer: THREE.WebGLRenderer,
-    private readonly pmrem: THREE.PMREMGenerator,
+    private readonly renderer: FormulaRenderer,
+    private readonly pmrem: PMREMGenerator,
     private readonly circuit: Circuit,
   ) {
-    this.blendMat = new THREE.ShaderMaterial({
-      name: 'TrackProbeBlend',
-      uniforms: {
-        uProbeA: { value: null as THREE.Texture | null },
-        uProbeB: { value: null as THREE.Texture | null },
-        uMix: { value: 0 },
-        uGain: { value: 0.78 },
-      },
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-      vertexShader: trackProbeBlend.vertexShader,
-      fragmentShader: trackProbeBlend.fragmentShader,
-    })
-    this.blendQuad = new FullScreenQuad(this.blendMat)
+    this.blendMat = createTrackProbeBlendMaterial(this.blendUniforms)
+    this.blendMat.depthTest = false
+    this.blendMat.depthWrite = false
+    this.blendMat.toneMapped = false
+    const quad = new QuadMesh(this.blendMat)
+    this.drawBlend = () => quad.render(renderer)
   }
 
   get active(): boolean {
@@ -72,8 +71,8 @@ export class TrackProbes {
     // Undo duplicate `environmentIntensity` scaling on 3D geometry captured into the probes,
     // and keep storm-darkened wet surroundings from receiving inflated bounce IBL.
     const gain = weather === 'rain' ? 0.48 : weather === 'overcast' ? 0.66 : 0.8
-    if (Math.abs(this.blendMat.uniforms.uGain.value - gain) > 1e-4) {
-      this.blendMat.uniforms.uGain.value = gain
+    if (Math.abs(this.blendUniforms.uGain.value - gain) > 1e-4) {
+      this.blendUniforms.uGain.value = gain
       this.lastPairKey = -1
     }
   }
@@ -90,11 +89,9 @@ export class TrackProbes {
     const length = this.circuit.length
     if (!(length > 1) || count < 2) return
 
-    const nextProbes: { s: number; target: THREE.WebGLRenderTarget }[] = []
+    const nextProbes: { s: number; target: THREE.RenderTarget }[] = []
     const hidden: { obj: THREE.Object3D; vis: boolean }[] = []
-    const savedCast: { light: THREE.DirectionalLight; cast: boolean }[] = []
     let prevEnv: THREE.Texture | null = null
-    let prevShadowAuto = this.renderer.shadowMap.autoUpdate
     let capturing = false
 
     const beginCapture = () => {
@@ -107,23 +104,14 @@ export class TrackProbes {
           obj.visible = false
         }
       }
-      savedCast.length = 0
-      for (const light of hooks.cascadeLights ?? []) {
-        savedCast.push({ light, cast: light.castShadow })
-        light.castShadow = false
-      }
       prevEnv = scene.environment
       if (fallbackEnv) scene.environment = fallbackEnv
       setSceneProbeStrength(0)
-      prevShadowAuto = this.renderer.shadowMap.autoUpdate
-      this.renderer.shadowMap.autoUpdate = false
     }
 
     const endCapture = () => {
       if (!capturing) return
       capturing = false
-      this.renderer.shadowMap.autoUpdate = prevShadowAuto
-      for (const { light, cast } of savedCast) light.castShadow = cast
       for (const { obj, vis } of hidden) obj.visible = vis
       scene.environment = prevEnv
       setSceneProbeStrength(this.active ? 1 : 0)
@@ -132,7 +120,9 @@ export class TrackProbes {
 
     const probePos = new THREE.Vector3()
 
+    let committed = false
     try {
+      if (hooks.isStale?.()) return
       beginCapture()
       for (let i = 0; i < count; i++) {
         const s = (i / count) * length
@@ -143,10 +133,12 @@ export class TrackProbes {
 
         hooks.prepareViewAt?.(probePos)
 
-        const rt = this.pmrem.fromScene(scene, 0, 0.55, 2400, {
-          size: TRACK_PROBE_CUBE_SIZE,
-          position: probePos,
-        })
+        const capture = () =>
+          this.pmrem.fromScene(scene, 0, 0.55, 2400, {
+            size: TRACK_PROBE_CUBE_SIZE,
+            position: probePos,
+          })
+        const rt = hooks.reuseShadows ? hooks.reuseShadows(capture) : capture()
         nextProbes.push({ s, target: rt })
         hooks.onProgress?.(i + 1, count)
 
@@ -154,6 +146,7 @@ export class TrackProbes {
           this.renderer.setRenderTarget(null)
           endCapture()
           await nextFrame()
+          if (hooks.isStale?.()) return
           beginCapture()
         }
       }
@@ -161,6 +154,7 @@ export class TrackProbes {
 
       this.clearProbes()
       this.probes = nextProbes
+      committed = true
       if (this.probes.length > 0) {
         const ref = this.probes[0].target
         if (
@@ -169,19 +163,15 @@ export class TrackProbes {
           this.blendedTarget.height !== ref.height
         ) {
           this.blendedTarget?.dispose()
-          this.blendedTarget = new THREE.WebGLRenderTarget(
-            ref.width,
-            ref.height,
-            {
-              magFilter: THREE.LinearFilter,
-              minFilter: THREE.LinearFilter,
-              generateMipmaps: false,
-              type: THREE.HalfFloatType,
-              format: THREE.RGBAFormat,
-              colorSpace: THREE.LinearSRGBColorSpace,
-              depthBuffer: false,
-            },
-          )
+          this.blendedTarget = new THREE.RenderTarget(ref.width, ref.height, {
+            magFilter: THREE.LinearFilter,
+            minFilter: THREE.LinearFilter,
+            generateMipmaps: false,
+            type: THREE.HalfFloatType,
+            format: THREE.RGBAFormat,
+            colorSpace: THREE.LinearSRGBColorSpace,
+            depthBuffer: false,
+          })
           this.blendedTarget.texture.mapping = THREE.CubeUVReflectionMapping
           this.blendedTarget.texture.name = 'TrackProbesPMREM'
         }
@@ -196,6 +186,7 @@ export class TrackProbes {
       }
     } finally {
       endCapture()
+      if (!committed) for (const { target } of nextProbes) target.dispose()
     }
   }
 
@@ -228,12 +219,12 @@ export class TrackProbes {
     const prevTarget = this.renderer.getRenderTarget()
     const prevAutoClear = this.renderer.autoClear
     try {
-      this.blendMat.uniforms.uProbeA.value = this.probes[idxA].target.texture
-      this.blendMat.uniforms.uProbeB.value = this.probes[idxB].target.texture
-      this.blendMat.uniforms.uMix.value = smoothT
+      this.blendUniforms.uProbeA.value = this.probes[idxA].target.texture
+      this.blendUniforms.uProbeB.value = this.probes[idxB].target.texture
+      this.blendUniforms.uMix.value = smoothT
       this.renderer.autoClear = false
       this.renderer.setRenderTarget(this.blendedTarget)
-      this.blendQuad.render(this.renderer)
+      this.drawBlend()
     } finally {
       this.renderer.setRenderTarget(prevTarget)
       this.renderer.autoClear = prevAutoClear
@@ -252,6 +243,5 @@ export class TrackProbes {
     this.blendedTarget?.dispose()
     this.blendedTarget = null
     this.blendMat.dispose()
-    this.blendQuad.dispose()
   }
 }

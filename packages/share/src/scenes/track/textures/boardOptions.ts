@@ -22,7 +22,7 @@ export const boardOptions = {
     seed: 53,
     height: 120,
   },
-  'env/boardPitwall': { panels: 8, aspect: 6.1 / 0.95, seed: 41, height: 176 },
+  'env/boardPitwall': { panels: 8, aspect: 6.1 / 0.95, seed: 41, height: 152 },
   'env/boardGantry': {
     panels: 8,
     aspect: (TRACK_WIDTH + 17) / 8 / 2.1,

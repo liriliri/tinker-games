@@ -1,6 +1,6 @@
+import { createBodySplashesMaterial } from 'tinker-share/shaders/weather/bodySplashes.tsl'
 import * as THREE from 'three'
 import { makeRng } from 'tinker-share/lib/textures/noise'
-import { bodySplashes } from 'tinker-share/shaders/weather/bodySplashes'
 
 const STRIKES = 280
 const PARTICLES = 5
@@ -33,34 +33,43 @@ function contacts(car: THREE.Group) {
 }
 
 export class BodySplashes {
-  private readonly geometry = new THREE.BufferGeometry()
-  private readonly material = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    defines: {
-      PARTICLES,
-    },
-    uniforms: {
-      time: { value: 0 },
-      speed: { value: 0 },
-      height: { value: 720 },
-    },
-    vertexShader: bodySplashes.vertexShader,
-    fragmentShader: bodySplashes.fragmentShader,
-  })
-  private readonly points = new THREE.Points(this.geometry, this.material)
+  private readonly geometry: THREE.InstancedBufferGeometry
+  private readonly material: THREE.Material
+  private readonly points: THREE.Mesh
+  private readonly uniforms = {
+    time: { value: 0 },
+    speed: { value: 0 },
+    height: { value: 720 },
+  }
+
+  constructor() {
+    const quad = new THREE.PlaneGeometry(1, 1)
+    const geometry = new THREE.InstancedBufferGeometry()
+    geometry.setIndex(quad.index)
+    geometry.setAttribute('position', quad.attributes.position)
+    geometry.setAttribute('uv', quad.attributes.uv)
+    quad.dispose()
+    this.geometry = geometry
+    this.material = createBodySplashesMaterial(this.uniforms, PARTICLES)
+    this.points = new THREE.Mesh(geometry, this.material)
+  }
 
   update(car: THREE.Group, time: number, speed: number, height: number) {
     if (this.points.parent !== car) {
       this.geometry.dispose()
-      this.geometry.setAttribute('position', contacts(car))
+      const sites = contacts(car)
+      this.geometry.setAttribute(
+        'aOrigin',
+        new THREE.InstancedBufferAttribute(sites.array, 3),
+      )
+      this.geometry.instanceCount = sites.count
       this.points.frustumCulled = false
       this.points.renderOrder = 29
       car.add(this.points)
     }
-    this.material.uniforms.time.value = time
-    this.material.uniforms.speed.value = speed
-    this.material.uniforms.height.value = height
+    this.uniforms.time.value = time
+    this.uniforms.speed.value = speed
+    this.uniforms.height.value = height
   }
 
   dispose() {

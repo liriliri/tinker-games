@@ -2,8 +2,11 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   base: '',
+  // Licia falls back to Node's global in workers, where window is absent.
+  define: { global: 'globalThis' },
   optimizeDeps: {
     entries: ['**/*.html', '!references/**'],
+    rolldownOptions: { transform: { define: { global: 'globalThis' } } },
   },
   build: {
     outDir: 'dist',

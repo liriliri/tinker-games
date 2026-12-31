@@ -8,6 +8,7 @@ function apply<T extends THREE.Material>(
   low = 0.041,
   strength = 0.45,
 ): T {
+  mat.userData.breakTilingOptions = [macro, low, strength]
   chainCompile(mat, `env-tilebreak-${macro}-${low}-${strength}`, (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <map_fragment>',

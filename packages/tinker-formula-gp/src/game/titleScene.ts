@@ -1,3 +1,5 @@
+import { PMREMGenerator } from 'three/webgpu'
+import { createRenderer, type FormulaRenderer } from './rendering/renderer'
 import * as THREE from 'three'
 import random from 'licia/random'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -17,7 +19,7 @@ const LIGHT_PALETTES = [
 export class TitleScene {
   readonly circuit = new Circuit()
   readonly ready: Promise<void>
-  private readonly renderer: THREE.WebGLRenderer
+  private renderer!: FormulaRenderer
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.PerspectiveCamera(36, 1, 0.1, 40)
   private readonly car = new THREE.Group()
@@ -74,17 +76,11 @@ export class TitleScene {
     const texturesReady = prewarmTitleTextures(driver, livery)
 
     this.circuit.prepareLayout()
-    this.renderer = new THREE.WebGLRenderer({
+    const rendererReady = createRenderer({
       canvas,
       antialias: true,
       alpha: true,
     })
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    const studio = new RoomEnvironment()
-    const pmrem = new THREE.PMREMGenerator(this.renderer)
-    this.scene.environment = pmrem.fromScene(studio, 0.04).texture
-    pmrem.dispose()
-    studio.dispose()
     this.car.scale.setScalar(1.15)
     this.car.rotation.y = 1.15
     const key = new THREE.DirectionalLight(0xfffaf5, 3.4)
@@ -97,17 +93,30 @@ export class TitleScene {
       rim,
       new THREE.HemisphereLight(0xe4e7ec, 0x35363a, 2),
     )
-    this.ready = texturesReady.then(() => {
-      const entry = withLivery(fullGrid()[driver], livery)
-      const display = entry.team.model.createCar(
-        entry,
-        'high',
-        entry.seat,
-        false,
-        { driver: false, carbonWeave: false },
-      )
-      this.car.add(display.group)
-    })
+    this.ready = Promise.all([rendererReady, texturesReady]).then(
+      ([renderer]) => {
+        this.renderer = renderer
+        renderer.toneMapping = THREE.ACESFilmicToneMapping
+        const studio = new RoomEnvironment()
+        const pmrem = new PMREMGenerator(renderer)
+        try {
+          this.scene.environment = pmrem.fromScene(studio, 0.04).texture
+        } finally {
+          pmrem.dispose()
+          studio.dispose()
+        }
+
+        const entry = withLivery(fullGrid()[driver], livery)
+        const display = entry.team.model.createCar(
+          entry,
+          'high',
+          entry.seat,
+          false,
+          { driver: false, carbonWeave: false },
+        )
+        this.car.add(display.group)
+      },
+    )
   }
 
   setCarVisible(visible: boolean): void {

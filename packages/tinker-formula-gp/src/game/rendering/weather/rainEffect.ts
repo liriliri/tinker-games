@@ -1,3 +1,7 @@
+import { createRainStreaksMaterial } from 'tinker-share/shaders/weather/rainStreaks.tsl'
+import { createTyreSprayMaterial } from 'tinker-share/shaders/weather/tyreSpray.tsl'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+import type { FormulaRenderer } from '../renderer'
 import * as THREE from 'three'
 import { clamp } from 'tinker-share/lib/math'
 import { makeRng } from 'tinker-share/lib/textures/noise'
@@ -5,8 +9,6 @@ import type { OpponentCar } from '../../car/opponents'
 import type { WeatherEffect, WeatherEffectContext } from '.'
 import { RainLights } from './rainLights'
 import { BodySplashes } from './bodySplashes'
-import { rainStreaks } from 'tinker-share/shaders/weather/rainStreaks'
-import { tyreSpray } from 'tinker-share/shaders/weather/tyreSpray'
 
 const RAIN_NEAR_COUNT = 720
 const RAIN_FAR_COUNT = 4800
@@ -21,7 +23,7 @@ interface RainUniforms {
 }
 
 interface SavedSurfaceMat {
-  mat: THREE.MeshStandardMaterial
+  mat: THREE.MeshStandardMaterial | MeshStandardNodeMaterial
   roughness: number
   envMapIntensity: number
   color: THREE.Color
@@ -122,18 +124,8 @@ function buildRainStreaks() {
     uDensity: { value: 0.95 },
   }
 
-  const mat = new THREE.ShaderMaterial({
-    name: 'WeatherRainStreaks',
-    defines: { RAIN_NEAR_COUNT },
-    uniforms,
-    transparent: true,
-    depthTest: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    vertexShader: rainStreaks.vertexShader,
-    fragmentShader: rainStreaks.fragmentShader,
-  })
-
+  const mat = createRainStreaksMaterial(uniforms, RAIN_NEAR_COUNT)
+  mat.side = THREE.DoubleSide
   const mesh = new THREE.Mesh(geo, mat)
   mesh.name = 'WeatherRainStreaks'
   mesh.frustumCulled = false
@@ -169,15 +161,7 @@ function buildSprayPlumes() {
     uFilm: { value: tex },
   }
 
-  const mat = new THREE.ShaderMaterial({
-    name: 'WeatherTyreSpray',
-    uniforms,
-    transparent: true,
-    depthTest: true,
-    depthWrite: false,
-    vertexShader: tyreSpray.vertexShader,
-    fragmentShader: tyreSpray.fragmentShader,
-  })
+  const mat = createTyreSprayMaterial(uniforms)
 
   const mesh = new THREE.Mesh(geo, mat)
   mesh.name = 'WeatherTyreSpray'
@@ -190,9 +174,9 @@ function buildSprayPlumes() {
 
 export class RainEffect implements WeatherEffect {
   private lights?: RainLights
-  private readonly bodySplashes = new BodySplashes()
-  private readonly streaks = buildRainStreaks()
-  private readonly spray = buildSprayPlumes()
+  private readonly bodySplashes
+  private readonly streaks
+  private readonly spray
   private readonly group = new THREE.Group()
   private readonly rng = makeRng(51973)
   private readonly savedMats: SavedSurfaceMat[] = []
@@ -204,6 +188,9 @@ export class RainEffect implements WeatherEffect {
   private emitAcc = 0
 
   constructor(private readonly ctx: WeatherEffectContext) {
+    this.bodySplashes = new BodySplashes()
+    this.streaks = buildRainStreaks()
+    this.spray = buildSprayPlumes()
     this.group.name = 'WeatherRainEffect'
     this.group.add(this.spray.mesh, this.streaks.mesh)
     ctx.scene.add(this.group)
@@ -220,7 +207,11 @@ export class RainEffect implements WeatherEffect {
       if (!(obj instanceof THREE.Mesh)) return
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
       for (const m of mats) {
-        if (!(m instanceof THREE.MeshStandardMaterial)) continue
+        if (!(
+          m instanceof THREE.MeshStandardMaterial ||
+          m instanceof MeshStandardNodeMaterial
+        ))
+          continue
         // Other effects extend the shader cache key. The shared uniforms are
         // the road material's contract for wetness and planar reflections.
         const rainUniforms = m.userData.rainUniforms as RainUniforms | undefined
@@ -449,7 +440,7 @@ export class RainEffect implements WeatherEffect {
   }
 
   beforeRender(
-    _renderer: THREE.WebGLRenderer,
+    _renderer: FormulaRenderer,
     _dt: number,
     ctx: WeatherEffectContext,
   ): void {

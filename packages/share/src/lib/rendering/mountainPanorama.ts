@@ -1,3 +1,13 @@
+import { NodeMaterial, type WebGPURenderer } from 'three/webgpu'
+import { positionLocal, varying, vec4 } from 'three/tsl'
+import {
+  farPlaneClip,
+  mountainRingColor,
+} from '../../shaders/environment/mountainRing.tsl'
+import {
+  bakeDirection,
+  displayColor,
+} from '../../shaders/environment/panorama/mountainPanorama.tsl'
 import * as THREE from 'three'
 import type { Sky } from './atmosphericSky'
 import { mountainRing } from '../../shaders/environment/mountainRing'
@@ -24,20 +34,18 @@ const DEFAULT_ELEVATION_SCALE = 0.24
  * sky dome with a single texture lookup per pixel.
  */
 export class MountainPanorama {
-  readonly mesh: THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial>
+  readonly mesh: THREE.Mesh<THREE.BoxGeometry, THREE.Material>
   private readonly target: THREE.WebGLRenderTarget
   private readonly bakeScene = new THREE.Scene()
   private readonly bakeCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-  private readonly bakeMesh: THREE.Mesh<
-    THREE.PlaneGeometry,
-    THREE.ShaderMaterial
-  >
+  private readonly bakeMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.Material>
   private readonly uniforms = {
     uSunDir: { value: new THREE.Vector3(0.55, 0.36, -0.75).normalize() },
     uHorizonColor: { value: new THREE.Color(0.6, 0.71, 0.84) },
     uHazeAmount: { value: 0.72 },
     uOvercast: { value: 0.0 },
     uSeed: { value: 7.0 },
+    uSnowLineOffset: { value: 0 },
     uElevationScale: { value: DEFAULT_ELEVATION_SCALE },
     uLinearOutput: { value: 1.0 },
   }
@@ -45,6 +53,7 @@ export class MountainPanorama {
   constructor(
     private readonly sky: Sky,
     maxTextureSize = 4096,
+    nodeMaterials = false,
   ) {
     const width = Math.min(PANO_WIDTH, Math.max(2048, maxTextureSize))
     this.target = new THREE.WebGLRenderTarget(width, PANO_HEIGHT, {
@@ -75,7 +84,20 @@ export class MountainPanorama {
       vertexShader: mountainPanoramaBakeVert,
       fragmentShader: mountainRing.fragmentShader,
     })
-    this.bakeMesh = new THREE.Mesh(bakeGeo, bakeMat)
+    const bake = nodeMaterials ? new NodeMaterial() : bakeMat
+    if (bake instanceof NodeMaterial) {
+      bakeMat.dispose()
+      bake.depthTest = false
+      bake.depthWrite = false
+      bake.transparent = true
+      bake.toneMapped = false
+      bake.vertexNode = vec4(positionLocal.xy, 0, 1)
+      bake.fragmentNode = mountainRingColor(
+        varying(bakeDirection()),
+        this.uniforms,
+      )
+    }
+    this.bakeMesh = new THREE.Mesh(bakeGeo, bake)
     this.bakeMesh.frustumCulled = false
     this.bakeScene.add(this.bakeMesh)
 
@@ -99,7 +121,17 @@ export class MountainPanorama {
       vertexShader: panoramaDisplayVert,
       fragmentShader: mountainPanoramaDisplayFrag,
     })
-    this.mesh = new THREE.Mesh(displayGeo, displayMat)
+    const display = nodeMaterials ? new NodeMaterial() : displayMat
+    if (display instanceof NodeMaterial) {
+      displayMat.dispose()
+      display.side = THREE.BackSide
+      display.transparent = true
+      display.depthWrite = false
+      display.fog = false
+      display.vertexNode = farPlaneClip(positionLocal)
+      display.fragmentNode = displayColor(this.target.texture)
+    }
+    this.mesh = new THREE.Mesh(displayGeo, display)
     this.mesh.name = 'MountainPanorama'
     this.mesh.frustumCulled = false
     // Draw directly in front of SkyPanorama (1000), behind all 3D geometry.
@@ -108,7 +140,7 @@ export class MountainPanorama {
   }
 
   bake(
-    renderer: THREE.WebGLRenderer,
+    renderer: THREE.WebGLRenderer | WebGPURenderer,
     {
       haze = 0.72,
       overcast = 0.0,
@@ -131,11 +163,14 @@ export class MountainPanorama {
     try {
       renderer.setRenderTarget(this.target)
       renderer.setClearColor(0x000000, 0)
-      renderer.clear()
       renderer.render(this.bakeScene, this.bakeCamera)
     } finally {
       renderer.setClearColor(prevClearColor, prevClearAlpha)
-      renderer.setRenderTarget(prevTarget)
+      if (renderer instanceof THREE.WebGLRenderer) {
+        renderer.setRenderTarget(prevTarget as THREE.WebGLRenderTarget | null)
+      } else {
+        renderer.setRenderTarget(prevTarget)
+      }
     }
   }
 

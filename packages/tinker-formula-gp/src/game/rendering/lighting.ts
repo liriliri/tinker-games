@@ -1,26 +1,16 @@
-/** Key light, cascaded shadows, IBL and exposure. CSM patches three's lighting chunks globally, never per material; `environmentIntensity` is the live ratio over calibrated `baseEnvironmentIntensity`, and `sunBoost` sets the key's share. */
+import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
+import type { NodeBuilder } from 'three/webgpu'
+import { PMREMGenerator } from 'three/webgpu'
+import type { FormulaRenderer } from './renderer'
+/** Key light, cascaded shadows, IBL and exposure. */
 
 import * as THREE from 'three'
 import type { Sky } from 'tinker-share/lib/rendering/atmosphericSky'
 import isNil from 'licia/isNil'
 import { luma } from '../../lib/util'
 import { TRACK_PROBE_CUBE_SIZE } from './trackProbes'
-import { aerialUniforms } from 'tinker-share/shaders/environment/aerialFog'
-import './cascadeShadows'
-import {
-  CASCADES,
-  CASCADE_FAR,
-  MAX_NORMAL_BIAS,
-  CASTER_HEADROOM,
-  cascadeBreaks,
-} from './cascadeShadows'
-
-const _centre = new THREE.Vector3()
-const _right = new THREE.Vector3()
-const _up = new THREE.Vector3()
-const _fwd = new THREE.Vector3()
-const _camPos = new THREE.Vector3()
-const _tmpFocus = new THREE.Vector3()
+const CASCADES = 4
+const CASCADE_FAR = 260
 const _camDir = new THREE.Vector3()
 const _colour = new THREE.Color()
 const _envC = new THREE.Color()
@@ -76,7 +66,6 @@ const KEY_RESCUE_ACCEPT = 0.2
 
 interface LightingOptions {
   cascadeFar?: number
-  cascadeNear?: number
   splitLambda?: number
   mapSizes?: readonly number[]
   envRefreshInterval?: number
@@ -90,10 +79,7 @@ interface LightingOptions {
   shadowIntensity?: number
   fillBoost?: number
   exposureScale?: number
-  aerialStrength?: number
   aerialBrightness?: number
-  aerialHeightScale?: number
-  aerialSunGlow?: number
 }
 
 interface KeyProbeHit {
@@ -113,16 +99,35 @@ interface KeyRescueLog {
   hits: KeyProbeHit[] | null
 }
 
+class FormulaShadowCascades extends CSMShadowNode {
+  override setup(builder: NodeBuilder) {
+    const initializing = this.camera === null
+    const node = super.setup(builder)
+    if (initializing) {
+      for (const [index, light] of this.lights.entries()) {
+        const shadow = light.shadow
+        if (!shadow) continue
+        // Configure the cloned cascade before Three allocates its depth map.
+        const size =
+          index === 0 ? shadow.mapSize.x : Math.min(512, shadow.mapSize.x)
+        shadow.mapSize.set(size, size)
+        shadow.camera.far = this.lightMargin + this.maxFar * 1.7
+        shadow.camera.updateProjectionMatrix()
+        shadow.bias = -0.000035
+        shadow.normalBias = index < 2 ? 0.025 : 0.055
+      }
+    }
+    return node
+  }
+}
+
 export class Lighting {
-  renderer: THREE.WebGLRenderer
+  renderer: FormulaRenderer
   scene: THREE.Scene
   sky: Sky
 
   cascadeFar: number
-  cascadeNear: number
   splitLambda: number
-  mapSizes: readonly number[]
-  cascadeLights: THREE.DirectionalLight[]
   sun: THREE.DirectionalLight
   fill: THREE.HemisphereLight
   floodlights: THREE.DirectionalLight[]
@@ -138,9 +143,9 @@ export class Lighting {
     haloBase: number
     haloColour: THREE.Color
   } | null = null
-  pmrem: THREE.PMREMGenerator
+  pmrem: PMREMGenerator
   envScene: THREE.Scene
-  envRT: THREE.WebGLRenderTarget | null
+  envRT: THREE.RenderTarget | null
   externalEnvironment: THREE.Texture | null = null
   envGround!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
   envBand!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
@@ -166,29 +171,23 @@ export class Lighting {
   shadowIntensity: number
   fillBoost: number
   exposureScale: number
-  aerialStrength: number
   aerialBrightness: number
-  aerialHeightScale: number
-  aerialSunGlow: number
   keyDirection: THREE.Vector3
   _skyBase: number
   _lastApplied: number
-  _splits: Float32Array
   keyIntensity?: number
   keyRescueDebug?: boolean
   keyProbeHits?: KeyProbeHit[]
-  aerialApplied?: number
   _shadowSideAge?: number
   _shadowSideSeen?: WeakSet<THREE.Material>
-  _focusMissAge?: number
-  _cascadeFrame = 0
   private towerLightLimit = 4
-  private shadowIntervals: readonly number[] = [1, 1, 1, 2]
   ev100?: number
+  private readonly nodeCascades: CSMShadowNode
+  private readonly cascadeProjection = new THREE.Matrix4()
   keyAmbientRatio?: number
 
   constructor(
-    renderer: THREE.WebGLRenderer,
+    renderer: FormulaRenderer,
     scene: THREE.Scene,
     sky: Sky,
     opts: LightingOptions = {},
@@ -199,32 +198,18 @@ export class Lighting {
 
     // Never larger than CASCADE_FAR: that constant is compiled into the shader.
     this.cascadeFar = Math.min(opts.cascadeFar ?? CASCADE_FAR, CASCADE_FAR)
-    this.cascadeNear = opts.cascadeNear ?? 1.2
     // 0.92 is nearly a pure logarithmic split; the uniform term keeps cascade 0 from collapsing.
     this.splitLambda = opts.splitLambda ?? 0.92
     // Near cascades use 4096 for sharper contact shadows; the far cascade stays at 2048, where a car is only ~25 px tall beyond 78 m.
-    this.mapSizes = opts.mapSizes ?? [4096, 4096, 4096, 2048]
-
-    this.cascadeLights = []
-    for (let i = 0; i < CASCADES; i++) {
-      const l = new THREE.DirectionalLight(0xffffff, 3.4)
-      l.name = `SunCascade${i}`
-      l.castShadow = true
-      l.shadow.mapSize.set(this.mapSizes[i], this.mapSizes[i])
-      l.shadow.camera.near = 1
-      l.shadow.camera.far = 4000
-      l.shadow.bias = -0.00008
-      l.shadow.normalBias = 0.02
-      // Three 0.185 folds PCFSoft into PCF; `radius` is the kernel spread in texels, so values above ~1.6 blur contact into bruise.
-      l.shadow.radius = [1.05, 1.2, 1.1, 1.0][i]
-      // Near cascades update every frame; far cascades stagger in _fitCascades().
-      l.shadow.autoUpdate = i < 2
-      l.target.position.set(0, 0, 0)
-      scene.add(l, l.target)
-      this.cascadeLights.push(l)
-    }
-
-    this.sun = this.cascadeLights[0]
+    this.sun = new THREE.DirectionalLight(0xffffff, 3.4)
+    this.sun.name = 'Sun'
+    this.sun.castShadow = true
+    this.sun.shadow.mapSize
+      .setScalar(opts.mapSizes?.[0] ?? 1024)
+      .clampScalar(512, 1024)
+    this.sun.shadow.camera.near = 1
+    this.sun.shadow.radius = 1.05
+    scene.add(this.sun, this.sun.target)
 
     this.fill = new THREE.HemisphereLight(0x9fc0ff, 0x2a2622, 0.35)
     scene.add(this.fill)
@@ -242,8 +227,7 @@ export class Lighting {
     }
     this.floodBoost = 0
 
-    this.pmrem = new THREE.PMREMGenerator(renderer)
-    this.pmrem.compileEquirectangularShader()
+    this.pmrem = new PMREMGenerator(renderer)
 
     // Dedicated scene keeps other objects out of the IBL; the mesh shares the sky's uniforms but compiles with far fewer steps.
     this.envScene = new THREE.Scene()
@@ -286,26 +270,42 @@ export class Lighting {
 
     // -- aerial perspective -------------------------------------------------
     // 0.90 approximates the 30-40% haze of a real photograph at 2 km without erasing the sky's colour.
-    this.aerialStrength = opts.aerialStrength ?? 0.9
     this.aerialBrightness = opts.aerialBrightness ?? 1.0
-    this.aerialHeightScale = opts.aerialHeightScale ?? 850
-    this.aerialSunGlow = opts.aerialSunGlow ?? 0.13
 
     const q = new URLSearchParams(
       typeof location !== 'undefined' ? location.search : '',
     )
     if (q.has('exposure'))
       this.exposureOverride = parseFloat(q.get('exposure')!)
-    if (q.get('csm') === '0')
-      for (const l of this.cascadeLights) l.castShadow = l === this.sun
+    {
+      this.nodeCascades = new FormulaShadowCascades(this.sun, {
+        cascades: CASCADES,
+        maxFar: this.cascadeFar,
+        lightMargin: 240,
+        mode: 'custom',
+        customSplitsCallback: (amount, near, far, breaks) => {
+          for (let i = 1; i < amount; i++) {
+            const fraction = i / amount
+            const logarithmic = near * Math.pow(far / near, fraction)
+            const uniform = near + (far - near) * fraction
+            breaks.push(
+              THREE.MathUtils.lerp(uniform, logarithmic, this.splitLambda) /
+                far,
+            )
+          }
+          breaks.push(1)
+        },
+      })
+      this.nodeCascades.fade = true
+      Object.assign(this.sun.shadow, { shadowNode: this.nodeCascades })
+    }
+    if (q.get('csm') === '0') this.sun.castShadow = false
 
     /** Direction the key light comes FROM: the sun by day, the main floodlight bank at night. */
     this.keyDirection = new THREE.Vector3().copy(sky.sunDirection)
     this._skyBase = this.sun.intensity
     this._lastApplied = this.sun.intensity
 
-    this._splits = new Float32Array(CASCADES + 1)
-    this._computeSplits()
     // After `keyDirection` / `_skyBase` exist — the floor is tinted from them.
     this._buildEnvGround()
     this.syncToSky()
@@ -313,58 +313,7 @@ export class Lighting {
 
   setCamera(camera: THREE.PerspectiveCamera): this {
     this._camera = camera
-    this._computeSplits()
     return this
-  }
-
-  /** Blend of the logarithmic split (matches perspective texel density) and the uniform split (stops the near cascade collapsing). */
-  _computeSplits(): void {
-    const n = this.cascadeNear
-    const f = this.cascadeFar
-    const l = this.splitLambda
-    for (let i = 0; i <= CASCADES; i++) {
-      const t = i / CASCADES
-      const log = n * Math.pow(f / n, t)
-      const uni = n + (f - n) * t
-      this._splits[i] = l * log + (1 - l) * uni
-    }
-    this._splits[0] = n
-    this._splits[CASCADES] = f
-    // Normalise by the shader's baked `CSM_SHADOW_FAR`, not `this.cascadeFar`.
-    for (let i = 0; i < CASCADES; i++) {
-      cascadeBreaks[i * 2] = this._splits[i] / CASCADE_FAR
-      cascadeBreaks[i * 2 + 1] = this._splits[i + 1] / CASCADE_FAR
-    }
-    // First cascade starts at the camera so the car's own shadow does not vanish when the chase camera is close.
-    cascadeBreaks[0] = 0
-    // The last cascade is the shader's catch-all and its CSM_FADE ramp derives from this edge, so it must read 1.0.
-    cascadeBreaks[CASCADES * 2 - 1] = 1
-  }
-
-  /** Bounding sphere of camera-space frustum slice [near, far]; its radius depends only on slice bounds and lens, keeping the cascade rotationally stable. */
-  _sliceSphere(near: number, far: number, out: THREE.Vector3): number {
-    const cam = this._camera!
-    const tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov * 0.5))
-    const k = Math.sqrt(1 + cam.aspect * cam.aspect) * tanV
-    const k2 = k * k
-    let centreZ, radius
-    if (k2 >= (far - near) / (far + near)) {
-      centreZ = far
-      radius = far * k
-    } else {
-      centreZ = 0.5 * (far + near) * (1 + k2)
-      radius =
-        0.5 *
-        Math.sqrt(
-          (far - near) * (far - near) +
-            2 * (far * far + near * near) * k2 +
-            (far + near) * (far + near) * k2 * k2,
-        )
-    }
-    cam.getWorldPosition(_camPos)
-    cam.getWorldDirection(_camDir)
-    out.copy(_camPos).addScaledVector(_camDir, centreZ)
-    return radius
   }
 
   syncToSky(): this {
@@ -397,10 +346,8 @@ export class Lighting {
       this.keyDirection.copy(s.sunDirection)
     }
 
-    for (const l of this.cascadeLights) {
-      l.color.copy(_colour)
-      l.shadow.intensity = this.shadowIntensity
-    }
+    this.sun.color.copy(_colour)
+    this.sun.shadow.intensity = this.shadowIntensity
     this._applyKeyIntensity()
 
     this.fill.color.copy(s.skyColour()).lerp(FLOODLIGHT_COLOUR, night * 0.8)
@@ -427,7 +374,7 @@ export class Lighting {
   /** Applies `sunBoost` on output; `_skyBase` remains the literal sky share `0.35 + 3.6 * sunIntensity()`. */
   _applyKeyIntensity(): void {
     const key = this._skyBase * this.sunBoost + this.floodBoost
-    for (const l of this.cascadeLights) l.intensity = key
+    this.sun.intensity = key
     this._lastApplied = key
     this.keyIntensity = key
   }
@@ -760,7 +707,6 @@ export class Lighting {
 
     this._applyShadowSide()
     this._fitCascades()
-    this._updateAerial()
 
     if (this._envDirty) this.refreshEnvironment()
   }
@@ -830,7 +776,7 @@ export class Lighting {
     })
   }
 
-  /** `WebGLShadowMap` draws FrontSide casters with BackSide, culling single-sided aero and writing a tyre's bottom on the ground, so contact shadows vanish. `DoubleSide` writes the nearest surface along the light ray; the normal offset above handles the acne that re-exposes. */
+  /** Keep thin bodywork and tyres visible to the shadow pass from either side. */
   _applyShadowSide(): void {
     this._shadowSideAge = (this._shadowSideAge ?? 1e9) + 1
     if (this._shadowSideAge < 45) return
@@ -853,162 +799,67 @@ export class Lighting {
 
   _fitCascades(): void {
     const dir = this.keyDirection
-
-    _fwd.copy(dir).multiplyScalar(-1).normalize()
-    if (Math.abs(_fwd.y) > 0.999) _right.set(1, 0, 0)
-    else _right.copy(WORLD_UP).cross(_fwd).normalize()
-    _up.copy(_fwd).cross(_right).normalize()
-
-    // Light-space headroom lets a caster above the cascade box still shadow into it; the low-sun run grows as elevation drops.
-    const head = THREE.MathUtils.clamp(
-      CASTER_HEADROOM / Math.max(dir.y, 0.1),
-      170,
-      1400,
-    )
-
-    // Slope proxy for depth bias: a horizontal plane's shadow-map gradient is cot(elevation), and three's `getShadow` lacks depth derivatives, so elevation stands in (capped at 4).
-    const slope = Math.min(
-      4.0,
-      Math.sqrt(Math.max(0, 1 - dir.y * dir.y)) / Math.max(dir.y, 0.15),
-    )
-
-    let bestFocusSlack = Infinity
-    const frame = this._cascadeFrame++
-
-    for (let i = 0; i < CASCADES; i++) {
-      const light = this.cascadeLights[i]
-      // Keep each cached shadow map locked to the frustum that produced it.
-      const stride = this.shadowIntervals[i]
-      if (frame >= 4 && frame % stride !== 0) continue
-      if (!light.shadow.autoUpdate) light.shadow.needsUpdate = true
-      let radius
-      if (this._camera) {
-        radius = this._sliceSphere(
-          this._splits[i],
-          this._splits[i + 1],
-          _centre,
-        )
-      } else {
-        radius = this._splits[i + 1]
-        _centre.copy(this._focus)
-      }
-
-      // Do not offset cascades along the view vector beyond the slice sphere's centre, since that moves the box out of its shader depth band; tighten cascades with a shorter ladder instead.
-
-      const texel = (radius * 2) / light.shadow.mapSize.x
-      const cx = Math.round(_centre.dot(_right) / texel) * texel
-      const cy = Math.round(_centre.dot(_up) / texel) * texel
-      const cz = _centre.dot(_fwd)
-      _centre
-        .copy(_right)
-        .multiplyScalar(cx)
-        .addScaledVector(_up, cy)
-        .addScaledVector(_fwd, cz)
-
-      const back = radius + head
-      light.position.copy(_centre).addScaledVector(dir, back)
-      light.target.position.copy(_centre)
-      light.target.updateMatrixWorld()
-
-      const c = light.shadow.camera
-      const far = back + radius
-      if (c.right !== radius || c.far !== far) {
-        c.left = -radius
-        c.right = radius
-        c.top = radius
-        c.bottom = -radius
-        // Ortho depth is linear and the map uses a 24-bit depth texture, so this range is for bias sanity; `shadow.bias` is normalised depth and divided by it below.
-        c.near = 1
-        c.far = far
-        c.updateProjectionMatrix()
-      }
-
-      // Normal offset follows texel size to suppress acne, capped at MAX_NORMAL_BIAS so contact shadows do not slide off; depth bias handles the rest.
-      // Keep the near cascade closer to the tyre footprint on the tarmac.
-      const normalOffset = i === 0 ? texel * 0.8 : texel
-      light.shadow.normalBias = Math.min(
-        MAX_NORMAL_BIAS,
-        Math.max(0.006, normalOffset),
-      )
-      // Compute depth bias as a world offset, then convert to this cascade's normalised [0,1] depth; the same literal would mean 3 cm in one cascade and 50 cm in another.
-      const worldBias = (light.shadow.radius + 0.5) * texel * slope + 0.006
-      light.shadow.bias = -worldBias / (far - c.near)
-
-      if (this._camera) {
-        // Test the focus against the cascade's actual ortho box, not the slice sphere; the box spans `back +- radius` along the light axis.
-        _tmpFocus.subVectors(this._focus, _centre)
-        const slack = Math.max(
-          Math.abs(_tmpFocus.dot(_right)) - radius,
-          Math.abs(_tmpFocus.dot(_up)) - radius,
-          Math.abs(_tmpFocus.dot(_fwd)) - radius,
-        )
-        if (slack < bestFocusSlack) bestFocusSlack = slack
-      }
+    this.sun.position.copy(dir).multiplyScalar(100)
+    this.sun.target.position.set(0, 0, 0)
+    const camera = this._camera
+    if (
+      camera &&
+      this.nodeCascades.camera &&
+      !this.cascadeProjection.equals(camera.projectionMatrix)
+    ) {
+      this.cascadeProjection.copy(camera.projectionMatrix)
+      this.nodeCascades.updateFrustums()
     }
-
-    // Debug assert: the focus must lie inside some cascade box, which is not centred on the focus, or the subject receives no shadows.
-    if (bestFocusSlack > 0) {
-      this._focusMissAge = (this._focusMissAge ?? 0) + 1
-      if (this._focusMissAge % 120 === 1) {
-        console.warn(
-          `lighting: shadow focus is ${bestFocusSlack.toFixed(1)} m outside every cascade box ` +
-            `(focus ${this._focus.x.toFixed(0)},${this._focus.y.toFixed(0)},${this._focus.z.toFixed(0)})`,
-        )
-      }
-    } else {
-      this._focusMissAge = 0
+    // CSMShadowNode snapshots the sun's map size when its graph is compiled.
+    // Resizing an already-bound cascade can destroy a texture queued for submission.
+    for (const light of this.nodeCascades.lights) {
+      if (!light.shadow) continue
+      light.shadow.intensity = this.shadowIntensity
+      light.shadow.autoUpdate = true
     }
-  }
-
-  _updateAerial(): void {
-    const s = this.sky
-    const k = s.uniforms.uIntensity.value * this.aerialBrightness
-    const d = s.sunDirection
-    aerialUniforms.sunDir[0] = d.x
-    aerialUniforms.sunDir[1] = d.y
-    aerialUniforms.sunDir[2] = d.z
-
-    const z = s.zenithRadiance,
-      h = s.horizonRadiance,
-      g = s.sunHazeRadiance
-    aerialUniforms.zenith[0] = z.r * k
-    aerialUniforms.zenith[1] = z.g * k
-    aerialUniforms.zenith[2] = z.b * k
-    aerialUniforms.horizon[0] = h.r * k
-    aerialUniforms.horizon[1] = h.g * k
-    aerialUniforms.horizon[2] = h.b * k
-    aerialUniforms.sunHaze[0] = g.r * k
-    aerialUniforms.sunHaze[1] = g.g * k
-    aerialUniforms.sunHaze[2] = g.b * k
-
-    aerialUniforms.params[0] = this.aerialStrength
-    aerialUniforms.params[1] = this.aerialHeightScale
-    aerialUniforms.params[2] = this.aerialSunGlow * Math.max(0, d.y + 0.12)
-    // Read-back for the harness: proves the shared uniform array this file writes is the one the materials sample.
-    this.aerialApplied = aerialUniforms.params[0]
   }
 
   get shadowsReady(): boolean {
-    return this.cascadeLights.every(
-      (light) => !light.castShadow || light.shadow.map !== null,
+    return (
+      !this.sun.castShadow ||
+      (this.nodeCascades.lights.length > 0 &&
+        this.nodeCascades.lights.every((light) => light.shadow?.map != null))
     )
+  }
+
+  reuseShadowsDuring<T>(render: () => T): T {
+    const shadows = this.nodeCascades.lights.flatMap((light) =>
+      light.shadow ? [light.shadow] : [],
+    )
+    const autoUpdate = shadows.map((shadow) => shadow.autoUpdate)
+    const needsUpdate = shadows.map((shadow) => shadow.needsUpdate)
+    try {
+      for (const shadow of shadows) {
+        if (!shadow.map) continue
+        shadow.autoUpdate = false
+        shadow.needsUpdate = false
+      }
+      return render()
+    } finally {
+      shadows.forEach((shadow, i) => {
+        shadow.autoUpdate = autoUpdate[i]
+        shadow.needsUpdate = needsUpdate[i]
+      })
+    }
   }
 
   setReducedDetail(reduced: boolean): void {
     this.towerLightLimit = reduced ? 3 : 4
     // Ultra uses small distant maps and refreshes them each frame, so fast
     // moving cars and overlapping cascades agree on the shadow position.
-    this.shadowIntervals = reduced ? [1, 1, 1, 1] : [1, 1, 1, 2]
-    this.cascadeLights.forEach((light, i) => {
-      light.shadow.autoUpdate = i < 2 && this.shadowIntervals[i] === 1
-    })
     this.invalidateShadows()
   }
 
   /** Force all shadow cascades to re-render cleanly (e.g. after a weather switch). */
   invalidateShadows(): void {
-    this._cascadeFrame = 0
-    for (const l of this.cascadeLights) l.shadow.needsUpdate = true
+    for (const light of this.nodeCascades.lights) {
+      if (light.shadow) light.shadow.needsUpdate = true
+    }
   }
 
   setEnvironmentIntensity(v: number): void {
@@ -1017,6 +868,7 @@ export class Lighting {
   }
 
   dispose(): void {
+    this.nodeCascades.dispose()
     if (this.envRT) this.envRT.dispose()
     for (const m of [this.envGround, this.envBand]) {
       if (!m) continue

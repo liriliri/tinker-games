@@ -75,13 +75,6 @@ export interface HeatHazeOptions {
   alpha?: number
 }
 
-export interface ParticlesPostFX {
-  readonly aoPass?: {
-    readonly enabled?: boolean
-    readonly depthTexture?: THREE.Texture | null
-  } | null
-}
-
 export interface ParticleCircuit {
   halfWidth: number
   readonly samples?: ReadonlyArray<{ readonly width: number }>

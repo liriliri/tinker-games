@@ -1,3 +1,7 @@
+import {
+  createRenderer,
+  type FormulaRenderer,
+} from '../game/rendering/renderer'
 import { DIFFICULTIES, RACE_LAPS, STARTING_GRID_OPTIONS } from '../game/rules'
 import * as THREE from 'three'
 import { t } from 'tinker-share/lib/i18n'
@@ -166,19 +170,23 @@ function buildTrack3D(circuit: Circuit): THREE.Group {
     rightPts.push(new THREE.Vector3(px + rx, y, pz + rz))
     linePts.push(new THREE.Vector3(px, y + 0.006, pz))
   }
+  // Close the polylines explicitly because WebGPU has no line-loop topology.
+  leftPts.push(leftPts[0])
+  rightPts.push(rightPts[0])
+  linePts.push(linePts[0])
   const edgeLineMat = new THREE.LineBasicMaterial({
     color: 0xdce6f5,
     transparent: true,
     opacity: 0.85,
   })
   group.add(
-    new THREE.LineLoop(
+    new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(leftPts),
       edgeLineMat,
     ),
   )
   group.add(
-    new THREE.LineLoop(
+    new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(rightPts),
       edgeLineMat,
     ),
@@ -191,7 +199,7 @@ function buildTrack3D(circuit: Circuit): THREE.Group {
     transparent: true,
     opacity: 0.9,
   })
-  group.add(new THREE.LineLoop(lineGeo, lineMat))
+  group.add(new THREE.Line(lineGeo, lineMat))
 
   // Minimalist start / finish gantry marker
   const s0 = samples[0]
@@ -242,7 +250,8 @@ function disposeGroup(group: THREE.Group): void {
 
 export class TrackSelect extends MenuPanel {
   private readonly canvas: HTMLCanvasElement
-  private readonly renderer: THREE.WebGLRenderer
+  private renderer?: FormulaRenderer
+  private destroyed = false
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 40)
   private readonly pivot = new THREE.Group()
@@ -335,12 +344,11 @@ export class TrackSelect extends MenuPanel {
 
     this.currentIndex = startIdx
     this.canvas = this.container.querySelector('.track-3d-canvas')!
-    this.renderer = new THREE.WebGLRenderer({
+    const rendererReady = createRenderer({
       canvas: this.canvas,
       antialias: true,
       alpha: true,
     })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     this.camera.position.set(0, 2.35, 8.8)
     this.camera.lookAt(0, -0.35, 0)
 
@@ -353,9 +361,22 @@ export class TrackSelect extends MenuPanel {
 
     this.showTrack(startIdx)
     window.addEventListener('resize', this.onResize)
-    requestAnimationFrame(() => this.resize())
-    this.lastTime = performance.now()
-    this.frame = requestAnimationFrame(this.animate)
+    void rendererReady
+      .then((renderer) => {
+        if (this.destroyed) {
+          renderer.dispose()
+          return
+        }
+        this.renderer = renderer
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+        this.resize()
+        this.lastTime = performance.now()
+        this.frame = requestAnimationFrame(this.animate)
+      })
+      .catch((error) => {
+        if (!this.destroyed)
+          console.warn('[formula] track preview renderer failed', error)
+      })
   }
 
   private readonly animate = (now: number) => {
@@ -365,7 +386,7 @@ export class TrackSelect extends MenuPanel {
     if (!this.reducedMotion.matches) {
       this.pivot.rotation.y += dt * 0.28
     }
-    this.renderer.render(this.scene, this.camera)
+    this.renderer?.render(this.scene, this.camera)
   }
 
   private resize(): void {
@@ -376,8 +397,8 @@ export class TrackSelect extends MenuPanel {
     this.camera.position.set(0, 2.35 * dist, 8.8 * dist)
     this.camera.lookAt(0, -0.35, 0)
     this.camera.updateProjectionMatrix()
-    this.renderer.setSize(w, h, false)
-    this.renderer.render(this.scene, this.camera)
+    this.renderer?.setSize(w, h, false)
+    this.renderer?.render(this.scene, this.camera)
   }
 
   showTrack(index: number): void {
@@ -408,7 +429,7 @@ export class TrackSelect extends MenuPanel {
     this.container.querySelectorAll('.track-dot').forEach((el, i) => {
       el.classList.toggle('on', i === this.currentIndex)
     })
-    this.renderer.render(this.scene, this.camera)
+    this.renderer?.render(this.scene, this.camera)
   }
 
   get trackIndex(): number {
@@ -416,6 +437,7 @@ export class TrackSelect extends MenuPanel {
   }
 
   destroy(): void {
+    this.destroyed = true
     if (this.frame !== null) cancelAnimationFrame(this.frame)
     this.frame = null
     window.removeEventListener('resize', this.onResize)
@@ -424,7 +446,8 @@ export class TrackSelect extends MenuPanel {
       disposeGroup(this.currentMesh)
       this.currentMesh = null
     }
-    this.renderer.dispose()
+    this.renderer?.dispose()
+    this.renderer = undefined
     super.destroy()
   }
 }

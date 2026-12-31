@@ -1,7 +1,10 @@
+import {
+  createParticleMaterial,
+  type ParticleUniforms,
+} from 'tinker-share/shaders/effects/particle.tsl'
 /** The particle pool: one draw call for every live particle. */
 import * as THREE from 'three'
 import type { ParticleSpawnOptions, PoolOptions } from './particleTypes'
-import { particle } from 'tinker-share/shaders/effects/particle'
 
 const SORT_BUCKETS = 512
 const SORT_RANGE = 260 // Metres; farther particles share the far bucket.
@@ -31,9 +34,16 @@ export class Pool {
   phase: Float32Array
   settled: Uint8Array
   index: Uint16Array
-  geometry: THREE.BufferGeometry
-  material: THREE.ShaderMaterial
-  points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>
+  private readonly instanceSources: {
+    name: string
+    array: Float32Array
+    itemSize: number
+  }[]
+  material: THREE.Material
+  uniforms: ParticleUniforms
+  private readonly instances: THREE.InstancedBufferGeometry
+  private readonly instanceData: THREE.InstancedInterleavedBuffer
+  points: THREE.Mesh
   keys: Uint16Array | null = null
   counts: Uint32Array | null = null
 
@@ -65,86 +75,86 @@ export class Pool {
     /** Set on settling so the bounce slowdown applies only once. */
     this.settled = new Uint8Array(count)
 
-    const g = new THREE.BufferGeometry()
-    g.setAttribute(
-      'position',
-      new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage),
-    )
-    g.setAttribute(
-      'aVel',
-      new THREE.BufferAttribute(this.vel, 3).setUsage(THREE.DynamicDrawUsage),
-    )
-    g.setAttribute(
-      'aSize',
-      new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage),
-    )
-    g.setAttribute(
-      'aLife',
-      new THREE.BufferAttribute(this.life, 1).setUsage(THREE.DynamicDrawUsage),
-    )
-    g.setAttribute(
-      'aColour',
-      new THREE.BufferAttribute(this.colour, 3).setUsage(
-        THREE.DynamicDrawUsage,
-      ),
-    )
-    g.setAttribute('aSeed', new THREE.BufferAttribute(this.seed, 1))
-    g.setAttribute(
-      'aAlpha',
-      new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage),
-    )
+    this.instanceSources = [
+      { name: 'aPos', array: this.pos, itemSize: 3 },
+      { name: 'aVel', array: this.vel, itemSize: 3 },
+      { name: 'aSize', array: this.size, itemSize: 1 },
+      { name: 'aLife', array: this.life, itemSize: 1 },
+      { name: 'aColour', array: this.colour, itemSize: 3 },
+      { name: 'aSeed', array: this.seed, itemSize: 1 },
+      { name: 'aAlpha', array: this.alpha, itemSize: 1 },
+    ]
     this.index = new Uint16Array(count)
-    g.setIndex(
-      new THREE.BufferAttribute(this.index, 1).setUsage(THREE.DynamicDrawUsage),
-    )
-    g.setDrawRange(0, 0)
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6)
-    this.geometry = g
 
     const defines: Record<string, string> = {}
     for (const d of o.defines ?? []) defines[d] = ''
 
-    this.material = new THREE.ShaderMaterial({
-      defines,
-      uniforms: {
-        uMap: { value: o.map },
-        uAtlas: { value: new THREE.Vector2(o.atlas ?? 1, o.atlas ?? 1) },
-        uPixelScale: { value: 900 },
-        uStretch: { value: o.stretch ?? 0 },
-        uHalfRes: { value: new THREE.Vector2(800, 450) },
-        uCamVel: { value: new THREE.Vector3() },
-        uCamRel: { value: o.camRel ?? 0 },
-        uMaxStreak: { value: o.maxStreak ?? 120 },
-        uMaxPx: { value: o.maxPx ?? 0 },
-        uFadeIn: { value: o.fadeIn ?? 0.1 },
-        uFadeOut: { value: o.fadeOut ?? 0.45 },
-        uOpacity: { value: o.opacity ?? 1 },
-        uSpin: { value: o.spin ?? 0 },
-        uSunDir: { value: new THREE.Vector3(0, 1, 0) },
-        uSunColour: { value: new THREE.Color(1.6, 1.5, 1.35) },
-        uAmbColour: { value: new THREE.Color(0.55, 0.62, 0.78) },
-        uGroundColour: { value: new THREE.Color(0.18, 0.17, 0.16) },
-        uDepth: { value: null },
-        uRes: { value: new THREE.Vector2(1600, 900) },
-        uNear: { value: 0.25 },
-        uFar: { value: 6000 },
-        uSoft: { value: o.soft ?? 1.2 },
-        uSoftOn: { value: 0 },
-        uFogColour: { value: new THREE.Color(0.62, 0.71, 0.82) },
-        uFogDensity: { value: 0.00035 },
-        uScene: { value: null },
-        uRefract: { value: o.refract ?? 0 },
-        uTime: { value: 0 },
-      },
-      vertexShader: particle.vertexShader,
-      fragmentShader: particle.fragmentShader,
-      transparent: true,
-      depthWrite: o.depthWrite ?? false,
-      depthTest: true,
-      blending: o.blending,
+    this.uniforms = {
+      uMap: { value: o.map },
+      uAtlas: { value: new THREE.Vector2(o.atlas ?? 1, o.atlas ?? 1) },
+      uPixelScale: { value: 900 },
+      uStretch: { value: o.stretch ?? 0 },
+      uHalfRes: { value: new THREE.Vector2(800, 450) },
+      uCamVel: { value: new THREE.Vector3() },
+      uCamRel: { value: o.camRel ?? 0 },
+      uMaxStreak: { value: o.maxStreak ?? 120 },
+      uMaxPx: { value: o.maxPx ?? 0 },
+      uFadeIn: { value: o.fadeIn ?? 0.1 },
+      uFadeOut: { value: o.fadeOut ?? 0.45 },
+      uOpacity: { value: o.opacity ?? 1 },
+      uSpin: { value: o.spin ?? 0 },
+      uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+      uSunColour: { value: new THREE.Color(1.6, 1.5, 1.35) },
+      uAmbColour: { value: new THREE.Color(0.55, 0.62, 0.78) },
+      uGroundColour: { value: new THREE.Color(0.18, 0.17, 0.16) },
+      uDepth: { value: null },
+      uRes: { value: new THREE.Vector2(1600, 900) },
+      uNear: { value: 0.25 },
+      uFar: { value: 6000 },
+      uSoft: { value: o.soft ?? 1.2 },
+      uSoftOn: { value: 0 },
+      uFogColour: { value: new THREE.Color(0.62, 0.71, 0.82) },
+      uFogDensity: { value: 0.00035 },
+      uScene: { value: null },
+      uRefract: { value: o.refract ?? 0 },
+      uTime: { value: 0 },
+    }
+    const quad = new THREE.PlaneGeometry(1, 1)
+    const instances = (this.instances = new THREE.InstancedBufferGeometry())
+    instances.setIndex(quad.index)
+    instances.setAttribute('position', quad.attributes.position)
+    instances.setAttribute('uv', quad.attributes.uv)
+    quad.dispose()
+    instances.instanceCount = 0
+    const stride = this.instanceSources.reduce(
+      (sum, attr) => sum + attr.itemSize,
+      0,
+    )
+    const data = (this.instanceData = new THREE.InstancedInterleavedBuffer(
+      new Float32Array(count * stride),
+      stride,
+    ).setUsage(THREE.DynamicDrawUsage))
+    let offset = 0
+    for (const source of this.instanceSources) {
+      instances.setAttribute(
+        source.name,
+        new THREE.InterleavedBufferAttribute(data, source.itemSize, offset),
+      )
+      offset += source.itemSize
+    }
+    this.material = createParticleMaterial(this.uniforms, {
+      stretch: Boolean(o.stretch),
+      chip: 'CHIP' in defines,
+      refract: 'REFRACT' in defines,
+      soft: 'SOFT' in defines,
+      useViewportTextures: true,
+      erode: 'ERODE' in defines,
+      lit: 'LIT' in defines,
+      ember: 'EMBER' in defines,
+      additive: o.blending === THREE.AdditiveBlending,
     })
-
-    this.points = new THREE.Points(g, this.material)
+    this.material.depthWrite = o.depthWrite ?? false
+    this.points = new THREE.Mesh(this.instances, this.material)
     this.points.frustumCulled = false
     this.points.renderOrder = o.renderOrder ?? 20
     scene.add(this.points)
@@ -290,16 +300,24 @@ export class Pool {
     }
 
     this.live = live
-    this.geometry.setDrawRange(0, live)
+    this.instances.instanceCount = live
+    const data = this.instanceData
+    let offset = 0
+    for (const source of this.instanceSources) {
+      const size = source.itemSize
+      for (let i = 0; i < live; i++) {
+        const src = index[i] * size
+        const dst = i * data.stride + offset
+        for (let j = 0; j < size; j++) {
+          data.array[dst + j] = source.array[src + j]
+        }
+      }
+      offset += size
+    }
     if (live > 0) {
-      this.geometry.index!.needsUpdate = true
-      this.geometry.getAttribute('position').needsUpdate = true
-      this.geometry.getAttribute('aVel').needsUpdate = true
-      this.geometry.getAttribute('aSize').needsUpdate = true
-      this.geometry.getAttribute('aLife').needsUpdate = true
-      this.geometry.getAttribute('aColour').needsUpdate = true
-      this.geometry.getAttribute('aSeed').needsUpdate = true
-      this.geometry.getAttribute('aAlpha').needsUpdate = true
+      data.clearUpdateRanges()
+      data.addUpdateRange(0, live * data.stride)
+      data.needsUpdate = true
     }
     this.points.visible = live > 0
   }
@@ -307,13 +325,13 @@ export class Pool {
   clear(): void {
     this.life.fill(1)
     this.live = 0
-    this.geometry.setDrawRange(0, 0)
+    this.instances.instanceCount = 0
     this.points.visible = false
   }
 
   dispose(): void {
     this.points.parent?.remove(this.points)
-    this.geometry.dispose()
+    this.instances.dispose()
     this.material.dispose()
   }
 }

@@ -136,6 +136,7 @@ export function woodlandCanopy(
         }),
         { key: 'woodland-canopy' },
       )
+      material.userData.woodlandAtlas = true
       chainCompile(material, 'woodland-canopy-impostor', (shader) => {
         const viewVarying = 'varying vec3 vCanopyViewBlend;'
         shader.vertexShader = shader.vertexShader

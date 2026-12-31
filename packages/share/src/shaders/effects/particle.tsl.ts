@@ -20,10 +20,12 @@ import {
   mix,
   mod,
   modelViewMatrix,
+  perspectiveDepthToViewZ,
   positionLocal,
   pow,
   reference,
   screenCoordinate,
+  screenUV,
   select,
   sin,
   smoothstep,
@@ -34,6 +36,8 @@ import {
   vec2,
   vec3,
   vec4,
+  viewportDepthTexture,
+  viewportSharedTexture,
 } from 'three/tsl'
 import { textureUniform } from '../../lib/shaders/textureUniform.tsl'
 import { defineShader, tslRenderers } from '../defineShader'
@@ -79,6 +83,7 @@ export interface ParticleOptions {
   ember?: boolean
   refract?: boolean
   additive?: boolean
+  useViewportTextures?: boolean
 }
 
 const luma = (c: Node<'vec3'>) => dot(c, vec3(0.2126, 0.7152, 0.0722))
@@ -102,6 +107,7 @@ export function createParticleMaterial(
     ember = false,
     refract = false,
     additive = false,
+    useViewportTextures = false,
   } = options
 
   const material = new NodeMaterial()
@@ -208,16 +214,10 @@ export function createParticleMaterial(
     vDir.assign(dir)
 
     // Expand the unit quad [-0.5, 0.5] in clip space so its pixel size matches sizePx.
-    const offsetNdc = positionLocal.xy
-      .mul(sizePx)
-      .div(max(uHalfRes, vec2(1.0)))
+    const offsetNdc = positionLocal.xy.mul(sizePx).div(max(uHalfRes, vec2(1.0)))
     cH.xy.addAssign(offsetNdc.mul(cH.w))
 
-    return select(
-      aLife.greaterThanEqual(1.0),
-      vec4(2.0, 2.0, 2.0, 1.0),
-      cH,
-    )
+    return select(aLife.greaterThanEqual(1.0), vec4(2.0, 2.0, 2.0, 1.0), cH)
   })()
 
   material.fragmentNode = Fn(() => {
@@ -315,15 +315,19 @@ export function createParticleMaterial(
       .toVar()
 
     if (soft) {
-      If(uSoftOn.greaterThan(0.5), () => {
-        const sceneD = sampleDepth(screenCoordinate.xy.div(uRes)).x
-        const sceneZ = uNear
-          .mul(uFar)
-          .div(uFar.sub(uFar.sub(uNear).mul(sceneD)))
+      const fadeByDepth = (sceneD: Node<'float'>) => {
+        const sceneZ = perspectiveDepthToViewZ(sceneD, uNear, uFar).negate()
         const myZ = vViewZ.sub(nz.mul(vRadius))
         const s = clamp(sceneZ.sub(myZ).div(uSoft), 0.0, 1.0)
         fade.mulAssign(s.mul(s).mul(float(3.0).sub(s.mul(2.0))))
-      })
+      }
+      if (useViewportTextures) {
+        fadeByDepth(viewportDepthTexture().r)
+      } else {
+        If(uSoftOn.greaterThan(0.5), () => {
+          fadeByDepth(sampleDepth(screenCoordinate.xy.div(uRes)).x)
+        })
+      }
     }
 
     if (lit) {
@@ -337,7 +341,10 @@ export function createParticleMaterial(
         .add(uGroundColour.mul(float(0.3).sub(nz.mul(0.22))))
         .add(uSunColour.mul(wrap).mul(shadow))
         .add(
-          uSunColour.mul(trans).mul(0.85).mul(float(1.0).sub(thick.mul(0.55))),
+          uSunColour
+            .mul(trans)
+            .mul(0.85)
+            .mul(float(1.0).sub(thick.mul(0.55))),
         )
       albedo.mulAssign(litCol)
     }
@@ -371,11 +378,15 @@ export function createParticleMaterial(
         .mul(vAlpha)
         .mul(float(1.0).sub(abs(vLife.mul(2.0).sub(1.0))))
       const suv = clamp(
-        screenCoordinate.xy.div(uRes).add(sub.mul(uRefract).mul(amp)),
+        (useViewportTextures ? screenUV : screenCoordinate.xy.div(uRes)).add(
+          sub.mul(uRefract).mul(amp),
+        ),
         0.002,
         0.998,
       )
-      const bg = sampleScene(suv).rgb
+      const bg = (
+        useViewportTextures ? viewportSharedTexture(suv) : sampleScene(suv)
+      ).rgb
       out.assign(
         vec4(bg.mul(vColour), alpha.mul(fade).mul(uOpacity).mul(vAlpha)),
       )

@@ -1,5 +1,5 @@
+import { createSmokeRibbonMaterial } from 'tinker-share/shaders/effects/smokeRibbon.tsl'
 import * as THREE from 'three'
-import { smokeRibbon } from 'tinker-share/shaders/effects/smokeRibbon'
 
 const MAX_TRAILS = 16
 const MAX_NODES = 24
@@ -32,7 +32,7 @@ const _side = new THREE.Vector3()
  * erosion and zero CPU particle sorting.
  */
 export class SmokeRibbon {
-  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>
   private readonly trails: Trail[] = []
   private readonly trailByKey = new Map<string, Trail>()
   private readonly positions: Float32Array
@@ -40,6 +40,8 @@ export class SmokeRibbon {
   private readonly info: Float32Array
   private readonly indices: Uint16Array
   private activeTime = 0
+
+  private readonly uniforms
 
   constructor(scene: THREE.Scene, smokeMap: THREE.Texture) {
     const totalVerts = MAX_TRAILS * VERTS_PER_TRAIL
@@ -73,20 +75,14 @@ export class SmokeRibbon {
     geo.setIndex(new THREE.BufferAttribute(this.indices, 1))
     geo.setDrawRange(0, 0)
 
-    const mat = new THREE.ShaderMaterial({
-      uniforms: {
-        uMap: { value: smokeMap },
-        uTime: { value: 0 },
-        uColour: { value: new THREE.Color(0xd2d6dc) },
-        uFogColour: { value: new THREE.Color(0x9fb6cf) },
-        uFogDensity: { value: 0 },
-      },
-      vertexShader: smokeRibbon.vertexShader,
-      fragmentShader: smokeRibbon.fragmentShader,
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    })
+    this.uniforms = {
+      uMap: { value: smokeMap },
+      uTime: { value: 0 },
+      uColour: { value: new THREE.Color(0xd2d6dc) },
+      uFogColour: { value: new THREE.Color(0x9fb6cf) },
+      uFogDensity: { value: 0 },
+    }
+    const mat = createSmokeRibbonMaterial(this.uniforms)
 
     this.mesh = new THREE.Mesh(geo, mat)
     this.mesh.name = 'TyreSmokeRibbons'
@@ -158,7 +154,7 @@ export class SmokeRibbon {
     windZ: number,
   ): void {
     this.activeTime += dt
-    const u = this.mesh.material.uniforms
+    const u = this.uniforms
     u.uTime.value = this.activeTime
     if (fogColour) u.uFogColour.value.copy(fogColour)
     u.uFogDensity.value = fogDensity

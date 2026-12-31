@@ -1,3 +1,8 @@
+import type { FormulaRenderer } from '../renderer'
+import {
+  createGlowMaterial,
+  type GlowUniforms,
+} from 'tinker-share/shaders/effects/glow.tsl'
 import { assets } from 'tinker-share/lib/models/assets'
 import { swirlNormal } from 'tinker-share/textures/masks/swirlNormal'
 import { debris } from 'tinker-share/textures/sprites/debris'
@@ -16,13 +21,11 @@ import type {
   ParticleCar,
   ParticleCircuit,
   ParticlesOptions,
-  ParticlesPostFX,
   SmokeOptions,
   SparksOptions,
 } from './particleTypes'
 import { Pool } from './Pool'
 import type { VehicleSurface } from '../../car/vehicle/types'
-import { glow } from 'tinker-share/shaders/effects/glow'
 
 // -- Spark glow --
 
@@ -38,7 +41,9 @@ interface GlowCandidate {
   key: number
 }
 
-type GlowSlot = THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
+type GlowSlot = THREE.Mesh<THREE.PlaneGeometry, THREE.Material> & {
+  glowUniforms: GlowUniforms
+}
 
 /** Flat additive road glow under the strongest spark showers, which additive
  * billboards alone cannot light. Each of three slots is one draw call; a 55 mm
@@ -60,24 +65,15 @@ class SparkGlow {
 
     this.slots = []
     for (let i = 0; i < slots; i++) {
-      const m = new THREE.ShaderMaterial({
-        vertexShader: glow.vertexShader,
-        fragmentShader: glow.fragmentShader,
-        uniforms: {
-          uColour: { value: new THREE.Color(1.0, 0.4, 0.11) },
-          uIntensity: { value: 0 },
-          uFogDensity: { value: 0 },
-        },
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        depthTest: true,
-        polygonOffset: true,
-        polygonOffsetFactor: -4,
-        polygonOffsetUnits: -4,
-        toneMapped: false,
+      const uniforms = {
+        uColour: { value: new THREE.Color(1.0, 0.4, 0.11) },
+        uIntensity: { value: 0 },
+        uFogDensity: { value: 0 },
+      }
+      const m = createGlowMaterial(uniforms)
+      const mesh = Object.assign(new THREE.Mesh(g, m), {
+        glowUniforms: uniforms,
       })
-      const mesh = new THREE.Mesh(g, m)
       mesh.frustumCulled = false
       mesh.visible = false
       mesh.renderOrder = 19
@@ -138,8 +134,8 @@ class SparkGlow {
       mesh.rotation.set(0, c.yaw, 0)
       mesh.scale.set(wet ? 0.62 : 1, 1, wet ? 0.72 : 1)
       mesh.updateMatrix()
-      mesh.material.uniforms.uIntensity.value = c.w * (wet ? 0.32 : 1)
-      mesh.material.uniforms.uFogDensity.value = fogDensity
+      mesh.glowUniforms.uIntensity.value = c.w * (wet ? 0.32 : 1)
+      mesh.glowUniforms.uFogDensity.value = fogDensity
       mesh.visible = true
     }
     this._n = 0
@@ -275,9 +271,8 @@ export class Particles {
   haze: Pool
   wind: Pool
   pools: Pool[]
-  renderer: THREE.WebGLRenderer | null = null
+  renderer: FormulaRenderer | null = null
   camera: THREE.PerspectiveCamera | null = null
-  postfx: ParticlesPostFX | null = null
   _textures: THREE.DataTexture[]
 
   _glow: SparkGlow
@@ -289,11 +284,9 @@ export class Particles {
   _playerPos: THREE.Vector3
   _shimmerAcc: number
   _windAcc: number
-  _refractOK: boolean
   _camVel: THREE.Vector3
   _camPrev: THREE.Vector3
   _camPrevValid: boolean
-  _sceneCopy: THREE.WebGLRenderTarget | null = null
   _sunLight: THREE.DirectionalLight | null = null
   _hemi: THREE.HemisphereLight | null = null
 
@@ -450,7 +443,6 @@ export class Particles {
     this._playerPos = new THREE.Vector3()
     this._shimmerAcc = 0
     this._windAcc = 0
-    this._refractOK = false
     this._camVel = new THREE.Vector3()
     this._camPrev = new THREE.Vector3()
     this._camPrevValid = false
@@ -461,67 +453,12 @@ export class Particles {
 
   // -- render context --
 
-  /** Wire up renderer-dependent features; without this, soft depth fade and
-   * heat refraction are lost. The depth source is GTAOPass's `depthTexture`,
-   * which hides `isPoints` and is opaque-only and stale. */
   attachRenderer(
-    renderer: THREE.WebGLRenderer,
+    renderer: FormulaRenderer,
     camera: THREE.PerspectiveCamera,
-    postfx: ParticlesPostFX | null = null,
-  ): this {
+  ): void {
     this.renderer = renderer
     this.camera = camera
-    this.postfx = postfx
-    this._initRefraction()
-    return this
-  }
-
-  _initRefraction(): void {
-    if (!this.renderer || this._sceneCopy) return
-    const s = this.renderer.getDrawingBufferSize(new THREE.Vector2())
-    try {
-      this._sceneCopy = new THREE.WebGLRenderTarget(
-        Math.max(2, s.x),
-        Math.max(2, s.y),
-        {
-          type: THREE.HalfFloatType,
-          format: THREE.RGBAFormat,
-          colorSpace: THREE.LinearSRGBColorSpace,
-          depthBuffer: false,
-          stencilBuffer: false,
-          minFilter: THREE.LinearFilter,
-          magFilter: THREE.LinearFilter,
-        },
-      )
-      this.renderer.initRenderTarget(this._sceneCopy!)
-      this.haze.material.uniforms.uScene.value = this._sceneCopy.texture
-      // Copy the framebuffer just before haze sprites draw so the car and track
-      // are present.
-      this.haze.points.onBeforeRender = (renderer) => {
-        if (!this._refractOK || this.haze.live === 0) return
-        const rt = renderer.getRenderTarget()
-        if (rt && rt.samples > 0) return // MSAA FBOs cannot be blitted
-        try {
-          renderer.copyFramebufferToTexture(this._sceneCopy!.texture)
-        } catch {
-          this._refractOK = false
-        }
-      }
-      this._refractOK = true
-    } catch {
-      this._refractOK = false
-    }
-  }
-
-  _resizeRefraction(w: number, h: number): void {
-    if (!this._sceneCopy) return
-    if (w === this._sceneCopy.width && h === this._sceneCopy.height) return
-    this._sceneCopy.setSize(Math.max(2, w), Math.max(2, h))
-    try {
-      this.renderer!.initRenderTarget(this._sceneCopy!)
-    } catch {
-      this._refractOK = false
-    }
   }
 
   // -- emission --
@@ -818,7 +755,6 @@ export class Particles {
     amount: number,
     o: HeatHazeOptions = {},
   ): void {
-    if (!this._refractOK) return
     const n = this._count(amount)
     for (let i = 0; i < n; i++) {
       _sp.set(
@@ -1210,7 +1146,7 @@ export class Particles {
     }
 
     // --- exhaust heat haze ---
-    if (lod > 0.9 && this._refractOK) {
+    if (lod > 0.9) {
       const throttle = v.controls.throttle ?? 0
       const plume = 0.35 + throttle * 0.9
       _p.copy(v.position).addScaledVector(_fwd, -2.52)
@@ -1245,7 +1181,7 @@ export class Particles {
     const cam = this.camera
     cam.getWorldDirection(_tmp)
 
-    if (this.tarmacShimmer > 0 && this._refractOK) {
+    if (this.tarmacShimmer > 0) {
       this._shimmerAcc += dt * 11 * this.tarmacShimmer
       const n = Math.floor(this._shimmerAcc)
       this._shimmerAcc -= n
@@ -1297,9 +1233,9 @@ export class Particles {
           gravity: 0,
         })
       }
-      this.wind.material.uniforms.uOpacity.value = 0.16 * k
+      this.wind.uniforms.uOpacity.value = 0.16 * k
     } else {
-      this.wind.material.uniforms.uOpacity.value = 0
+      this.wind.uniforms.uOpacity.value = 0
     }
   }
 
@@ -1310,7 +1246,7 @@ export class Particles {
     const dpr = this.renderer ? this.renderer.getPixelRatio() : 1
     const scale =
       (heightPx * dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(fovDeg) * 0.5))
-    for (const p of this.pools) p.material.uniforms.uPixelScale.value = scale
+    for (const p of this.pools) p.uniforms.uPixelScale.value = scale
     return this
   }
 
@@ -1389,14 +1325,9 @@ export class Particles {
     if (this.camera) _sun.transformDirection(this.camera.matrixWorldInverse)
 
     const fog = scene.fog
-    let depth: THREE.Texture | null = null
-    if (this.postfx?.aoPass?.enabled)
-      depth = this.postfx.aoPass.depthTexture ?? null
-
     let res: THREE.Vector2 | null = null
     if (this.renderer) {
       res = this.renderer.getDrawingBufferSize(_res)
-      this._resizeRefraction(res.x, res.y)
     }
 
     // `scene.fog.color` tracks sky radiance, a cheap proxy for the ambient
@@ -1407,7 +1338,7 @@ export class Particles {
     else _amb.setRGB(0.45, 0.52, 0.68)
 
     for (const p of this.pools) {
-      const u = p.material.uniforms
+      const u = p.uniforms
       u.uSunDir.value.copy(_sun)
       if (this._sunLight) {
         // Smoke is optically thin: the direct term is a fraction of what a surface receives, or the puffs blow out white.
@@ -1426,8 +1357,6 @@ export class Particles {
       }
       u.uTime.value = this.time
       u.uCamVel.value.copy(this._camVel)
-      u.uDepth.value = depth
-      u.uSoftOn.value = depth ? 1 : 0
       if (res) {
         u.uRes.value.set(res.x, res.y)
         u.uHalfRes.value.set(res.x * 0.5, res.y * 0.5)
@@ -1444,7 +1373,6 @@ export class Particles {
     this._ribbon.dispose()
     this._glow.dispose()
     for (const t of this._textures) t.dispose()
-    this._sceneCopy?.dispose()
     this._carState.clear()
   }
 }

@@ -19,7 +19,9 @@ import {
   floor,
   fract,
   length,
+  materialClearcoatNormal,
   materialColor,
+  materialNormal,
   materialEmissive,
   materialRoughness,
   max,
@@ -27,6 +29,7 @@ import {
   mod,
   normalLocal,
   normalView,
+  normalViewGeometry,
   positionLocal,
   positionView,
   positionViewDirection,
@@ -49,7 +52,11 @@ const rainSeed = Fn(([cell]: [Node<'vec2'>]) => {
     vec3(cell.x, cell.y, cell.x).mul(vec3(0.1031, 0.1137, 0.1379)),
   ).toVar()
   p.addAssign(dot(p, vec3(p.y, p.z, p.x).add(31.32)))
-  return fract(vec3(p.x, p.x, p.y).add(vec3(p.y, p.z, p.z)).mul(vec3(p.z, p.y, p.x)))
+  return fract(
+    vec3(p.x, p.x, p.y)
+      .add(vec3(p.y, p.z, p.z))
+      .mul(vec3(p.z, p.y, p.x)),
+  )
 })
 
 const shellDrop = Fn(
@@ -127,9 +134,13 @@ const shellWater = Fn(
     const head = reach.mul(slide.sub(0.5))
     const along = dot(local, dir)
     const across = dot(local, vec2(dir.y.negate(), dir.x)).add(
-      sin(along.mul(15.0).add(seed.y.mul(6.28))).mul(0.009).mul(reach),
+      sin(along.mul(15.0).add(seed.y.mul(6.28)))
+        .mul(0.009)
+        .mul(reach),
     )
-    const radius = mix(0.016, 0.044, drop.z).mul(float(0.55).add(load.mul(0.45)))
+    const radius = mix(0.016, 0.044, drop.z).mul(
+      float(0.55).add(load.mul(0.45)),
+    )
     const width = max(radius, pixel.mul(5.5))
     const taper = smoothstep(0.0, 0.33, head.sub(along))
     const neck = width
@@ -137,19 +148,12 @@ const shellWater = Fn(
       .mul(float(0.9).add(sin(along.mul(69.0).add(drop.x.mul(8.0))).mul(0.1)))
     const trail = float(1.0)
       .sub(smoothstep(0.0, neck, abs(across)))
-      .mul(
-        smoothstep(
-          reach.mul(-0.5),
-          float(0.035).sub(reach.mul(0.5)),
-          along,
-        ),
-      )
+      .mul(smoothstep(reach.mul(-0.5), float(0.035).sub(reach.mul(0.5)), along))
       .mul(float(1.0).sub(smoothstep(-0.01, 0.0, along.sub(head))))
       .mul(float(1.0).sub(taper))
-    const q = vec2(
-      across,
-      along.sub(head).div(float(1.0).add(reach)),
-    ).div(width)
+    const q = vec2(across, along.sub(head).div(float(1.0).add(reach))).div(
+      width,
+    )
     const bead = float(1.0).sub(smoothstep(0.0, 1.0, dot(q, q)))
     const wet = max(bead, trail.mul(0.76))
       .mul(load)
@@ -161,7 +165,9 @@ const shellWater = Fn(
     // Small pinned beads have a separate clock and stay in place under airflow.
     const fine = panel.mul(47.0)
     const spot = rainSeed(floor(fine))
-    const t = fract(spot.z.add(bodyRain.x.mul(float(0.06).add(spot.x.mul(0.08)))))
+    const t = fract(
+      spot.z.add(bodyRain.x.mul(float(0.06).add(spot.x.mul(0.08)))),
+    )
     const r = mix(0.034, 0.124, spot.z.mul(spot.z))
     const aa = max(r, pixel.mul(29.0))
     const d = fract(fine).sub(0.18).sub(spot.xy.mul(0.64)).div(aa)
@@ -223,7 +229,10 @@ const waterGradient = Fn(
     const a = cross(dy, n)
     const b = cross(n, dx)
     const det = dot(dx, a)
-    const grad = a.mul(dFdx(height)).add(b.mul(dFdy(height))).mul(sign(det))
+    const grad = a
+      .mul(dFdx(height))
+      .add(b.mul(dFdy(height)))
+      .mul(sign(det))
     return grad.div(max(max(abs(det), 1e-10), length(grad).mul(1.8)))
   },
 )
@@ -246,7 +255,8 @@ export function applyBodyRain(
       })
       return col
     })()
-    const baseRough = (material.roughnessNode ?? materialRoughness) as Node<'float'>
+    const baseRough = (material.roughnessNode ??
+      materialRoughness) as Node<'float'>
     material.roughnessNode = Fn(() => {
       const r = baseRough.toVar()
       If(uBodyRain.y.greaterThanEqual(0.0), () => {
@@ -254,7 +264,8 @@ export function applyBodyRain(
       })
       return r
     })()
-    const baseEmissive = (material.emissiveNode ?? materialEmissive) as Node<'vec3'>
+    const baseEmissive = (material.emissiveNode ??
+      materialEmissive) as Node<'vec3'>
     material.emissiveNode = Fn(() => {
       const em = baseEmissive.toVar()
       If(uBodyRain.y.greaterThanEqual(0.0), () => {
@@ -277,7 +288,7 @@ export function applyBodyRain(
     const vShellNormal = varying(normalLocal, 'vShellNormal')
     const water = bodyWater(vShell, vShellNormal, uBodyRain)
     // `positionView` is already `+mvPosition.xyz` (i.e. `-vViewPosition` in Three's GLSL chunk).
-    const slope = waterGradient(positionView, normalView, water.y)
+    const slope = waterGradient(positionView, normalViewGeometry, water.y)
 
     const baseColor = (material.colorNode ?? materialColor) as Node<'vec3'>
     material.colorNode = Fn(() => {
@@ -288,7 +299,8 @@ export function applyBodyRain(
       return col
     })()
 
-    const baseRough = (material.roughnessNode ?? materialRoughness) as Node<'float'>
+    const baseRough = (material.roughnessNode ??
+      materialRoughness) as Node<'float'>
     material.roughnessNode = Fn(() => {
       const r = baseRough.toVar()
       If(uBodyRain.y.greaterThanEqual(0.0), () => {
@@ -297,20 +309,22 @@ export function applyBodyRain(
       return r
     })()
 
-    const baseNormal = (material.normalNode ?? normalView) as Node<'vec3'>
+    const baseNormal = (material.normalNode ?? materialNormal) as Node<'vec3'>
     material.normalNode = baseNormal.sub(slope.mul(0.65)).normalize()
 
     if ('clearcoatNormalNode' in material) {
-      const baseCC = (material.clearcoatNormalNode ?? normalView) as Node<'vec3'>
+      const baseCC = (material.clearcoatNormalNode ??
+        materialClearcoatNormal) as Node<'vec3'>
       material.clearcoatNormalNode = baseCC.sub(slope).normalize()
     }
 
-    const baseEmissive = (material.emissiveNode ?? materialEmissive) as Node<'vec3'>
+    const baseEmissive = (material.emissiveNode ??
+      materialEmissive) as Node<'vec3'>
     material.emissiveNode = Fn(() => {
       const em = baseEmissive.toVar()
       If(uBodyRain.y.greaterThanEqual(0.0), () => {
         const eye = positionViewDirection.normalize()
-        const beadNormal = normalView.sub(slope).normalize()
+        const beadNormal = normalViewGeometry.sub(slope).normalize()
         const rim = float(1.0).sub(clamp(dot(beadNormal, eye), 0.0, 1.0))
         const sky = dot(
           reflect(eye.negate(), beadNormal),

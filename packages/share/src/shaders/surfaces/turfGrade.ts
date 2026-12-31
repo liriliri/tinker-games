@@ -63,6 +63,7 @@ vec4 sampleTurfTile(sampler2D tile, vec2 uv) {
  *   stripe.y  0 = stripes run along UV.y (lateral bands), 1 = along UV.x
  */
 function apply<T extends THREE.Material>(mat: T, o: TurfGradeOptions = {}): T {
+  mat.userData.turfGradeOptions = { ...o }
   const shadow = new THREE.Color(o.shadow ?? 0x37402a)
   const mid = new THREE.Color(o.mid ?? 0x636c49)
   const dry = new THREE.Color(o.dry ?? 0x9c9d78)

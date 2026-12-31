@@ -9,19 +9,16 @@ import {
   Fn,
   If,
   attribute,
-  buffer,
   cameraProjectionMatrix,
   float,
   fwidth,
-  instanceIndex,
   max,
   mix,
   modelViewMatrix,
-  positionLocal,
+  positionGeometry,
   pow,
   reference,
   sin,
-  storage,
   uv,
   varying,
   vec2,
@@ -29,6 +26,7 @@ import {
   vec4,
 } from 'three/tsl'
 import { CROWD_COLS, CROWD_ROWS } from '../../textures/sprites/crowd'
+import { instanceMatrixNode } from '../../lib/shaders/instanceMatrix.tsl'
 import { textureUniform } from '../../lib/shaders/textureUniform.tsl'
 import { defineShader, tslRenderers } from '../defineShader'
 import shaders from './shaders'
@@ -40,26 +38,7 @@ export interface SpectatorsUniforms {
 }
 
 type InstanceAttr =
-  | THREE.InstancedBufferAttribute
-  | StorageInstancedBufferAttribute
-
-function matrixNode(attr?: InstanceAttr): Node<'mat4'> | null {
-  if (!attr) return null
-  const count = Math.max(attr.count, 1)
-  if (
-    'isStorageInstancedBufferAttribute' in attr &&
-    attr.isStorageInstancedBufferAttribute
-  ) {
-    return storage(attr, 'mat4', count).element(
-      instanceIndex,
-    ) as unknown as Node<'mat4'>
-  }
-  return (
-    buffer(attr.array, 'mat4', count) as unknown as {
-      element(i: typeof instanceIndex): Node<'mat4'>
-    }
-  ).element(instanceIndex)
-}
+  THREE.InstancedBufferAttribute | StorageInstancedBufferAttribute
 
 export function createSpectatorsMaterial(
   uniforms: SpectatorsUniforms,
@@ -77,18 +56,22 @@ export function createSpectatorsMaterial(
   const sampleMap = textureUniform(uniforms.uMap, true)
   const uLight = reference('value', 'color', uniforms.uLight)
   const uTime = reference('value', 'float', uniforms.uTime)
-  const instMat = matrixNode(instanceMatrix)
 
   const cellUv = aCell.add(uv().mul(vec2(1 / CROWD_COLS, 1 / CROWD_ROWS)))
   const vUv = varying(cellUv, 'vUv')
   const vTint = varying(aTint, 'vTint')
   const vShade = varying(float(0.66).add(uv().y.mul(0.34)), 'vShade')
 
-  material.vertexNode = Fn(() => {
+  material.vertexNode = Fn((builder) => {
+    const instMat = instanceMatrixNode(builder.object, instanceMatrix)
     const t = uTime.mul(1.9).add(aPhase.mul(Math.PI * 2))
     const jump = pow(max(sin(t), 0.0), 3.0)
     const sway = sin(uTime.mul(1.1).add(aPhase.mul(12.0))).mul(0.04)
-    const p = vec3(positionLocal.x.add(sway), positionLocal.y, positionLocal.z)
+    const p = vec3(
+      positionGeometry.x.add(sway),
+      positionGeometry.y,
+      positionGeometry.z,
+    )
     const world = (
       instMat ? (instMat.mul(vec4(p, 1.0)) as Node<'vec4'>) : vec4(p, 1.0)
     ).toVar()
@@ -98,7 +81,10 @@ export function createSpectatorsMaterial(
 
   material.fragmentNode = Fn(() => {
     const tex = sampleMap(vUv)
-    const a = tex.a.sub(0.5).div(max(fwidth(tex.a), 1e-5)).add(0.5)
+    const a = tex.a
+      .sub(0.5)
+      .div(max(fwidth(tex.a), 1e-5))
+      .add(0.5)
     If(a.lessThan(0.5), () => {
       Discard()
     })

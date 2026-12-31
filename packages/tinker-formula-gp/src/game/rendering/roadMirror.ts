@@ -1,3 +1,4 @@
+import type { FormulaRenderer } from './renderer'
 import * as THREE from 'three'
 import { crossSlope } from 'tinker-share/scenes/track/circuit/layout'
 import { emptySample } from 'tinker-share/scenes/track/circuit/sample'
@@ -20,17 +21,14 @@ export function excludeFromMirror(obj: THREE.Object3D): boolean {
 // A local tangent plane is sufficient around the camera. The composite fades
 // back to the material's environment as the road departs from this plane.
 export class RoadMirror {
-  readonly target = new THREE.WebGLRenderTarget(2, 2, {
+  readonly target = new THREE.RenderTarget(2, 2, {
     type: THREE.HalfFloatType,
     depthTexture: new THREE.DepthTexture(2, 2, THREE.UnsignedIntType),
     generateMipmaps: true,
     minFilter: THREE.LinearMipmapLinearFilter,
   })
-  readonly inverseDepth = new THREE.Vector4()
   readonly projection = new THREE.Matrix4()
   readonly viewPlane = new THREE.Vector4()
-  private readonly frustum = new THREE.Frustum()
-  private readonly viewProjection = new THREE.Matrix4()
   private camera = new THREE.PerspectiveCamera()
   private plane = new THREE.Plane()
   private clip = new THREE.Vector4()
@@ -52,13 +50,12 @@ export class RoadMirror {
   ) {}
 
   render(
-    renderer: THREE.WebGLRenderer,
+    renderer: FormulaRenderer,
     eye: THREE.PerspectiveCamera,
     lens: THREE.Matrix4,
     width: number,
     height: number,
     exclusions: THREE.Object3D[],
-    surfaces: readonly { mesh: THREE.Mesh; box: THREE.Box3 }[],
   ) {
     const { circuit, camera, plane, sample, along, across, clip, corner } = this
     let { s } = circuit.nearest(eye.position)
@@ -114,6 +111,7 @@ export class RoadMirror {
     camera.layers.mask = eye.layers.mask
     camera.near = eye.near
     camera.far = eye.far
+    camera.coordinateSystem = eye.coordinateSystem
     camera.projectionMatrix.copy(lens)
     const m = camera.projectionMatrix.elements
     // Overscan leaves room for ripples and keeps the mirror unjittered.
@@ -139,56 +137,30 @@ export class RoadMirror {
     )
     const denominator = clip.dot(corner)
     if (denominator < 0.001) return false
-    clip.multiplyScalar(2 / denominator)
+    // WebGPU clips at z = 0; WebGL clips at z = -w. Both share the same far plane.
+    const webgpuClip = camera.coordinateSystem === THREE.WebGPUCoordinateSystem
+    clip.multiplyScalar((webgpuClip ? 1 : 2) / denominator)
     m[2] = clip.x
     m[6] = clip.y
-    m[10] = clip.z + 1
+    m[10] = clip.z + (webgpuClip ? 0 : 1)
     m[14] = clip.w
     this.projection
       .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       .multiply(eye.matrixWorld)
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
-    // Last inverse projection row recovers reciprocal view depth from NDC.
-    const inv = camera.projectionMatrixInverse.elements
-    this.inverseDepth.set(inv[3], inv[7], inv[11], inv[15])
-
     this.target.setSize(
       Math.max(2, Math.floor(width * this.scale)),
       Math.max(2, Math.floor(height * this.scale)),
     )
-    // The mirror sees a different set of tiles. Test the padded world boxes
-    // against its final oblique projection, never the main camera's frustum.
-    this.viewProjection.multiplyMatrices(
-      camera.projectionMatrix,
-      camera.matrixWorldInverse,
-    )
-    this.frustum.setFromProjectionMatrix(
-      this.viewProjection,
-      camera.coordinateSystem,
-    )
-    const originalCount = exclusions.length
-    for (const { mesh, box } of surfaces) {
-      if (
-        mesh.visible &&
-        !mesh.children.length &&
-        !this.frustum.intersectsBox(box)
-      ) {
-        exclusions.push(mesh)
-      }
-    }
     const previous = renderer.getRenderTarget()
-    const shadows = renderer.shadowMap.autoUpdate
     try {
       for (const obj of exclusions) obj.visible = false
-      renderer.shadowMap.autoUpdate = false
       renderer.setRenderTarget(this.target)
       renderer.clear()
       this.renderReflection(camera, this.target.height / height)
     } finally {
       renderer.setRenderTarget(previous)
-      renderer.shadowMap.autoUpdate = shadows
       for (const obj of exclusions) obj.visible = true
-      exclusions.length = originalCount
     }
     return true
   }

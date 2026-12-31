@@ -19,7 +19,7 @@ import {
   max,
   mix,
   modelViewMatrix,
-  positionLocal,
+  positionGeometry,
   select,
   smoothstep,
   storage,
@@ -32,8 +32,7 @@ import { defineShader, tslRenderers } from '../defineShader'
 import shaders from './shaders'
 
 type InstanceAttr =
-  | THREE.InstancedBufferAttribute
-  | StorageInstancedBufferAttribute
+  THREE.InstancedBufferAttribute | StorageInstancedBufferAttribute
 
 function matrixNode(attr?: InstanceAttr): Node<'mat4'> | null {
   if (!attr) return null
@@ -69,7 +68,12 @@ function colorNode(attr?: InstanceAttr) {
     3,
     1,
   )
-  const node = instancedBufferAttribute(interleaved, 'vec3', 3, 0) as unknown as {
+  const node = instancedBufferAttribute(
+    interleaved,
+    'vec3',
+    3,
+    0,
+  ) as unknown as {
     setInstanced?(v: boolean): Node<'vec3'>
   }
   return (node.setInstanced ? node.setInstanced(true) : node) as Node<'vec3'>
@@ -130,7 +134,9 @@ export function createRainLightsMaterial(
         .mul(haze)
         .min(source.z.negate().mul(0.28)),
     )
-    const radius = mix(0.26, 0.21, wing).add(max(0.0, source.z.negate()).mul(0.002))
+    const radius = mix(0.26, 0.21, wing).add(
+      max(0.0, source.z.negate()).mul(0.002),
+    )
     const end = source.add(rear.mul(lengthM))
     const travel = end.xy
       .mul(source.z)
@@ -149,7 +155,7 @@ export function createRainLightsMaterial(
       .mul(mix(0.045, 0.094, wing))
       .div(radius)
 
-    const offset = positionLocal.xy
+    const offset = positionGeometry.xy
       .mul(vec2(2.0).add(abs(lampAxis).mul(2.0)).add(abs(travel)))
       .add(travel.mul(0.5))
     const shift = offset.mul(radius)
@@ -187,7 +193,9 @@ export function createRainLightsMaterial(
     const r2 = dot(radial, radial)
     // A tight bloom follows the LED strip. A weaker skirt spreads into mist.
     const core = exp(mix(42.0, 12.0, vHaze).negate().mul(r2))
-    const mist = exp(r2.mul(-5.5)).mul(float(1.0).sub(smoothstep(0.64, 1.0, r2)))
+    const mist = exp(r2.mul(-5.5)).mul(
+      float(1.0).sub(smoothstep(0.64, 1.0, r2)),
+    )
     const halo = core
       .mul(0.58)
       .add(mist.mul(0.27))

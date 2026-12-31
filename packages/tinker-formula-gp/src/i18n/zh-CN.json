@@ -28,7 +28,7 @@
   "loadingSystems": "正在初始化镜头、仪表和音效…",
   "loadingPostFX": "正在初始化渲染后处理…",
   "loadingSession": "正在设置比赛规则和起跑位置…",
-  "loadingShaders": "正在编译 WebGL 着色器…",
+  "loadingShaders": "正在编译着色器…",
   "loadingWarmup": "正在预渲染并上传贴图…",
   "quickRace": "快速比赛",
   "timeTrial": "计时赛",

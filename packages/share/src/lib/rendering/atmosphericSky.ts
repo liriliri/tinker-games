@@ -1,3 +1,4 @@
+import { createSkyMaterialsTSL } from '../../shaders/environment/atmosphericSky.tsl'
 import * as THREE from 'three'
 import { createSkyMaterials } from '../../shaders/environment/atmosphericSky'
 import { createCloudField } from '../../shaders/environment/cloudField'
@@ -111,8 +112,8 @@ interface SkyRadianceOptions {
 
 export class Sky {
   uniforms: SkyUniforms
-  material: THREE.ShaderMaterial
-  envMaterial: THREE.ShaderMaterial
+  material: THREE.Material
+  envMaterial: THREE.Material
   mesh: THREE.Mesh
   envMesh: THREE.Mesh
   /** Unit vector origin -> sun. Read-only for consumers. */
@@ -128,7 +129,7 @@ export class Sky {
   elevation = 0
   azimuth = 0
 
-  constructor(opts: SkyOptions = {}) {
+  constructor(opts: SkyOptions = {}, nodeMaterials = false) {
     const cloudField = createCloudField(opts.cloudSeed ?? 8207)
     this.uniforms = {
       uSunDir: { value: new THREE.Vector3(0.3, 0.55, -0.78).normalize() },
@@ -185,7 +186,9 @@ export class Sky {
       uMoonIntensity: { value: 14 },
     }
 
-    const { material, envMaterial } = createSkyMaterials(this.uniforms)
+    const { material, envMaterial } = nodeMaterials
+      ? createSkyMaterialsTSL(this.uniforms)
+      : createSkyMaterials(this.uniforms)
     this.material = material
     this.envMaterial = envMaterial
 

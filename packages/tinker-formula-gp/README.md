@@ -80,5 +80,6 @@ src/
 ## Debug
 
 - `?ui=0` - hide the title and menus
-- `?obcaudit=1` - print the `onBeforeCompile` single-slot audit
 - `Tab` (hold) - show the debug HUD (fps, draw calls, triangles, sim and render time)
+
+Formula GP uses Three.js WebGPURenderer and TSL for menus and races. On systems without WebGPU, Three.js automatically uses its WebGL 2 backend with the same rendering pipeline. The TAA setting uses spatial anti-aliasing while temporal anti-aliasing is being ported.

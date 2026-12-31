@@ -1,3 +1,7 @@
+import {
+  createRenderer,
+  type FormulaRenderer,
+} from '../game/rendering/renderer'
 import * as THREE from 'three'
 import {
   assets,
@@ -32,7 +36,8 @@ import {
 } from './menuPanel'
 
 export class CarSelect extends MenuPanel {
-  private readonly renderer?: THREE.WebGLRenderer
+  private renderer?: FormulaRenderer
+  private destroyed = false
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.PerspectiveCamera(35, 1, 0.1, 40)
   private readonly canvas: HTMLCanvasElement
@@ -121,15 +126,11 @@ export class CarSelect extends MenuPanel {
     this.grid = grid
     this.modelEntries = entries
     this.canvas = container.querySelector('canvas')!
-    try {
-      this.renderer = new THREE.WebGLRenderer({
-        canvas: this.canvas,
-        alpha: true,
-        antialias: true,
-      })
-    } catch {
-      this.canvas.hidden = true
-    }
+    const rendererReady = createRenderer({
+      canvas: this.canvas,
+      alpha: true,
+      antialias: true,
+    })
     this.camera.position.set(3.9, 2.1, -5.0)
     this.camera.lookAt(0, 0.12, 0)
     const key = new THREE.DirectionalLight(0xfff3e4, 3)
@@ -140,10 +141,24 @@ export class CarSelect extends MenuPanel {
     this.update()
     this.observer = new ResizeObserver(this.draw)
     this.observer.observe(this.canvas)
-    if (!this.reducedMotion.matches) {
-      this.lastRender = performance.now()
-      this.rotFrame = requestAnimationFrame(this.animate)
-    }
+    void rendererReady
+      .then((renderer) => {
+        if (this.destroyed) {
+          renderer.dispose()
+          return
+        }
+        this.renderer = renderer
+        this.update()
+        if (!this.reducedMotion.matches) {
+          this.lastRender = performance.now()
+          this.rotFrame = requestAnimationFrame(this.animate)
+        }
+      })
+      .catch((error) => {
+        if (this.destroyed) return
+        this.canvas.hidden = true
+        console.warn('[formula] car preview renderer failed', error)
+      })
   }
 
   private readonly animate = (now: number) => {
@@ -250,6 +265,7 @@ export class CarSelect extends MenuPanel {
   }
 
   destroy(): void {
+    this.destroyed = true
     cancelAnimationFrame(this.frame)
     cancelAnimationFrame(this.rotFrame)
     this.observer.disconnect()
@@ -260,6 +276,7 @@ export class CarSelect extends MenuPanel {
     this.carCache.clear()
     this.car = undefined
     this.renderer?.dispose()
+    this.renderer = undefined
     super.destroy()
   }
 }

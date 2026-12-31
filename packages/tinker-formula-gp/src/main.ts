@@ -1,10 +1,9 @@
 import { initLanguage, locale, registerI18n } from 'tinker-share/lib/i18n'
-import { DiagnosticsPanel, GpuProfile } from 'tinker-share/lib/debug'
+import { DiagnosticsPanel } from 'tinker-share/lib/debug'
 import type { Engine } from './game/game'
 import type { FrontEndConfig } from './game/types'
 import enUS from './i18n/en-US.json'
 import zhCN from './i18n/zh-CN.json'
-import { installObcAudit } from 'tinker-share/lib/shaders/obcAudit'
 import getUrlParam from 'licia/getUrlParam'
 import { GameUI } from './ui/gameUI'
 import './ui/style.css'
@@ -18,7 +17,6 @@ declare global {
 registerI18n({ 'en-US': enUS, 'zh-CN': zhCN })
 
 async function init() {
-  installObcAudit()
   await initLanguage()
   document.documentElement.lang = locale()
 
@@ -52,46 +50,8 @@ async function init() {
     }
     game = engine
     window.FORMULA_ENGINE = game
-    const gpuProfile = new GpuProfile(engine.renderer, {
-      trackGroup: 'Formula GP GPU',
-      filenamePrefix: 'formula-gp-gpu',
-      modelName: (object) => {
-        let node = object
-        let name = ''
-        while (node !== engine.scene) {
-          if (node === engine.player.model.group) return 'Player car'
-          if (node.name.startsWith('Car:')) return 'AI cars'
-          if (!name && node.name) name = node.name
-          if (!node.parent) break
-          node = node.parent
-        }
-        return name || object.type
-      },
-      frameContext: () => ({
-        trackS: Math.round(engine.player.vehicle.trackS),
-        resolutionScale: engine.resolutionScale,
-        camera: engine.rig.mode,
-      }),
-      context: () => ({
-        quality: engine.qualityTier,
-        weather: engine.weather.id,
-        camera: engine.rig.mode,
-        fps: Number(engine.fps.toFixed(1)),
-      }),
-    })
-    engine.gpuProfile = gpuProfile
     const diagnostics = new DiagnosticsPanel(root, {
       enabled: true,
-      controls: [
-        {
-          type: 'toggle',
-          label: 'GPU profiling',
-          getValue: () => gpuProfile.enabled,
-          setValue: (enabled) => gpuProfile.setEnabled(enabled),
-          disabled: !gpuProfile.supported,
-          text: gpuProfile.supported ? undefined : () => 'unavailable',
-        },
-      ],
       renderer: engine.renderer,
       fps: () => engine.fps,
       rows: () => [
@@ -103,7 +63,6 @@ async function init() {
     engine.lifetime.signal.addEventListener(
       'abort',
       () => {
-        gpuProfile.dispose()
         diagnostics.destroy()
       },
       { once: true },

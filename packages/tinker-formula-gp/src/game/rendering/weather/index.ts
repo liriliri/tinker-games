@@ -1,3 +1,4 @@
+import type { FormulaRenderer } from '../renderer'
 import * as THREE from 'three'
 import type { Sky } from 'tinker-share/lib/rendering/atmosphericSky'
 import type { OpponentCar } from '../../car/opponents'
@@ -39,10 +40,7 @@ export interface WeatherLightingProfile {
   shadowIntensity: number
   fillBoost: number
   exposureScale: number
-  aerialStrength: number
   aerialBrightness: number
-  aerialHeightScale: number
-  aerialSunGlow: number
   sunGlareScale: number
   /** 0-1: how strongly the floodlight towers are lit and light the track. */
   floodlight?: number
@@ -83,7 +81,7 @@ export interface WeatherEffectContext {
 export interface WeatherEffect {
   update?(dt: number, ctx: WeatherEffectContext): void
   beforeRender?(
-    renderer: THREE.WebGLRenderer,
+    renderer: FormulaRenderer,
     dt: number,
     ctx: WeatherEffectContext,
   ): void
@@ -126,10 +124,7 @@ export const WEATHER_DEFS: Record<WeatherId, WeatherDef> = {
       shadowIntensity: 0.93,
       fillBoost: 0.95,
       exposureScale: 0.84,
-      aerialStrength: 0.9,
       aerialBrightness: 0.7,
-      aerialHeightScale: 850,
-      aerialSunGlow: 0.04,
       sunGlareScale: 0.65,
     },
     fog: {
@@ -168,10 +163,7 @@ export const WEATHER_DEFS: Record<WeatherId, WeatherDef> = {
       shadowIntensity: 0.42,
       fillBoost: 1.08,
       exposureScale: 0.72,
-      aerialStrength: 0.88,
       aerialBrightness: 0.28,
-      aerialHeightScale: 900,
-      aerialSunGlow: 0.025,
       sunGlareScale: 0.05,
     },
     fog: {
@@ -210,10 +202,7 @@ export const WEATHER_DEFS: Record<WeatherId, WeatherDef> = {
       shadowIntensity: 0.42,
       fillBoost: 0.78,
       exposureScale: 0.66,
-      aerialStrength: 1.02,
       aerialBrightness: 0.15,
-      aerialHeightScale: 780,
-      aerialSunGlow: 0.012,
       sunGlareScale: 0.0,
       floodlight: 1,
     },
@@ -326,10 +315,7 @@ export class WeatherController {
     this.lighting.shadowIntensity = l.shadowIntensity
     this.lighting.fillBoost = l.fillBoost
     this.lighting.exposureScale = l.exposureScale
-    this.lighting.aerialStrength = l.aerialStrength
     this.lighting.aerialBrightness = l.aerialBrightness
-    this.lighting.aerialHeightScale = l.aerialHeightScale
-    this.lighting.aerialSunGlow = l.aerialSunGlow
     this.lighting.floodlightLevel = l.floodlight ?? 0
     this.lighting.syncToSky()
     this.lighting.invalidateShadows()
@@ -367,7 +353,7 @@ export class WeatherController {
     }
   }
 
-  beforeRender(renderer: THREE.WebGLRenderer, dt: number): void {
+  beforeRender(renderer: FormulaRenderer, dt: number): void {
     if (!this.activeEffects.length) return
     const ctx = this.effectContext(this.current)
     for (const effect of this.activeEffects) {

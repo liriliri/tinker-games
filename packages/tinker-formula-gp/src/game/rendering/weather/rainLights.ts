@@ -1,6 +1,6 @@
+import { createRainLightsMaterial } from 'tinker-share/shaders/weather/rainLights.tsl'
 import * as THREE from 'three'
 import type { OpponentCar } from '../../car/opponents'
-import { rainLights } from 'tinker-share/shaders/weather/rainLights'
 
 // The lamp centres follow the three LED arrays on the rear crash structure and wing.
 const LAMPS = [
@@ -12,22 +12,22 @@ const LAMPS = [
 export class RainLights {
   private readonly transform = new THREE.Matrix4()
   private readonly params = new THREE.Color()
-  private readonly material = new THREE.ShaderMaterial({
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    vertexShader: rainLights.vertexShader,
-    fragmentShader: rainLights.fragmentShader,
-  })
-  readonly mesh: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
+  readonly mesh: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Material>
 
   constructor(readonly capacity: number) {
-    this.mesh = new THREE.InstancedMesh(
+    this.mesh = new THREE.InstancedMesh<THREE.PlaneGeometry, THREE.Material>(
       new THREE.PlaneGeometry(),
-      this.material,
+      undefined,
       capacity * LAMPS.length,
     )
     this.mesh.setColorAt(0, this.params)
+    this.mesh.count = 0
+    this.mesh.material.dispose()
+    this.mesh.material = createRainLightsMaterial({
+      instanceMatrix: this.mesh.instanceMatrix,
+      instanceColor: this.mesh.instanceColor!,
+    })
+    this.mesh.material.blending = THREE.AdditiveBlending
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 28
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
@@ -56,6 +56,6 @@ export class RainLights {
     this.mesh.removeFromParent()
     this.mesh.dispose()
     this.mesh.geometry.dispose()
-    this.material.dispose()
+    this.mesh.material.dispose()
   }
 }

@@ -1,6 +1,7 @@
+import { MeshBasicNodeMaterial } from 'three/webgpu'
+import { applyDrivingGuide } from 'tinker-share/shaders/surfaces/drivingGuide.tsl'
 import * as THREE from 'three'
 import { clamp, smoothLoop } from 'tinker-share/lib/math'
-import { drivingGuide } from 'tinker-share/shaders/surfaces/drivingGuide'
 import { sampleProfile } from '../car/racingLine'
 import type { Circuit } from 'tinker-share/scenes/track/circuit'
 
@@ -19,7 +20,7 @@ const REACTION_TIME = 0.55
 
 export class DrivingGuide extends THREE.Mesh<
   THREE.BufferGeometry,
-  THREE.MeshBasicMaterial
+  MeshBasicNodeMaterial
 > {
   private readonly positions = new THREE.BufferAttribute(
     new Float32Array((MAX_SEGMENTS + 1) * 2 * 3),
@@ -50,7 +51,7 @@ export class DrivingGuide extends THREE.Mesh<
   ) {
     super(
       new THREE.BufferGeometry(),
-      new THREE.MeshBasicMaterial({
+      new MeshBasicNodeMaterial({
         vertexColors: true,
         transparent: true,
         depthWrite: false,
@@ -95,7 +96,7 @@ export class DrivingGuide extends THREE.Mesh<
     this.geometry.setAttribute('position', this.positions)
     this.geometry.setAttribute('color', this.colors)
     this.geometry.setAttribute('uv', this.uvs)
-    drivingGuide.apply(this.material)
+    applyDrivingGuide(this.material)
     const indices: number[] = []
     for (let i = 0; i < MAX_SEGMENTS; i++) {
       const v = i * 2
