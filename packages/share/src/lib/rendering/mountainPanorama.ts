@@ -47,7 +47,6 @@ export class MountainPanorama {
   constructor(
     private readonly sky: Sky,
     maxTextureSize = 4096,
-    _nodeMaterials = true,
   ) {
     const width = Math.min(PANO_WIDTH, Math.max(2048, maxTextureSize))
     this.target = new THREE.RenderTarget(width, PANO_HEIGHT, {

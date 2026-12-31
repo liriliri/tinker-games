@@ -42,7 +42,7 @@ export class SkyPanorama {
   private readonly bakeCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly bakeMesh: THREE.Mesh<THREE.PlaneGeometry, NodeMaterial>
 
-  constructor(sky: Sky, maxTextureSize = 4096, _nodeMaterials = true) {
+  constructor(sky: Sky, maxTextureSize = 4096) {
     const width = Math.min(PANO_WIDTH, Math.max(2048, maxTextureSize))
     const height = Math.min(PANO_HEIGHT, Math.max(1024, Math.floor(width / 4)))
     this.target = new THREE.RenderTarget(width, height, {

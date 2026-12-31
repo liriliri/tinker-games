@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { drawCanvasTexture } from '../../../lib/textures/canvas'
 import { Kit } from '../../../lib/models/kit'
-import { wavingFlag } from '../../../shaders/environment/wavingFlag'
+import { NodeMaterial } from 'three/webgpu'
+import { createWavingFlagMaterial } from '../../../shaders/environment/wavingFlag.tsl'
 import { mapsToMaterial } from '../../../lib/textures/surface'
 
 import models from './models'
@@ -248,18 +249,19 @@ export const marshalPost = defineModel({
     const map = new THREE.DataTexture(new Uint8Array([232, 185, 46, 255]), 1, 1)
     map.needsUpdate = true
     const time = { value: 0 }
-    const material = new THREE.ShaderMaterial({
-      uniforms: {
+    const placeholder = new NodeMaterial()
+    const flag = new THREE.InstancedMesh(geometry, placeholder, 1)
+    const material = createWavingFlagMaterial(
+      {
         uMap: { value: map },
         uLight: { value: new THREE.Color(1.06, 1.04, 0.99) },
         uWidth: { value: width },
         uTime: time,
       },
-      vertexShader: wavingFlag.vertexShader,
-      fragmentShader: wavingFlag.fragmentShader,
-      side: THREE.DoubleSide,
-    })
-    const flag = new THREE.InstancedMesh(geometry, material, 1)
+      flag.instanceMatrix,
+    )
+    placeholder.dispose()
+    flag.material = material
     flag.setMatrixAt(0, new THREE.Matrix4())
     flag.frustumCulled = false
 

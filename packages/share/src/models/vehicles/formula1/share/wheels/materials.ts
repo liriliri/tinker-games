@@ -1,11 +1,25 @@
-import { tyreDeformation } from '../../../../../shaders/deformation/tyreDeformation'
-import { setEnvGain } from '../materials/environment'
+import { MeshPhysicalNodeMaterial } from 'three/webgpu'
 import {
-  COVER_OUTER,
-  COVER_ROUGH_GLSL,
-  COVER_SHADE_GLSL,
-  blurTexture,
-} from './geometry'
+  abs,
+  atan,
+  clamp,
+  dot,
+  float,
+  length,
+  materialColor,
+  materialEmissive,
+  materialRoughness,
+  mix,
+  normalWorld,
+  positionLocal,
+  reference,
+  sin,
+  smoothstep,
+  vec3,
+} from 'three/tsl'
+import { applyTyreDeformation } from '../../../../../shaders/deformation/tyreDeformation.tsl'
+import { setEnvGain } from '../materials/environment'
+import { COVER_OUTER, blurTexture } from './geometry'
 import { LINK_TEXTURE_KEYS, type TyreMaps, type WheelMaterials } from './types'
 import {
   TYRE_RADIUS,
@@ -15,19 +29,18 @@ import {
   liveryBaseColour,
 } from './tyre'
 import * as THREE from 'three'
-import { chainCompile } from '../../../../../lib/shaders/chainCompile'
 
 import { DISC_RADIUS, DISC_BAND_IN, applyHeat } from './brakes'
 
 // WheelSet disposes the per-corner clones. This factory owns the shared wheel materials.
 export class WheelMaterialFactory {
   constructor(private readonly materials: WheelMaterials) {}
-  private _flangeMat?: THREE.MeshPhysicalMaterial
-  private _nutMat?: THREE.MeshPhysicalMaterial
+  private _flangeMat?: MeshPhysicalNodeMaterial
+  private _nutMat?: MeshPhysicalNodeMaterial
   private _bandMat?: THREE.MeshPhysicalMaterial
-  private _coverMat?: THREE.MeshPhysicalMaterial
+  private _coverMat?: MeshPhysicalNodeMaterial
   private linkTextures: THREE.Texture[] = []
-  private _linkMat?: THREE.MeshPhysicalMaterial
+  private _linkMat?: MeshPhysicalNodeMaterial
   private _marbleMat?: THREE.MeshStandardMaterial
   blurMaterial?: THREE.MeshBasicMaterial
 
@@ -44,7 +57,7 @@ export class WheelMaterialFactory {
     m.sheenRoughness = 0.8
     m.sheenColor = new THREE.Color(0x33353d)
     setEnvGain(m, 0.85, 1.3)
-    const deformation = tyreDeformation.apply(m, {
+    const deformation = applyTyreDeformation(m, {
       radius: TYRE_RADIUS,
       halfWidth,
       squash: TYRE_SQUASH_STATIC,
@@ -53,7 +66,7 @@ export class WheelMaterialFactory {
     return { tyreMat: m, deformation }
   }
 
-  flange(): THREE.MeshPhysicalMaterial {
+  flange(): MeshPhysicalNodeMaterial {
     if (!this._flangeMat) {
       const m = this.materials.metal.clone()
       m.color = new THREE.Color(0xb6bac0)
@@ -67,7 +80,7 @@ export class WheelMaterialFactory {
     return this._flangeMat
   }
 
-  nut(): THREE.MeshPhysicalMaterial {
+  nut(): MeshPhysicalNodeMaterial {
     if (!this._nutMat) {
       const m = this.materials.titanium.clone()
       m.color = new THREE.Color(0x8d7f6e)
@@ -94,7 +107,7 @@ export class WheelMaterialFactory {
     return this._bandMat
   }
 
-  cover(): THREE.MeshPhysicalMaterial {
+  cover(): MeshPhysicalNodeMaterial {
     if (!this._coverMat) {
       const m = this.materials.paintSecondary.clone()
       const base = liveryBaseColour(this.materials.paint)
@@ -108,33 +121,42 @@ export class WheelMaterialFactory {
       m.clearcoatRoughness = 0.085
       setEnvGain(m, 0.55, 0.78)
       m.vertexColors = false
-      chainCompile(m, 'apex-wheelcover', (shader) => {
-        shader.vertexShader =
-          'varying float vCoverR;\nvarying float vCoverA;\n' +
-          shader.vertexShader.replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
-           vCoverR = length(position.yz) * ${(1 / COVER_OUTER).toFixed(5)};
-           vCoverA = atan(position.z, position.y);`,
-          )
-        shader.fragmentShader =
-          'varying float vCoverR;\nvarying float vCoverA;\n' +
-          shader.fragmentShader
-            .replace(
-              '#include <color_fragment>',
-              `#include <color_fragment>\n${COVER_SHADE_GLSL}`,
-            )
-            .replace(
-              '#include <roughnessmap_fragment>',
-              `#include <roughnessmap_fragment>\n${COVER_ROUGH_GLSL}`,
-            )
-      })
+      if (m instanceof MeshPhysicalNodeMaterial) {
+        const r = length(positionLocal.yz).mul(1 / COVER_OUTER)
+        const a = atan(positionLocal.z, positionLocal.y)
+        const turn = sin(a.mul(190.0)).mul(0.5).add(0.5)
+        const dustNoise = float(0.5)
+          .add(sin(a.mul(11.0).add(r.mul(26.0))).mul(0.25))
+          .add(sin(a.mul(23.0).sub(r.mul(41.0))).mul(0.25))
+        const dustRough = smoothstep(0.3, 0.98, r).mul(dustNoise)
+        const dustShade = smoothstep(0.36, 1.0, r).mul(dustNoise)
+        const bolts = smoothstep(0.034, 0.0, abs(r.sub(0.385))).mul(
+          smoothstep(0.62, 1.0, abs(sin(a.mul(3.0)))),
+        )
+        const well = smoothstep(0.0, 0.4, r)
+        const flange = float(1.0).sub(smoothstep(0.9, 1.04, r).mul(0.22))
+        const k = mix(0.74, 1.0, well).mul(flange)
+        const grey = dot(materialColor, vec3(0.35, 0.42, 0.23))
+          .mul(1.3)
+          .add(vec3(0.006, 0.005, 0.004))
+        m.colorNode = mix(materialColor, grey, dustShade.mul(0.1)).mul(
+          vec3(k, k.mul(mix(1.05, 1.0, well)), k.mul(mix(1.18, 1.0, well))),
+        )
+        m.roughnessNode = clamp(
+          materialRoughness
+            .add(turn.mul(0.042).mul(smoothstep(0.25, 1.0, r)))
+            .add(dustRough.mul(0.085))
+            .sub(bolts.mul(0.1)),
+          0.03,
+          1.0,
+        )
+      }
       this._coverMat = m
     }
     return this._coverMat
   }
 
-  link(): THREE.MeshPhysicalMaterial {
+  link(): MeshPhysicalNodeMaterial {
     if (!this._linkMat) {
       const m = this.materials.carbonMatte.clone()
       const seen = new Map<THREE.Texture, THREE.Texture>()
@@ -163,7 +185,7 @@ export class WheelMaterialFactory {
     return this._linkMat
   }
 
-  disc(): THREE.MeshPhysicalMaterial {
+  disc(): MeshPhysicalNodeMaterial {
     const m = this.materials.brakeDisc.clone()
     m.color = new THREE.Color(0x585450)
     m.roughness = 0.72
@@ -172,77 +194,56 @@ export class WheelMaterialFactory {
     m.emissive = new THREE.Color(0x000000)
     m.emissiveIntensity = 1.0
     m.userData.heat = 0
-    m.userData.heatUniforms = null
-    chainCompile(m, 'apex-brakedisc', (shader) => {
-      shader.uniforms.uGlowHot = { value: new THREE.Color(0, 0, 0) }
-      shader.uniforms.uGlowCool = { value: new THREE.Color(0, 0, 0) }
-      shader.vertexShader =
-        'varying float vDiscR;\n' +
-        shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-         vDiscR = length(position.yz) * ${(1 / DISC_RADIUS).toFixed(5)};`,
-        )
-      shader.fragmentShader =
-        `
-        uniform vec3 uGlowHot; uniform vec3 uGlowCool; varying float vDiscR;
-      ` +
-        shader.fragmentShader.replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
-         {
-           float g = smoothstep(${DISC_BAND_IN.toFixed(3)}, 0.790, vDiscR);
-           g *= 1.0 - 0.34 * smoothstep(0.930, 1.005, vDiscR);
-           totalEmissiveRadiance += mix(uGlowCool, uGlowHot, smoothstep(0.12, 0.96, g)) * g;
-         }`,
-        )
-      m.userData.heatUniforms = shader.uniforms
-      applyHeat(m, m.userData.heat)
-    })
+    const heatUniforms = {
+      uGlowHot: { value: new THREE.Color(0, 0, 0) },
+      uGlowCool: { value: new THREE.Color(0, 0, 0) },
+    }
+    m.userData.heatUniforms = heatUniforms
+    if (m instanceof MeshPhysicalNodeMaterial) {
+      const r = length(positionLocal.yz).mul(1 / DISC_RADIUS)
+      const hot = reference('value', 'color', heatUniforms.uGlowHot)
+      const cool = reference('value', 'color', heatUniforms.uGlowCool)
+      const g = smoothstep(DISC_BAND_IN, 0.79, r).mul(
+        float(1.0).sub(smoothstep(0.93, 1.005, r).mul(0.34)),
+      )
+      m.emissiveNode = materialEmissive.add(
+        mix(cool, hot, smoothstep(0.12, 0.96, g)).mul(g),
+      )
+    }
+    applyHeat(m, m.userData.heat)
     return m
   }
 
-  duct(side: number): THREE.MeshPhysicalMaterial {
+  duct(side: number): MeshPhysicalNodeMaterial {
     const m = this.materials.brakeDuct.clone()
     m.emissive = new THREE.Color(0x000000)
     m.emissiveIntensity = 1.0
     m.userData.heat = 0
-    m.userData.heatUniforms = null
-    chainCompile(m, 'apex-brakeduct', (shader) => {
-      shader.uniforms.uGlowHot = { value: new THREE.Color(0, 0, 0) }
-      shader.uniforms.uGlowCool = { value: new THREE.Color(0, 0, 0) }
-      shader.uniforms.uOut = { value: side }
-      shader.vertexShader =
-        'varying float vDuctR;\nvarying float vDuctA;\nuniform float uOut;\n' +
-        shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-         vDuctR = length(position.yz) * ${(1 / DISC_RADIUS).toFixed(5)};
-         vDuctA = position.x * uOut;`,
-        )
-      shader.fragmentShader =
-        `
-        uniform vec3 uGlowHot; uniform vec3 uGlowCool; varying float vDuctR; varying float vDuctA;
-      ` +
-        shader.fragmentShader.replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
-         {
-           float g = smoothstep(0.44, 0.86, vDuctR) * (1.0 - smoothstep(1.20, 1.58, vDuctR));
-           g *= smoothstep(-0.13, -0.095, vDuctA);
-           totalEmissiveRadiance += mix(uGlowCool, uGlowHot, 0.46) * g * 0.78;
-
-           vec3 wN = inverseTransformDirection(normal, viewMatrix);
-           float sky = 0.34 + 0.66 * clamp(wN.y * 0.5 + 0.5, 0.0, 1.0);
-           float aperture = smoothstep(0.010, 0.070, vDuctA)
-             * mix(0.55, 1.0, smoothstep(0.30, 1.10, vDuctR));
-           totalEmissiveRadiance += vec3(0.207, 0.216, 0.242) * sky * aperture;
-           totalEmissiveRadiance += vec3(0.168, 0.117, 0.079) * aperture;
-         }`,
-        )
-      m.userData.heatUniforms = shader.uniforms
-      applyHeat(m, m.userData.heat, false)
-    })
+    const heatUniforms = {
+      uGlowHot: { value: new THREE.Color(0, 0, 0) },
+      uGlowCool: { value: new THREE.Color(0, 0, 0) },
+    }
+    m.userData.heatUniforms = heatUniforms
+    if (m instanceof MeshPhysicalNodeMaterial) {
+      const r = length(positionLocal.yz).mul(1 / DISC_RADIUS)
+      const a = positionLocal.x.mul(side)
+      const hot = reference('value', 'color', heatUniforms.uGlowHot)
+      const cool = reference('value', 'color', heatUniforms.uGlowCool)
+      const g = smoothstep(0.44, 0.86, r)
+        .mul(float(1.0).sub(smoothstep(1.2, 1.58, r)))
+        .mul(smoothstep(-0.13, -0.095, a))
+      const sky = float(0.34).add(
+        clamp(normalWorld.y.mul(0.5).add(0.5), 0.0, 1.0).mul(0.66),
+      )
+      const aperture = smoothstep(0.01, 0.07, a).mul(
+        mix(0.55, 1.0, smoothstep(0.3, 1.1, r)),
+      )
+      m.emissiveNode = materialEmissive
+        .add(mix(cool, hot, 0.46).mul(g).mul(0.78))
+        .add(vec3(0.207, 0.216, 0.242).mul(sky).mul(aperture))
+        .add(vec3(0.168, 0.117, 0.079).mul(aperture))
+    }
+    applyHeat(m, m.userData.heat, false)
     return m
   }
 

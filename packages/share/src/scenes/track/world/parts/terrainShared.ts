@@ -1,9 +1,9 @@
 /** Shared helpers and constants for terrain, run-off, verge and service road. */
 import * as THREE from 'three'
-import { turfGrade } from 'tinker-share/shaders/surfaces/turfGrade'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+import { applyTurfGrade } from 'tinker-share/shaders/surfaces/turfGrade.tsl'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { turf } from 'tinker-share/textures/terrain/turf'
-import { chainCompile } from 'tinker-share/lib/shaders/chainCompile'
 import { clamp, lerp } from 'tinker-share/lib/math'
 import { decimateSpan } from '../../layout'
 import { emptySample } from '../../circuit/sample'
@@ -152,34 +152,19 @@ export function turfMaps() {
   })
 }
 
-// Keep the diffuse response to sky and floodlights while suppressing the
-// polished-looking specular lobe on soil, stone and short grass.
-function matteTurf(material: THREE.MeshStandardMaterial) {
-  chainCompile(material, 'matte-turf-detail', (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <lights_fragment_end>',
-      `#include <lights_fragment_end>
-        reflectedLight.directSpecular *= 0.28;
-        reflectedLight.indirectSpecular *= 0.32;`,
-    )
-  })
-  return material
-}
-
 // Both sides of the verge boundary use the same world-space turf shading.
 export function createTrackTurf() {
-  const material = matteTurf(
-    turfGrade.apply(
-      new THREE.MeshStandardMaterial({
-        ...turfMaps(),
-        color: TURF_ALBEDO_TRIM,
-        vertexColors: true,
-        roughness: 1,
-        metalness: 0,
-        envMapIntensity: 0.5,
-        dithering: true,
-      }),
-      {
+  const material = applyTurfGrade(
+    new MeshStandardNodeMaterial({
+      ...turfMaps(),
+      color: TURF_ALBEDO_TRIM,
+      vertexColors: true,
+      roughness: 1,
+      metalness: 0,
+      envMapIntensity: 0.5,
+      dithering: true,
+    }),
+    {
         key: 'field',
         albedoRetention: 0.58,
         stochasticTiling: true,
@@ -196,8 +181,7 @@ export function createTrackTurf() {
         stripeAngle: 0.62,
         fine: 0.14,
       },
-    ),
-  )
+    )
   material.normalScale.set(0.85, 0.85)
   return material
 }

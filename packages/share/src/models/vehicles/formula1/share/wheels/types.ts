@@ -1,19 +1,20 @@
+import type { MeshPhysicalNodeMaterial } from 'three/webgpu'
 import type { DetailLevel } from '../types'
 import type { Canvas2D } from '../../../../../lib/textures/canvas'
-import type { tyreDeformation } from '../../../../../shaders/deformation/tyreDeformation'
+import type { TyreDeformationUniforms } from '../../../../../shaders/deformation/tyreDeformation.tsl'
 import * as THREE from 'three'
 
 export interface WheelMaterials {
-  carbonMatte: THREE.MeshPhysicalMaterial
-  paint: THREE.MeshPhysicalMaterial
-  paintSecondary: THREE.MeshPhysicalMaterial
-  metal: THREE.MeshPhysicalMaterial
-  darkMetal: THREE.MeshPhysicalMaterial
-  titanium: THREE.MeshPhysicalMaterial
-  tyre: THREE.MeshPhysicalMaterial
-  brakeDisc: THREE.MeshPhysicalMaterial
-  brakeDuct: THREE.MeshPhysicalMaterial
-  caliper: THREE.MeshPhysicalMaterial
+  carbonMatte: MeshPhysicalNodeMaterial
+  paint: MeshPhysicalNodeMaterial
+  paintSecondary: MeshPhysicalNodeMaterial
+  metal: MeshPhysicalNodeMaterial
+  darkMetal: MeshPhysicalNodeMaterial
+  titanium: MeshPhysicalNodeMaterial
+  tyre: MeshPhysicalNodeMaterial
+  brakeDisc: MeshPhysicalNodeMaterial
+  brakeDuct: MeshPhysicalNodeMaterial
+  caliper: MeshPhysicalNodeMaterial
   setBrakeHeat(t: number): void
 }
 
@@ -53,9 +54,9 @@ export interface Wheel {
   links: WheelLink[]
   linkOffset: number
   tyre: THREE.Mesh
-  deformation: ReturnType<typeof tyreDeformation.apply>
-  tyreMat: THREE.MeshPhysicalMaterial
-  discMat: THREE.MeshPhysicalMaterial | null
+  deformation: TyreDeformationUniforms
+  tyreMat: MeshPhysicalNodeMaterial
+  discMat: MeshPhysicalNodeMaterial | null
   marbles: THREE.InstancedMesh | null
   blurPlane: THREE.Mesh | null
   spin: number

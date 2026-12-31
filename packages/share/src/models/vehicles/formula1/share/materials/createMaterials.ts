@@ -23,6 +23,10 @@ import {
 import type { CarMaterials } from './types'
 import { createCarbonTwill, disposeCarbonTwill } from './carbonTwill'
 import type { Team } from '../types'
+import {
+  MeshPhysicalNodeMaterial,
+  MeshStandardNodeMaterial,
+} from 'three/webgpu'
 import * as THREE from 'three'
 
 /**
@@ -66,8 +70,8 @@ export function createCarMaterials(
   const makeCarbon = (
     maps: typeof wingWeave,
     gloss: boolean,
-  ): THREE.MeshPhysicalMaterial =>
-    new THREE.MeshPhysicalMaterial({
+  ): MeshPhysicalNodeMaterial =>
+    new MeshPhysicalNodeMaterial({
       ...(maps && weave
         ? {
             map: maps.map,
@@ -122,7 +126,7 @@ export function createCarMaterials(
   }
 
   const paint = envResponse(
-    new THREE.MeshPhysicalMaterial({
+    new MeshPhysicalNodeMaterial({
       map: liveryMap ?? null,
       color: liveryMap ? 0xffffff : new THREE.Color(team.primary),
       normalMap: body.normalMap,
@@ -164,7 +168,7 @@ export function createCarMaterials(
   paintSecondary.roughness = 0.34
 
   const accent = envResponse(
-    new THREE.MeshPhysicalMaterial({
+    new MeshPhysicalNodeMaterial({
       color: new THREE.Color(team.accent),
       roughness: 0.24,
       metalness: 0.85,
@@ -184,7 +188,7 @@ export function createCarMaterials(
   const brushDir = brushDirectionMap()
 
   const metal = envResponse(
-    new THREE.MeshPhysicalMaterial({
+    new MeshPhysicalNodeMaterial({
       ...mapsToMaterial(alu),
       color: 0xc4c8ce,
       roughness: 0.95,
@@ -201,7 +205,7 @@ export function createCarMaterials(
   darkMetal.roughness = 1.05
 
   const titanium = envResponse(
-    new THREE.MeshPhysicalMaterial({
+    new MeshPhysicalNodeMaterial({
       ...mapsToMaterial(tita),
       color: 0x9a9188,
       roughness: 0.9,
@@ -214,7 +218,7 @@ export function createCarMaterials(
   )
 
   const exhaust = envResponse(
-    new THREE.MeshPhysicalMaterial({
+    new MeshPhysicalNodeMaterial({
       color: 0x4a443f,
       roughness: 0.36,
       metalness: 1,
@@ -233,7 +237,7 @@ export function createCarMaterials(
   })
 
   const tyre = envResponse(
-    new THREE.MeshPhysicalMaterial({
+    new MeshPhysicalNodeMaterial({
       ...mapsToMaterial(rubberMaps),
       color: 0x17171a,
       roughness: 1,
@@ -247,7 +251,7 @@ export function createCarMaterials(
   )
 
   const glass = envResponse(
-    new THREE.MeshPhysicalMaterial({
+    new MeshPhysicalNodeMaterial({
       color: 0xb3c2cb,
       roughness: 0.085,
       metalness: 0.94,
@@ -259,7 +263,7 @@ export function createCarMaterials(
   )
 
   const cockpitPanel = envResponse(
-    new THREE.MeshPhysicalMaterial({
+    new MeshPhysicalNodeMaterial({
       ...mapsToMaterial(
         metalMaps('cockpit-panel', { roughBase: 0.68, anisotropy: 0 }, [4, 4]),
       ),
@@ -274,7 +278,7 @@ export function createCarMaterials(
   )
 
   const cockpitWell = envResponse(
-    new THREE.MeshPhysicalMaterial({
+    new MeshPhysicalNodeMaterial({
       color: 0x383633,
       vertexColors: true,
       roughness: 0.96,
@@ -285,7 +289,7 @@ export function createCarMaterials(
   )
 
   const cockpitTrim = envResponse(
-    new THREE.MeshPhysicalMaterial({
+    new MeshPhysicalNodeMaterial({
       color: 0x262a33,
       roughness: 0.94,
       metalness: 0.0,
@@ -298,7 +302,7 @@ export function createCarMaterials(
   )
 
   const brakeDisc = envResponse(
-    new THREE.MeshPhysicalMaterial({
+    new MeshPhysicalNodeMaterial({
       ...mapsToMaterial(
         metalMaps('brake', { roughBase: 0.62, anisotropy: 0.4 }, [8, 8]),
       ),
@@ -313,7 +317,7 @@ export function createCarMaterials(
   )
 
   const brakeDuct = envResponse(
-    new THREE.MeshPhysicalMaterial({
+    new MeshPhysicalNodeMaterial({
       map: floorWeave?.map ?? null,
       normalMap: floorWeave?.normalMap ?? null,
       normalScale: new THREE.Vector2(0.9, 0.9),
@@ -330,7 +334,7 @@ export function createCarMaterials(
   )
 
   const caliper = envResponse(
-    new THREE.MeshPhysicalMaterial({
+    new MeshPhysicalNodeMaterial({
       color: new THREE.Color(team.accent),
       roughness: 0.3,
       metalness: 0.9,
@@ -342,7 +346,7 @@ export function createCarMaterials(
   )
 
   const decal = envResponse(
-    new THREE.MeshStandardMaterial({
+    new MeshStandardNodeMaterial({
       color: 0xffffff,
       transparent: true,
       roughness: 0.28,

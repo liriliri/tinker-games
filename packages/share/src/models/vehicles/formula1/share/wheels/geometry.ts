@@ -116,36 +116,6 @@ function coverDishSlope(r: number): number {
   return (coverDish(r + 1e-4) - coverDish(r - 1e-4)) / 2e-4
 }
 
-export const COVER_ROUGH_GLSL = `
-  {
-    float r = vCoverR;
-    float turn = sin(vCoverA * 190.0) * 0.5 + 0.5;
-    float dust = smoothstep(0.30, 0.98, r)
-      * (0.5 + 0.25 * sin(vCoverA * 11.0 + r * 26.0) + 0.25 * sin(vCoverA * 23.0 - r * 41.0));
-    float bolts = smoothstep(0.034, 0.0, abs(r - 0.385))
-                * smoothstep(0.62, 1.0, abs(sin(vCoverA * 3.0)));
-    roughnessFactor = clamp(roughnessFactor
-      + turn * 0.042 * smoothstep(0.25, 1.0, r)
-      + dust * 0.085
-      - bolts * 0.10, 0.03, 1.0);
-  }
-`
-
-export const COVER_SHADE_GLSL = `
-  {
-    float r = vCoverR;
-    float dust = smoothstep(0.36, 1.00, r)
-      * (0.5 + 0.25 * sin(vCoverA * 11.0 + r * 26.0) + 0.25 * sin(vCoverA * 23.0 - r * 41.0));
-    diffuseColor.rgb = mix(diffuseColor.rgb,
-      vec3(dot(diffuseColor.rgb, vec3(0.35, 0.42, 0.23))) * 1.30 + vec3(0.006, 0.005, 0.004),
-      dust * 0.10);
-    float well = smoothstep(0.00, 0.40, r);
-    float flange = 1.0 - 0.22 * smoothstep(0.90, 1.04, r);
-    float k = mix(0.74, 1.0, well) * flange;
-    diffuseColor.rgb *= vec3(k, k * mix(1.05, 1.0, well), k * mix(1.18, 1.0, well));
-  }
-`
-
 export function buildRimBarrelGeometry(
   halfWidth: number,
   high = true,

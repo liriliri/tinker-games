@@ -1,5 +1,5 @@
-import { groundProbe } from '../../../../../shaders/lighting/groundProbe'
-
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+import { applyGroundProbe } from '../../../../../shaders/lighting/groundProbe.tsl'
 import * as THREE from 'three'
 
 // RGB is road reflectance, alpha is the trackside band.
@@ -39,10 +39,13 @@ export function envResponse<T extends THREE.Material>(
   mat.userData.envGain = gain
   mat.userData.apexGround = ENV_GROUND.value
   mat.userData.apexSkyCurve = ENV_SKY_CURVE.value
-  groundProbe.apply(mat, gain, ENV_GROUND, ENV_SKY_CURVE, Boolean(ENV_DEBUG))
-  // Three.js drops onBeforeCompile when cloning. Reapply the probe with fresh uniforms.
+  if (mat instanceof MeshStandardNodeMaterial) {
+    applyGroundProbe(mat, gain, ENV_GROUND, ENV_SKY_CURVE, Boolean(ENV_DEBUG))
+  }
+  const baseClone = mat.clone.bind(mat)
   mat.clone = function cloneWithEnv(this: THREE.Material): THREE.Material {
-    const c = Object.getPrototypeOf(this).clone.call(this) as THREE.Material
+    const c = baseClone() as THREE.Material
+    if (c instanceof MeshStandardNodeMaterial) c.envNode = null
     return envResponse(c, gain.x, specular, gain.z)
   } as unknown as () => T
   return mat

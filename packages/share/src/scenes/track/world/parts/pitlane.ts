@@ -54,7 +54,8 @@ import { appendGridIndices, ribbonGeometry, stripGeometry } from '../geometry'
 import { trackAsphaltMaps } from '../materials'
 
 import { GARAGE_SIGN_ROWS, garageSignTexture } from '../environment/garage'
-import { breakTiling } from 'tinker-share/shaders/surfaces/breakTiling'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+import { applyBreakTiling } from 'tinker-share/shaders/surfaces/breakTiling.tsl'
 import { boardMaterial } from '../environment/textures'
 import type { Environment } from '../environment'
 import { Foundations } from './foundations'
@@ -192,8 +193,8 @@ export const pitlanePart = {
     const materialKey = 'env/pitlane' + (preview ? '/preview' : '')
     const maps = trackAsphaltMaps('pit', preview)
     const laneMat = assets.material(materialKey, () =>
-      breakTiling.apply(
-        new THREE.MeshStandardMaterial({
+      applyBreakTiling(
+        new MeshStandardNodeMaterial({
           ...mapsToMaterial(maps),
           vertexColors: true,
           color: 0xb0b4b8,

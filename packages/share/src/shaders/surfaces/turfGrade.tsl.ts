@@ -30,8 +30,29 @@ import {
   vec4,
 } from 'three/tsl'
 import { defineShader, tslRenderers } from '../defineShader'
-import type { TurfGradeOptions } from './turfGrade'
 import shaders from './shaders'
+
+export interface TurfGradeOptions {
+  shadow?: THREE.ColorRepresentation
+  mid?: THREE.ColorRepresentation
+  dry?: THREE.ColorRepresentation
+  dirt?: THREE.ColorRepresentation
+  stripeMetres?: number
+  stripeAxis?: number
+  stripeAmount?: number
+  uvPerMetre?: number
+  stripeWorld?: boolean
+  stripeAngle?: number
+  macroA?: number
+  macroB?: number
+  parcelMetres?: number
+  parcelAmount?: number
+  fine?: number
+  albedoRetention?: number
+  groundPatchAmount?: number
+  stochasticTiling?: boolean
+  key?: string
+}
 
 const turfHash = Fn(([i]: [Node<'vec2'>]) =>
   fract(sin(dot(i, vec2(127.1, 311.7))).mul(43758.5453)),

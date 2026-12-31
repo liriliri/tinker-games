@@ -128,7 +128,7 @@ export class Sky {
   elevation = 0
   azimuth = 0
 
-  constructor(opts: SkyOptions = {}, _nodeMaterials = true) {
+  constructor(opts: SkyOptions = {}) {
     const cloudField = createCloudField(opts.cloudSeed ?? 8207)
     this.uniforms = {
       uSunDir: { value: new THREE.Vector3(0.3, 0.55, -0.78).normalize() },

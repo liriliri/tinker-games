@@ -81,9 +81,9 @@ export class WheelSet {
   blur: number
   pickup: number
   high: boolean
-  tyreMaterials: THREE.MeshPhysicalMaterial[]
-  discMaterials: THREE.MeshPhysicalMaterial[]
-  ductMaterials: THREE.MeshPhysicalMaterial[]
+  tyreMaterials: import('three/webgpu').MeshPhysicalNodeMaterial[]
+  discMaterials: import('three/webgpu').MeshPhysicalNodeMaterial[]
+  ductMaterials: import('three/webgpu').MeshPhysicalNodeMaterial[]
   private linkage?: THREE.InstancedMesh
   private readonly factory: WheelMaterialFactory
   _autoBlur?: number

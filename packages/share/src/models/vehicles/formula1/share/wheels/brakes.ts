@@ -259,7 +259,7 @@ function heatRadiance(t01: number, out: THREE.Color): THREE.Color {
 }
 
 export function applyHeat(
-  material: THREE.MeshPhysicalMaterial,
+  material: THREE.MeshPhysicalMaterial | import('three/webgpu').MeshPhysicalNodeMaterial,
   t01: number,
   glazes = true,
 ): void {

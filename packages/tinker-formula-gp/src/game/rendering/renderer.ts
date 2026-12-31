@@ -1,7 +1,4 @@
 import { createWoodlandMaterial } from 'tinker-share/scenes/track/world/environment/woodland.tsl'
-import { applyBreakTiling } from 'tinker-share/shaders/surfaces/breakTiling.tsl'
-import type { TurfGradeOptions } from 'tinker-share/shaders/surfaces/turfGrade'
-import { applyTurfGrade } from 'tinker-share/shaders/surfaces/turfGrade.tsl'
 import {
   float,
   materialColor,
@@ -24,9 +21,6 @@ import {
   WebGPURenderer,
   type WebGPURendererParameters,
 } from 'three/webgpu'
-import { createSpectatorsMaterial } from 'tinker-share/shaders/environment/spectators.tsl'
-import { createWavingFlagMaterial } from 'tinker-share/shaders/environment/wavingFlag.tsl'
-import { wavingFlag } from 'tinker-share/shaders/environment/wavingFlag'
 
 export type FormulaRenderer = WebGPURenderer
 
@@ -49,20 +43,15 @@ export function useNodeTrackMaterials(
   const surfaces = new Map<THREE.MeshStandardMaterial, THREE.Material>()
   const convertSurface = (material: THREE.Material): THREE.Material => {
     if (!(material instanceof THREE.MeshStandardMaterial)) return material
-    const turf = material.userData.turfGradeOptions as
-      TurfGradeOptions | undefined
-    const tiling = material.userData.breakTilingOptions as
-      [number, number, number] | undefined
     const atlas = material.userData.woodlandAtlas && material.map
     const matteFoliage = material.userData.matteFoliage
     const barkAlbedo = material.userData.barkAlbedo as number | undefined
-    if (!turf && !tiling && !atlas && !matteFoliage && barkAlbedo === undefined)
-      return material
+    if (!atlas && !matteFoliage && barkAlbedo === undefined) return material
     let replacement = surfaces.get(material)
     if (!replacement) {
       if (atlas) {
         replacement = createWoodlandMaterial(material)
-      } else if (matteFoliage || barkAlbedo !== undefined) {
+      } else {
         replacement = new THREE.MeshLambertMaterial({
           map: material.map,
           color: barkAlbedo ?? material.color,
@@ -70,11 +59,6 @@ export function useNodeTrackMaterials(
           alphaTest: material.alphaTest,
           vertexColors: material.vertexColors,
         })
-      } else {
-        const surface = new MeshStandardNodeMaterial().copy(material)
-        if (turf) applyTurfGrade(surface, turf)
-        if (tiling) applyBreakTiling(surface, ...tiling)
-        replacement = surface
       }
       surfaces.set(material, replacement)
       nodeMaterials.push(replacement)
@@ -88,35 +72,7 @@ export function useNodeTrackMaterials(
       object.material = material.map(convertSurface)
       return
     }
-    if (!(material instanceof THREE.ShaderMaterial)) {
-      object.material = convertSurface(material)
-      return
-    }
-    if (!(object instanceof THREE.InstancedMesh)) return
-    if (material.userData.spectators) {
-      object.material = createSpectatorsMaterial(
-        {
-          uMap: material.uniforms.uMap,
-          uLight: material.uniforms.uLight,
-          uTime: material.uniforms.uTime,
-        },
-        object.instanceMatrix,
-      )
-    } else if (material.vertexShader === wavingFlag.vertexShader) {
-      object.material = createWavingFlagMaterial(
-        {
-          uMap: material.uniforms.uMap,
-          uLight: material.uniforms.uLight,
-          uWidth: material.uniforms.uWidth,
-          uTime: material.uniforms.uTime,
-        },
-        object.instanceMatrix,
-      )
-    } else {
-      return
-    }
-    nodeMaterials.push(object.material)
-    material.dispose()
+    object.material = convertSurface(material)
   })
   signal.addEventListener(
     'abort',

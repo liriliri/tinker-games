@@ -66,16 +66,3 @@ export function createSoftNoiseTexture(size = 128, seed = 42): T.DataTexture {
   tex.needsUpdate = true
   return tex
 }
-
-export function shaderMaterial(shader: {
-  vertexShader: string
-  fragmentShader: string
-}) {
-  return new T.ShaderMaterial({
-    vertexShader: shader.vertexShader,
-    fragmentShader: shader.fragmentShader,
-    transparent: true,
-    depthWrite: false,
-    side: T.DoubleSide,
-  })
-}

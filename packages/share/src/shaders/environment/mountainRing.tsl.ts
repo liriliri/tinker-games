@@ -33,7 +33,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { defineShader } from '../defineShader'
+import { defineShader, tslRenderers } from '../defineShader'
 import shaders from './shaders'
 
 /**
@@ -576,6 +576,7 @@ export function createMountainRingMaterial(
 
 export const mountainRing = defineShader({
   ...shaders.mountainRing,
+  previewRenderers: tslRenderers,
   createMaterial: createMountainRingMaterial,
 })
 

@@ -94,7 +94,10 @@ export function profileAtV(v: number): number[] {
 
 // The paint material is white under the texture. Estimate the base coat from its most common colour.
 export function liveryBaseColour(
-  paintMaterial?: THREE.MeshPhysicalMaterial | null,
+  paintMaterial?:
+    | THREE.MeshPhysicalMaterial
+    | import('three/webgpu').MeshPhysicalNodeMaterial
+    | null,
 ): THREE.Color {
   const fallback = () => new THREE.Color(0x2a2c33)
   const img = paintMaterial?.map?.image as unknown as

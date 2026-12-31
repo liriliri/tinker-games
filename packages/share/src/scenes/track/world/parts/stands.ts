@@ -3,8 +3,9 @@ import {
   timingBoardTexture,
 } from '../environment/staticTextures'
 import { boardOptions } from '../../textures/boardOptions'
-import { spriteMaterial } from 'tinker-share/shaders/environment/spectators'
-import { wavingFlag } from 'tinker-share/shaders/environment/wavingFlag'
+import { NodeMaterial } from 'three/webgpu'
+import { createSpectatorsMaterial } from 'tinker-share/shaders/environment/spectators.tsl'
+import { createWavingFlagMaterial } from 'tinker-share/shaders/environment/wavingFlag.tsl'
 /** Grandstands, the crowd and the people on the infield. */
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
@@ -552,15 +553,18 @@ export const standsPart = {
       const phase = new Float32Array(batch.length)
       const uTime = { value: 0 }
       this.animated.push(uTime)
-      const inst = new THREE.InstancedMesh(
-        geo,
-        spriteMaterial(
-          assets.texture('env/crowd', () => crowd.create({})),
+      const placeholder = new NodeMaterial()
+      const inst = new THREE.InstancedMesh(geo, placeholder, batch.length)
+      const specMat = createSpectatorsMaterial(
+        {
+          uMap: { value: assets.texture('env/crowd', () => crowd.create({})) },
+          uLight: { value: new THREE.Color(0.72, 0.72, 0.72) },
           uTime,
-          0.72,
-        ),
-        batch.length,
+        },
+        inst.instanceMatrix,
       )
+      placeholder.dispose()
+      inst.material = specMat
       for (let i = 0; i < batch.length; i++) {
         const s = batch[i]
         const sc = s.scale ?? 1
@@ -622,19 +626,19 @@ export const standsPart = {
     const cell = new Float32Array(list.length)
     const uTime = { value: 0 }
     this.animated.push(uTime)
-    const mat = new THREE.ShaderMaterial({
-      uniforms: Object.assign({}, THREE.UniformsLib.fog, {
+    const placeholder = new NodeMaterial()
+    const inst = new THREE.InstancedMesh(g, placeholder, list.length)
+    const mat = createWavingFlagMaterial(
+      {
         uMap: { value: flagTexture() },
         uLight: { value: new THREE.Color(1.06, 1.04, 0.99) },
         uWidth: { value: w },
         uTime,
-      }),
-      vertexShader: wavingFlag.vertexShader,
-      fragmentShader: wavingFlag.fragmentShader,
-      side: THREE.DoubleSide,
-      fog: true,
-    })
-    const inst = new THREE.InstancedMesh(g, mat, list.length)
+      },
+      inst.instanceMatrix,
+    )
+    placeholder.dispose()
+    inst.material = mat
     for (let i = 0; i < list.length; i++) {
       _m.compose(list[i].p, list[i].q, _one)
       inst.setMatrixAt(i, _m)

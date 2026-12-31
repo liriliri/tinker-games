@@ -312,21 +312,18 @@ export class Engine {
     const { timeOfDay } = resolveTrackEnvironment(track)
     const defaultTimeOfDay =
       this.opts.timeOfDay ?? (timeOfDay === 'night' ? 22 : 15.35)
-    this.sky = new Sky(
-      {
-        timeOfDay: defaultTimeOfDay,
-        northOffset: 118,
-        cloudSeed: random(0, 999_999),
-        cloudCoverage: 0.4,
-        cloudThickness: 2350,
-        cloudDensity: 0.8,
-        cloudGain: 0.36,
-        cloudContrast: 2.6,
-        cirrusAmount: 0.24,
-        cirrusOpacity: 0.26,
-      },
-      true,
-    )
+    this.sky = new Sky({
+      timeOfDay: defaultTimeOfDay,
+      northOffset: 118,
+      cloudSeed: random(0, 999_999),
+      cloudCoverage: 0.4,
+      cloudThickness: 2350,
+      cloudDensity: 0.8,
+      cloudGain: 0.36,
+      cloudContrast: 2.6,
+      cirrusAmount: 0.24,
+      cirrusOpacity: 0.26,
+    })
     // Offset cloud drift so every race gets a fresh sky layout.
     this.sky.time = Math.random() * 18000
     this.sky.update(0)
@@ -334,10 +331,10 @@ export class Engine {
     const useLiveSky = getUrlParam('livesky') === '1'
     this.sky.mesh.visible = useLiveSky
     this.scene.add(this.sky.mesh)
-    this.skyPanorama = new SkyPanorama(this.sky, 4096, true)
+    this.skyPanorama = new SkyPanorama(this.sky, 4096)
     this.skyPanorama.mesh.visible = !useLiveSky
     this.scene.add(this.skyPanorama.mesh)
-    this.mountainPanorama = new MountainPanorama(this.sky, 4096, true)
+    this.mountainPanorama = new MountainPanorama(this.sky, 4096)
     this.scene.add(this.mountainPanorama.mesh)
     this.lighting = new Lighting(this.renderer, this.scene, this.sky, {
       mapSizes: QUALITY[this.quality].shadows,
