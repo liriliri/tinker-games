@@ -1,3 +1,4 @@
+import { AdditiveBlending, NormalBlending } from 'three'
 import type * as THREE from 'three'
 import { NodeMaterial, type Node } from 'three/webgpu'
 import {
@@ -113,6 +114,7 @@ export function createParticleMaterial(
   const material = new NodeMaterial()
   material.name = 'Particle'
   material.transparent = true
+  material.blending = additive ? AdditiveBlending : NormalBlending
   material.depthWrite = false
   material.toneMapped = false
 

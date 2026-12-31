@@ -1,12 +1,12 @@
 import download from 'licia/download'
 import { WebGPUCoordinateSystem } from 'three'
-import type { FormulaRenderer } from './renderer'
+import type { WebGPURenderer } from 'three/webgpu'
 
 interface TimestampBackend {
   trackTimestamp: boolean
   hasTimestampQuery(uid: string): boolean
   getTimestamp(uid: string): number
-  get(target: ReturnType<FormulaRenderer['getCanvasTarget']>): {
+  get(target: ReturnType<WebGPURenderer['getCanvasTarget']>): {
     descriptor?: { timestampWrites?: unknown }
   }
 }
@@ -20,6 +20,11 @@ interface FrameSample {
   passes: { name: string; gpuMs: number }[]
 }
 
+export interface GpuProfileOptions {
+  context?: () => object
+  filenamePrefix?: string
+}
+
 const SAMPLE_INTERVAL_MS = 100
 
 export class GpuProfile {
@@ -27,7 +32,8 @@ export class GpuProfile {
   enabled = false
   lastSample?: FrameSample
   private readonly backend: TimestampBackend
-  private readonly restoreInspector: () => void
+  private readonly restoreInspector?: () => void
+  private previousTrackTimestamp?: boolean
   private readonly passes = new Map<string, string>()
   private samples: FrameSample[] = []
   private started = 0
@@ -37,19 +43,20 @@ export class GpuProfile {
   private disposed = false
 
   constructor(
-    private readonly renderer: FormulaRenderer,
-    private readonly context: () => object,
+    private readonly renderer: WebGPURenderer,
+    private readonly options: GpuProfileOptions = {},
   ) {
     this.backend = renderer.backend as unknown as TimestampBackend
     this.supported =
       renderer.coordinateSystem === WebGPUCoordinateSystem &&
       renderer.hasFeature('timestamp-query')
+    if (!this.supported) return
 
     const inspector = renderer.inspector
     const beginRender = inspector.beginRender
     inspector.beginRender = (uid, scene, camera, target) => {
       beginRender.call(inspector, uid, scene, camera, target)
-      if (!this.backend.trackTimestamp) return
+      if (this.previousTrackTimestamp === undefined) return
       const name = scene.name.startsWith('Shadow Map')
         ? scene.name
         : target?.texture.name || scene.name || 'Canvas'
@@ -74,16 +81,22 @@ export class GpuProfile {
   }
 
   beginFrame(): void {
-    if (!this.enabled || this.pending) return
+    if (
+      !this.enabled ||
+      this.pending ||
+      this.previousTrackTimestamp !== undefined
+    )
+      return
     const now = performance.now()
     if (now < this.nextSample) return
     this.nextSample = now + SAMPLE_INTERVAL_MS
     this.frameStart = now
+    this.previousTrackTimestamp = this.backend.trackTimestamp
     this.backend.trackTimestamp = true
   }
 
   endFrame(cpuRenderMs: number, drawCalls: number, triangles: number): void {
-    if (!this.backend.trackTimestamp) return
+    if (this.previousTrackTimestamp === undefined) return
     const passes = [...this.passes]
     this.passes.clear()
     const samples = this.samples
@@ -111,7 +124,7 @@ export class GpuProfile {
         if (samples === this.samples) this.lastSample = sample
       })
       .catch((error) =>
-        console.warn('[formula] GPU timestamp readback failed', error),
+        console.warn('[gpu-profile] GPU timestamp readback failed', error),
       )
       .finally(() => {
         this.pending = undefined
@@ -123,7 +136,7 @@ export class GpuProfile {
     pending: Promise<void> | undefined,
   ): Promise<void> {
     const capturedAt = new Date().toISOString()
-    const context = this.context()
+    const context = this.options.context?.() ?? {}
     const { width, height } = this.renderer.domElement
     await pending
     if (this.disposed) return
@@ -133,13 +146,17 @@ export class GpuProfile {
         null,
         2,
       ),
-      `formula-gp-gpu-${capturedAt.replaceAll(':', '-')}.json`,
+      `${this.options.filenamePrefix ?? 'gpu'}-${capturedAt.replaceAll(':', '-')}.json`,
       'application/json',
     )
   }
 
   private stopQueries(): void {
-    this.backend.trackTimestamp = false
+    const previous = this.previousTrackTimestamp
+    if (previous === undefined) return
+    this.previousTrackTimestamp = undefined
+    this.backend.trackTimestamp = previous
+    if (previous) return
     // Three r185 reuses the canvas pass descriptor without resetting it.
     // Clear its timestamp writes before the next unprofiled frame.
     const canvas = this.backend.get(this.renderer.getCanvasTarget())
@@ -149,7 +166,7 @@ export class GpuProfile {
   dispose(): void {
     this.disposed = true
     this.enabled = false
-    if (this.supported) this.stopQueries()
-    this.restoreInspector()
+    this.stopQueries()
+    this.restoreInspector?.()
   }
 }

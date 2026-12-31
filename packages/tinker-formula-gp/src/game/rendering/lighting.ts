@@ -1,4 +1,4 @@
-import { min } from 'three/tsl'
+import { min, mix, positionWorld, texture, uniform, vec2 } from 'three/tsl'
 import {
   PMREMGenerator,
   ShadowNode,
@@ -17,6 +17,8 @@ import { TRACK_PROBE_CUBE_SIZE } from './trackProbes'
 import { StaticTrackShadows } from './staticShadows'
 
 const CAR_SHADOW_HALF = 45
+const NEAR_CAR_SHADOW_HALF = 14
+const NEAR_CAR_SHADOW_SIZE = 1536
 const CAR_SHADOW_DEPTH = 140
 const _camDir = new THREE.Vector3()
 const _colour = new THREE.Color()
@@ -107,40 +109,56 @@ interface KeyRescueLog {
   hits: KeyProbeHit[] | null
 }
 
+// Anchor the filter to the shadow map so a camera move or TAA jitter
+// doesn't change the sampling pattern on the same patch of track.
+function filterCarShadow({
+  depthTexture,
+  shadowCoord,
+  shadow,
+}: {
+  depthTexture: THREE.DepthTexture
+  shadowCoord: Node<'vec3'>
+  shadow: THREE.DirectionalLightShadow
+}): Node<'float'> {
+  const radius = vec2(1.2 / shadow.mapSize.x, 1.2 / shadow.mapSize.y)
+  // Depth comparison returns a scalar. TextureNode's declaration retains vec4.
+  const compare = (x: number, y: number) =>
+    texture(depthTexture, shadowCoord.xy.add(radius.mul(vec2(x, y)))).compare(
+      shadowCoord.z,
+    ) as unknown as Node<'float'>
+
+  return compare(0, 0)
+    .mul(2)
+    .add(compare(-1, -1), compare(-1, 1), compare(1, -1), compare(1, 1))
+    .div(6)
+}
+
 class DynamicCarShadows extends ShadowNode {
-  staticShadows?: StaticTrackShadows
   readonly carLight: THREE.DirectionalLight
 
   constructor(
     private readonly key: THREE.DirectionalLight,
     private readonly focus: THREE.Vector3,
     mapSize: number,
+    private readonly halfExtent: number,
+    normalBias: number,
   ) {
     const light = new THREE.DirectionalLight()
     light.name = 'Cars'
     light.shadow.mapSize.setScalar(mapSize)
     light.shadow.bias = -0.0002
-    light.shadow.normalBias = 0.04
+    light.shadow.normalBias = normalBias
+    Object.assign(light.shadow, { filterNode: filterCarShadow })
     const cam = light.shadow.camera
-    cam.left = -CAR_SHADOW_HALF
-    cam.right = CAR_SHADOW_HALF
-    cam.top = CAR_SHADOW_HALF
-    cam.bottom = -CAR_SHADOW_HALF
+    cam.left = -halfExtent
+    cam.right = halfExtent
+    cam.top = halfExtent
+    cam.bottom = -halfExtent
     cam.near = 1
     cam.far = CAR_SHADOW_DEPTH * 2
     cam.updateProjectionMatrix()
     super(light, light.shadow)
     this.carLight = light
-  }
-
-  override setup(builder: NodeBuilder) {
-    const node = super.setup(builder)
-    return node && this.staticShadows
-      ? min(
-          node as Node<'vec4'>,
-          this.staticShadows as unknown as Node<'float'>,
-        )
-      : node
   }
 
   override updateBefore(frame: NodeFrame): boolean | undefined {
@@ -158,7 +176,7 @@ class DynamicCarShadows extends ShadowNode {
     else _shadowRight.normalize()
     _shadowUp.crossVectors(_rayDir, _shadowRight).normalize()
 
-    const texel = (CAR_SHADOW_HALF * 2) / shadow.mapSize.x
+    const texel = (this.halfExtent * 2) / shadow.mapSize.x
     const tx = Math.round(this.focus.dot(_shadowRight) / texel) * texel
     const ty = Math.round(this.focus.dot(_shadowUp) / texel) * texel
     const tz = this.focus.dot(_rayDir)
@@ -176,6 +194,47 @@ class DynamicCarShadows extends ShadowNode {
     light.target.updateMatrixWorld(true)
     shadow.updateMatrices(light)
     return super.updateBefore(frame)
+  }
+}
+
+class CarShadowCascades extends DynamicCarShadows {
+  staticShadows?: StaticTrackShadows
+  readonly near: DynamicCarShadows
+  private readonly center
+
+  constructor(key: THREE.DirectionalLight, focus: THREE.Vector3, size: number) {
+    super(key, focus, size, CAR_SHADOW_HALF, 0.04)
+    this.near = new DynamicCarShadows(
+      key,
+      focus,
+      NEAR_CAR_SHADOW_SIZE,
+      NEAR_CAR_SHADOW_HALF,
+      0.015,
+    )
+    this.near.carLight.name = 'Cars near player'
+    this.center = uniform(focus)
+  }
+
+  override setup(builder: NodeBuilder) {
+    const wide = super.setup(builder)
+    if (!wide) return wide
+
+    // Blend inside the near map so its orthographic border never shows.
+    const distance = positionWorld.distance(this.center)
+    const fade = distance.smoothstep(9, 12)
+    const cars = mix(
+      this.near as unknown as Node<'vec4'>,
+      wide as Node<'vec4'>,
+      fade,
+    )
+    return this.staticShadows
+      ? min(cars, this.staticShadows as unknown as Node<'float'>)
+      : cars
+  }
+
+  override dispose(): void {
+    this.near.dispose()
+    super.dispose()
   }
 }
 
@@ -238,7 +297,7 @@ export class Lighting {
   _shadowSideSeen?: WeakSet<THREE.Material>
   private towerLightLimit = 4
   ev100?: number
-  private readonly nodeCascades: DynamicCarShadows
+  private readonly nodeCascades: CarShadowCascades
   keyAmbientRatio?: number
 
   constructor(
@@ -325,7 +384,7 @@ export class Lighting {
     )
     if (q.has('exposure'))
       this.exposureOverride = parseFloat(q.get('exposure')!)
-    this.nodeCascades = new DynamicCarShadows(
+    this.nodeCascades = new CarShadowCascades(
       this.sun,
       this._focus,
       opts.carShadowSize ?? 1536,
@@ -849,23 +908,33 @@ export class Lighting {
 
   get shadowsReady(): boolean {
     return (
-      !this.sun.castShadow || this.nodeCascades.carLight.shadow.map != null
+      !this.sun.castShadow ||
+      (this.nodeCascades.carLight.shadow.map != null &&
+        this.nodeCascades.near.carLight.shadow.map != null)
     )
   }
 
   reuseShadowsDuring<T>(render: () => T): T {
-    const shadow = this.nodeCascades.carLight.shadow
-    const autoUpdate = shadow.autoUpdate
-    const needsUpdate = shadow.needsUpdate
+    const shadows = [
+      this.nodeCascades.carLight.shadow,
+      this.nodeCascades.near.carLight.shadow,
+    ].map((shadow) => ({
+      shadow,
+      autoUpdate: shadow.autoUpdate,
+      needsUpdate: shadow.needsUpdate,
+    }))
     try {
-      if (shadow.map) {
+      for (const { shadow } of shadows) {
+        if (!shadow.map) continue
         shadow.autoUpdate = false
         shadow.needsUpdate = false
       }
       return render()
     } finally {
-      shadow.autoUpdate = autoUpdate
-      shadow.needsUpdate = needsUpdate
+      for (const { shadow, autoUpdate, needsUpdate } of shadows) {
+        shadow.autoUpdate = autoUpdate
+        shadow.needsUpdate = needsUpdate
+      }
     }
   }
 

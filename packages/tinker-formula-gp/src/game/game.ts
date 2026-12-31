@@ -43,7 +43,7 @@ import { Sky } from 'tinker-share/lib/rendering/atmosphericSky'
 import { TrackProbes } from './rendering/trackProbes'
 import { Lighting } from './rendering/lighting'
 import { batchScenery } from './rendering/sceneryBatches'
-import type { GpuProfile } from './rendering/gpuProfile'
+import type { GpuProfile } from 'tinker-share/lib/debug'
 import { SkyPanorama } from 'tinker-share/lib/rendering/skyPanorama'
 import { MountainPanorama } from 'tinker-share/lib/rendering/mountainPanorama'
 import {
@@ -285,7 +285,7 @@ export class Engine {
 
     this.renderer = await createRenderer({
       canvas: this.canvas,
-      antialias: false, // SMAA in the post stack does this better
+      antialias: false, // Anti-aliasing is handled by the post-processing pipeline.
       powerPreference: 'high-performance',
       stencil: false,
       depth: true,
@@ -1054,6 +1054,7 @@ export class Engine {
     this._prevCamPos.copy(this.camera.position)
     this._camCut = false
     if (cut) {
+      this.postfx.resetHistory()
       _camVel.set(0, 0, 0)
     } else {
       _camVel.divideScalar(Math.max(dt, 1e-4))
@@ -1312,10 +1313,17 @@ export class Engine {
     const stride = this.quality === 'ultra' ? 4 : 2
     if (glass.emissiveMap && this.frame % stride) return
 
-    const target = (this.mirrorTarget ??= new THREE.RenderTarget(576, 96, {
-      type: THREE.HalfFloatType,
-    }))
-    target.texture.name = 'Cockpit mirror'
+    if (!this.mirrorTarget) {
+      this.mirrorTarget = new THREE.RenderTarget(576, 96, {
+        type: THREE.HalfFloatType,
+      })
+      const { texture } = this.mirrorTarget
+      texture.name = 'Cockpit mirror'
+      // The mirror mesh uses V=1 at the top, while node render targets use V=0.
+      texture.repeat.y = -1
+      texture.offset.y = 1
+    }
+    const target = this.mirrorTarget
     const camera = this.mirrorCamera
     const car = model.group
     camera.position

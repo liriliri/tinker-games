@@ -317,7 +317,12 @@ Register toggles and selects with `controls` or add them later with
 `diagnostics.addControl()`. Call `diagnostics.destroy()` when tearing down
 the game.
 
-`GpuProfile` was removed with the WebGL2 path.
+Use `GpuProfile` from the same entry point with an initialized Three.js
+`WebGPURenderer`. Check `supported` for timestamp-query availability and use
+`setEnabled()` to start and stop capture. Call `beginFrame()` before rendering
+and `endFrame(cpuRenderMs, drawCalls, triangles)` afterward. Stopping a capture
+exports JSON. Games can supply a `filenamePrefix` and a `context` callback for
+capture metadata. Call `dispose()` during teardown.
 
 ## Model, material and shader preview
 

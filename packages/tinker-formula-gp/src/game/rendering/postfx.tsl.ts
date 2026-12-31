@@ -12,6 +12,8 @@ import {
   min,
   max,
   mix,
+  mrt,
+  output,
   pass,
   renderOutput,
   rtt,
@@ -24,12 +26,14 @@ import {
   vec2,
   vec3,
   vec4,
+  velocity,
 } from 'three/tsl'
 import GTAONode from 'three/addons/tsl/display/GTAONode.js'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js'
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
 import { smaa } from 'three/addons/tsl/display/SMAANode.js'
+import { traa } from 'three/addons/tsl/display/TRAANode.js'
 import { createGradeLut } from './textures/lookOptions'
 import type { AntiAliasing, QualityTier } from './quality'
 
@@ -66,6 +70,7 @@ export class NodePostFX {
   private aa: AntiAliasing = 'auto'
   private quality: QualityTier
   private spatial?: ReturnType<typeof smaa> | ReturnType<typeof fxaa>
+  private temporal?: ReturnType<typeof traa>
   private depthOfField?: ReturnType<typeof dof>
   private readonly intermediateTargets: ReturnType<typeof rtt>[] = []
 
@@ -77,7 +82,6 @@ export class NodePostFX {
   ) {
     this.quality = quality
     this.scenePass = pass(scene, camera)
-    this.scenePass.renderTarget.texture.name = 'Main scene'
     this.pipeline = new RenderPipeline(renderer)
     this.pipeline.outputColorTransform = false
     const sceneColor = this.scenePass.getTextureNode()
@@ -116,6 +120,33 @@ export class NodePostFX {
     this.rebuild()
   }
 
+  resetHistory(): void {
+    // TRAA reseeds its history from the current frame after a size change.
+    // setSize exists in Three.js but is missing from its TRAANode declaration.
+    const temporal = this.temporal as
+      | (ReturnType<typeof traa> & {
+          setSize(width: number, height: number): void
+        })
+      | undefined
+    temporal?.setSize(1, 1)
+  }
+
+  private configureVelocity(enabled: boolean): void {
+    if (enabled === Boolean(this.scenePass.getMRT())) return
+
+    const target = this.scenePass.renderTarget
+    target.dispose()
+    const motion = this.scenePass.getTexture('velocity')
+    if (enabled) {
+      // PassNode caches the texture even when its attachment is removed.
+      if (!target.textures.includes(motion)) target.textures.push(motion)
+      this.scenePass.setMRT(mrt({ output, velocity }))
+    } else {
+      target.textures.splice(target.textures.indexOf(motion), 1)
+      this.scenePass.setMRT(null)
+    }
+  }
+
   private disposeIntermediateTargets(): void {
     for (const target of this.intermediateTargets)
       target.renderTarget?.dispose()
@@ -126,13 +157,15 @@ export class NodePostFX {
     this.disposeIntermediateTargets()
     this.spatial?.dispose()
     this.depthOfField?.dispose()
-    this.spatial = this.depthOfField = undefined
+    this.temporal?.dispose()
+    this.spatial = this.depthOfField = this.temporal = undefined
     const color = this.scenePass.getTextureNode()
     const aa =
       this.aa === 'auto' ? (this.quality === 'low' ? 'fxaa' : 'smaa') : this.aa
+    // TRAA requires matching color, depth and velocity buffer dimensions.
+    this.configureVelocity(aa === 'taa')
     this.supersample =
-      (aa === 'smaa' || aa === 'taa') &&
-      (this.quality === 'high' || this.quality === 'ultra')
+      aa === 'smaa' && (this.quality === 'high' || this.quality === 'ultra')
     this.updateSceneResolution()
     let result = color.mul(1)
     if (this.enabled.get('ao') && this.quality !== 'low') {
@@ -252,10 +285,20 @@ export class NodePostFX {
       this.enabled.get('smaa')
     ) {
       this.spatial = smaa(display)
-    } else if (aa === 'fxaa' || aa === 'taa') {
+    } else if (aa === 'fxaa') {
       this.spatial = fxaa(display)
     }
-    const antialiased = this.spatial ?? display
+    if (aa === 'taa') {
+      const image = rtt(display)
+      this.intermediateTargets.push(image)
+      this.temporal = traa(
+        image,
+        this.scenePass.getTextureNode('depth'),
+        this.scenePass.getTextureNode('velocity'),
+        this.camera,
+      )
+    }
+    const antialiased = this.temporal ?? this.spatial ?? display
     if (aa !== 'off') {
       // Match the WebGL finish pass's contrast-adaptive sharpen at output
       // resolution. Limiting the gain in dark and bright areas avoids halos.
@@ -343,6 +386,7 @@ export class NodePostFX {
     this.disposeIntermediateTargets()
     this.spatial?.dispose()
     this.depthOfField?.dispose()
+    this.temporal?.dispose()
     this.gradeLut.dispose()
     this.bloomNode.dispose()
     this.ambientOcclusion.dispose()

@@ -1,4 +1,4 @@
-import type * as THREE from 'three'
+import { AdditiveBlending, type Color } from 'three'
 import { NodeMaterial } from 'three/webgpu'
 import {
   Discard,
@@ -22,7 +22,7 @@ import { defineShader, tslRenderers } from '../defineShader'
 import shaders from './shaders'
 
 export interface GlowUniforms {
-  uColour: { value: THREE.Color }
+  uColour: { value: Color }
   uIntensity: { value: number }
   uFogDensity: { value: number }
 }
@@ -31,6 +31,7 @@ export function createGlowMaterial(uniforms: GlowUniforms): NodeMaterial {
   const material = new NodeMaterial()
   material.name = 'Glow'
   material.transparent = true
+  material.blending = AdditiveBlending
   material.depthWrite = false
   material.toneMapped = false
 

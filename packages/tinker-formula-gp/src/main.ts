@@ -1,7 +1,6 @@
 import { initLanguage, locale, registerI18n } from 'tinker-share/lib/i18n'
-import { DiagnosticsPanel } from 'tinker-share/lib/debug'
+import { DiagnosticsPanel, GpuProfile } from 'tinker-share/lib/debug'
 import type { Engine } from './game/game'
-import { GpuProfile } from './game/rendering/gpuProfile'
 import type { FrontEndConfig } from './game/types'
 import enUS from './i18n/en-US.json'
 import zhCN from './i18n/zh-CN.json'
@@ -51,12 +50,15 @@ async function init() {
     }
     game = engine
     window.FORMULA_ENGINE = game
-    const gpuProfile = new GpuProfile(engine.renderer, () => ({
-      quality: engine.qualityTier,
-      weather: engine.weather.id,
-      camera: engine.rig.mode,
-      fps: engine.fps,
-    }))
+    const gpuProfile = new GpuProfile(engine.renderer, {
+      filenamePrefix: 'formula-gp-gpu',
+      context: () => ({
+        quality: engine.qualityTier,
+        weather: engine.weather.id,
+        camera: engine.rig.mode,
+        fps: engine.fps,
+      }),
+    })
     engine.gpuProfile = gpuProfile
     const diagnostics = new DiagnosticsPanel(root, {
       enabled: true,
