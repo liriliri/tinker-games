@@ -59,7 +59,7 @@ export function loadPrefs(defaultLaps: number): Prefs {
     volume: isNum(volume) && isFinite(volume) ? clamp(volume, 0, 1) : 0.7,
     antiAliasing: AA_MODES.find((mode) => mode === antiAliasing) ?? 'auto',
     quality:
-      isStr(quality) && Object.hasOwn(QUALITY, quality)
+      quality === 'auto' || (isStr(quality) && Object.hasOwn(QUALITY, quality))
         ? quality
         : DEFAULT_QUALITY,
   }

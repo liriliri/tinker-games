@@ -5,8 +5,14 @@ import {
   useNodeTrackMaterials,
   type FormulaRenderer,
 } from './rendering/renderer'
+import { createAerialPerspective } from './rendering/aerialPerspective'
 import { NodePostFX } from './rendering/postfx.tsl'
-import { createNodeBodyRain } from './rendering/weather/bodyRain'
+import { GroundContactOcclusion } from './rendering/groundContactOcclusion'
+import { TrackSkyOcclusion } from './rendering/trackSkyOcclusion'
+import {
+  copyBodyMaterial,
+  createNodeBodyRain,
+} from './rendering/weather/bodyRain'
 import { carPaintId } from './rules'
 import { DrivingGuide } from './rendering/drivingGuide'
 import type { FrontEndConfig } from './types'
@@ -25,13 +31,13 @@ import {
   type WorldChunk,
 } from 'tinker-share/lib/models/worldChunk'
 import {
+  AutoQuality,
   DEFAULT_QUALITY,
   QUALITY,
   type AntiAliasing,
+  type QualityMode,
   type QualityTier,
 } from './rendering/quality'
-import { applyDebugFlags } from '../lib/debug'
-import getUrlParam from 'licia/getUrlParam'
 import random from 'licia/random'
 import sleep from 'licia/sleep'
 
@@ -41,6 +47,7 @@ import { assets } from 'tinker-share/models/vehicles/formula1'
 import { Input } from '../lib/input'
 import { Sky } from 'tinker-share/lib/rendering/atmosphericSky'
 import { Lighting } from './rendering/lighting'
+import { PEOPLE_CELL, PeopleBatches } from './rendering/peopleBatches'
 import { batchScenery } from './rendering/sceneryBatches'
 import type { GpuProfile } from 'tinker-share/lib/debug'
 import { SkyPanorama } from 'tinker-share/lib/rendering/skyPanorama'
@@ -91,20 +98,10 @@ import { clamp } from 'tinker-share/lib/math'
 const FIXED_DT = 1 / 60
 
 /** Module-level scratch — nothing on the per-frame path may allocate. */
-const _camVel = new THREE.Vector3()
 const _camInvQ = new THREE.Quaternion()
 const _fwd = new THREE.Vector3()
 const _tmp = new THREE.Vector3()
 
-/** Camera modes bolted to the car: onboard treatment (long shutter, vanishing-point smear). */
-const ONBOARD_MODES = new Set([
-  'chase',
-  'highChase',
-  'helmet',
-  'cockpit',
-  'bumper',
-  'rear',
-])
 /** Low external director shots that can clip into opponents or barriers. */
 const LOW_DIRECTOR_MODES = new Set(['side', 'front', 'trackside'])
 const AUTO_CAM_MODES = [
@@ -164,6 +161,7 @@ export class Engine {
   scene!: THREE.Scene
   camera!: THREE.PerspectiveCamera
   fog: THREE.FogExp2 | null
+  private readonly upperFogColor = new THREE.Color()
 
   sky!: Sky
   skyPanorama!: SkyPanorama
@@ -171,11 +169,9 @@ export class Engine {
   lighting!: Lighting
   gpuProfile?: GpuProfile
   weather!: WeatherController
-  // Debug override for comparing captures at the same framebuffer scale.
-  private readonly fixedRenderRatio = Number(
-    new URLSearchParams(location.search).get('renderRatio'),
-  )
   private readonly rainFlows: THREE.Vector3[] = []
+  private groundContactOcclusion?: GroundContactOcclusion
+  private trackSkyOcclusion?: TrackSkyOcclusion
   private readonly nodeBodyRain = new WeakMap<
     OpponentCar,
     {
@@ -202,9 +198,8 @@ export class Engine {
   private drivingGuide!: DrivingGuide
   session!: RaceSession
 
-  /** Screen-size car LOD. `?lod=0` disables it for A/B measurement. */
+  /** Screen-size car LOD. */
   carLod: CarLOD
-  lodEnabled: boolean
   private readonly frameTimes = new Float64Array(60)
   private frameTimeSum = 0
   private frameCount = 0
@@ -232,16 +227,13 @@ export class Engine {
 
   _worldChunks: WorldChunk<SceneryLevels>[]
   private reflectionLodChunks: WorldChunk<SceneryLevels>[] = []
+  private peopleBatches?: PeopleBatches
   private reflectionTrees: WorldChunk<SceneryLevels>[] = []
   private reflectionLodChanges: {
     mesh: THREE.Mesh
     geometry: THREE.BufferGeometry
     material: THREE.Material | THREE.Material[]
   }[] = []
-  /** Latched by the first manual shift. */
-  /** `?fogk=` extinction scale. */
-  _fogK: number | undefined
-  /** `?fogh=` aerosol scale height. */
   /** The resize listener, so `dispose()` can remove it. */
   _onResize: () => void
   private resizeObserver?: ResizeObserver
@@ -272,21 +264,23 @@ export class Engine {
       worldChunks: 0,
     }
     this.carLod = new CarLOD()
-    this.lodEnabled = true
 
     this._prevCamPos = new THREE.Vector3()
     this._camCut = true
 
     this.fog = null
     this._worldChunks = []
-    this._fogK = undefined
     this._raf = null
     this._onResize = () => this.resize()
   }
 
   async init(config?: FrontEndConfig): Promise<this> {
     await this.ui.loadingStep('loadingRenderer')
-    if (config) this.quality = config.quality
+    if (config) {
+      this.qualityMode = config.quality
+      this.quality =
+        config.quality === 'auto' ? DEFAULT_QUALITY : config.quality
+    }
     const width = this.container.clientWidth || window.innerWidth
     const height = this.container.clientHeight || window.innerHeight
 
@@ -335,11 +329,9 @@ export class Engine {
     this.sky.time = Math.random() * 18000
     this.sky.update(0)
     this.sky.mesh.userData.excludeFromGBuffer = true
-    const useLiveSky = getUrlParam('livesky') === '1'
-    this.sky.mesh.visible = useLiveSky
+    this.sky.mesh.visible = false
     this.scene.add(this.sky.mesh)
-    this.skyPanorama = new SkyPanorama(this.sky, 4096)
-    this.skyPanorama.mesh.visible = !useLiveSky
+    this.skyPanorama = new SkyPanorama(this.sky, 4096, true)
     this.scene.add(this.skyPanorama.mesh)
     this.mountainPanorama = new MountainPanorama(this.sky, 4096)
     this.scene.add(this.mountainPanorama.mesh)
@@ -380,6 +372,16 @@ export class Engine {
     ])
     this.lifetime.signal.throwIfAborted()
     this.circuit = new Circuit({ track, layout: preparedTrack.layout })
+    const samples = this.circuit.samples
+    const roadHeight =
+      samples.reduce((sum, sample) => sum + sample.position.y, 0) /
+      samples.length
+    this.scene.fogNode = createAerialPerspective(
+      this.fog,
+      this.upperFogColor,
+      this.sky.sunDirection,
+      roadHeight,
+    )
     if (preparedTrack.ai)
       installRacingLine(
         this.circuit,
@@ -428,6 +430,7 @@ export class Engine {
     )
     const convertTrackMaterial = useNodeTrackMaterials(
       envGroup,
+      this.lighting.fill,
       this.lifetime.signal,
     )
     this.scene.add(envGroup)
@@ -438,6 +441,38 @@ export class Engine {
       this.environment.floodlightMats,
     )
 
+    {
+      const occlusion = new TrackSkyOcclusion(
+        this.circuit.group,
+        envGroup,
+        0.65,
+      )
+      this.trackSkyOcclusion = occlusion
+      this.lifetime.signal.addEventListener(
+        'abort',
+        () => occlusion.dispose(),
+        {
+          once: true,
+        },
+      )
+    }
+
+    {
+      const occlusion = new GroundContactOcclusion(
+        this.circuit.group,
+        envGroup,
+        this.environment.barrierContacts,
+      )
+      this.groundContactOcclusion = occlusion
+      this.lifetime.signal.addEventListener(
+        'abort',
+        () => occlusion.dispose(),
+        {
+          once: true,
+        },
+      )
+    }
+
     this.lighting.setStaticShadowCasters(
       [this.circuit.group, envGroup],
       this.environment.dryWeatherSpectators,
@@ -447,48 +482,53 @@ export class Engine {
     this._worldChunks = []
     this.reflectionLodChunks = []
     this.reflectionTrees = []
-    if (getUrlParam('chunk') !== '0') {
-      await this.ui.loadingStep('loadingCulling')
-      const batched = batchScenery(envGroup, this.lifetime.signal)
-      const worldRoots = [this.circuit.group, envGroup]
-      const chunkOptions = {
-        // Split lap-length strips by extent even when they have few triangles.
-        meshChunkCount: ({ name }: THREE.Mesh) => {
-          if (name === 'KerbsPainted') return 32
-          if (name === 'TrackSurface' || name === 'RunOff' || name === 'Verge')
-            return 24
-        },
-        ruleFor: (mesh: THREE.InstancedMesh) => {
-          const rule = sceneryRule(mesh)
-          // Each pose and outfit already has its own instance batch. A larger
-          // cell avoids splitting small groups of people into several draws.
-          return rule && mesh.name.startsWith('People-')
-            ? { ...rule, cell: 64 }
-            : rule
-        },
-        levelsFor: (mesh: THREE.Mesh) => {
-          const levels = sceneryLevels(mesh, sceneryRule(mesh))
-          if (levels?.materials)
-            levels.materials = levels.materials.map(convertTrackMaterial)
-          return levels
-        },
-      }
-      const partitions = await prepareWorldPartitions(worldRoots, chunkOptions)
-      this.lifetime.signal.throwIfAborted()
-      const r = chunkWorld(worldRoots, { ...chunkOptions, partitions })
-      this._worldChunks = r.chunks
-      this.reflectionLodChunks = r.chunks.filter((chunk) => chunk.lod)
-      this.reflectionTrees = this.reflectionLodChunks.filter(
-        (c) => c.lod?.projected,
-      )
-      this.stats.worldChunks = r.after
-      console.info(
-        `[formula] world chunking: split ${r.replaced} oversized meshes; ` +
-          `static world meshes ${r.before} -> ${r.after}, ${batched} building meshes merged`,
-      )
-      if (getUrlParam('chunk') === 'log')
-        console.info('[formula] chunked: ' + r.log.join(' '))
+    await this.ui.loadingStep('loadingCulling')
+    const batched = batchScenery(envGroup, this.lifetime.signal)
+    const worldRoots = [this.circuit.group, envGroup]
+    const chunkOptions = {
+      // Split lap-length strips by extent even when they have few triangles.
+      meshChunkCount: ({ name }: THREE.Mesh) => {
+        if (name === 'KerbsPainted') return 32
+        if (name === 'TrackSurface' || name === 'RunOff' || name === 'Verge')
+          return 24
+      },
+      ruleFor: (mesh: THREE.InstancedMesh) => {
+        const rule = sceneryRule(mesh)
+        // Each pose and outfit already has its own instance batch. A larger
+        // cell avoids splitting small groups of people into several draws.
+        return rule && mesh.name.startsWith('People-')
+          ? { ...rule, cell: PEOPLE_CELL }
+          : rule
+      },
+      levelsFor: (mesh: THREE.Mesh) => {
+        const levels = sceneryLevels(mesh, sceneryRule(mesh))
+        if (levels?.projected) {
+          const [close, distant] = levels.projected.thresholds
+          levels.projected.thresholds = [close * 1.6, distant * 1.4]
+        }
+        if (levels?.materials)
+          levels.materials = levels.materials.map(convertTrackMaterial)
+        return levels
+      },
     }
+    const partitions = await prepareWorldPartitions(worldRoots, chunkOptions)
+    this.lifetime.signal.throwIfAborted()
+    const r = chunkWorld(worldRoots, { ...chunkOptions, partitions })
+    this._worldChunks = r.chunks
+    const people = new PeopleBatches(r.chunks)
+    this.peopleBatches = people
+    this.lifetime.signal.addEventListener('abort', () => people.dispose(), {
+      once: true,
+    })
+    this.reflectionLodChunks = r.chunks.filter((chunk) => chunk.lod)
+    this.reflectionTrees = this.reflectionLodChunks.filter(
+      (c) => c.lod?.projected,
+    )
+    this.stats.worldChunks = r.after
+    console.info(
+      `[formula] world chunking: split ${r.replaced} oversized meshes; ` +
+        `static world meshes ${r.before} -> ${r.after}, ${batched} building meshes merged`,
+    )
 
     this.environment.dryWeatherSpectators.visible = !this.weather.isWet
 
@@ -582,7 +622,6 @@ export class Engine {
     await this.ui.loadingStep('loadingSession')
     if (config) this.session.beginConfiguredSession(config)
     else this.session.beginSession('race', { formation: false })
-    applyDebugFlags(this)
 
     this._bindEvents()
     // Sync renderer, camera, postFX and HUD if the window was resized while loading.
@@ -614,9 +653,13 @@ export class Engine {
       1,
     ))
     const bindings: NonNullable<ReturnType<typeof this.nodeBodyRain.get>> = []
-    const bind = (mesh: THREE.Mesh, wet: THREE.Material | THREE.Material[]) => {
-      bindings.push({ mesh, dry: mesh.material, wet })
-      if (this.weather.isWet) mesh.material = wet
+    const bind = (
+      mesh: THREE.Mesh,
+      wet: THREE.Material | THREE.Material[],
+      dry = mesh.material,
+    ) => {
+      bindings.push({ mesh, dry, wet })
+      mesh.material = this.weather.isWet ? wet : dry
     }
     if (car === this.player) {
       const hands: THREE.Mesh<THREE.BufferGeometry, THREE.Material> =
@@ -638,24 +681,33 @@ export class Engine {
         materials.carbonMatte,
         materials.cockpitTrim,
       ]
-      const replacements = new Map<THREE.Material, THREE.Material>()
+      const wetMaterials = new Map<THREE.Material, THREE.Material>()
+      const dryMaterials = new Map<THREE.Material, THREE.Material>()
       for (const source of new Set(sources)) {
         const material = createNodeBodyRain(source, flow)
-        replacements.set(source, material)
+        wetMaterials.set(source, material)
+        if (this.trackSkyOcclusion) {
+          const dry = copyBodyMaterial(source)
+          this.trackSkyOcclusion.apply(dry)
+          this.trackSkyOcclusion.apply(material)
+          dryMaterials.set(source, dry)
+          materials.extra.push(dry)
+        }
         materials.extra.push(material)
       }
       model.group.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return
         const dry = object.material
         if (Array.isArray(dry)) {
-          if (dry.some((source) => replacements.has(source)))
+          if (dry.some((source) => wetMaterials.has(source)))
             bind(
               object,
-              dry.map((source) => replacements.get(source) ?? source),
+              dry.map((source) => wetMaterials.get(source) ?? source),
+              dry.map((source) => dryMaterials.get(source) ?? source),
             )
         } else {
-          const wet = replacements.get(dry)
-          if (wet) bind(object, wet)
+          const wet = wetMaterials.get(dry)
+          if (wet) bind(object, wet, dryMaterials.get(dry) ?? dry)
         }
       })
     }
@@ -743,15 +795,21 @@ export class Engine {
   }
 
   private quality: QualityTier = DEFAULT_QUALITY
-  private ultraResolutionScale = 1
-  private ultraResolutionTime = 0
-  private ultraResolutionFrames = 0
+  private qualityMode: QualityMode = DEFAULT_QUALITY
+  private readonly autoQuality = new AutoQuality()
+  private adaptiveResolutionScale = 1
+  private resolutionTime = 0
+  private resolutionFrames = 0
   private resolutionGoodWindows = 0
   private resolutionCeiling = 1
   private resolutionProbing = false
 
   get resolutionScale(): number {
-    return this.ultraResolutionScale
+    return this.adaptiveResolutionScale
+  }
+
+  get qualityPreference(): QualityMode {
+    return this.qualityMode
   }
 
   get qualityTier(): QualityTier {
@@ -759,16 +817,12 @@ export class Engine {
   }
 
   private renderRatio(width: number, height: number) {
-    if (this.fixedRenderRatio > 0 && this.fixedRenderRatio <= 2)
-      return this.fixedRenderRatio
-    const { ratio, pixels } = QUALITY[this.quality]
-    const ratioLimit = Math.min(
+    const { outputPixels } = QUALITY[this.quality]
+    return Math.min(
       window.devicePixelRatio || 1,
       this.opts.maxPixelRatio ?? 2,
-      ratio,
-      Math.sqrt(pixels / (width * height)),
+      Math.sqrt(outputPixels / (width * height)),
     )
-    return ratioLimit * this.ultraResolutionScale
   }
 
   setWeather(weather: WeatherId): void {
@@ -796,13 +850,23 @@ export class Engine {
   private _syncFog(): void {
     if (!this.fog) return
     this.weather.fogColor(this.fog.color)
+    this.weather.fogColor(this.upperFogColor, 0.65)
     const sunUp = clamp(this.sky.sunDirection.y, 0, 1)
-    this.fog.density = this.weather.fogDensity(sunUp, this._fogK ?? 1)
+    this.fog.density = this.weather.fogDensity(sunUp)
   }
 
   /** Re-bake both sky panoramas for the current weather; `seed` re-rolls the ridgeline. */
   private _bakePanoramas(seed?: number): void {
-    if (this.skyPanorama?.mesh.visible) this.skyPanorama.bake(this.renderer)
+    if (this.skyPanorama?.mesh.visible) {
+      this.skyPanorama.setCloudHaze(
+        this.weather.isWet
+          ? 0.85
+          : this.weather.id === 'overcast'
+            ? 0.58
+            : 0.22,
+      )
+      this.skyPanorama.bake(this.renderer)
+    }
     this.mountainPanorama?.bake(this.renderer, {
       ...MOUNTAIN_BY_WEATHER[this.weather.id],
       aerialBrightness: this.lighting.aerialBrightness,
@@ -814,11 +878,24 @@ export class Engine {
     this.postfx.setAntiAliasing(mode)
   }
 
-  setQuality(name: QualityTier): void {
+  setQuality(mode: QualityMode): void {
+    if (mode === this.qualityMode) return
+    this.qualityMode = mode
+    this.autoQuality.reset()
+    const tier =
+      mode === 'auto'
+        ? this.quality === 'ultra'
+          ? 'high'
+          : this.quality
+        : mode
+    this.setQualityTier(tier)
+  }
+
+  private setQualityTier(name: QualityTier): void {
     if (name !== this.quality) {
-      this.ultraResolutionScale = 1
-      this.ultraResolutionTime = 0
-      this.ultraResolutionFrames = 0
+      this.adaptiveResolutionScale = 1
+      this.resolutionTime = 0
+      this.resolutionFrames = 0
       this.resolutionGoodWindows = 0
       this.resolutionCeiling = 1
       this.resolutionProbing = false
@@ -826,20 +903,27 @@ export class Engine {
     this.quality = name
     this.lighting.setReducedDetail(name === 'ultra')
     this.postfx.setQuality(name)
+    this.postfx.setRenderScale(this.adaptiveResolutionScale)
     this.resize()
   }
 
-  private adjustUltraResolution(dt: number): void {
-    if (this.fixedRenderRatio > 0 && this.fixedRenderRatio <= 2) return
-    this.ultraResolutionTime += dt
-    this.ultraResolutionFrames++
-    if (this.ultraResolutionTime < 3) return
+  private adjustRenderResolution(dt: number): void {
+    this.resolutionTime += dt
+    this.resolutionFrames++
+    if (this.resolutionTime < 3) return
 
-    const fps = this.ultraResolutionFrames / this.ultraResolutionTime
-    this.ultraResolutionTime = 0
-    this.ultraResolutionFrames = 0
+    const fps = this.resolutionFrames / this.resolutionTime
+    this.resolutionTime = 0
+    this.resolutionFrames = 0
     const floor = this.quality === 'ultra' ? 0.75 : 0.7
-    const scale = this.ultraResolutionScale
+    const scale = this.adaptiveResolutionScale
+    if (this.qualityMode === 'auto') {
+      const next = this.autoQuality.update(this.quality, fps, scale, floor)
+      if (next !== this.quality) {
+        this.setQualityTier(next)
+        return
+      }
+    }
     // Leave room for normal frame pacing variation on a 60 Hz display.
     if (fps < 58.5) {
       this.resolutionGoodWindows = 0
@@ -864,9 +948,9 @@ export class Engine {
 
   private setResolutionScale(scale: number): void {
     // Round to the step grid so float drift never produces a new render-target size.
-    this.ultraResolutionScale =
-      Math.round(scale / RESOLUTION_STEP) * RESOLUTION_STEP
-    this.resize()
+    this.adaptiveResolutionScale =
+      Math.round(scale / RESOLUTION_STEP) / (1 / RESOLUTION_STEP)
+    this.postfx.setRenderScale(this.adaptiveResolutionScale)
   }
 
   resize(): void {
@@ -1004,11 +1088,6 @@ export class Engine {
       }
     }
 
-    // Track the rig's live focus distance or a rig-driven DOF subject drifts out of focus; `postfx.render` re-derives CoC every frame.
-    if (this.postfx.settings.dof.enabled && this.rig.focusDistance > 0.1) {
-      this.postfx.settings.dof.focus = this.rig.focusDistance
-    }
-
     // Point sprites are sized in metres, so they must track the live FOV.
     this.particles.setViewport(
       this.renderer.domElement.height / this.renderer.getPixelRatio(),
@@ -1022,20 +1101,16 @@ export class Engine {
     this._updateCarLod()
     this.field.syncModelParts(alpha)
 
-    // A hard cut (restage or rig.snap) teleports the camera while motion blur still describes the old view; detect it from camera displacement.
-    const camMove = _camVel
-      .subVectors(this.camera.position, this._prevCamPos)
-      .length()
+    const camMove = this.camera.position.distanceTo(this._prevCamPos)
     const cut = this._camCut || camMove > Math.max(6, player.speed * dt * 6)
     this._prevCamPos.copy(this.camera.position)
     this._camCut = false
-    if (cut) {
-      this.postfx.resetHistory()
-      _camVel.set(0, 0, 0)
-    } else {
-      _camVel.divideScalar(Math.max(dt, 1e-4))
-    }
+    if (cut) this.postfx.resetHistory()
 
+    this.groundContactOcclusion?.update(
+      this.camera.position,
+      this.field.activeCars,
+    )
     this.lighting.update(dt, player.position)
 
     this._updateWorldLod()
@@ -1061,27 +1136,6 @@ export class Engine {
             this.weather.sunGlareScale
         : 0,
     )
-
-    // Motion blur follows the camera, not the car: radial blur comes from camera forward speed, while the velocity buffer handles the cars' own motion.
-    const along = Math.max(0, _camVel.dot(fwd))
-    const onboard = ONBOARD_MODES.has(this.rig.mode)
-    // Onboard shots use a longer shutter (0.30 s, 8 px) than the default 0.1 s / 4 px so the tarmac dissolves like an onboard camera without stacking radial blur onto the sprites' baked streaks.
-    this.postfx.setShutter(onboard ? 0.3 : 0.1, onboard ? 8 : 4)
-    this.postfx.setMotionBlur(
-      clamp(along / 105, 0, 1) * (this.rig.mode === 'cockpit' ? 1.0 : 0.8),
-    )
-    if (along > 2) {
-      const vp = _tmp
-        .copy(this.camera.position)
-        .addScaledVector(_camVel, 400 / along)
-        .project(this.camera)
-      this.postfx.setBlurCenter(
-        clamp(vp.x, -1.6, 1.6) * 0.5 + 0.5,
-        clamp(vp.y, -1.6, 1.6) * 0.5 + 0.5,
-      )
-    } else {
-      this.postfx.setBlurCenter(0.5, 0.5)
-    }
 
     if (this.hud.visible) {
       this.hud.render({
@@ -1134,7 +1188,6 @@ export class Engine {
       this.field.activeCars,
       this.camera,
       this.renderer.domElement.height / this.renderer.getPixelRatio(),
-      this.lodEnabled,
       this.quality === 'ultra' ? 0.45 : 1,
     )
   }
@@ -1142,6 +1195,7 @@ export class Engine {
   _updateWorldLod(): void {
     const chunks = this._worldChunks
     if (!chunks || !chunks.length) return
+    this.peopleBatches?.restoreSources()
     const p = this.camera.position
     const scale =
       Math.max(1, 55 / this.camera.fov) * QUALITY[this.quality].sceneryScale
@@ -1173,11 +1227,12 @@ export class Engine {
           // Estimate coverage in the nearer half of the batch. The sphere's
           // front edge can sit much closer than almost all its trees.
           c.lod.projected
-            ? centerDistance - c.sphere.radius * 0.5
+            ? centerDistance - c.sphere.radius * 0.25
             : distance / (scale * distanceScale),
           halfProjectionY,
         )
     }
+    this.peopleBatches?.update(!this.weather.isWet)
   }
 
   private renderReflection(
@@ -1201,7 +1256,7 @@ export class Engine {
           sceneryLevelAtDistance(
             lod,
             lod.projected
-              ? centerDistance - sphere.radius * 0.5
+              ? centerDistance - sphere.radius * 0.25
               : distance / scale,
             halfProjectionY,
             0,
@@ -1359,8 +1414,8 @@ export class Engine {
   start(): void {
     if (this.running || this.lifetime.signal.aborted) return
     this.running = true
-    this.ultraResolutionTime = 0
-    this.ultraResolutionFrames = 0
+    this.resolutionTime = 0
+    this.resolutionFrames = 0
     if (this.audio.ctx) void this.audio.resume()
     this.lastTime = performance.now()
     const loop = (now: number): void => {
@@ -1371,7 +1426,7 @@ export class Engine {
       let dt = (now - this.lastTime) / 1000
       this.lastTime = now
       if (dt > 0 && dt < 0.25 && !document.hidden)
-        this.adjustUltraResolution(dt)
+        this.adjustRenderResolution(dt)
       if (!(dt > 0)) dt = FIXED_DT
       if (dt > 0.25) dt = 0.25
 
@@ -1431,6 +1486,10 @@ export class Engine {
   /** Warm up the initial race view. */
   async settle(step?: (message: string) => Promise<void>): Promise<void> {
     this.lifetime.signal.throwIfAborted()
+    this.groundContactOcclusion?.update(
+      this.camera.position,
+      this.field.activeCars,
+    )
     this.lighting.update(0, this.player.vehicle.position)
 
     this.camera.updateMatrixWorld(true)

@@ -4,7 +4,6 @@ import type { Engine } from './game/game'
 import type { FrontEndConfig } from './game/types'
 import enUS from './i18n/en-US.json'
 import zhCN from './i18n/zh-CN.json'
-import getUrlParam from 'licia/getUrlParam'
 import { GameUI } from './ui/gameUI'
 import './ui/style.css'
 
@@ -75,6 +74,13 @@ async function init() {
       renderer: engine.renderer,
       fps: () => engine.fps,
       rows: () => [
+        ['internal', engine.postfx.internalResolution.join('x')],
+        [
+          'quality',
+          engine.qualityPreference === 'auto'
+            ? `auto (${engine.qualityTier})`
+            : engine.qualityTier,
+        ],
         ['sim', `${engine.stats.simMs.toFixed(2)} ms`],
         ['render', `${engine.stats.renderMs.toFixed(2)} ms`],
         ['camera', engine.rig.mode],
@@ -99,46 +105,40 @@ async function init() {
   }
 
   try {
-    if (getUrlParam('ui') === '0') {
-      await ui.showLoading('loadingRaceCode')
-      await createRace()
-      game?.start()
-    } else {
-      await ui.showLoading()
-      const [{ TitleScene }, { prewarmTextures }] = await Promise.all([
-        import('./game/titleScene'),
-        import('./game/rendering/textures/prewarmTextures'),
-      ])
-      const titleCanvas = document.createElement('canvas')
-      const backdrop = document.createElement('div')
-      backdrop.className = 'formula-title-backdrop'
-      backdrop.hidden = true
-      backdrop.setAttribute('aria-hidden', 'true')
-      backdrop.append(titleCanvas)
-      root.prepend(backdrop)
-      const title = new TitleScene(backdrop, titleCanvas)
-      void prewarmTextures().catch((error) =>
-        console.warn('[formula] texture prewarm failed', error),
-      )
-      await title.ready
-      title.setVisible(true)
-      const startRace = async (config: FrontEndConfig) => {
-        title.setVisible(false)
-        try {
-          await createRace(config)
-        } catch (error) {
-          title.setVisible(true)
-          throw error
-        }
+    await ui.showLoading()
+    const [{ TitleScene }, { prewarmTextures }] = await Promise.all([
+      import('./game/titleScene'),
+      import('./game/rendering/textures/prewarmTextures'),
+    ])
+    const titleCanvas = document.createElement('canvas')
+    const backdrop = document.createElement('div')
+    backdrop.className = 'formula-title-backdrop'
+    backdrop.hidden = true
+    backdrop.setAttribute('aria-hidden', 'true')
+    backdrop.append(titleCanvas)
+    root.prepend(backdrop)
+    const title = new TitleScene(backdrop, titleCanvas)
+    void prewarmTextures().catch((error) =>
+      console.warn('[formula] texture prewarm failed', error),
+    )
+    await title.ready
+    title.setVisible(true)
+    const startRace = async (config: FrontEndConfig) => {
+      title.setVisible(false)
+      try {
+        await createRace(config)
+      } catch (error) {
+        title.setVisible(true)
+        throw error
       }
-      ui.openMenu(laps, startRace, (visible, showCar = visible) => {
-        raceCanvas.style.display = visible ? 'none' : ''
-        title.setCarVisible(showCar)
-        title.setVisible(visible)
-        if (visible) game?.pause()
-        else game?.start()
-      })
     }
+    ui.openMenu(laps, startRace, (visible, showCar = visible) => {
+      raceCanvas.style.display = visible ? 'none' : ''
+      title.setCarVisible(showCar)
+      title.setVisible(visible)
+      if (visible) game?.pause()
+      else game?.start()
+    })
     ui.hideLoading()
   } catch (error) {
     ui.showLoadError(error)

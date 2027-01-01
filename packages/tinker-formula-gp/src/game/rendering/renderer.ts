@@ -1,20 +1,29 @@
 import getUrlParam from 'licia/getUrlParam'
+import { instanceMatrixNode } from 'tinker-share/lib/shaders/instanceMatrix.tsl'
 import type { AsphaltRainUniforms } from 'tinker-share/scenes/track/shaders/asphalt.tsl'
 import {
+  cameraViewMatrix,
+  diffuseColor,
+  Fn,
   float,
   mix,
+  modelWorldMatrix,
   normalView,
   positionView,
+  positionWorld,
   reference,
   texture,
   uniform,
   uv,
+  varying,
+  vec3,
   vec4,
 } from 'three/tsl'
 import type { RoadMirror } from './roadMirror'
 import { roadPuddleCoverage } from 'tinker-share/scenes/track/shaders/roadPuddles.tsl'
 import * as THREE from 'three'
 import {
+  MeshLambertNodeMaterial,
   MeshStandardNodeMaterial,
   WebGPURenderer,
   type Node,
@@ -40,24 +49,51 @@ export async function createRenderer(
   return renderer
 }
 
+// Leaf cards retain their normals up close. At trackside distances the
+// crown's outward shape should drive most of the light across the foliage.
+const canopyNormal = Fn((builder) => {
+  const instance = instanceMatrixNode(builder.object)
+  if (!instance) return normalView
+  const root = varying(modelWorldMatrix.mul(instance).mul(vec4(0, 0, 0, 1)).xyz)
+  const offset = positionWorld.sub(root)
+  const outward = vec3(offset.x, offset.y.mul(0.45).add(0.25), offset.z)
+  const crownView = cameraViewMatrix.mul(vec4(outward, 0)).xyz.normalize()
+  const blend = mix(0.12, 0.68, positionView.length().smoothstep(18, 110))
+  return mix(normalView, crownView, blend).normalize()
+})
+
 export function useNodeTrackMaterials(
   root: THREE.Object3D,
+  skyFill: THREE.HemisphereLight,
   signal: AbortSignal,
 ) {
   const nodeMaterials: THREE.Material[] = []
-  const surfaces = new Map<THREE.MeshStandardMaterial, THREE.Material>()
+  const surfaces = new Map<THREE.Material, THREE.Material>()
+  const scatter = mix(vec3(1), reference('color', 'color', skyFill), 0.45).mul(
+    reference('intensity', 'float', skyFill).mul(1.5),
+  )
   const convertSurface = (material: THREE.Material): THREE.Material => {
-    if (!(material instanceof THREE.MeshStandardMaterial)) return material
-    if (!material.userData.matteFoliage) return material
+    const billboard =
+      material instanceof MeshLambertNodeMaterial &&
+      material.userData.woodlandBillboard
+    if (
+      !billboard &&
+      (!material.userData.matteFoliage ||
+        !(
+          material instanceof THREE.MeshStandardMaterial ||
+          material instanceof THREE.MeshLambertMaterial
+        ))
+    )
+      return material
     let replacement = surfaces.get(material)
     if (!replacement) {
-      replacement = new THREE.MeshLambertMaterial({
-        map: material.map,
-        color: material.color,
-        side: material.side,
-        alphaTest: material.alphaTest,
-        vertexColors: material.vertexColors,
-      })
+      const foliage = new MeshLambertNodeMaterial().copy(material)
+      // NodeMaterial.copy skips the inherited alphaTest accessor.
+      foliage.alphaTest = material.alphaTest
+      // Approximate light scattered through leaves and between layers of a crown.
+      Object.assign(foliage, { emissiveNode: diffuseColor.rgb.mul(scatter) })
+      if (!billboard) foliage.normalNode = canopyNormal()
+      replacement = foliage
       surfaces.set(material, replacement)
       nodeMaterials.push(replacement)
     }

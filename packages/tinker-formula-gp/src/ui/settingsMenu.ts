@@ -18,6 +18,7 @@ export class SettingsMenu extends MenuPanel {
         <div class="head"><h2>${t('settings')}</h2><div class="sub">FORMULA GP</div></div>
         <div class="body">
           <div class="row"><div class="lab">${t('quality')}</div><div class="opts" data-group="quality">
+            ${renderOption('auto', t('qualityAuto'), c.quality === 'auto')}
             ${Object.entries(QUALITY)
               .map(([q, tier]) =>
                 renderOption(q, t(tier.labelKey), c.quality === q),

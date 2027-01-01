@@ -320,20 +320,16 @@ export class WeatherController {
     return def
   }
 
-  fogDensity(sunUp: number, fogScale = 1): number {
-    return (
-      (0.00038 + (1 - sunUp) * 0.00029) *
-      this.current.fog.densityScale *
-      fogScale
-    )
+  fogDensity(sunUp: number): number {
+    return (0.00038 + (1 - sunUp) * 0.00029) * this.current.fog.densityScale
   }
 
-  fogColor(target: THREE.Color): THREE.Color {
+  fogColor(target: THREE.Color, zenithWeight = 0.12): THREE.Color {
     const f = this.current.fog
     const sky = this.sky
     // Match the scene-linear horizon radiance used by the mountain panorama.
     // The normalized sky tint used for lighting has no weather brightness.
-    target.copy(sky.horizonRadiance).lerp(sky.zenithRadiance, 0.12)
+    target.copy(sky.horizonRadiance).lerp(sky.zenithRadiance, zenithWeight)
     if (f.desaturate > 0) {
       const y = luma(target.r, target.g, target.b)
       target.r += (y - target.r) * f.desaturate

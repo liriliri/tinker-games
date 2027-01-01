@@ -3,6 +3,8 @@ import type { Node } from 'three/webgpu'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 import {
   Fn,
+  If,
+  attribute,
   abs,
   clamp,
   dFdx,
@@ -31,6 +33,7 @@ import {
 
 export interface HoardingNodeData {
   backing: THREE.Texture
+  frontMaps: THREE.Texture[]
 }
 
 export interface BoardLodNodeData {
@@ -122,19 +125,26 @@ export function createHoardingNodeMaterial(
   data: HoardingNodeData,
 ): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial().copy(source)
-  const frontTex = source.map!
-  material.map = null
-
   const mapUv = uv()
-  const backUv = mapUv.mul(
-    vec2(data.backing.repeat.x, data.backing.repeat.y),
-  )
+  const backUv = mapUv.mul(vec2(data.backing.repeat.x, data.backing.repeat.y))
   const isFront = faceDirection.greaterThan(0.0)
-  const frontCol = texture(frontTex, mapUv)
+  const frontCol = Fn(() => {
+    const sponsor = attribute<'float'>('aSponsor', 'float').round()
+    const dx = dFdx(mapUv).toVar()
+    const dy = dFdy(mapUv).toVar()
+    const color = vec3().toVar()
+    // A board uses one original texture, including its authored mip chain.
+    for (const [index, map] of data.frontMaps.entries()) {
+      If(sponsor.equal(index), () => {
+        color.assign(texture(map, mapUv).grad(dx, dy).rgb)
+      })
+    }
+    return color
+  })()
   const backCol = texture(data.backing, backUv)
   const base = uniform(source.color) as unknown as Node<'vec3'>
 
-  material.colorNode = isFront.select(frontCol.rgb, backCol.rgb).mul(base)
+  material.colorNode = isFront.select(frontCol, backCol.rgb).mul(base)
   material.roughnessNode = isFront.select(float(source.roughness), float(0.78))
   material.metalnessNode = isFront.select(float(source.metalness), float(0.25))
   return material

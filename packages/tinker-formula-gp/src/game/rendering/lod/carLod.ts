@@ -130,12 +130,11 @@ export class CarLOD {
     return t
   }
 
-  /** Requires current camera matrices; `heightPx` is viewport height in CSS pixels and `enabled` is false for `?lod=0`. */
+  /** Requires current camera matrices; `heightPx` is viewport height in CSS pixels. */
   update(
     cars: readonly OpponentCar[],
     camera: THREE.PerspectiveCamera,
     heightPx: number,
-    enabled = true,
     detailScale = 1,
   ): void {
     this.tiers[0] = this.tiers[1] = this.tiers[2] = this.tiers[3] = 0
@@ -155,30 +154,27 @@ export class CarLOD {
       const group = model.group
       const modelScale = model.far ? detailScale : 1
       this._sphere.center.copy(group.position)
-      if (enabled && !this._frustum.intersectsSphere(this._sphere)) {
+      if (!this._frustum.intersectsSphere(this._sphere)) {
         group.visible = false
         this.offscreen++
         continue
       }
       group.visible = true
 
-      let tier = 0
       let showLow = false
       const far = model.far
-      if (enabled) {
-        const dist = Math.max(1e-3, group.position.distanceTo(camera.position))
-        const px = (2 * CAR_LOD_RADIUS * pxPerM * modelScale) / dist
-        tier = (model as CarModel & { __lodTier?: number }).__lodTier ?? 0
-        // Walk the thresholds so large screen-size changes can skip tiers.
-        while (tier < CAR_LOD_PX.length && px < CAR_LOD_PX[tier] / CAR_LOD_HYST)
-          tier++
-        while (tier > 0 && px >= CAR_LOD_PX[tier - 1] * CAR_LOD_HYST) tier--
-        if (far) {
-          const threshold = model.near.visible
-            ? LOW_CAR_PX / CAR_LOD_HYST
-            : LOW_CAR_PX * CAR_LOD_HYST
-          showLow = px < threshold
-        }
+      const dist = Math.max(1e-3, group.position.distanceTo(camera.position))
+      const px = (2 * CAR_LOD_RADIUS * pxPerM * modelScale) / dist
+      let tier = (model as CarModel & { __lodTier?: number }).__lodTier ?? 0
+      // Walk the thresholds so large screen-size changes can skip tiers.
+      while (tier < CAR_LOD_PX.length && px < CAR_LOD_PX[tier] / CAR_LOD_HYST)
+        tier++
+      while (tier > 0 && px >= CAR_LOD_PX[tier - 1] * CAR_LOD_HYST) tier--
+      if (far) {
+        const threshold = model.near.visible
+          ? LOW_CAR_PX / CAR_LOD_HYST
+          : LOW_CAR_PX * CAR_LOD_HYST
+        showLow = px < threshold
       }
       ;(model as CarModel & { __lodTier?: number }).__lodTier = tier
       this.tiers[tier]++
@@ -192,21 +188,19 @@ export class CarLOD {
       for (const m of table.marbles) m.visible = tier === 0 && pickup
 
       // SHADOW LOD: a shadow only needs the silhouette, so casters use a coarser ladder than the parts that are drawn.
-      const inRange =
-        !enabled ||
-        group.position.distanceTo(camera.position) < SHADOW_CAST_RANGE
+      const inRange = dist < SHADOW_CAST_RANGE
       const casters = table.casters
       for (const c of casters) c.obj.castShadow = inRange && tier <= c.tier
 
       let wideCaster = this.wideCasters.get(model)
-      if (enabled && inRange && !wideCaster) {
+      if (inRange && !wideCaster) {
         wideCaster = createDistantCar(model.entry.team)
         wideCaster.layers.set(WIDE_CAR_SHADOW_LAYER)
         wideCaster.receiveShadow = false
         group.add(wideCaster)
         this.wideCasters.set(model, wideCaster)
       }
-      if (wideCaster) wideCaster.visible = enabled && inRange
+      if (wideCaster) wideCaster.visible = inRange
     }
   }
 }

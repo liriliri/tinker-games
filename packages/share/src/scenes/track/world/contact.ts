@@ -66,6 +66,18 @@ export class BarrierContacts {
     }
   }
 
+  /** Visit each obstacle once, even when it spans several collision cells. */
+  *segments(): IterableIterator<Readonly<Edge>> {
+    const visited = new Set<Edge>()
+    for (const cell of this.cells.values()) {
+      for (const edge of cell) {
+        if (visited.has(edge)) continue
+        visited.add(edge)
+        yield edge
+      }
+    }
+  }
+
   resolve(
     car: BarrierBody,
     previousX: number,

@@ -4,10 +4,8 @@ import {
   MeshStandardNodeMaterial,
 } from 'three/webgpu'
 import { applyBodyRain } from 'tinker-share/shaders/weather/bodyRain.tsl'
-export function createNodeBodyRain(
+export function copyBodyMaterial(
   source: THREE.MeshStandardMaterial | MeshStandardNodeMaterial,
-  flow: THREE.Vector3,
-  gloves = false,
 ) {
   const material =
     source instanceof THREE.MeshPhysicalMaterial ||
@@ -21,6 +19,15 @@ export function createNodeBodyRain(
     if (source.roughnessNode) material.roughnessNode = source.roughnessNode
     if (source.emissiveNode) material.emissiveNode = source.emissiveNode
   }
+  return material
+}
+
+export function createNodeBodyRain(
+  source: THREE.MeshStandardMaterial | MeshStandardNodeMaterial,
+  flow: THREE.Vector3,
+  gloves = false,
+) {
+  const material = copyBodyMaterial(source)
   applyBodyRain(material, flow, gloves)
   return material
 }

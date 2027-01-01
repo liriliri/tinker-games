@@ -65,7 +65,7 @@ const TYRE_FRONT_STAGGER = 0.38
 const _railNext = new THREE.Vector3()
 
 const TYRE_DETAIL_DISTANCE = 90
-const TYRE_LOD_CHUNK_LENGTH = 24
+const TYRE_LOD_CHUNK_LENGTH = 48
 
 function addTyreLod(
   parent: THREE.Group,
@@ -235,8 +235,9 @@ export const tracksidePart = {
     })
     const backing = hoardBackTexture()
     backing.repeat.set(HOARD_REPEAT / 1.2, 1)
-    const hoardMaterials = trackBoardKeys.map((key) =>
-      hoardingMaterial(key, boardOptions[key], backing),
+    const hoardMaterial = hoardingMaterial(
+      trackBoardKeys.map((key) => ({ key, options: boardOptions[key] })),
+      backing,
     )
     const sponsorSamples = Math.max(1, Math.round(72 / c.step))
     const fenceTex = fenceTexture()
@@ -287,12 +288,8 @@ export const tracksidePart = {
       const concrete: MeshBucket = { pos: [], uv: [], idx: [], base: 0 }
       if (i0 >= i1) break
       const rail: MeshBucket = { pos: [], uv: [], col: [], idx: [], base: 0 }
-      const ads = hoardMaterials.map((): MeshBucket => ({
-        pos: [],
-        uv: [],
-        idx: [],
-        base: 0,
-      }))
+      const ads: MeshBucket = { pos: [], uv: [], idx: [], base: 0 }
+      const sponsors: number[] = []
       const fen: MeshBucket = { pos: [], uv: [], idx: [], base: 0 }
       const frail: MeshBucket = { pos: [], uv: [], col: [], idx: [], base: 0 }
 
@@ -531,8 +528,9 @@ export const tracksidePart = {
           }
           // Leave roughly half the barrier runs as bare Armco/wall instead of wall-to-wall hoardings.
           if (this.seedFor(`hoarding-${side}-${section}`) % 100 < 45) {
+            const first = ads.base
             emit(
-              ads[section % ads.length],
+              ads,
               rows.slice(start, end + 1),
               () => [
                 [boardOffset, boardBottom, uAd, 0, true],
@@ -540,6 +538,8 @@ export const tracksidePart = {
               ],
               false,
             )
+            for (let vertex = first; vertex < ads.base; vertex++)
+              sponsors.push(section % trackBoardKeys.length)
           }
           start = end
         }
@@ -620,9 +620,15 @@ export const tracksidePart = {
         colour: boolean,
         name: string,
         shadow: boolean,
+        sponsorIndices?: number[],
       ): void => {
         if (!t.idx.length) return
         const g = ribbonGeometry(t.pos, t.uv, colour ? t.col! : null, t.idx)
+        if (sponsorIndices)
+          g.setAttribute(
+            'aSponsor',
+            new THREE.Float32BufferAttribute(sponsorIndices, 1),
+          )
         const mesh = new THREE.Mesh(g, mat)
         mesh.name = name
         mesh.castShadow = shadow
@@ -631,7 +637,7 @@ export const tracksidePart = {
       }
       mk(rail, railMat, true, 'Barrier', true)
       mk(concrete, wallMat, false, 'ConcreteBarrier', true)
-      ads.forEach((ad, i) => mk(ad, hoardMaterials[i], false, 'Hoarding', true))
+      mk(ads, hoardMaterial, false, 'Hoarding', true, sponsors)
       mk(fen, fenceMat, false, 'CatchFence', false)
       mk(frail, fenceRailMat, false, 'CatchFenceRails', false)
     }

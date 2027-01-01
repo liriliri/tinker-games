@@ -14,6 +14,7 @@ import {
   smoothstep,
   sqrt,
   texture,
+  uniform,
   varying,
   vec2,
   vec3,
@@ -37,12 +38,13 @@ const HORIZON_WARP = 0.42
 // The detailed shader uses stable midpoint samples, so bake straight to the mipmapped texture.
 export class SkyPanorama {
   readonly mesh: THREE.Mesh<THREE.BoxGeometry, NodeMaterial>
+  private readonly cloudHaze = uniform(0)
   private readonly target: THREE.RenderTarget
   private readonly bakeScene = new THREE.Scene()
   private readonly bakeCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly bakeMesh: THREE.Mesh<THREE.PlaneGeometry, NodeMaterial>
 
-  constructor(sky: Sky, maxTextureSize = 4096) {
+  constructor(sky: Sky, maxTextureSize = 4096, useCloudMips = false) {
     const width = Math.min(PANO_WIDTH, Math.max(2048, maxTextureSize))
     const height = Math.min(PANO_HEIGHT, Math.max(1024, Math.floor(width / 4)))
     this.target = new THREE.RenderTarget(width, height, {
@@ -86,6 +88,7 @@ export class SkyPanorama {
     display.depthWrite = false
     display.fog = false
     display.vertexNode = farPlaneClip(positionLocal)
+    const sun = uniform(sky.sunDirection)
     display.fragmentNode = Fn(() => {
       const dir = normalize(varying(positionLocal))
       const u = fract(
@@ -104,17 +107,23 @@ export class SkyPanorama {
       const gradY = vec2(fract(dy.x.add(0.5)).sub(0.5), dy.y)
       const sample = (coords: typeof uv) =>
         texture(this.target.texture, coords).grad(gradX, gradY).rgb
-      const blur = sample(vec2(u.sub(0.012), v))
-        .add(sample(vec2(u.add(0.012), v)))
-        .add(sample(vec2(u, v.min(0.99))))
-        .div(3)
-      const color = mix(
-        sample(uv),
-        blur,
-        float(1)
-          .sub(smoothstep(0, 0.09, dirY))
-          .mul(0.85),
-      )
+      const hazeAtHorizon = float(1).sub(smoothstep(0, 0.25, dirY))
+      // Softer cloud detail near the horizon without offsetting its silhouette
+      // across the screen. Keep the solar disc on its original mip.
+      const hazeMip = texture(this.target.texture, uv).level(float(4)).rgb
+      const sunMask = float(1).sub(smoothstep(0.996, 0.9995, dir.dot(sun)))
+      const color = useCloudMips
+        ? mix(sample(uv), hazeMip, hazeAtHorizon.mul(this.cloudHaze, sunMask))
+        : mix(
+            sample(uv),
+            sample(vec2(u.sub(0.012), v))
+              .add(sample(vec2(u.add(0.012), v)))
+              .add(sample(vec2(u, v.min(0.99))))
+              .div(3),
+            float(1)
+              .sub(smoothstep(0, 0.09, dirY))
+              .mul(0.85),
+          )
       return vec4(
         color.mul(float(1).sub(smoothstep(0, 0.18, dir.y.negate()).mul(0.58))),
         1,
@@ -125,6 +134,10 @@ export class SkyPanorama {
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 1000
     this.mesh.userData.excludeFromGBuffer = true
+  }
+
+  setCloudHaze(amount: number): void {
+    this.cloudHaze.value = amount
   }
 
   bake(renderer: WebGPURenderer): void {

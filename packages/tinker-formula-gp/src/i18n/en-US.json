@@ -79,6 +79,7 @@
   "antiAliasing": "ANTI-ALIASING",
   "aaAuto": "AUTO",
   "quality": "QUALITY",
+  "qualityAuto": "AUTO",
   "qualityLow": "LOW",
   "qualityMedium": "MEDIUM",
   "qualityHigh": "HIGH",

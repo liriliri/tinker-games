@@ -728,25 +728,28 @@ export function disposeBoardTextures({ map, tint }: BoardTexturesResult): void {
 // Both faces use the same ribbon. Keep the sponsor UVs on the front and
 // tile the sheet metal independently on the back.
 export function hoardingMaterial(
-  key: string,
-  opts: BoardTexturesOptions,
+  boards: readonly { key: string; options: BoardTexturesOptions }[],
   backing: THREE.Texture,
 ) {
-  return assets.material(`${key}/hoarding`, () => {
-    const m = new THREE.MeshStandardMaterial({
-      map: boardTextures(key, opts).map,
-      roughness: 0.52,
-      metalness: 0.02,
-      envMapIntensity: 0.85,
-      side: THREE.DoubleSide,
-      shadowSide: THREE.BackSide,
-    })
-    m.userData.trackBoard = true
-    const nodeMat = createHoardingNodeMaterial(m, { backing })
-    nodeMat.userData.trackBoard = true
-    m.dispose()
-    return nodeMat
-  })
+  return assets.material(
+    `hoarding/${boards.map(({ key }) => key).join('/')}`,
+    () => {
+      const m = new THREE.MeshStandardMaterial({
+        roughness: 0.52,
+        metalness: 0.02,
+        envMapIntensity: 0.85,
+        side: THREE.DoubleSide,
+        shadowSide: THREE.BackSide,
+      })
+      const frontMaps = boards.map(
+        ({ key, options }) => boardTextures(key, options).map,
+      )
+      const nodeMat = createHoardingNodeMaterial(m, { backing, frontMaps })
+      nodeMat.userData.trackBoard = true
+      m.dispose()
+      return nodeMat
+    },
+  )
 }
 
 export function boardMaterial(

@@ -79,6 +79,7 @@
   "antiAliasing": "抗锯齿",
   "aaAuto": "跟随画质",
   "quality": "画质",
+  "qualityAuto": "自动",
   "qualityLow": "低",
   "qualityMedium": "中",
   "qualityHigh": "高",

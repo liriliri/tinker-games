@@ -1,4 +1,4 @@
-import type { AntiAliasing, QualityTier } from './rendering/quality'
+import type { AntiAliasing, QualityMode } from './rendering/quality'
 import type { WeatherId } from './rendering/weather'
 /** Race session data types: cars, timing and control state. */
 import * as THREE from 'three'
@@ -202,7 +202,7 @@ export interface RaceEngine {
   configureGrid(driver: number, livery: number): Promise<void>
   prepareSessionFrame(): void
   setAntiAliasing(mode: AntiAliasing): void
-  setQuality(name: QualityTier): void
+  setQuality(name: QualityMode): void
   setWeather(weather: WeatherId): void
   input: { reset(): void }
   field: OpponentField
@@ -426,5 +426,5 @@ export interface FrontEndConfig {
   hud: boolean
   volume: number
   antiAliasing: AntiAliasing
-  quality: QualityTier
+  quality: QualityMode
 }

@@ -68,7 +68,6 @@ import {
 } from 'tinker-share/scenes/track/world/environment/signTextures'
 import { boardOptions } from 'tinker-share/scenes/track/textures/boardOptions'
 import isNum from 'licia/isNum'
-import { createGradeLut } from './lookOptions'
 import {
   serviceRoadConcrete,
   trackAsphalt,
@@ -390,7 +389,6 @@ export const FIXED_TEXTURE_JOBS: TextureJob[] = [
     return texture(key, () => trackPaintTexture(key, sponsor))
   }),
   CARBON_WEAVE,
-  texture('effects/grade', createGradeLut),
   texture('effects/smoke', smokePuff.create),
   texture('effects/debris', debris.create),
   texture('effects/swirl', swirlNormal.create),

@@ -271,7 +271,6 @@ export class Lighting {
   adaptation: number
   referenceEV: number
   exposureRange: [number, number]
-  exposureOverride: number | null
   sunBoost: number
   shadowIntensity: number
   fillBoost: number
@@ -356,7 +355,6 @@ export class Lighting {
     this.adaptation = opts.adaptation ?? 0.72 // 1 = full auto-exposure, 0 = fixed
     this.referenceEV = opts.referenceEV ?? 1.35 // metered EV100 of a clear noon
     this.exposureRange = [0.35, 6.0]
-    this.exposureOverride = null
 
     // -- SUN / SKY RATIO ----------------------------------------------------
     // Raises only the key so shadows read; the IBL already carries the sky's share in `_skyBase`, and this ratio is tuned as a pair with `environmentIntensity`.
@@ -369,20 +367,13 @@ export class Lighting {
     // 0.90 approximates the 30-40% haze of a real photograph at 2 km without erasing the sky's colour.
     this.aerialBrightness = opts.aerialBrightness ?? 1.0
 
-    const q = new URLSearchParams(
-      typeof location !== 'undefined' ? location.search : '',
-    )
-    if (q.has('exposure'))
-      this.exposureOverride = parseFloat(q.get('exposure')!)
     this.nodeCascades = new CarShadowCascades(
       this.sun,
       this._focus,
       opts.carShadowSize ?? 1536,
     )
-    if (q.get('lod') !== '0')
-      this.nodeCascades.carLight.shadow.camera.layers.set(WIDE_CAR_SHADOW_LAYER)
+    this.nodeCascades.carLight.shadow.camera.layers.set(WIDE_CAR_SHADOW_LAYER)
     Object.assign(this.sun.shadow, { shadowNode: this.nodeCascades })
-    if (q.get('csm') === '0') this.sun.castShadow = false
 
     /** Direction the key light comes FROM: the sun by day, the main floodlight bank at night. */
     this.keyDirection = new THREE.Vector3().copy(sky.sunDirection)
@@ -611,12 +602,8 @@ export class Lighting {
     return true
   }
 
-  /** Metered exposure in scene-referred units, meaningful only against the calibration in `exposureBias`; a non-null `exposureOverride` bypasses metering. */
+  /** Metered exposure in scene-referred units, meaningful only against the calibration in `exposureBias`. */
   _updateExposure(): void {
-    if (this.exposureOverride !== null) {
-      this.renderer.toneMappingExposure = this.exposureOverride
-      return
-    }
     const s = this.sky
     const sunLum = luma(this.sun.color.r, this.sun.color.g, this.sun.color.b)
     const cosGround = Math.max(0, s.sunDirection.y)

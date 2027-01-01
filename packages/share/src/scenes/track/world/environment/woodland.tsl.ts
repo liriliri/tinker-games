@@ -29,6 +29,7 @@ export function createWoodlandMaterial(source: MeshStandardMaterial) {
     alphaTest: source.alphaTest,
     vertexColors: source.vertexColors,
   })
+  material.userData.woodlandBillboard = true
   const coords = varyingProperty('vec2', 'woodlandAtlasUV')
   const nextOffset = varyingProperty('vec2', 'woodlandAtlasOffset')
   const blend = varyingProperty('float', 'woodlandAtlasBlend')
