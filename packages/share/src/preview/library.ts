@@ -116,16 +116,20 @@ export class Library<T extends Item> extends Component {
         .trim()
         .split(/\s+/)
         .filter(Boolean)
-      for (const entry of entries)
-        entry.button.hidden =
-          entry.catalog !== current.catalog ||
-          !terms.every((term) => entry.search.includes(term))
-      for (const branch of branches)
-        branch.filter(
-          branch.items.filter((item) => !item.button.hidden).length,
-          !!terms.length,
-        )
-      empty.hidden = entries.some((item) => !item.button.hidden)
+      let anyVisible = false
+      for (const entry of entries) {
+        const visible =
+          entry.catalog === current.catalog &&
+          terms.every((term) => entry.search.includes(term))
+        entry.button.hidden = !visible
+        if (visible) anyVisible = true
+      }
+      for (const branch of branches) {
+        let matches = 0
+        for (const item of branch.items) if (!item.button.hidden) matches++
+        branch.filter(matches, !!terms.length)
+      }
+      empty.hidden = anyVisible
     }
     this.listen(
       'click',

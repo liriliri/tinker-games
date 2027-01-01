@@ -367,6 +367,5 @@ Boolean values accept `true`, `false`, `1` or `0`. URL overrides do not change
 saved preferences. Reset restores the initial camera angles and zoom.
 
 Shaders declare their supported preview backends with `previewRenderers` in
-`defineShader`. Use `glslAndTsl` when both implementations are wired into
-the preview. The **Renderer** picker remembers the choice per asset and hides
-the WebGPU option when no adapter is available.
+`defineShader` (using `tslRenderers`). The **Renderer** picker remembers the
+choice per asset and hides the WebGPU option when no adapter is available.

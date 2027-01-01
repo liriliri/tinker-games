@@ -1,6 +1,4 @@
 import * as T from 'three'
-import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { createBaker } from '../lib/textures/bakeTexture'
 import { textures } from '../textures/catalog'
 import { mapsToMaterial, type MaterialMaps } from '../lib/textures/surface'
@@ -10,22 +8,7 @@ import type {
   TextureInfo,
   TextureResult,
 } from '../textures/types'
-import type { Model } from './models'
-
-export function studioEnvironment(renderer: WebGPURenderer) {
-  // Keep studio reflections local to the samples so model lighting stays unchanged.
-  let studio: T.Texture | undefined
-  return function environment() {
-    if (!studio) {
-      const room = new RoomEnvironment()
-      const pmrem = new PMREMGenerator(renderer)
-      studio = pmrem.fromScene(room).texture
-      room.dispose()
-      pmrem.dispose()
-    }
-    return studio
-  }
-}
+import { studioForNode, type PreviewModel } from './shaders'
 
 /** Photo surfaces carry albedo + normal only; baked ones may pack ORM. */
 function surfaceParams(result: MaterialMaps | SurfaceMaps | PhotoSurface) {
@@ -39,11 +22,7 @@ function surfaceParams(result: MaterialMaps | SurfaceMaps | PhotoSurface) {
   return { map: result.map, normalMap: result.normalMap }
 }
 
-function previewMesh(
-  info: TextureInfo,
-  result: TextureResult,
-  environment: () => T.Texture,
-) {
+function previewMesh(info: TextureInfo, result: TextureResult) {
   if ((info.type === 'surface' || info.type === 'photo') && 'map' in result) {
     const geometry = new T.SphereGeometry(1, 128, 80)
     // Repeat through UVs, keeping the original texture shared and unchanged.
@@ -54,12 +33,11 @@ function previewMesh(
     const material = new T.MeshStandardMaterial({
       ...surfaceParams(result),
       metalness: 'metalnessMap' in result ? 1 : 0,
-      envMap: environment(),
       envMapIntensity: 0.68,
     })
     if (info.preview?.normalScale !== undefined)
       material.normalScale.setScalar(info.preview.normalScale)
-    return new T.Mesh(geometry, material)
+    return { mesh: new T.Mesh(geometry, material), material }
   }
   // Keep decals, masks and sprite atlases in their native aspect ratio.
   const map =
@@ -72,7 +50,7 @@ function previewMesh(
     side: T.DoubleSide,
     toneMapped: false,
   })
-  return new T.Mesh(geometry, material)
+  return { mesh: new T.Mesh(geometry, material) }
 }
 
 // The preview bakes while the viewer stays interactive, so it keeps the
@@ -85,7 +63,7 @@ const bake = createBaker(
     }),
 )
 
-export function materials(environment: () => T.Texture): Model[] {
+export function materials(): PreviewModel[] {
   return [...textures]
     .sort((a, b) => Number(b.type === 'surface') - Number(a.type === 'surface'))
     .map((info) => {
@@ -106,17 +84,18 @@ export function materials(environment: () => T.Texture): Model[] {
           const { result, dispose } = await bake(definition, {
             size: info.preview?.size,
           })
-          const root = previewMesh(info, result, environment)
-          return {
-            root,
+          const { mesh, material } = previewMesh(info, result)
+          const preview = {
+            root: mesh,
             anchors: {},
             animations: {},
             dispose() {
-              root.geometry.dispose()
-              root.material.dispose()
+              mesh.geometry.dispose()
+              mesh.material.dispose()
               dispose()
             },
           }
+          return material ? studioForNode(material, preview) : preview
         },
       }
     })

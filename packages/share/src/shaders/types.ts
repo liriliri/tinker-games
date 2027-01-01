@@ -9,7 +9,7 @@ export interface ShaderInfo {
   tags?: readonly string[]
 }
 
-export type ShaderPreviewRenderer = 'webgpu' | 'webgl' | 'glsl'
+export type ShaderPreviewRenderer = 'webgpu' | 'webgl'
 
 export type ShaderDefinition = ShaderInfo & {
   previewRenderers?: readonly ShaderPreviewRenderer[]

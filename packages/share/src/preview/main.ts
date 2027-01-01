@@ -8,7 +8,7 @@ import { reefLights } from '../models/environments/reef/lights'
 import { shaderPreviews, type PreviewModel } from './shaders'
 import type { ShaderPreviewRenderer } from '../shaders/types'
 import type { SurfaceKind } from './surfaces'
-import { materials, studioEnvironment } from './materials'
+import { materials } from './materials'
 import { createThumbnail, Library, type Catalog } from './library'
 import { pressed, PreviewUI } from './previewUI'
 import { supportsWebGPU } from './renderer'
@@ -39,8 +39,6 @@ function invalidate() {
 }
 const gpu = await supportsWebGPU()
 const surfaces = createSurfaces(ui.views, invalidate)
-const defaultSurface = await surfaces.get(gpu ? 'webgpu' : 'webgl2')
-const environment = studioEnvironment(defaultSurface.renderer)
 
 type Choice = { catalog: Catalog; id: string }
 function choiceKey(item: Choice) {
@@ -49,7 +47,6 @@ function choiceKey(item: Choice) {
 const rendererLabels = {
   webgpu: 'TSL · WebGPU',
   webgl: 'TSL · WebGL 2',
-  glsl: 'GLSL · WebGL 2',
 }
 function availableRenderers(renderers: readonly ShaderPreviewRenderer[]) {
   return renderers.filter((renderer) => renderer !== 'webgpu' || gpu)
@@ -63,7 +60,6 @@ function choiceFor(item: Choice, renderers: ShaderPreviewRenderer[]) {
 }
 
 const rendererSurfaces: Record<ShaderPreviewRenderer, SurfaceKind> = {
-  glsl: 'webgl2',
   webgl: 'webgl2',
   webgpu: 'webgpu',
 }
@@ -159,9 +155,9 @@ function makeEntry(model: PreviewModel, catalog: Catalog) {
 }
 const entries = [
   ...models.map((m) => makeEntry(m, 'Models')),
-  ...materials(environment).map((m) => makeEntry(m, 'Materials')),
+  ...materials().map((m) => makeEntry(m, 'Materials')),
   ...trackScenes.map((m) => makeEntry(m, 'Scenes')),
-  ...shaderPreviews(environment).map((m) => makeEntry(m, 'Shaders')),
+  ...shaderPreviews().map((m) => makeEntry(m, 'Shaders')),
 ]
 type Entry = (typeof entries)[number]
 type Loaded = NonNullable<Awaited<ReturnType<Entry['load']>>>
@@ -270,7 +266,7 @@ function updateModelStats(entry: Loaded) {
   ui.modelStats.value = `${countFormat.format(triangles)} triangles · ${countFormat.format(vertices)} vertices`
 }
 
-/** TSL previews get a renderer picker; everything else stays on WebGL. */
+/** Offer a renderer picker whenever more than one backend is available. */
 function buildPanel(item: Entry, entry: Loaded) {
   parameterPanel?.destroy()
   const { renderers, renderer } = entry.instance
@@ -532,9 +528,10 @@ const observer = new IntersectionObserver((changes) => {
     void loadThumbnail(entry)
   }
 })
+const trackScenesById = new Map(trackScenes.map((track) => [track.id, track]))
 for (const entry of entries) {
   const track =
-    entry.catalog === 'Scenes' && trackScenes.find(({ id }) => id === entry.id)
+    entry.catalog === 'Scenes' ? trackScenesById.get(entry.id) : undefined
   if (track) track.drawThumbnail(entry.thumbnail)
   else observer.observe(entry.button)
 }
