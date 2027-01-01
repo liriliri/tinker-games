@@ -10,8 +10,6 @@ import { RenderPipeline, type Node, type WebGPURenderer } from 'three/webgpu'
 import {
   acesFilmicToneMapping,
   float,
-  min,
-  max,
   mix,
   mrt,
   output,
@@ -21,10 +19,8 @@ import {
   screenSize,
   screenUV,
   texture3D,
-  textureSize,
   uniform,
   uv,
-  vec2,
   vec3,
   vec4,
   velocity,
@@ -43,8 +39,8 @@ const SUPERSAMPLE_PIXELS = 1920 * 1080
 
 export class NodePostFX {
   readonly settings = { dof: { enabled: false, focus: 20 } }
-  rainGrade = false
-  overcastGrade = false
+  private rainGrade = false
+  private overcastGrade = false
   bypass = false
   private readonly scenePass
   private readonly pipeline
@@ -64,7 +60,6 @@ export class NodePostFX {
   private readonly overcast = uniform(0)
   private readonly enabled = new Map<string, boolean>([
     ['ao', true],
-    ['bloom', true],
     ['look', true],
     ['preGrade', true],
   ])
@@ -100,7 +95,7 @@ export class NodePostFX {
       null!,
       camera,
     )
-    this.ambientOcclusion.resolutionScale = 0.4
+    this.ambientOcclusion.resolutionScale = 0.3
     this.ambientOcclusion.radius.value = 1.3
     this.setQuality(quality)
   }
@@ -108,6 +103,17 @@ export class NodePostFX {
   enable(name: string, on: boolean): void {
     this.enabled.set(name, on)
     this.rebuild()
+  }
+
+  private get bloomEnabled(): boolean {
+    return this.enabled.get('bloom') ?? (this.rainGrade || this.overcastGrade)
+  }
+
+  setWeatherGrade(rain: boolean, overcast: boolean): void {
+    const previousBloom = this.bloomEnabled
+    this.rainGrade = rain
+    this.overcastGrade = overcast
+    if (this.bloomEnabled !== previousBloom) this.rebuild()
   }
 
   setQuality(quality: QualityTier): void {
@@ -170,10 +176,9 @@ export class NodePostFX {
     this.updateSceneResolution()
     let result = color.mul(1)
     if (this.enabled.get('ao') && this.quality !== 'low') {
-      result = vec4(
-        result.rgb.mul(mix(1, this.ambientOcclusion.getTextureNode().r, 0.6)),
-        result.a,
-      )
+      // Screen-space AO also dims pixels already darkened by the car shadows.
+      const ao = this.ambientOcclusion.getTextureNode().r
+      result = vec4(result.rgb.mul(mix(1, ao, 0.35)), result.a)
     }
     if (this.enabled.get('motionBlur') === true) {
       const image = rtt(result)
@@ -222,7 +227,7 @@ export class NodePostFX {
       exposed.div(rolloff.mul(peak.sub(knee).max(0)).add(1)),
       result.a,
     )
-    if (this.enabled.get('bloom')) {
+    if (this.bloomEnabled) {
       const glare = this.bloomNode.rgb.clamp(0, 0.35)
       result = vec4(result.rgb.add(glare), result.a)
     }
@@ -298,37 +303,7 @@ export class NodePostFX {
         this.camera,
       )
     }
-    const antialiased = this.temporal ?? this.spatial ?? display
-    if (aa !== 'off') {
-      // Contrast-adaptive sharpen at output resolution; limiting the gain avoids halos.
-      const image = rtt(antialiased)
-      this.intermediateTargets.push(image)
-      const coord = uv()
-      const texel = vec2(1).div(
-        vec2(textureSize(image) as unknown as Node<'uvec2'>),
-      )
-      const dx = vec2(texel.x, 0)
-      const dy = vec2(0, texel.y)
-      const center = image.sample(coord)
-      const west = image.sample(coord.sub(dx)).rgb
-      const east = image.sample(coord.add(dx)).rgb
-      const north = image.sample(coord.sub(dy)).rgb
-      const south = image.sample(coord.add(dy)).rgb
-      const darkest = min(min(west, east), min(north, south)).min(center.rgb)
-      const lightest = max(max(west, east), max(north, south)).max(center.rgb)
-      const gain = min(darkest, lightest.oneMinus())
-        .div(lightest.max(0.0001))
-        .saturate()
-        .sqrt()
-        .mul(-0.09)
-      const sharp = center.rgb
-        .add(west.add(east).add(north).add(south).mul(gain))
-        .div(gain.mul(4).add(1))
-        .saturate()
-      this.pipeline.outputNode = vec4(sharp, center.a)
-    } else {
-      this.pipeline.outputNode = antialiased
-    }
+    this.pipeline.outputNode = this.temporal ?? this.spatial ?? display
     this.pipeline.needsUpdate = true
   }
 

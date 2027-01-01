@@ -171,6 +171,10 @@ export class Engine {
   lighting!: Lighting
   gpuProfile?: GpuProfile
   weather!: WeatherController
+  // Debug override for comparing captures at the same framebuffer scale.
+  private readonly fixedRenderRatio = Number(
+    new URLSearchParams(location.search).get('renderRatio'),
+  )
   private readonly rainFlows: THREE.Vector3[] = []
   private readonly nodeBodyRain = new WeakMap<
     OpponentCar,
@@ -570,8 +574,10 @@ export class Engine {
       this.quality,
     )
     this.postfx.setAntiAliasing(config?.antiAliasing ?? 'auto')
-    this.postfx.rainGrade = this.weather.isWet
-    this.postfx.overcastGrade = this.weather.id === 'overcast'
+    this.postfx.setWeatherGrade(
+      this.weather.isWet,
+      this.weather.id === 'overcast',
+    )
     this.particles.attachRenderer(this.renderer, this.camera)
     await this.ui.loadingStep('loadingSession')
     if (config) this.session.beginConfiguredSession(config)
@@ -753,6 +759,8 @@ export class Engine {
   }
 
   private renderRatio(width: number, height: number) {
+    if (this.fixedRenderRatio > 0 && this.fixedRenderRatio <= 2)
+      return this.fixedRenderRatio
     const { ratio, pixels } = QUALITY[this.quality]
     const ratioLimit = Math.min(
       window.devicePixelRatio || 1,
@@ -779,10 +787,10 @@ export class Engine {
     this._syncFog()
     this.lighting.refreshEnvironment()
     if (this.particles) this.particles.wet = this.weather.isWet
-    if (this.postfx) {
-      this.postfx.rainGrade = this.weather.isWet
-      this.postfx.overcastGrade = this.weather.id === 'overcast'
-    }
+    this.postfx?.setWeatherGrade(
+      this.weather.isWet,
+      this.weather.id === 'overcast',
+    )
   }
 
   private _syncFog(): void {
@@ -822,6 +830,7 @@ export class Engine {
   }
 
   private adjustUltraResolution(dt: number): void {
+    if (this.fixedRenderRatio > 0 && this.fixedRenderRatio <= 2) return
     this.ultraResolutionTime += dt
     this.ultraResolutionFrames++
     if (this.ultraResolutionTime < 3) return

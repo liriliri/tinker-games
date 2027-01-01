@@ -13,6 +13,7 @@ import * as THREE from 'three'
 import type { Sky } from 'tinker-share/lib/rendering/atmosphericSky'
 import isNil from 'licia/isNil'
 import { luma } from '../../lib/util'
+import { WIDE_CAR_SHADOW_LAYER } from './lod/carLod'
 import { StaticTrackShadows } from './staticShadows'
 
 const CAR_SHADOW_HALF = 45
@@ -378,6 +379,8 @@ export class Lighting {
       this._focus,
       opts.carShadowSize ?? 1536,
     )
+    if (q.get('lod') !== '0')
+      this.nodeCascades.carLight.shadow.camera.layers.set(WIDE_CAR_SHADOW_LAYER)
     Object.assign(this.sun.shadow, { shadowNode: this.nodeCascades })
     if (q.get('csm') === '0') this.sun.castShadow = false
 

@@ -1,6 +1,13 @@
 import * as THREE from 'three'
-import type { CarModel, WheelSet } from 'tinker-share/models/vehicles/formula1'
+import {
+  createDistantCar,
+  type CarModel,
+  type WheelSet,
+} from 'tinker-share/models/vehicles/formula1'
 import type { OpponentCar } from '../../car/opponents'
+
+// The wide shadow camera alone sees these silhouette meshes.
+export const WIDE_CAR_SHADOW_LAYER = 1
 
 // Screen-size tiers are measured in CSS pixels so they work across viewports.
 const CAR_LOD_PX = [280, 160, 60]
@@ -42,6 +49,7 @@ interface LODTable {
 /** Screen-size LOD and off-frustum culling for the cars. Parts are resolved by IDENTITY or `body:<bucket>` names, never by child order; the marble gate is `wheels.js`'s. */
 export class CarLOD {
   _tables: WeakMap<CarModel, LODTable>
+  private readonly wideCasters = new WeakMap<CarModel, THREE.Mesh>()
   _frustum: THREE.Frustum
   _mat: THREE.Matrix4
   _sphere: THREE.Sphere
@@ -189,6 +197,16 @@ export class CarLOD {
         group.position.distanceTo(camera.position) < SHADOW_CAST_RANGE
       const casters = table.casters
       for (const c of casters) c.obj.castShadow = inRange && tier <= c.tier
+
+      let wideCaster = this.wideCasters.get(model)
+      if (enabled && inRange && !wideCaster) {
+        wideCaster = createDistantCar(model.entry.team)
+        wideCaster.layers.set(WIDE_CAR_SHADOW_LAYER)
+        wideCaster.receiveShadow = false
+        group.add(wideCaster)
+        this.wideCasters.set(model, wideCaster)
+      }
+      if (wideCaster) wideCaster.visible = enabled && inRange
     }
   }
 }
