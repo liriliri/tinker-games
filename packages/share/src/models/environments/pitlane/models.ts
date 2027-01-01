@@ -23,5 +23,9 @@ export default {
   },
   pitWall: { ...pitlane, id: 'pit-wall', name: 'Pit Wall' },
   trolley: { ...pitlane, id: 'pit-trolley', name: 'Pit Trolley' },
-  tyreBlanket: { ...pitlane, id: 'tyre-blanket', name: 'Tyre Blanket' },
+  spareWheelRack: {
+    ...pitlane,
+    id: 'spare-wheel-rack',
+    name: 'Spare Wheel Rack',
+  },
 } satisfies Record<string, ModelInfo>

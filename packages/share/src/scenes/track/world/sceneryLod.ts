@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { distantTyreStackGeometry } from 'tinker-share/models/environments/barriers/tyreStack'
 import { trolleyGeometry } from 'tinker-share/models/environments/pitlane/trolley'
-import { tyreBlanketGeometry } from 'tinker-share/models/environments/pitlane/tyreBlanket'
+import { spareWheelRackGeometry } from 'tinker-share/models/environments/pitlane/spareWheelRack'
 import { tecProBlockGeometry } from 'tinker-share/models/environments/barriers/tecProBlock'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { grandstandModuleGeometry } from 'tinker-share/models/environments/trackside/grandstandModule'
@@ -28,7 +28,10 @@ const pitEquipment = { cell: 96, shadow: 620, detail: 90 }
 const rules: Record<string, SceneryRule> = {
   PitTyreStacks: { ...pitEquipment, low: distantTyreStackGeometry },
   PitTrolleys: { ...pitEquipment, low: () => trolleyGeometry(true) },
-  PitBlankets: { ...pitEquipment, low: () => tyreBlanketGeometry(true) },
+  PitSpareWheelRacks: {
+    ...pitEquipment,
+    low: () => spareWheelRackGeometry('low'),
+  },
   MarshalBooths: {
     cell: 96,
     shadow: 140,
@@ -148,7 +151,7 @@ export function useLowDetailScenery(root: THREE.Object3D): void {
       const low = lowGeometry(object, rule)
       if (!low) return
       object.geometry =
-        rule === rules.People || rule === rules.PitBlankets
+        rule === rules.People || rule === rules.PitSpareWheelRacks
           ? instanceCell(low, object.geometry)
           : low
     }
@@ -267,13 +270,13 @@ export function sceneryLevels(
   if (!rule?.detail) return
   const far = lowGeometry(mesh, rule)
   if (!far) return
-  const low = mesh.geometry
+  const current = mesh.geometry
   if (rule !== rules.People)
     return {
       distances: [rule.detail],
       geometries: [
-        low,
-        rule === rules.PitBlankets ? instanceCell(far, low) : far,
+        current,
+        rule === rules.PitSpareWheelRacks ? instanceCell(far, current) : far,
       ],
       level: 0,
     }
@@ -283,7 +286,11 @@ export function sceneryLevels(
   )
   return {
     distances: [12, rule.detail],
-    geometries: [instanceCell(high, low), low, instanceCell(far, low)],
+    geometries: [
+      instanceCell(high, current),
+      current,
+      instanceCell(far, current),
+    ],
     level: 1,
   }
 }

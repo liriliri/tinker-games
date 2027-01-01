@@ -9,6 +9,7 @@ import {
   MeshStandardNodeMaterial,
   PMREMGenerator,
   RectAreaLightNode,
+  type Node,
 } from 'three/webgpu'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js'
@@ -310,16 +311,20 @@ export class CarSelect extends MenuPanel {
       if (this.studioReflection) material.envNode = null
       const roughnessFloor =
         material === carbonMatte ? 0.68 : material === carbon ? 0.5 : 0.32
+      // Three types these scalar material slots as generic nodes.
+      const roughness = material.roughnessNode as Node<'float'> | null
       material.roughnessNode = max(
-        material.roughnessNode ?? materialRoughness,
+        roughness ?? materialRoughness,
         roughnessFloor,
       )
       if (
         material instanceof MeshPhysicalNodeMaterial &&
         material.useClearcoat
       ) {
+        const clearcoatRoughness =
+          material.clearcoatRoughnessNode as Node<'float'> | null
         material.clearcoatRoughnessNode = max(
-          material.clearcoatRoughnessNode ?? materialClearcoatRoughness,
+          clearcoatRoughness ?? materialClearcoatRoughness,
           0.3,
         )
       }

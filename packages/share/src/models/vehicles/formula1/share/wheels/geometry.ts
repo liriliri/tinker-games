@@ -119,6 +119,7 @@ function coverDishSlope(r: number): number {
 export function buildRimBarrelGeometry(
   halfWidth: number,
   high = true,
+  includeHub = true,
 ): THREE.BufferGeometry {
   const parts = []
   const w = halfWidth * HALF_PROFILE[0][1] * -1
@@ -147,11 +148,12 @@ export function buildRimBarrelGeometry(
     parts.push(lip)
   }
 
-  const hub = new THREE.CylinderGeometry(0.06, 0.052, 0.075, 12)
-  hub.rotateZ(-Math.PI / 2)
-  hub.translate(coverPlaneX(halfWidth) - 0.055, 0, 0)
-  parts.push(hub)
-  parts.push(buildBrakeBellGeometry())
+  if (includeHub) {
+    const hub = new THREE.CylinderGeometry(0.06, 0.052, 0.075, 12)
+    hub.rotateZ(-Math.PI / 2)
+    hub.translate(coverPlaneX(halfWidth) - 0.055, 0, 0)
+    parts.push(hub, buildBrakeBellGeometry())
+  }
 
   return mergeGeometries(parts)
 }

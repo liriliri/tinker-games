@@ -15,9 +15,9 @@ import {
 import { tyreStackPart } from 'tinker-share/models/environments/barriers/tyreStack'
 import { trolleyGeometry } from 'tinker-share/models/environments/pitlane/trolley'
 import {
-  tyreBlanketGeometry,
-  pitBlanketMaterial,
-} from 'tinker-share/models/environments/pitlane/tyreBlanket'
+  spareWheelRackGeometry,
+  spareWheelRackMaterial,
+} from 'tinker-share/models/environments/pitlane/spareWheelRack'
 import { pitKitMaterial } from 'tinker-share/models/environments/pitlane/share/materials'
 import {
   gantryFooting,
@@ -54,8 +54,20 @@ import { appendGridIndices, ribbonGeometry, stripGeometry } from '../geometry'
 import { trackAsphaltMaps } from '../materials'
 
 import { GARAGE_SIGN_ROWS, garageSignTexture } from '../environment/garage'
-import { MeshStandardNodeMaterial } from 'three/webgpu'
+import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
+import {
+  float,
+  materialColor,
+  positionWorld,
+  smoothstep as smoothstepNode,
+  texture,
+  uv as uvNode,
+} from 'three/tsl'
 import { applyBreakTiling } from 'tinker-share/shaders/surfaces/breakTiling.tsl'
+import {
+  asphaltDetail,
+  DETAIL_WORLD_SIZE,
+} from 'tinker-share/textures/road/asphaltDetail'
 import { boardMaterial } from '../environment/textures'
 import type { Environment } from '../environment'
 import { Foundations } from './foundations'
@@ -181,7 +193,7 @@ export const pitlanePart = {
         _v.copy(sm.position).addScaledVector(sm.right, lat)
         _v.y = pitY(sm, lat)
         pos.push(_v.x, _v.y, _v.z)
-        uv.push(lat / 4, d / 4)
+        uv.push(-offset / 4, d / 4)
         const shade = lerp(0.88, 1, smoothstep(9, 15, offset))
         col.push(shade, shade, shade * 1.01)
       }
@@ -192,12 +204,13 @@ export const pitlanePart = {
     const preview = c.detail === 'low'
     const materialKey = 'env/pitlane' + (preview ? '/preview' : '')
     const maps = trackAsphaltMaps('pit', preview)
-    const laneMat = assets.material(materialKey, () =>
-      applyBreakTiling(
+    const laneMat = assets.material(materialKey, () => {
+      const material = applyBreakTiling(
         new MeshStandardNodeMaterial({
           ...mapsToMaterial(maps),
           vertexColors: true,
           color: 0xb0b4b8,
+          normalScale: new THREE.Vector2(1.15, 1.15),
           roughness: 1,
           metalness: 0,
           envMapIntensity: 0.5,
@@ -208,8 +221,35 @@ export const pitlanePart = {
         0.31,
         0.06,
         0.3,
-      ),
-    )
+      )
+      const detail = assets.texture(
+        'track/detail' + (preview ? '/preview' : ''),
+        () => asphaltDetail.create(preview ? { size: 512 } : undefined),
+      )
+      const wear = texture(detail, positionWorld.xz.div(DETAIL_WORLD_SIZE))
+      const roadTone = float(0.92)
+        .add(wear.b.mul(0.18))
+        .sub(wear.g.mul(0.13))
+        .sub(wear.r.mul(0.3))
+
+      // Accumulated rubber follows both wheel paths along the fast lane.
+      const roadUv = uvNode().mul(4)
+      const distance = roadUv.y
+      const centre = distance.mul(0.047).sin().mul(0.25).add(7.9)
+      const wheelDistance = roadUv.x.negate().sub(centre).abs().sub(0.83).abs()
+      const rubber = float(1).sub(smoothstepNode(0.06, 0.32, wheelDistance))
+      const streaks = smoothstepNode(
+        -0.5,
+        0.9,
+        distance.mul(0.31).sin().add(distance.mul(0.079).sin().mul(0.7)),
+      )
+      const rubberTone = float(1).sub(
+        rubber.mul(streaks.mul(0.24).add(0.13)).mul(wear.b.add(0.55)),
+      )
+      const base = (material.colorNode ?? materialColor) as Node<'vec3'>
+      material.colorNode = base.mul(roadTone).mul(rubberTone)
+      return material
+    })
     const lane = new THREE.Mesh(g, laneMat)
     lane.name = 'PitSurface'
     lane.receiveShadow = true
@@ -538,14 +578,21 @@ export const pitlanePart = {
     )
     const trolleyGeo = assets.geometry('env/trolley', trolleyGeometry)
     const kitMat = assets.material('env/pitkit', pitKitMaterial)
-    const blanketMat = assets.material('env/pitblanket', pitBlanketMaterial)
+    const wheelRackMat = assets.material(
+      'env/spareWheelRack',
+      spareWheelRackMaterial,
+    )
 
-    const blanketGeo = assets.geometry('env/tyreblanket', tyreBlanketGeometry)
+    const wheelRackDetail = preview ? 'low' : 'high'
+    const wheelRackGeo = assets.geometry(
+      'env/spareWheelRack/' + wheelRackDetail,
+      () => spareWheelRackGeometry(wheelRackDetail),
+    )
 
     const stackM: THREE.Matrix4[] = [],
       outdoorStacks: THREE.Matrix4[] = [],
       trolleyM: THREE.Matrix4[] = [],
-      blanketM: THREE.Matrix4[] = []
+      wheelRackM: THREE.Matrix4[] = []
     const rng = this.rngFor('pit-equipment')
     for (let i = 0; i < nBoxes; i++) {
       const s = boxS(i)
@@ -557,7 +604,7 @@ export const pitlanePart = {
         this._alongTrack(smj, _q)
         _q.multiply(_qb.setFromAxisAngle(UP, (rng() - 0.5) * 0.26))
         _m.compose(_v, _q, _one)
-        blanketM.push(_m.clone())
+        wheelRackM.push(_m.clone())
       }
       for (let j = 0; j < 6; j++) {
         const inBay = j >= 4
@@ -586,7 +633,7 @@ export const pitlanePart = {
     }
     addEquipmentContacts(this.barrierContacts, stackGeo, outdoorStacks)
     addEquipmentContacts(this.barrierContacts, trolleyGeo, trolleyM)
-    addEquipmentContacts(this.barrierContacts, blanketGeo, blanketM)
+    addEquipmentContacts(this.barrierContacts, wheelRackGeo, wheelRackM)
     const stacks = instancedMesh(stackGeo, stackMat, stackM, {
       castShadow: true,
       receiveShadow: true,
@@ -598,32 +645,32 @@ export const pitlanePart = {
     stacks.name = 'PitTyreStacks'
     trolleys.name = 'PitTrolleys'
     group.add(stacks, trolleys)
-    const blankets = new THREE.InstancedMesh(
-      blanketGeo,
-      blanketMat,
-      blanketM.length,
+    const wheelRacks = new THREE.InstancedMesh(
+      wheelRackGeo,
+      wheelRackMat,
+      wheelRackM.length,
     )
-    blankets.name = 'PitBlankets'
-    blankets.castShadow = blankets.receiveShadow = true
-    const bc = new Float32Array(blanketM.length * 3)
-    const bRng = this.rngFor('pit-blankets')
+    wheelRacks.name = 'PitSpareWheelRacks'
+    wheelRacks.castShadow = wheelRacks.receiveShadow = true
+    const compoundColors = new Float32Array(wheelRackM.length * 3)
+    const compoundRng = this.rngFor('pit-wheel-compounds')
     const COMPOUND = [0xc0392b, 0xd8c33a, 0xdadde0]
-    blanketM.forEach((m, i) => {
-      blankets.setMatrixAt(i, m)
+    wheelRackM.forEach((m, i) => {
+      wheelRacks.setMatrixAt(i, m)
       _col.setHex(
-        COMPOUND[Math.floor(bRng() * COMPOUND.length)],
+        COMPOUND[Math.floor(compoundRng() * COMPOUND.length)],
         THREE.SRGBColorSpace,
       )
-      bc[i * 3] = _col.r
-      bc[i * 3 + 1] = _col.g
-      bc[i * 3 + 2] = _col.b
+      compoundColors[i * 3] = _col.r
+      compoundColors[i * 3 + 1] = _col.g
+      compoundColors[i * 3 + 2] = _col.b
     })
-    blankets.instanceMatrix.needsUpdate = true
-    blankets.geometry.setAttribute(
-      'aBlanket',
-      new THREE.InstancedBufferAttribute(bc, 3),
+    wheelRacks.instanceMatrix.needsUpdate = true
+    wheelRacks.geometry.setAttribute(
+      'aCompound',
+      new THREE.InstancedBufferAttribute(compoundColors, 3),
     )
-    group.add(blankets)
+    group.add(wheelRacks)
     return group
   },
   _buildGantries(this: Environment): THREE.Group {
