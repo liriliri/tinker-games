@@ -67,6 +67,15 @@ export interface PowerUp {
   lifetime: number
 }
 
+/** Fortification state of the eagle base while a shovel power-up runs. */
+export interface ShovelState {
+  timer: number
+  flashing: boolean
+  flashTimer: number
+  flashCount: number
+  asSteel: boolean
+}
+
 export interface PlayerState {
   index: 0 | 1
   /**

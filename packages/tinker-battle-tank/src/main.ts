@@ -1,3 +1,4 @@
+import getUrlParam from 'licia/getUrlParam'
 import { WebGPURenderer } from 'three/webgpu'
 import { preloadBattleTextures } from './game/rendering/textures'
 import { Game } from './game/game'
@@ -26,7 +27,11 @@ async function init() {
   const uiContainer = document.createElement('div')
   root.append(canvas, uiContainer)
 
-  const renderer = new WebGPURenderer({ canvas, antialias: true })
+  const renderer = new WebGPURenderer({
+    canvas,
+    antialias: true,
+    forceWebGL: getUrlParam('renderer') === 'webgl',
+  })
   await renderer.init()
 
   const ui = new GameUI(uiContainer)

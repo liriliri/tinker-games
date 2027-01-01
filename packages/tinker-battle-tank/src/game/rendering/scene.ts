@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import each from 'licia/each'
 import random from 'licia/random'
+import sortBy from 'licia/sortBy'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RenderPipeline, type WebGPURenderer } from 'three/webgpu'
 import { pass } from 'three/tsl'
@@ -627,7 +628,7 @@ export class BattleScene {
     }
     const mergeIntervals = (raw: Array<[number, number]>) => {
       if (raw.length === 0) return [] as Array<[number, number]>
-      const sorted = raw.slice().sort((a, b) => a[0] - b[0])
+      const sorted = sortBy(raw, (item) => item[0])
       const out: Array<[number, number]> = [[sorted[0][0], sorted[0][1]]]
       for (let i = 1; i < sorted.length; i += 1) {
         const cur = sorted[i]

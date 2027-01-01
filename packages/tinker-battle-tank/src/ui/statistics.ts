@@ -1,3 +1,4 @@
+import sum from 'licia/sum'
 import { TANK_KILL_SCORE } from '../game/constants'
 import type {
   StatisticsFrame,
@@ -108,7 +109,7 @@ export class StatisticsAnimator {
     if (!this.showTotal) return -1
     const row = this.shown[player]
     if (!row) return -1
-    return row.reduce((sum, n) => sum + Math.max(0, n), 0)
+    return sum(...row.map((n) => Math.max(0, n)))
   }
 
   private step(dt: number): number {
