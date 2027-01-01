@@ -14,6 +14,8 @@
     "./scenes/track/circuit": "./src/scenes/track/circuit/index.ts",
     "./scenes/track/shaders/*.glsl": "./src/scenes/track/shaders/*.glsl",
     "./scenes/track/*": "./src/scenes/track/*.ts",
+    "./scenes/tank-battlefield": "./src/scenes/tank-battlefield/index.ts",
+    "./scenes/tank-battlefield/*": "./src/scenes/tank-battlefield/*.ts",
     "./textures/*": "./src/textures/*.ts",
     "./shaders/*": "./src/shaders/*.ts",
     "./lib/audio/*": "./src/lib/audio/*.ts",

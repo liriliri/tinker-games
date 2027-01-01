@@ -1,16 +1,16 @@
-import { createSnowMaterial as createSnowNodeMaterial } from 'tinker-share/shaders/surfaces/snow.tsl'
-import { type SnowRutUniforms } from 'tinker-share/shaders/surfaces/snow.tsl'
-import type { PhotoSurface } from 'tinker-share/textures/types'
+import { createSnowMaterial as createSnowNodeMaterial } from '../../../shaders/surfaces/snow.tsl'
+import { type SnowRutUniforms } from '../../../shaders/surfaces/snow.tsl'
+import type { PhotoSurface } from '../../../textures/types'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
-import { fbm, smoothstep } from 'tinker-share/lib/math'
+import { fbm, smoothstep } from '../../../lib/math'
 import {
   BRICK_GRID,
   FIELD_BLOCKS,
   FIELD_SIZE,
   STEEL_GRID,
-} from '../../constants'
-import type { Battlefield } from '../../levels/battlefield'
+} from '../constants'
+import type { TankBattlefieldLayout } from '../layout'
 
 /** Subtexels per cell for an irregular shoreline. */
 const MASK_SUB = 16
@@ -47,7 +47,7 @@ export function createSnowGeometry(fieldSize = FIELD_SIZE) {
 }
 
 /** Cells that contain any brick / steel — snow prefers to drift toward these. */
-export function buildSnowWallCells(field: Battlefield) {
+export function buildSnowWallCells(field: TankBattlefieldLayout) {
   const walls = new Uint8Array(FIELD_BLOCKS * FIELD_BLOCKS)
   for (let row = 0; row < FIELD_BLOCKS; row += 1) {
     for (let col = 0; col < FIELD_BLOCKS; col += 1) {

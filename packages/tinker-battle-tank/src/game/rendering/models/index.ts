@@ -7,23 +7,26 @@ export {
   preloadEagleModel,
   EAGLE_GLOW_ALIVE,
 } from './props'
-export { brickTintRgb, createBrickGeometry, createBrickMaterial } from './brick'
-export { createSteelGeometry, createSteelMaterial } from './steel'
-export { createConcreteMaterial } from './concrete'
-export { createSlabMaterial, createWorldUvRoundedBox } from './slab'
+export { createCraterMaterial } from './crater'
 export {
+  brickTintRgb,
+  createBrickGeometry,
+  createBrickMaterial,
+  createSteelGeometry,
+  createSteelMaterial,
+  createConcreteMaterial,
+  createSlabMaterial,
+  createWorldUvRoundedBox,
   buildSnowWallCells,
   createSnowGeometry,
   createSnowMaskTexture,
   createSnowMaterial,
-} from './snow'
-export { createCraterMaterial } from './crater'
-export { createTreeGeometry, createTreeMaterial } from './tree'
-export {
+  createTreeGeometry,
+  createTreeMaterial,
   RIVER_DEPTH,
   RIVER_WATER_OFFSET,
   createRiverCurbGeometry,
   createRiverCurbMaterial,
   createRiverFloorMaterial,
   createRiverMaterial,
-} from './river'
+} from 'tinker-share/scenes/tank-battlefield'

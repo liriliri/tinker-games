@@ -13,7 +13,7 @@ import { createThumbnail, Library, type Catalog } from './library'
 import { pressed, PreviewUI } from './previewUI'
 import { supportsWebGPU } from './renderer'
 import { createSurfaces } from './surfaces'
-import { trackScenes } from './scenes'
+import { scenes } from './scenes'
 import './style.css'
 
 const params = new URLSearchParams(location.search)
@@ -156,7 +156,7 @@ function makeEntry(model: PreviewModel, catalog: Catalog) {
 const entries = [
   ...models.map((m) => makeEntry(m, 'Models')),
   ...materials().map((m) => makeEntry(m, 'Materials')),
-  ...trackScenes.map((m) => makeEntry(m, 'Scenes')),
+  ...scenes.map((m) => makeEntry(m, 'Scenes')),
   ...shaderPreviews().map((m) => makeEntry(m, 'Shaders')),
 ]
 type Entry = (typeof entries)[number]
@@ -537,11 +537,11 @@ const observer = new IntersectionObserver((changes) => {
     void loadThumbnail(entry)
   }
 })
-const trackScenesById = new Map(trackScenes.map((track) => [track.id, track]))
+const scenesById = new Map(scenes.map((scene) => [scene.id, scene]))
 for (const entry of entries) {
-  const track =
-    entry.catalog === 'Scenes' ? trackScenesById.get(entry.id) : undefined
-  if (track) track.drawThumbnail(entry.thumbnail)
+  const sceneEntry =
+    entry.catalog === 'Scenes' ? scenesById.get(entry.id) : undefined
+  if (sceneEntry) sceneEntry.drawThumbnail(entry.thumbnail)
   else observer.observe(entry.button)
 }
 resize()

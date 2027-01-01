@@ -3,7 +3,7 @@ import { steel, type SteelMaps } from 'tinker-share/textures/materials/steel'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import random from 'licia/random'
-import { createSteelMaterial } from '../models/steel'
+import { createSteelMaterial } from 'tinker-share/scenes/tank-battlefield'
 
 const MAX_METAL = 120
 const MAX_EMBERS = 96

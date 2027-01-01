@@ -4,15 +4,24 @@ import {
   TRACK_MARK_LIFE,
   SNOW_TRACK_MARK_LIFE,
   type WetUniforms,
-} from 'tinker-share/shaders/surfaces/wetConcrete.tsl'
+} from '../../../shaders/surfaces/wetConcrete.tsl'
 import {
   MAX_SNOW_RUTS,
   type SnowRutUniforms,
-} from 'tinker-share/shaders/surfaces/snow.tsl'
+} from '../../../shaders/surfaces/snow.tsl'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
-import { bakeWetGround } from '../textures'
-import { TRACK_HALF_WIDTH_REF } from '../models/tanks'
+import { m46 } from '../../../models/vehicles/tank/m46'
+
+const HULL_LENGTH = 0.76
+const TRACK_HALF_WIDTH_REF = m46.trackHalfWidth(HULL_LENGTH)
+
+import type { MaskData } from '../../../textures/types'
+
+export interface BakedWetMask {
+  result: MaskData
+  dispose: () => void
+}
 
 const SNOW_RUT_LIFE = 2.4
 /** After leaving water, keep stamping for this long (shared birth time). */
@@ -73,7 +82,8 @@ export interface WetGroundSystem {
  */
 export function createWetGroundSystem(
   fieldSize: number,
-  initialMask: Awaited<ReturnType<typeof bakeWetGround>>,
+  initialMask: BakedWetMask,
+  bakeWetMask?: () => Promise<BakedWetMask>,
 ): WetGroundSystem {
   let maskBundle = initialMask
   let revision = 0
@@ -268,8 +278,9 @@ export function createWetGroundSystem(
     hideMeshes: [],
     reshuffle() {
       clearMarks()
+      if (!bakeWetMask) return
       const requested = ++revision
-      void bakeWetGround()
+      void bakeWetMask()
         .then((baked) => {
           if (requested !== revision) {
             baked.dispose()

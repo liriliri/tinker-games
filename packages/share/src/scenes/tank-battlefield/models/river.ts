@@ -1,6 +1,6 @@
-import { createRiverMaterial as createRiverNodeMaterial } from 'tinker-share/shaders/water/river.tsl'
+import { createRiverMaterial as createRiverNodeMaterial } from '../../../shaders/water/river.tsl'
 import * as THREE from 'three'
-import type { SurfaceMaps } from 'tinker-share/lib/textures/texture'
+import type { SurfaceMaps } from '../../../lib/textures/texture'
 import { createConcreteMaterial } from './concrete'
 
 /** Channel depth below the concrete deck. */

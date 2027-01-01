@@ -1,4 +1,4 @@
-import { createSkyMaterial } from 'tinker-share/shaders/environment/sky.tsl'
+import { createSkyMaterial } from '../../../shaders/environment/sky.tsl'
 import * as THREE from 'three'
 
 /**

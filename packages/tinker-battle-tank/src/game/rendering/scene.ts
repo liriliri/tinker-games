@@ -1,10 +1,8 @@
-import type { BattleTextures } from './textures'
+import { bakeWetGround, type BattleTextures } from './textures'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 import each from 'licia/each'
 import random from 'licia/random'
-import sortBy from 'licia/sortBy'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RenderPipeline, type WebGPURenderer } from 'three/webgpu'
 import { pass } from 'three/tsl'
 import {
@@ -20,21 +18,21 @@ import type { Battlefield } from '../levels/battlefield'
 import { BrickDebrisSystem } from './effects/brickDebris'
 import { ExplosionSystem } from './effects/explosionFx'
 import { createWetConcreteMaterial } from 'tinker-share/shaders/surfaces/wetConcrete.tsl'
-import { concreteMaterialParameters } from './models/concrete'
 import { grade } from 'tinker-share/shaders/postprocessing/grade.tsl'
 import {
-  createWetGroundSystem,
-  type WetGroundSystem,
-} from './environment/puddles'
-
-import {
+  buildBorderRail,
+  collectRiverCurbSpans,
+  concreteMaterialParameters,
   createSea,
+  createSkyDome,
+  createWetGroundSystem,
   DECK_CLEARANCE,
+  fillForestInstances,
+  hasSnowCells,
   ISLAND_TOP_Y,
   type SeaSystem,
-} from './environment/sea'
-
-import { createSkyDome } from './environment/sky'
+  type WetGroundSystem,
+} from 'tinker-share/scenes/tank-battlefield'
 import { StatisticsView, type StatisticsFrame } from './statisticsView'
 import type { Bullet, Direction, PowerUp, Tank } from '../types'
 import {
@@ -52,8 +50,6 @@ import {
   createSnowMaterial,
   createPowerUpModel,
   createShieldModel,
-  createSlabMaterial,
-  createWorldUvRoundedBox,
   createSteelGeometry,
   createSteelMaterial,
   createTreeGeometry,
@@ -339,7 +335,11 @@ export class BattleScene {
   private buildGround(wetGround: BattleTextures['wetGround']) {
     // Saltline-style sea beyond the concrete quay; wet puddles only on the arena.
     const concrete = this.textures.concrete
-    this.wetGround = createWetGroundSystem(FIELD_SIZE, wetGround)
+    this.wetGround = createWetGroundSystem(
+      FIELD_SIZE,
+      wetGround,
+      bakeWetGround,
+    )
 
     // Outer face of the concrete border ring.
     const quayHalf = HALF_FIELD + 0.55
@@ -378,95 +378,12 @@ export class BattleScene {
     arena.receiveShadow = true
     this.scene.add(arena)
 
-    this.buildBorderRail(this.groundY)
+    buildBorderRail(this.scene, this.textures.border, this.groundY)
   }
 
   /** New random puddle layout for each stage / game start. */
   reshuffleWetGround() {
     this.wetGround?.reshuffle()
-  }
-
-  /**
-   * Ironfrontier border, half-scale. Wall is centred near deck level (lower
-   * half buried) so posts rise above the crown.
-   */
-  private buildBorderRail(islandY = ISLAND_TOP_Y) {
-    // ironfrontier field ≈ 26; ours is 13 → scale 0.5.
-    const s = 0.5
-    const height = 2.6 * s
-    // Thinner than the reference 1.5*s so the ring doesn't read as a bunker.
-    const thick = 0.55
-    const center = HALF_FIELD + thick / 2
-    const longLen = FIELD_SIZE + thick * 2
-    const shortLen = FIELD_SIZE
-    const mat = createSlabMaterial(this.textures.border)
-
-    // Same as ironfrontier: wall mesh centred near y=0 so ~half is buried.
-    const wallY = islandY - 0.05 * s
-    const segs: Array<[number, number, number, number]> = [
-      [0, -center, longLen, thick],
-      [0, center, longLen, thick],
-      [-center, 0, thick, shortLen],
-      [center, 0, thick, shortLen],
-    ]
-    const geos: THREE.BufferGeometry[] = []
-    for (const [x, z, w, d] of segs) {
-      const g = createWorldUvRoundedBox(w, height, d, 0.12 * s, 2)
-      g.translate(x, wallY, z)
-      geos.push(g)
-    }
-    const wall = new THREE.Mesh(mergeGeometries(geos)!, mat)
-    wall.castShadow = true
-    wall.receiveShadow = true
-    this.scene.add(wall)
-    for (const g of geos) g.dispose()
-
-    // Posts span past the buried wall: deeper than the wall foot, taller than
-    // the crown — so from outside they clearly run bottom-to-top.
-    const postSize = Math.max(thick * 1.35, 0.72)
-    const wallBottom = wallY - height / 2
-    const wallTop = wallY + height / 2
-    const postBottom = wallBottom - 0.08
-    const postTop = wallTop + 0.22
-    const postH = postTop - postBottom
-    const postGeo = createWorldUvRoundedBox(
-      postSize,
-      postH,
-      postSize,
-      0.1 * s,
-      2,
-    )
-    const posts = new THREE.InstancedMesh(postGeo, mat, 12)
-    posts.castShadow = true
-    posts.receiveShadow = true
-    const mid = FIELD_SIZE * 0.35
-    const postsXZ: Array<[number, number]> = [
-      [-center, -center],
-      [center, -center],
-      [-center, center],
-      [center, center],
-      [-center, -mid],
-      [center, -mid],
-      [-center, mid],
-      [center, mid],
-      [-mid, -center],
-      [mid, -center],
-      [-mid, center],
-      [mid, center],
-    ]
-    const postY = (postBottom + postTop) / 2
-    let k = 0
-    for (const [x, z] of postsXZ) {
-      this.matrix.compose(
-        new THREE.Vector3(x, postY, z),
-        new THREE.Quaternion(),
-        new THREE.Vector3(1, 1, 1),
-      )
-      posts.setMatrixAt(k, this.matrix)
-      k += 1
-    }
-    posts.instanceMatrix.needsUpdate = true
-    this.scene.add(posts)
   }
 
   buildTerrain(field: Battlefield) {
@@ -577,20 +494,9 @@ export class BattleScene {
     this.riverMesh.renderOrder = 2
     this.riverMesh.visible = false
 
-    let hasSnow = false
-    for (let i = 0; i < field.snows.length; i += 1) {
-      if (field.snows[i]) {
-        hasSnow = true
-        break
-      }
-    }
+    const hasSnow = hasSnowCells(field)
     /** Dense in summer; winter keeps fewer stems so snow-dusted canopies read. */
-    const treesPerCell = 9
-    // Winter drops two corner stems — still fuller than a checkerboard.
-    const treeSlots = hasSnow
-      ? [0, 1, 2, 4, 6, 7, 8]
-      : [0, 1, 2, 3, 4, 5, 6, 7, 8]
-    const maxTrees = FIELD_BLOCKS * FIELD_BLOCKS * treesPerCell
+    const maxTrees = FIELD_BLOCKS * FIELD_BLOCKS * 9
     this.treeMesh = new THREE.InstancedMesh(
       createTreeGeometry(),
       this.treeFoliage.material,
@@ -600,156 +506,18 @@ export class BattleScene {
     this.treeMesh.receiveShadow = true
     this.treeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
 
-    let treeIndex = 0
-    let wallIndex = 0
-    const isRiver = (col: number, row: number) => {
-      if (col < 0 || row < 0 || col >= FIELD_BLOCKS || row >= FIELD_BLOCKS) {
-        return false
-      }
-      return !!field.rivers[row * FIELD_BLOCKS + col]
-    }
-    // Thin deck lip; low concrete curb sits on the hole perimeter.
-    const deckLip = 0.06
-    const curbOffset = 0.5 - deckLip
+    const curbSpans = collectRiverCurbSpans(field)
     const curbY = this.groundY + 0.01
-    const placeCurbSpan = (
-      x: number,
-      z: number,
-      length: number,
-      rotY: number,
-    ) => {
+    curbSpans.forEach((span, index) => {
       this.matrix.compose(
-        new THREE.Vector3(x, curbY, z),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotY, 0)),
-        new THREE.Vector3(Math.max(length, 0.08), 1, 1),
+        new THREE.Vector3(span.x, curbY, span.z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, span.rotY, 0)),
+        new THREE.Vector3(span.length, 1, 1),
       )
-      this.riverWallMesh!.setMatrixAt(wallIndex, this.matrix)
-      wallIndex += 1
-    }
-    const mergeIntervals = (raw: Array<[number, number]>) => {
-      if (raw.length === 0) return [] as Array<[number, number]>
-      const sorted = sortBy(raw, (item) => item[0])
-      const out: Array<[number, number]> = [[sorted[0][0], sorted[0][1]]]
-      for (let i = 1; i < sorted.length; i += 1) {
-        const cur = sorted[i]
-        const last = out[out.length - 1]
-        if (cur[0] <= last[1] + 1e-4) {
-          last[1] = Math.max(last[1], cur[1])
-        } else {
-          out.push([cur[0], cur[1]])
-        }
-      }
-      return out
-    }
-
-    // Merge curb edges into continuous spans (no posts).
-    const horiz = new Map<number, Array<[number, number]>>()
-    const vert = new Map<number, Array<[number, number]>>()
-    const addInterval = (
-      map: Map<number, Array<[number, number]>>,
-      key: number,
-      a: number,
-      b: number,
-    ) => {
-      const lo = Math.min(a, b)
-      const hi = Math.max(a, b)
-      const list = map.get(key)
-      if (list) list.push([lo, hi])
-      else map.set(key, [[lo, hi]])
-    }
-
-    for (let cell = 0; cell < FIELD_BLOCKS * FIELD_BLOCKS; cell += 1) {
-      const rect = field.cellRect(cell)
-      const centreX = rect.x + 0.5
-      const centreY = rect.y + 0.5
-      const col = cell % FIELD_BLOCKS
-      const row = (cell / FIELD_BLOCKS) | 0
-
-      if (field.rivers[cell]) {
-        const world = cellToWorld(centreX, centreY)
-        const cx = world.x
-        const cz = world.z
-        // Endpoints meet at curbOffset so outer / inner corners close cleanly.
-        const alongEnd = (
-          orthoRiver: boolean,
-          diagRiver: boolean,
-          inward: number,
-        ) => {
-          if (!orthoRiver) return inward * curbOffset
-          if (!diagRiver) return inward * 0.5
-          // Concave fold: reach the perpendicular curb on the diagonal cell.
-          return inward * (1 - curbOffset)
-        }
-        if (!isRiver(col + 1, row)) {
-          const z0 =
-            cz + alongEnd(isRiver(col, row - 1), isRiver(col + 1, row - 1), -1)
-          const z1 =
-            cz + alongEnd(isRiver(col, row + 1), isRiver(col + 1, row + 1), 1)
-          addInterval(vert, cx + curbOffset, z0, z1)
-        }
-        if (!isRiver(col - 1, row)) {
-          const z0 =
-            cz + alongEnd(isRiver(col, row - 1), isRiver(col - 1, row - 1), -1)
-          const z1 =
-            cz + alongEnd(isRiver(col, row + 1), isRiver(col - 1, row + 1), 1)
-          addInterval(vert, cx - curbOffset, z0, z1)
-        }
-        if (!isRiver(col, row + 1)) {
-          const x0 =
-            cx + alongEnd(isRiver(col - 1, row), isRiver(col - 1, row + 1), -1)
-          const x1 =
-            cx + alongEnd(isRiver(col + 1, row), isRiver(col + 1, row + 1), 1)
-          addInterval(horiz, cz + curbOffset, x0, x1)
-        }
-        if (!isRiver(col, row - 1)) {
-          const x0 =
-            cx + alongEnd(isRiver(col - 1, row), isRiver(col - 1, row - 1), -1)
-          const x1 =
-            cx + alongEnd(isRiver(col + 1, row), isRiver(col + 1, row - 1), 1)
-          addInterval(horiz, cz - curbOffset, x0, x1)
-        }
-      }
-
-      if (field.forests[cell]) {
-        // 3×3 grid with jitter; winter uses every other slot for a thinner stand.
-        for (const i of treeSlots) {
-          const gx = (i % 3) - 1
-          const gz = ((i / 3) | 0) - 1
-          const jitter = ((cell * 17 + i * 31) % 100) / 100
-          const ox = gx * 0.28 + (jitter - 0.5) * 0.1
-          const oz =
-            gz * 0.28 + (((cell * 13 + i * 19) % 100) / 100 - 0.5) * 0.1
-          const world = cellToWorld(centreX + ox, centreY + oz)
-          const scale = 0.95 + ((cell + i) % 4) * 0.08
-          this.matrix.compose(
-            new THREE.Vector3(world.x, this.groundY, world.z),
-            new THREE.Quaternion().setFromEuler(
-              new THREE.Euler(0, (cell * 1.7 + i * 0.9) % (Math.PI * 2), 0),
-            ),
-            new THREE.Vector3(scale, scale, scale),
-          )
-          this.treeMesh.setMatrixAt(treeIndex, this.matrix)
-          treeIndex += 1
-        }
-      }
-    }
-
-    for (const [z, raw] of horiz) {
-      for (const [a, b] of mergeIntervals(raw)) {
-        placeCurbSpan((a + b) / 2, z, Math.max(b - a, 0.08), 0)
-      }
-    }
-    for (const [x, raw] of vert) {
-      for (const [a, b] of mergeIntervals(raw)) {
-        placeCurbSpan(x, (a + b) / 2, Math.max(b - a, 0.08), Math.PI / 2)
-      }
-    }
-
-    // Only the instances actually placed need to be drawn — the trees are
-    // ~300 triangles each, so the unused slots were ~450k wasted triangles
-    // every frame.
-    this.treeMesh.count = treeIndex
-    this.riverWallMesh.count = wallIndex
+      this.riverWallMesh!.setMatrixAt(index, this.matrix)
+    })
+    this.riverWallMesh.count = curbSpans.length
+    fillForestInstances(this.treeMesh, field, this.groundY, hasSnow)
 
     this.wetGround?.setRiverCells(field.rivers)
     this.wetGround?.setSnowCells(field.snows)

@@ -6,15 +6,15 @@
  * cells and every speed in cells per second.
  */
 
-export const FIELD_BLOCKS = 13
-export const FIELD_SIZE = FIELD_BLOCKS
-export const HALF_FIELD = FIELD_SIZE / 2
-
-/** Bricks are quarter-cell; steel walls are half-cell. */
-export const BRICK_GRID = 52
-export const STEEL_GRID = 26
-export const BRICK_SIZE = 1 / 4
-export const STEEL_SIZE = 1 / 2
+export {
+  BRICK_GRID,
+  BRICK_SIZE,
+  FIELD_BLOCKS,
+  FIELD_SIZE,
+  HALF_FIELD,
+  STEEL_GRID,
+  STEEL_SIZE,
+} from 'tinker-share/scenes/tank-battlefield'
 
 /** Reference bullet is 3 px wide → 3/16 of a cell. */
 export const BULLET_SIZE = 3 / 16

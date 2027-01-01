@@ -1,5 +1,5 @@
-import { createSlabMaterial as createSlabNodeMaterial } from 'tinker-share/shaders/surfaces/slab.tsl'
-import type { SurfaceMaps } from 'tinker-share/lib/textures/texture'
+import { createSlabMaterial as createSlabNodeMaterial } from '../../../shaders/surfaces/slab.tsl'
+import type { SurfaceMaps } from '../../../lib/textures/texture'
 import * as THREE from 'three'
 import clamp from 'licia/clamp'
 

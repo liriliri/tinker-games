@@ -2,7 +2,7 @@ import { brick, type BrickMaps } from 'tinker-share/textures/materials/brick'
 import * as THREE from 'three'
 import random from 'licia/random'
 import type { Direction } from '../../types'
-import { createBrickMaterial } from '../models/brick'
+import { createBrickMaterial } from 'tinker-share/scenes/tank-battlefield'
 
 const MAX_DEBRIS = 96
 const PIECES_PER_BRICK = 2

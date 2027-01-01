@@ -9,6 +9,7 @@ import {
   Fn,
   mat2,
   mix,
+  positionLocal,
   positionWorld,
   reference,
   varying,
@@ -105,6 +106,7 @@ export function createSeaMaterial(uniforms: SeaUniforms, hasBed = false) {
     vec3(0),
   )
   const world = positionWorld.add(offset.mul(open)).toVar()
+  const waveHeight = varying(positionLocal.y.add(offset.y.mul(open)))
   const worldPosition = varying(world)
   const shoreDistance = varying(distance)
   const waveSlope = varying(
@@ -113,8 +115,10 @@ export function createSeaMaterial(uniforms: SeaUniforms, hasBed = false) {
       .mul(open),
   )
   const depthAtVertex = hasBed
-    ? world.y.sub(attribute<'float'>('bedHeight', 'float'))
-    : distance.mul(0.22).clamp(0, 0.45).add(world.y)
+    ? positionLocal.y
+        .add(offset.y.mul(open))
+        .sub(attribute<'float'>('bedHeight', 'float'))
+    : distance.mul(0.22).clamp(0, 0.45).add(positionLocal.y.add(offset.y.mul(open)))
   const depthVarying = varying(depthAtVertex)
   const material = new NodeMaterial()
   material.setValues({
@@ -151,7 +155,7 @@ export function createSeaMaterial(uniforms: SeaUniforms, hasBed = false) {
       .select(orthographicView, perspectiveView)
     const reflected = view.negate().reflect(normal)
     const facing = normal.dot(view).clamp()
-    const depth = depthVarying.sub(worldPosition.y.mul(0.91)).max(0)
+    const depth = depthVarying.sub(waveHeight.mul(0.91)).max(0)
     const offshore = shoreDistance.smoothstep(1.4, 7.8)
     const absorption = depth
       .smoothstep(0, 0.56)
@@ -159,7 +163,7 @@ export function createSeaMaterial(uniforms: SeaUniforms, hasBed = false) {
       .add(offshore.mul(0.38))
     const shallow = mix(vec3(0.019, 0.235, 0.32), vec3(0.04, 0.16, 0.28), snow)
     const water = mix(shallow, vec3(0.004, 0.042, 0.18), absorption).mul(
-      normal.dot(sun).mul(0.32).add(0.78, worldPosition.y.mul(1.28)),
+      normal.dot(sun).mul(0.32).add(0.78, waveHeight.mul(1.28)),
     )
     const sandUV = p.div(size).add(0.5).mul(repeat).add(slope.mul(depth, 0.13))
     const sand = sandMap(sandUV)

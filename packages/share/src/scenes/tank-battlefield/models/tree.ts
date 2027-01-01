@@ -1,4 +1,4 @@
-import { createCanopyMaterial } from 'tinker-share/shaders/surfaces/canopy.tsl'
+import { createCanopyMaterial } from '../../../shaders/surfaces/canopy.tsl'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import each from 'licia/each'

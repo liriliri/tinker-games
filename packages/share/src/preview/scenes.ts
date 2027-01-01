@@ -1,4 +1,6 @@
 import { TRACKS, TrackLayout } from '../scenes/track'
+import { formatStageNumber, STAGES } from '../scenes/tank-battlefield'
+import { drawTankBattlefieldThumbnail } from '../scenes/tank-battlefield/thumbnail'
 import type { Preview } from './shaders'
 import type { Model } from './models'
 
@@ -11,10 +13,12 @@ const names: Record<string, string> = {
   le_mans_82: 'Le Mans 1982',
 }
 
-export const trackScenes: (Model & {
+export type SceneEntry = Model & {
   create(): Promise<Preview>
   drawThumbnail(canvas: HTMLCanvasElement): void
-})[] = TRACKS.map((track) => {
+}
+
+export const trackScenes: SceneEntry[] = TRACKS.map((track) => {
   const name = names[track.id] ?? track.id
   return {
     id: track.id,
@@ -53,3 +57,32 @@ export const trackScenes: (Model & {
     },
   }
 })
+
+export const tankBattlefieldScenes: SceneEntry[] = STAGES.map(
+  (stage, index) => {
+    const label = formatStageNumber(index + 1)
+    const id = `tank-battlefield-${label}`
+    const name = `Stage ${label}`
+    return {
+      id,
+      name,
+      category: 'Scenes',
+      group: 'Tank Battlefield',
+      preview: { elevation: Math.PI / 3 },
+      search: `tank battlefield stage ${stage.name} ${label}`.toLowerCase(),
+      async create() {
+        const { createTankBattlefieldPreview } =
+          await import('../scenes/tank-battlefield/preview')
+        return createTankBattlefieldPreview(stage)
+      },
+      drawThumbnail(canvas) {
+        drawTankBattlefieldThumbnail(canvas, stage)
+      },
+    }
+  },
+)
+
+export const scenes: SceneEntry[] = [
+  ...trackScenes,
+  ...tankBattlefieldScenes,
+]

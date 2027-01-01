@@ -34,6 +34,7 @@ aside {
   width: 228px;
   padding: 8px;
   overflow: auto;
+  scrollbar-gutter: stable;
   --thumb: light-dark(#929292, #707070);
 }
 @supports not selector(::-webkit-scrollbar) {

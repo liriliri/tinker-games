@@ -1,9 +1,9 @@
-import type { SurfaceMaps } from 'tinker-share/lib/textures/texture'
-import { sand as sandTexture } from 'tinker-share/textures/terrain/sand'
-import { snow as snowTexture } from 'tinker-share/textures/terrain/snow'
-import type { PhotoSurface } from 'tinker-share/textures/types'
-import { createSeaMaps } from 'tinker-share/textures/water/seaMaps'
-import { createSeaMaterial } from 'tinker-share/shaders/water/sea.tsl'
+import type { SurfaceMaps } from '../../../lib/textures/texture'
+import { sand as sandTexture } from '../../../textures/terrain/sand'
+import { snow as snowTexture } from '../../../textures/terrain/snow'
+import type { PhotoSurface } from '../../../textures/types'
+import { createSeaMaps } from '../../../textures/water/seaMaps'
+import { createSeaMaterial } from '../../../shaders/water/sea.tsl'
 import * as THREE from 'three'
 import {
   BEACH_WIDTH,
@@ -13,7 +13,7 @@ import {
   islandDist,
   islandHeight,
   shoreDistance,
-} from 'tinker-share/lib/shaders/seaBed'
+} from '../../../lib/shaders/seaBed'
 import { createSeaFloats } from './floats'
 import { createBeachRocks } from './rocks'
 
