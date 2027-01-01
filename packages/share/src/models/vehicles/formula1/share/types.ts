@@ -40,6 +40,7 @@ export type LiveryPainter = (
 ) => void
 
 export interface Team {
+  rearWingStyle?: 'factory' | 'classic' | 'special'
   sponsorIndex?: number
   id: string
   name: string

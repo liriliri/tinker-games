@@ -104,8 +104,9 @@ export function prewarmTextures(
   const baker = textureBaker()
   const requests: TextureRequest[] = FIXED_TEXTURE_JOBS.map((_, index) => index)
   if (player) {
-    void baker.enqueue([player], true)
-    if (player.livery) requests.push(player)
+    const playerRequest = { ...player, highResolution: true }
+    void baker.enqueue([playerRequest], true)
+    requests.push(playerRequest)
   }
   return baker.enqueue(requests, false, progress)
 }

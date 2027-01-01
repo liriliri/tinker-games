@@ -6,6 +6,7 @@ import {
   setRepeat,
 } from '../../../../../lib/textures/surface'
 import { clamp, lerp } from '../../../../../lib/math'
+import { rearWingTexture } from '../livery/rearWing'
 import { buildTeamDecals } from '../livery/decals'
 import { bodySurfaceMaps } from '../livery/surface'
 import {
@@ -166,6 +167,19 @@ export function createCarMaterials(
   paintSecondary.aoMap = null
   paintSecondary.metalnessMap = null
   paintSecondary.roughness = 0.34
+
+  const rearWingPaint = envResponse(
+    new MeshPhysicalNodeMaterial({
+      map: rearWingTexture(team),
+      roughness: 0.34,
+      metalness: 0.15,
+      clearcoat: 0.8,
+      clearcoatRoughness: 0.08,
+    }),
+    PAINT_ENV[0],
+    PAINT_ENV[1],
+    PAINT_ENV[2],
+  )
 
   const accent = envResponse(
     new MeshPhysicalNodeMaterial({
@@ -366,6 +380,7 @@ export function createCarMaterials(
     carbonMatte,
     paint,
     paintSecondary,
+    rearWingPaint,
     accent,
     metal,
     darkMetal,

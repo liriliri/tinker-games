@@ -16,6 +16,8 @@ import {
   assets,
   buildLiveryTexture,
   liveryTextureKey,
+  rearWingTexture,
+  type Team,
   type CarModel,
 } from 'tinker-share/models/vehicles/formula1'
 import { t } from 'tinker-share/lib/i18n'
@@ -326,10 +328,11 @@ export class CarSelect extends MenuPanel {
 
   private applyPaint(
     car: CarModel,
-    team: { primary: string; secondary: string; accent: string },
+    team: Team,
     texture: THREE.Texture | null,
   ): void {
-    const { paint, paintSecondary, accent } = car.materials
+    const { paint, paintSecondary, rearWingPaint, accent } = car.materials
+    rearWingPaint.map = rearWingTexture(team)
     if (paint.map !== texture) {
       paint.map = texture
       paint.needsUpdate = true

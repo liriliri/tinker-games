@@ -7,7 +7,6 @@ import {
   bodyLoft,
   bodySection,
   buildWingGeometry,
-  glossUV,
   loftSolid,
   loftUV,
   matteUV,
@@ -422,9 +421,11 @@ export function buildRearWing(
 ): {
   gloss: THREE.BufferGeometry
   matte: THREE.BufferGeometry
+  endplates: THREE.BufferGeometry
 } {
   const parts: THREE.BufferGeometry[] = []
   const matte: THREE.BufferGeometry[] = []
+  const endplates: THREE.BufferGeometry[] = []
   const hs = RW_HALF_SPAN
 
   const main: WingStation[] = []
@@ -529,7 +530,26 @@ export function buildRearWing(
           smooth(0.44, 0.32, y) * 0.02), // lower tuck
     })
     g.translate(side * hs, 0, 0)
-    matte.push(matteUV(g))
+    // Split the outer cap from the inner cap and bevel.
+    const cap = g.groups[0]
+    const normal = g.getAttribute('normal')
+    const outerIndices: number[] = []
+    const carbonIndices: number[] = []
+    for (let i = 0; i < normal.count; i += 3) {
+      const isOuter = i < cap.start + cap.count && normal.getX(i) * side > 0
+      const indices = isOuter ? outerIndices : carbonIndices
+      indices.push(i, i + 1, i + 2)
+    }
+    const outer = g.clone().setIndex(outerIndices)
+    const pos = outer.getAttribute('position')
+    const uv = outer.getAttribute('uv')
+    for (const i of outerIndices) {
+      const u = 0.5 - side * (pos.getZ(i) - 2.282) / 0.58
+      const v = (1.07 - pos.getY(i)) / 0.77
+      uv.setXY(i, u, 0.52 + 0.46 * v)
+    }
+    endplates.push(outer)
+    matte.push(matteUV(g.setIndex(carbonIndices)))
 
     if (D.low) continue
     const rib = plateGeometry(
@@ -582,14 +602,28 @@ export function buildRearWing(
     p.translate(side * 0.098, 0, 0)
     matte.push(matteUV(p))
   }
-  return { gloss: mergeGeometries(parts), matte: mergeGeometries(matte) }
+  return {
+    gloss: mergeGeometries(parts),
+    matte: mergeGeometries(matte),
+    endplates: mergeGeometries(endplates),
+  }
 }
 
 export function buildDrsFlap(D: DetailSpec): THREE.BufferGeometry {
   const hs = 0.448
   const chord = 0.17
+  const paintUV = (g: THREE.BufferGeometry) => {
+    const pos = g.getAttribute('position')
+    const uv = g.getAttribute('uv')
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, 0.5 + pos.getX(i) / 0.93, 0.02 + 0.46 * pos.getZ(i) / chord)
+    }
+    return g
+  }
   if (D.low)
-    return new THREE.BoxGeometry(2 * hs, 0.02, chord).translate(0, 0, chord / 2)
+    return paintUV(
+      new THREE.BoxGeometry(2 * hs, 0.02, chord).translate(0, 0, chord / 2),
+    )
   const stations: WingStation[] = []
   for (let i = 0; i <= Math.max(6, D.wingSteps - 2); i++) {
     const n = Math.max(6, D.wingSteps - 2)
@@ -613,7 +647,7 @@ export function buildDrsFlap(D: DetailSpec): THREE.BufferGeometry {
   for (const side of [-1, 1]) {
     const f = new THREE.BoxGeometry(0.01, 0.052, chord - 0.01)
     f.translate(side * (hs + 0.006), 0.004, chord / 2)
-    parts.push(glossUV(f))
+    parts.push(f)
   }
-  return mergeGeometries(parts)
+  return paintUV(mergeGeometries(parts))
 }

@@ -19,6 +19,7 @@ export interface Formula1Instance extends ModelInstance {
 interface CreateCarOptions {
   driver?: boolean
   carbonWeave?: boolean
+  highResolutionLivery?: boolean
   liveryTexture?: THREE.Texture | null
 }
 
@@ -50,7 +51,12 @@ export function formula1Definition(info: ModelInfo, kit: FormulaKit) {
       liveryTexture:
         opts && 'liveryTexture' in opts
           ? opts.liveryTexture
-          : buildLiveryTexture(entry.team, entry.driver, seat),
+          : buildLiveryTexture(
+              entry.team,
+              entry.driver,
+              seat,
+              opts?.highResolutionLivery,
+            ),
       detail,
       distant,
       driver: opts?.driver,

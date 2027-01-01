@@ -10,6 +10,7 @@ export interface CarMaterials extends TeamDecalMaterials {
   carbon: MeshPhysicalNodeMaterial
   carbonMatte: MeshPhysicalNodeMaterial
   paint: MeshPhysicalNodeMaterial
+  rearWingPaint: MeshPhysicalNodeMaterial
   paintSecondary: MeshPhysicalNodeMaterial
   accent: MeshPhysicalNodeMaterial
   metal: MeshPhysicalNodeMaterial

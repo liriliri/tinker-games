@@ -291,14 +291,14 @@ export function releaseBakedTexture(result: BakedTexture): void {
     textureImages(result).forEach(closeTexturePixels)
 }
 
-function liveryJob(entry: GridEntry): TextureJob {
+function liveryJob(entry: GridEntry, highResolution = false): TextureJob {
   const { team, driver, seat } = entry
-  const liveryKey = liveryTextureKey(team, driver)
+  const liveryKey = liveryTextureKey(team, driver, highResolution)
   const key = `prewarm:${liveryKey}`
   return {
     key,
     bake() {
-      const livery = buildLiveryTexture(team, driver, seat)
+      const livery = buildLiveryTexture(team, driver, seat, highResolution)
       const { r, g, b } = liveryBaseColour(livery)
       return {
         kind: 'maps',
@@ -395,12 +395,17 @@ export const FIXED_TEXTURE_JOBS: TextureJob[] = [
   texture('effects/debris', debris.create),
   texture('effects/swirl', swirlNormal.create),
   texture('effects/lensDirt', lensDirt.create),
-  ...fullGrid().map(liveryJob),
+  ...fullGrid().map((entry) => liveryJob(entry)),
 ]
 
-export type TextureRequest = number | { driver: number; livery: number }
+export type TextureRequest =
+  | number
+  | { driver: number; livery: number; highResolution?: boolean }
 
 export function getTextureJob(request: TextureRequest): TextureJob {
   if (isNum(request)) return FIXED_TEXTURE_JOBS[request]
-  return liveryJob(withLivery(fullGrid()[request.driver], request.livery))
+  return liveryJob(
+    withLivery(fullGrid()[request.driver], request.livery),
+    request.highResolution,
+  )
 }

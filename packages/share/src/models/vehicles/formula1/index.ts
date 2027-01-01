@@ -33,6 +33,7 @@ export {
   numberPanelTexture,
   numberPanelTextureKey,
 } from './share/livery/decals'
+export { rearWingTexture } from './share/livery/rearWing'
 export { buildLiveryTexture, liveryTextureKey } from './share/livery/texture'
 export { liveryBaseColour, setLiveryBaseColour } from './share/livery/baseColour'
 export type {

@@ -116,14 +116,16 @@ export class OpponentField {
   }
 
   createModel(entry: GridEntry, index: number, livery = 0): CarModel {
-    const paint = index === this.playerIndex ? withLivery(entry, livery) : entry
+    const isPlayer = index === this.playerIndex
+    const paint = isPlayer ? withLivery(entry, livery) : entry
     const model = entry.team.model.createCar(
       paint,
-      index === this.playerIndex ? 'high' : this.detail,
+      isPlayer ? 'high' : this.detail,
       entry.seat,
-      index !== this.playerIndex,
+      !isPlayer,
+      { highResolutionLivery: isPlayer },
     )
-    if (index === this.playerIndex) {
+    if (isPlayer) {
       model.wheels?.setTyreSegments(72)
       for (const tyre of model.wheels?.tyreMaterials ?? []) {
         tyre.normalScale.multiplyScalar(1.12)

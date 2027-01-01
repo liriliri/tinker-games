@@ -55,6 +55,7 @@ const EXHAUST_Y = 0.458
 type ChassisBucketName =
   | 'paint'
   | 'paintSecondary'
+  | 'rearWingPaint'
   | 'accent'
   | 'carbon'
   | 'carbonMatte'
@@ -100,6 +101,7 @@ function buildChassisGeometry(
     )
     const rw = buildRearWing(D, kit.rearWing)
     add('carbon', rw.gloss)
+    add('rearWingPaint', rw.endplates)
     add('carbonMatte', rw.matte)
     const mirrors = buildMirrors(D)
     add('paint', mirrors.shells)
@@ -281,7 +283,7 @@ function mountChassis(
 
   const drsPivot = new THREE.Group()
   drsPivot.position.copy(DRS_HINGE)
-  const flap = new THREE.Mesh(drsFlap, materials.carbon)
+  const flap = new THREE.Mesh(drsFlap, materials.rearWingPaint)
   flap.castShadow = flap.receiveShadow = true
   drsPivot.add(flap)
   root.add(drsPivot)

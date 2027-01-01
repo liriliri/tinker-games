@@ -80,6 +80,8 @@ export function withLivery(entry: GridEntry, paintId: number): GridEntry {
       secondary,
       accent,
       style: livery.style,
+      rearWingStyle:
+        choice === 0 ? 'factory' : choice === 1 ? 'classic' : 'special',
       id: team.id + '-kit-' + paintId,
       basecoat: primary,
       tone: custom
