@@ -56,7 +56,6 @@ export class BodySplashes {
 
   update(car: THREE.Group, time: number, speed: number, height: number) {
     if (this.points.parent !== car) {
-      this.geometry.dispose()
       const sites = contacts(car)
       this.geometry.setAttribute(
         'aOrigin',

@@ -49,6 +49,21 @@ export class RoadMirror {
     ) => void,
   ) {}
 
+  async compile(
+    renderer: FormulaRenderer,
+    scene: THREE.Scene,
+    eye: THREE.PerspectiveCamera,
+  ): Promise<void> {
+    const previous = renderer.getRenderTarget()
+    try {
+      this.camera.copy(eye, false)
+      renderer.setRenderTarget(this.target)
+      await renderer.compileAsync(scene, this.camera, scene)
+    } finally {
+      renderer.setRenderTarget(previous)
+    }
+  }
+
   render(
     renderer: FormulaRenderer,
     eye: THREE.PerspectiveCamera,

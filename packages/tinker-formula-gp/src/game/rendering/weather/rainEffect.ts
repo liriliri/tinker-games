@@ -1,4 +1,3 @@
-import { createRainStreaksMaterial } from 'tinker-share/shaders/weather/rainStreaks.tsl'
 import { createTyreSprayMaterial } from 'tinker-share/shaders/weather/tyreSpray.tsl'
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 import type { FormulaRenderer } from '../renderer'
@@ -10,9 +9,12 @@ import type { WeatherEffect, WeatherEffectContext } from '.'
 import { RainLights } from './rainLights'
 import { BodySplashes } from './bodySplashes'
 
-const RAIN_NEAR_COUNT = 720
-const RAIN_FAR_COUNT = 4800
-const RAIN_TOTAL = RAIN_NEAR_COUNT + RAIN_FAR_COUNT
+const RAIN_COUNT = 1880
+const RAIN_REDUCED_COUNT = 706
+const RAIN_SPAN_XZ = 30
+const RAIN_SPAN_Y = 17
+const RAIN_WIND_X = -2.3
+const RAIN_WIND_Z = -0.8
 
 const SPRAY_MAX = 4096
 const SPRAY_FLOATS = 15
@@ -95,43 +97,56 @@ function createSprayNoiseTexture(): THREE.DataTexture {
   return tex
 }
 
-/** Instanced falling rain streaks with camera-velocity parallax slant. */
+function wrapCoord(v: number, span: number): number {
+  const r = v % span
+  return r < 0 ? r + span : r
+}
+
+/** Single-draw-call LineSegments falling rain aligned with apexline-racing. */
 function buildRainStreaks() {
-  const baseGeo = new THREE.PlaneGeometry(1, 1)
-  const geo = new THREE.InstancedBufferGeometry()
-  geo.index = baseGeo.index
-  geo.setAttribute('position', baseGeo.attributes.position)
-  baseGeo.dispose()
+  const rng = makeRng(95801)
+  const drops: [number, number, number, number, number][] = []
+  const positions = new Float32Array(RAIN_COUNT * 6)
+  const colors = new Float32Array(RAIN_COUNT * 6)
 
-  const rng = makeRng(21479)
-  const seeds = new Float32Array(RAIN_TOTAL * 4)
-  for (let i = 0; i < RAIN_TOTAL; i++) {
-    seeds[i * 4] = rng()
-    seeds[i * 4 + 1] = rng()
-    seeds[i * 4 + 2] = rng()
-    seeds[i * 4 + 3] = rng()
-  }
-  geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4))
-  geo.instanceCount = RAIN_TOTAL
-
-  const uniforms = {
-    uCentre: { value: new THREE.Vector3() },
-    uDrift: { value: new THREE.Vector3() },
-    uWind: { value: new THREE.Vector3(1.8, 0, -0.7) },
-    uEyeSpeed: { value: new THREE.Vector3() },
-    uPixel: { value: new THREE.Vector2(1280, 720) },
-    uGroundY: { value: 0 },
-    uDensity: { value: 0.95 },
+  for (let i = 0; i < RAIN_COUNT; i++) {
+    const x = rng() * RAIN_SPAN_XZ
+    const y = rng() * RAIN_SPAN_Y
+    const z = rng() * RAIN_SPAN_XZ
+    const speed = 9.5 + rng() * 3.7
+    const streak = (0.075 + rng() * 0.245) / speed
+    drops.push([x, y, z, speed, streak])
+    const s = 0.5 + rng() * 0.45
+    const o = i * 6
+    colors[o] = s * 0.76
+    colors[o + 1] = s * 0.88
+    colors[o + 2] = s
+    colors[o + 3] = s * 0.46
+    colors[o + 4] = s * 0.6
+    colors[o + 5] = s * 0.68
   }
 
-  const mat = createRainStreaksMaterial(uniforms, RAIN_NEAR_COUNT)
-  mat.side = THREE.DoubleSide
-  const mesh = new THREE.Mesh(geo, mat)
+  const geo = new THREE.BufferGeometry()
+  const posAttr = new THREE.BufferAttribute(positions, 3)
+  posAttr.setUsage(THREE.DynamicDrawUsage)
+  geo.setAttribute('position', posAttr)
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+
+  const mat = new THREE.LineBasicMaterial({
+    color: 0xe2e5e4,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.185,
+    depthWrite: false,
+    toneMapped: false,
+  })
+
+  const mesh = new THREE.LineSegments(geo, mat)
   mesh.name = 'WeatherRainStreaks'
   mesh.frustumCulled = false
   mesh.renderOrder = 50
   mesh.userData.excludeFromGBuffer = true
-  return { mesh, geo, mat, uniforms }
+  return { mesh, geo, mat, drops, positions, posAttr }
 }
 
 /** Instanced rolling water-spray plumes emitted behind moving cars. */
@@ -366,28 +381,39 @@ export class RainEffect implements WeatherEffect {
     }
 
     const reduced = ctx.reducedRainEffects?.() === true
-    this.streaks.geo.instanceCount = reduced
-      ? RAIN_NEAR_COUNT + RAIN_FAR_COUNT / 6
-      : RAIN_TOTAL
+    const count = reduced ? RAIN_REDUCED_COUNT : RAIN_COUNT
+    const { geo, drops, positions, posAttr } = this.streaks
+    geo.setDrawRange(0, count * 2)
 
-    // Center the rain volume slightly ahead of the camera so streaks fill the forward view.
-    cam.getWorldDirection(_forward)
-    const su = this.streaks.uniforms
-    su.uCentre.value.copy(cam.position).addScaledVector(_forward, 10)
-    su.uDrift.value.set(
-      this.time * su.uWind.value.x,
-      -this.time,
-      this.time * su.uWind.value.z,
-    )
-    su.uEyeSpeed.value.copy(_camVel)
-    su.uGroundY.value = Math.min(
-      cam.position.y - 1.2,
-      ctx.getCars?.()[0]?.vehicle.position.y ?? cam.position.y - 2,
-    )
-    su.uPixel.value.set(
-      Math.max(1, window.innerWidth),
-      Math.max(1, window.innerHeight),
-    )
+    const camPos = cam.position
+    const vx = RAIN_WIND_X - _camVel.x / (1 + Math.abs(_camVel.x) / 50)
+    const vyBase = -_camVel.y / (1 + Math.abs(_camVel.y) / 50)
+    const vz = RAIN_WIND_Z - _camVel.z / (1 + Math.abs(_camVel.z) / 50)
+    const driftX = this.time * -RAIN_WIND_X - camPos.x
+    const driftZ = this.time * -RAIN_WIND_Z - camPos.z
+
+    for (let i = 0; i < count; i++) {
+      const [bx, by, bz, speed, streak] = drops[i]
+      const u = wrapCoord(bx + driftX, RAIN_SPAN_XZ) - RAIN_SPAN_XZ * 0.5
+      const d = wrapCoord(by - this.time * speed - camPos.y, RAIN_SPAN_Y) - 7
+      const w = wrapCoord(bz + driftZ, RAIN_SPAN_XZ) - RAIN_SPAN_XZ * 0.5
+      const px = camPos.x + u
+      const py = camPos.y + d
+      const pz = camPos.z + w
+      const fade = streak * Math.min(1, (u * u + d * d + w * w) / 9)
+      const o = i * 6
+      positions[o] = px
+      positions[o + 1] = py
+      positions[o + 2] = pz
+      positions[o + 3] = px + vx * fade
+      positions[o + 4] = py + (speed + vyBase) * fade
+      positions[o + 5] = pz + vz * fade
+    }
+    if (count > 0) {
+      posAttr.clearUpdateRanges()
+      posAttr.addUpdateRange(0, count * 6)
+      posAttr.needsUpdate = true
+    }
 
     this.spray.uniforms.uTime.value = this.time
     const cars = ctx.getCars?.()
@@ -397,7 +423,7 @@ export class RainEffect implements WeatherEffect {
         player.model.group,
         this.time,
         player.vehicle.speed,
-        su.uPixel.value.y,
+        Math.max(1, window.innerHeight),
       )
       this.emitAcc += safeDt
       if (this.emitAcc >= 1 / 30) {

@@ -207,6 +207,8 @@ export class Engine {
     mirror: RoadMirror
     ready: { value: number }
     exclusions: THREE.Object3D[]
+    hidden: THREE.Object3D[]
+    exclusionsDirty: boolean
   }
   private readonly reflectionSize = new THREE.Vector2()
 
@@ -409,6 +411,8 @@ export class Engine {
           mirror,
         ),
         exclusions: [],
+        hidden: [],
+        exclusionsDirty: true,
       }
       this.lifetime.signal.addEventListener(
         'abort',
@@ -668,8 +672,8 @@ export class Engine {
         bind(hands, material)
       }
     }
-    for (const model of [car.model, car.model.far]) {
-      if (!model) continue
+    // Rain drops are sub-pixel at far LOD distance, so only attach bodyRain to the near model.
+    for (const model of [car.model]) {
       const materials = model.materials
       const sources = [
         materials.paint,
@@ -832,6 +836,7 @@ export class Engine {
     }
     if (this.environment)
       this.environment.dryWeatherSpectators.visible = !this.weather.isWet
+    if (this.nodeRoadMirror) this.nodeRoadMirror.exclusionsDirty = true
     this.lighting._rescueKey()
     this.sky.time = Math.random() * 18000
     this.sky.update(0)
@@ -1273,14 +1278,23 @@ export class Engine {
 
   private updateRoadMirror(): void {
     if (!this.nodeRoadMirror) return
-    const { mirror, ready, exclusions } = this.nodeRoadMirror
+    const mirrorState = this.nodeRoadMirror
+    const { mirror, ready, exclusions, hidden } = mirrorState
     ready.value = 0
     if (!this.weather.isWet || !this.lighting.shadowsReady) return
     mirror.scale = this.quality === 'low' ? 0.35 : 0.5
     const resolution = this.renderer.getDrawingBufferSize(this.reflectionSize)
-    this.scene.traverseVisible((object) => {
-      if (excludeFromMirror(object)) exclusions.push(object)
-    })
+    if (mirrorState.exclusionsDirty) {
+      exclusions.length = 0
+      this.scene.traverse((object) => {
+        if (excludeFromMirror(object)) exclusions.push(object)
+      })
+      mirrorState.exclusionsDirty = false
+    }
+    for (let i = 0; i < exclusions.length; i++) {
+      const object = exclusions[i]
+      if (object.visible) hidden.push(object)
+    }
     try {
       ready.value = Number(
         mirror.render(
@@ -1289,11 +1303,11 @@ export class Engine {
           this.camera.projectionMatrix,
           resolution.x,
           resolution.y,
-          exclusions,
+          hidden,
         ),
       )
     } finally {
-      exclusions.length = 0
+      hidden.length = 0
     }
   }
 
@@ -1497,6 +1511,14 @@ export class Engine {
       await step?.('loadingShaders')
       this.lifetime.signal.throwIfAborted()
       await this.postfx.compileScene()
+      if (this.weather.isWet && this.nodeRoadMirror) {
+        this.lifetime.signal.throwIfAborted()
+        await this.nodeRoadMirror.mirror.compile(
+          this.renderer,
+          this.scene,
+          this.camera,
+        )
+      }
     }
 
     await step?.('loadingWarmup')

@@ -16,10 +16,10 @@ import { luma } from '../../lib/util'
 import { WIDE_CAR_SHADOW_LAYER } from './lod/carLod'
 import { StaticTrackShadows } from './staticShadows'
 
-const CAR_SHADOW_HALF = 45
+const CAR_SHADOW_HALF = 30
 const NEAR_CAR_SHADOW_HALF = 14
-const NEAR_CAR_SHADOW_SIZE = 1536
-const CAR_SHADOW_DEPTH = 140
+const NEAR_CAR_SHADOW_SIZE = 1024
+const CAR_SHADOW_DEPTH = 90
 const _camDir = new THREE.Vector3()
 const _colour = new THREE.Color()
 const _envC = new THREE.Color()
@@ -104,8 +104,7 @@ interface KeyRescueLog {
   hits: KeyProbeHit[] | null
 }
 
-// Anchor the filter to the shadow map so a camera move or TAA jitter
-// doesn't change the sampling pattern on the same patch of track.
+// Anchor the 4-tap PCF filter to the shadow map (aligned with apexline-racing).
 function filterCarShadow({
   depthTexture,
   shadowCoord,
@@ -115,17 +114,20 @@ function filterCarShadow({
   shadowCoord: Node<'vec3'>
   shadow: THREE.DirectionalLightShadow
 }): Node<'float'> {
-  const radius = vec2(1.2 / shadow.mapSize.x, 1.2 / shadow.mapSize.y)
+  const radius = 0.68 / shadow.mapSize.x
   // Depth comparison returns a scalar. TextureNode's declaration retains vec4.
   const compare = (x: number, y: number) =>
-    texture(depthTexture, shadowCoord.xy.add(radius.mul(vec2(x, y)))).compare(
+    texture(depthTexture, shadowCoord.xy.add(vec2(x, y))).compare(
       shadowCoord.z,
     ) as unknown as Node<'float'>
 
-  return compare(0, 0)
-    .mul(2)
-    .add(compare(-1, -1), compare(-1, 1), compare(1, -1), compare(1, 1))
-    .div(6)
+  return compare(-radius, -radius)
+    .add(
+      compare(radius, -radius),
+      compare(-radius, radius),
+      compare(radius, radius),
+    )
+    .mul(0.25)
 }
 
 class DynamicCarShadows extends ShadowNode {
@@ -143,7 +145,7 @@ class DynamicCarShadows extends ShadowNode {
     const light = new THREE.DirectionalLight()
     light.name = 'Cars'
     light.shadow.mapSize.setScalar(mapSize)
-    light.shadow.bias = -0.0002
+    light.shadow.bias = -0.0001
     light.shadow.normalBias = normalBias
     Object.assign(light.shadow, { filterNode: filterCarShadow })
     const cam = light.shadow.camera
@@ -203,7 +205,7 @@ class CarShadowCascades extends DynamicCarShadows {
 
   constructor(key: THREE.DirectionalLight, focus: THREE.Vector3, size: number) {
     // Wide distant-car silhouettes only need updating every other frame.
-    super(key, focus, size, CAR_SHADOW_HALF, 0.04, 2)
+    super(key, focus, size, CAR_SHADOW_HALF, 0.024, 2)
     this.near = new DynamicCarShadows(
       key,
       focus,
@@ -293,7 +295,8 @@ export class Lighting {
   keyProbeHits?: KeyProbeHit[]
   _shadowSideAge?: number
   _shadowSideSeen?: WeakSet<THREE.Material>
-  private towerLightLimit = 4
+  // Keep tower PointLights disabled to match apexline-racing (emissive panels/halos still glow in rain).
+  private towerLightLimit = 0
   ev100?: number
   private readonly nodeCascades: CarShadowCascades
   keyAmbientRatio?: number
@@ -819,7 +822,8 @@ export class Lighting {
       m.halo.opacity = Math.min(1, m.haloBase + 0.5 * level)
       m.halo.color.copy(m.haloColour).multiplyScalar(1 + 5 * level)
     }
-    const on = level > 0.01 && this._towerSpots.length > 0
+    const on =
+      this.towerLightLimit > 0 && level > 0.01 && this._towerSpots.length > 0
     if (on && !this._towerLights.length) {
       for (let i = 0; i < 4; i++) {
         const l = new THREE.PointLight(FLOODLIGHT_COLOUR, 0, 150, 2)
@@ -927,7 +931,7 @@ export class Lighting {
   }
 
   setReducedDetail(reduced: boolean): void {
-    this.towerLightLimit = reduced ? 3 : 4
+    this.towerLightLimit = 0
   }
 
   setEnvironmentIntensity(v: number): void {

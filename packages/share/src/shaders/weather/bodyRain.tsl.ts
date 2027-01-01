@@ -286,9 +286,15 @@ export function applyBodyRain(
     })()
   } else {
     const vShellNormal = varying(normalLocal, 'vShellNormal')
-    const water = bodyWater(vShell, vShellNormal, uBodyRain)
+    const water = bodyWater(vShell, vShellNormal, uBodyRain).toVar(
+      'bodyWaterSample',
+    )
     // `positionView` is already `+mvPosition.xyz` (i.e. `-vViewPosition` in Three's GLSL chunk).
-    const slope = waterGradient(positionView, normalViewGeometry, water.y)
+    const slope = waterGradient(
+      positionView,
+      normalViewGeometry,
+      water.y,
+    ).toVar('bodyWaterSlope')
 
     const baseColor = (material.colorNode ?? materialColor) as Node<'vec3'>
     material.colorNode = Fn(() => {
