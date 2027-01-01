@@ -293,7 +293,6 @@ export class Game {
       scene: this.scene,
       maze: this.maze,
       layout: this.levelLayout,
-      mazeDimension: this.mazeDimension,
       textures: this.textures,
       wallMaterial: this.wallMaterial,
       envMap: this.envTarget.texture,

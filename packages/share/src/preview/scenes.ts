@@ -1,8 +1,9 @@
 import { TRACKS, TrackLayout } from '../scenes/track'
-import { formatStageNumber, STAGES } from '../scenes/tank-battlefield'
+import { STAGES } from '../scenes/tank-battlefield'
 import { drawTankBattlefieldThumbnail } from '../scenes/tank-battlefield/thumbnail'
+import { drawBallMazeThumbnail } from '../scenes/ball-maze/thumbnail'
 import type { Preview } from './shaders'
-import type { Model } from './models'
+import type { Model, ModelOptions } from './models'
 
 const names: Record<string, string> = {
   spielberg: 'Red Bull Ring',
@@ -14,7 +15,7 @@ const names: Record<string, string> = {
 }
 
 export type SceneEntry = Model & {
-  create(): Promise<Preview>
+  create(options?: ModelOptions): Promise<Preview>
   drawThumbnail(canvas: HTMLCanvasElement): void
 }
 
@@ -58,31 +59,39 @@ export const trackScenes: SceneEntry[] = TRACKS.map((track) => {
   }
 })
 
-export const tankBattlefieldScenes: SceneEntry[] = STAGES.map(
-  (stage, index) => {
-    const label = formatStageNumber(index + 1)
-    const id = `tank-battlefield-${label}`
-    const name = `Stage ${label}`
-    return {
-      id,
-      name,
-      category: 'Scenes',
-      group: 'Tank Battlefield',
-      preview: { elevation: Math.PI / 3 },
-      search: `tank battlefield stage ${stage.name} ${label}`.toLowerCase(),
-      async create() {
-        const { createTankBattlefieldPreview } =
-          await import('../scenes/tank-battlefield/preview')
-        return createTankBattlefieldPreview(stage)
-      },
-      drawThumbnail(canvas) {
-        drawTankBattlefieldThumbnail(canvas, stage)
-      },
-    }
+export const standaloneScenes: SceneEntry[] = [
+  {
+    id: 'tank-battlefield',
+    name: 'Tank Battlefield',
+    category: 'Scenes',
+    group: 'Standalone',
+    preview: { elevation: Math.PI / 3 },
+    search: 'tank battlefield standalone stage',
+    async create(options) {
+      const { createTankBattlefieldPreview } =
+        await import('../scenes/tank-battlefield/preview')
+      return createTankBattlefieldPreview(options)
+    },
+    drawThumbnail(canvas) {
+      drawTankBattlefieldThumbnail(canvas, STAGES[0])
+    },
   },
-)
-
-export const scenes: SceneEntry[] = [
-  ...trackScenes,
-  ...tankBattlefieldScenes,
+  {
+    id: 'ball-maze',
+    name: 'Ball Maze',
+    category: 'Scenes',
+    group: 'Standalone',
+    preview: { elevation: Math.PI / 3 },
+    search: 'ball maze standalone labyrinth',
+    async create(options) {
+      const { createBallMazePreview } =
+        await import('../scenes/ball-maze/preview')
+      return createBallMazePreview(options)
+    },
+    drawThumbnail(canvas) {
+      drawBallMazeThumbnail(canvas)
+    },
+  },
 ]
+
+export const scenes: SceneEntry[] = [...trackScenes, ...standaloneScenes]

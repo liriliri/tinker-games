@@ -1,14 +1,11 @@
 export type GameState = 'boot' | 'play' | 'victory flash'
 export type ScreenFlashPhase = 'fade-in' | 'hold' | 'fade-out'
 
-export const BALL_RADIUS = 0.25
-
-/**
- * The ball is a mirror, so its silhouette is what the eye reads. Half the
- * segments of a smooth sphere still cost a third of the triangles.
- */
-export const BALL_SEGMENT_WIDTH = 32
-export const BALL_SEGMENT_HEIGHT = 24
+export {
+  BALL_RADIUS,
+  BALL_SEGMENT_HEIGHT,
+  BALL_SEGMENT_WIDTH,
+} from 'tinker-share/scenes/ball-maze'
 
 export const CAMERA_FOV = 60
 const CAMERA_BASE_DISTANCE = 6.2

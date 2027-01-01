@@ -16,6 +16,8 @@
     "./scenes/track/*": "./src/scenes/track/*.ts",
     "./scenes/tank-battlefield": "./src/scenes/tank-battlefield/index.ts",
     "./scenes/tank-battlefield/*": "./src/scenes/tank-battlefield/*.ts",
+    "./scenes/ball-maze": "./src/scenes/ball-maze/index.ts",
+    "./scenes/ball-maze/*": "./src/scenes/ball-maze/*.ts",
     "./textures/*": "./src/textures/*.ts",
     "./shaders/*": "./src/shaders/*.ts",
     "./lib/audio/*": "./src/lib/audio/*.ts",

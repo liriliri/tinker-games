@@ -288,7 +288,9 @@ function buildPanel(item: Entry, entry: Loaded) {
           },
           entry.catalog === 'Shaders'
             ? 'Shader parameters'
-            : 'Model parameters',
+            : entry.catalog === 'Scenes'
+              ? 'Scene parameters'
+              : 'Model parameters',
           pick
             ? {
                 value: rendererLabels[renderer],

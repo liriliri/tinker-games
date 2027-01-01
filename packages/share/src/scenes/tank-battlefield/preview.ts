@@ -48,10 +48,23 @@ import {
   RIVER_DEPTH,
   RIVER_WATER_OFFSET,
 } from './models'
-import type { StageDefinition } from './stages'
+import { formatStageNumber, STAGES, type StageDefinition } from './stages'
+import type { ModelParameters } from '../../models/types'
 
 const SEA_SIZE = 36
 const SUN_POSITION = new THREE.Vector3(11, 13, 7)
+
+const stageChoices = Object.fromEntries(
+  STAGES.map((_, index) => [`Stage ${formatStageNumber(index + 1)}`, index + 1]),
+)
+
+const parameters: ModelParameters = {
+  stage: {
+    label: 'Stage',
+    initial: 'Stage 01',
+    choices: stageChoices,
+  },
+}
 
 let cachedBake: ReturnType<typeof createBaker> | undefined
 function getBaker() {
@@ -102,7 +115,18 @@ function getSharedTextures() {
   }))
 }
 
-export async function createTankBattlefieldPreview(stage: StageDefinition) {
+export async function createTankBattlefieldPreview(
+  input?: StageDefinition | { stage?: number },
+) {
+  const stage: StageDefinition =
+    input && 'map' in input
+      ? input
+      : STAGES[
+          Math.min(
+            STAGES.length - 1,
+            Math.max(0, Math.round(Number(input?.stage ?? 1)) - 1),
+          )
+        ]
   const textures = await getSharedTextures()
   const seaDetailPromise = getBaker()(seaDetail).then(({ result }) => result)
 
@@ -326,5 +350,5 @@ export async function createTankBattlefieldPreview(stage: StageDefinition) {
     for (const mat of materials) mat.dispose()
   }
 
-  return { root, bounds, anchors: {}, animations: {}, dispose }
+  return { root, bounds, anchors: {}, animations: {}, parameters, dispose }
 }
