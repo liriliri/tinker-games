@@ -191,20 +191,4 @@ export class CarLOD {
       for (const c of casters) c.obj.castShadow = inRange && tier <= c.tier
     }
   }
-
-  /** Restore the near models before the warm-up render passes. */
-  forceFull(cars: readonly OpponentCar[]): void {
-    for (const car of cars) {
-      const table = this._table(car.model)
-      car.model.group.visible = true
-      car.model.near.visible = true
-      if (car.model.far) car.model.far.group.visible = false
-      ;(car.model as CarModel & { __lodTier?: number }).__lodTier = 0
-      for (const part of table.closeParts) part.visible = true
-      const pickup = table.set ? table.set.pickup > 0.02 : false
-      for (const m of table.marbles) m.visible = pickup
-      const casters = table.casters
-      for (const c of casters) c.obj.castShadow = true
-    }
-  }
 }

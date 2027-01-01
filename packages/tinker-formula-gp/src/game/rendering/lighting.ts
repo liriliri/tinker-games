@@ -13,7 +13,6 @@ import * as THREE from 'three'
 import type { Sky } from 'tinker-share/lib/rendering/atmosphericSky'
 import isNil from 'licia/isNil'
 import { luma } from '../../lib/util'
-import { TRACK_PROBE_CUBE_SIZE } from './trackProbes'
 import { StaticTrackShadows } from './staticShadows'
 
 const CAR_SHADOW_HALF = 45
@@ -252,7 +251,6 @@ export class Lighting {
   pmrem: PMREMGenerator
   envScene: THREE.Scene
   envRT: THREE.RenderTarget | null
-  externalEnvironment: THREE.Texture | null = null
   envGround!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
   envBand!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
   _focus: THREE.Vector3
@@ -765,9 +763,9 @@ export class Lighting {
     this.sky.uniforms.uDisableDither.value = 1
     try {
       this.envRT = this.pmrem.fromScene(this.envScene, 0.0, 0.5, 2000, {
-        size: TRACK_PROBE_CUBE_SIZE,
+        size: 128,
       })
-      this.scene.environment = this.externalEnvironment ?? this.envRT.texture
+      this.scene.environment = this.envRT.texture
       this.scene.environmentIntensity = this.environmentIntensity
       this.scene.background = null
     } finally {

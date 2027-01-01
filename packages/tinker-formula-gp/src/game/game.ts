@@ -40,7 +40,6 @@ import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { Input } from '../lib/input'
 import { Sky } from 'tinker-share/lib/rendering/atmosphericSky'
-import { TrackProbes } from './rendering/trackProbes'
 import { Lighting } from './rendering/lighting'
 import { batchScenery } from './rendering/sceneryBatches'
 import type { GpuProfile } from 'tinker-share/lib/debug'
@@ -206,7 +205,6 @@ export class Engine {
   private frameTimeSum = 0
   private frameCount = 0
   private selectedLivery = 0
-  private trackProbes?: TrackProbes
   private nodeRoadMirror?: {
     mirror: RoadMirror
     ready: { value: number }
@@ -214,7 +212,6 @@ export class Engine {
   }
   private readonly reflectionSize = new THREE.Vector2()
 
-  private _bakeGen = 0
   private mirrorTarget?: THREE.RenderTarget
   private readonly mirrorCamera = new THREE.PerspectiveCamera(18, 6, 0.4, 1500)
   private readonly hudRows: SessionRaceSnapshot['standings'] = []
@@ -487,14 +484,6 @@ export class Engine {
       )
       if (getUrlParam('chunk') === 'log')
         console.info('[formula] chunked: ' + r.log.join(' '))
-    }
-
-    if (getUrlParam('probes') !== '0') {
-      this.trackProbes = new TrackProbes(
-        renderer,
-        this.lighting.pmrem,
-        this.circuit,
-      )
     }
 
     this.environment.dryWeatherSpectators.visible = !this.weather.isWet
@@ -774,40 +763,6 @@ export class Engine {
     return ratioLimit * this.ultraResolutionScale
   }
 
-  private _probeExcludeObjects(): THREE.Object3D[] {
-    return [
-      this.drivingGuide,
-      ...(this.field ? this.field.cars.map((c) => c.model.group) : []),
-    ]
-  }
-
-  private async _rebakeStaticLighting(): Promise<void> {
-    const gen = ++this._bakeGen
-    const stale = () => gen !== this._bakeGen || this.lifetime.signal.aborted
-    if (stale()) return
-    this.lighting.externalEnvironment = null
-    const fallbackEnv = this.lighting.refreshEnvironment()
-    if (this.trackProbes && this.field) {
-      await this.trackProbes.bake(
-        this.scene,
-        this.quality,
-        this.weather.id,
-        fallbackEnv,
-        {
-          prepareViewAt: (pos) => this._prepareWorldLodAt(pos),
-          restoreView: () => this._updateWorldLod(),
-          excludeObjects: this._probeExcludeObjects(),
-          isStale: stale,
-          reuseShadows: (capture) => this.lighting.reuseShadowsDuring(capture),
-        },
-      )
-      if (stale()) return
-      this.lighting.externalEnvironment = this.trackProbes.texture
-      this._updateWorldLod()
-      this.trackProbes.update(this.player.vehicle.trackS, true)
-    }
-  }
-
   setWeather(weather: WeatherId): void {
     this.weather.apply(weather)
     for (const car of this.field?.cars ?? []) {
@@ -818,12 +773,11 @@ export class Engine {
     if (this.environment)
       this.environment.dryWeatherSpectators.visible = !this.weather.isWet
     this.lighting._rescueKey()
-    this.trackProbes?.setWeather(this.weather.id)
     this.sky.time = Math.random() * 18000
     this.sky.update(0)
     this._bakePanoramas()
     this._syncFog()
-    void this._rebakeStaticLighting()
+    this.lighting.refreshEnvironment()
     if (this.particles) this.particles.wet = this.weather.isWet
     if (this.postfx) {
       this.postfx.rainGrade = this.weather.isWet
@@ -1056,13 +1010,7 @@ export class Engine {
     this.environment.shortGrass?.update(this.camera.position)
 
     // Car LOD is the largest frame-budget item: it must run after the camera is final (the tier is a pixel size) and before shadow cascades are fitted.
-    this.carLod.update(
-      this.field.activeCars,
-      this.camera,
-      this.renderer.domElement.height / this.renderer.getPixelRatio(),
-      this.lodEnabled,
-      this.quality === 'ultra' ? 0.45 : 1,
-    )
+    this._updateCarLod()
     this.field.syncModelParts(alpha)
 
     // A hard cut (restage or rig.snap) teleports the camera while motion blur still describes the old view; detect it from camera displacement.
@@ -1081,7 +1029,6 @@ export class Engine {
 
     this.lighting.update(dt, player.position)
 
-    this.trackProbes?.update(player.trackS)
     this._updateWorldLod()
     if (!this.frozen) this.weather.update(dt)
 
@@ -1173,34 +1120,14 @@ export class Engine {
     return false
   }
 
-  /** Stage static world chunk visibility and LOD for omnidirectional probe capture at `origin`. */
-  private _prepareWorldLodAt(origin: THREE.Vector3): void {
-    const chunks = this._worldChunks
-    if (!chunks || !chunks.length) return
-    const scale = Math.max(1, QUALITY[this.quality].sceneryScale)
-    const halfProjectionY = 0.5
-    for (let i = 0; i < chunks.length; i++) {
-      const c = chunks[i]
-      const centerDistance = c.sphere.center.distanceTo(origin)
-      const distance = Math.max(0, centerDistance - c.sphere.radius)
-      if (c.fadeDepth) {
-        c.mesh.visible = distance < c.fadeDepth + CHUNK_PAD
-        continue
-      }
-      if (c.range !== Infinity) {
-        c.mesh.visible = distance < c.range * scale * 1.15
-      }
-      if (c.lod && c.mesh.visible) {
-        updateSceneryLevel(
-          c.mesh,
-          c.lod,
-          c.lod.projected
-            ? centerDistance - c.sphere.radius * 0.5
-            : distance / scale,
-          halfProjectionY,
-        )
-      }
-    }
+  private _updateCarLod(): void {
+    this.carLod.update(
+      this.field.activeCars,
+      this.camera,
+      this.renderer.domElement.height / this.renderer.getPixelRatio(),
+      this.lodEnabled,
+      this.quality === 'ultra' ? 0.45 : 1,
+    )
   }
 
   _updateWorldLod(): void {
@@ -1492,48 +1419,21 @@ export class Engine {
     this.render(FIXED_DT)
   }
 
-  /** Await pending pre-bakes, environment probes and shader compilation. */
+  /** Warm up the initial race view. */
   async settle(step?: (message: string) => Promise<void>): Promise<void> {
     this.lifetime.signal.throwIfAborted()
     this.lighting.update(0, this.player.vehicle.position)
-    const fallbackEnv = this.lighting.envRT?.texture ?? null
 
-    await step?.('loadingShaders')
-    // Warm-up passes render the near models.
-    this.carLod.forceFull(this.field.activeCars)
-    // The WebGL 2 backend polls parallel shader compilation from animation
-    // frames. Its shaders warm up in the render passes below.
+    this.camera.updateMatrixWorld(true)
+    this._updateCarLod()
+    this._updateWorldLod()
+
+    // Compile with the lighting and LOD used by the first race render.
+    // WebGL 2 warms up in the render below because it polls compilation on RAF.
     if (this.renderer.coordinateSystem === THREE.WebGPUCoordinateSystem) {
+      await step?.('loadingShaders')
+      this.lifetime.signal.throwIfAborted()
       await this.postfx.compileScene()
-    }
-    if (this.lighting.sun.castShadow) await step?.('bakingStaticShadows')
-    this.lifetime.signal.throwIfAborted()
-    // Initialize the main shadow maps before the reflection probes capture the world.
-    this.postfx.render()
-    if (this.trackProbes) {
-      await step?.('bakingEnvironmentProbes')
-      this.lifetime.signal.throwIfAborted()
-      await this.trackProbes.bake(
-        this.scene,
-        this.quality,
-        this.weather.id,
-        fallbackEnv,
-        {
-          prepareViewAt: (pos) => this._prepareWorldLodAt(pos),
-          restoreView: () => this._updateWorldLod(),
-          excludeObjects: this._probeExcludeObjects(),
-          isStale: () => this.lifetime.signal.aborted,
-          reuseShadows: (capture) => this.lighting.reuseShadowsDuring(capture),
-
-          onProgress: step
-            ? (done, total) => this.ui.loadingProgress(done, total)
-            : undefined,
-        },
-      )
-      this.lifetime.signal.throwIfAborted()
-      this.lighting.externalEnvironment = this.trackProbes.texture
-      this._updateWorldLod()
-      this.trackProbes.update(this.player.vehicle.trackS, true)
     }
 
     await step?.('loadingWarmup')
@@ -1559,7 +1459,6 @@ export class Engine {
     this.drivingGuide.dispose()
     this.audio.dispose()
     this.field.dispose()
-    this.trackProbes?.dispose()
 
     this.environment?.dispose()
     this.postfx.dispose()

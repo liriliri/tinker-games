@@ -22,8 +22,6 @@
   "loadingTrackside": "正在搭建护栏、看台和观众席…",
   "loadingPitLane": "正在搭建维修区和赛道设施…",
   "loadingScenery": "正在布置植被和远景…",
-  "bakingStaticShadows": "正在烘焙赛道静态阴影…",
-  "bakingEnvironmentProbes": "正在预烘焙赛道 3D 环境反射探针…",
   "loadingCulling": "正在划分场景渲染区块…",
   "loadingGrid": "正在准备赛车和发车阵容…",
   "loadingSystems": "正在初始化镜头、仪表和音效…",
