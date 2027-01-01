@@ -86,7 +86,7 @@ export function createWavingFlagMaterial(
     return cameraProjectionMatrix.mul(mvMat.mul(vec4(p, 1.0)))
   })()
 
-  material.fragmentNode = Fn(() => {
+  material.colorNode = Fn(() => {
     const tex = sampleMap(vUv)
     const L = vec3(-0.42, 0.52, 0.74).normalize()
     const nl = abs(dot(vNrm.normalize(), L))

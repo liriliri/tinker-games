@@ -54,7 +54,7 @@ export function createSmokeRibbonMaterial(
   const uFogColour = reference('value', 'color', uniforms.uFogColour)
   const uFogDensity = reference('value', 'float', uniforms.uFogDensity)
 
-  material.fragmentNode = Fn(() => {
+  material.colorNode = Fn(() => {
     If(vIntensity.lessThanEqual(0.004).or(vAge.greaterThanEqual(1.0)), () => {
       Discard()
     })

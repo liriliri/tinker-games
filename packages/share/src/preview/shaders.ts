@@ -477,20 +477,29 @@ async function cards(id: string) {
   const phases = [],
     cells = [],
     tints = []
+  const tintPhase: number[] = []
   for (let i = 0; i < count; i++) {
     phases.push(i / count)
     tints.push(1, 1, 1)
+    tintPhase.push(1, 1, 1, i / count)
     if (atlas) cells.push(i / atlas.CROWD_COLS, 0)
     else cells.push(0)
   }
-  geo.setAttribute(
-    'aPhase',
-    new T.InstancedBufferAttribute(new Float32Array(phases), 1),
-  )
-  geo.setAttribute(
-    'aTint',
-    new T.InstancedBufferAttribute(new Float32Array(tints), 3),
-  )
+  if (people) {
+    geo.setAttribute(
+      'aTintPhase',
+      new T.InstancedBufferAttribute(new Float32Array(tintPhase), 4),
+    )
+  } else {
+    geo.setAttribute(
+      'aPhase',
+      new T.InstancedBufferAttribute(new Float32Array(phases), 1),
+    )
+    geo.setAttribute(
+      'aTint',
+      new T.InstancedBufferAttribute(new Float32Array(tints), 3),
+    )
+  }
   geo.setAttribute(
     'aCell',
     new T.InstancedBufferAttribute(new Float32Array(cells), people ? 2 : 1),

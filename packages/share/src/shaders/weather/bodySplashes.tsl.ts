@@ -144,7 +144,7 @@ export function createBodySplashesMaterial(
     return select(opacity.greaterThan(0.0), clip, vec4(2.0, 2.0, 2.0, 1.0))
   })()
 
-  material.fragmentNode = Fn(() => {
+  material.colorNode = Fn(() => {
     const q = vUv.mul(2.0).sub(1.0).toVar()
     q.y.mulAssign(float(1.0).add(vRing.mul(1.7)))
     const d = length(q)

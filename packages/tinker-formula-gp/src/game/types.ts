@@ -1,4 +1,4 @@
-import type { AntiAliasing, QualityMode } from './rendering/quality'
+import type { QualityMode } from './rendering/quality'
 import type { WeatherId } from './rendering/weather'
 /** Race session data types: cars, timing and control state. */
 import * as THREE from 'three'
@@ -201,7 +201,6 @@ export interface InstancedMarshalMesh extends THREE.Object3D {
 export interface RaceEngine {
   configureGrid(driver: number, livery: number): Promise<void>
   prepareSessionFrame(): void
-  setAntiAliasing(mode: AntiAliasing): void
   setQuality(name: QualityMode): void
   setWeather(weather: WeatherId): void
   input: { reset(): void }
@@ -425,6 +424,5 @@ export interface FrontEndConfig {
   gridSlot: number
   hud: boolean
   volume: number
-  antiAliasing: AntiAliasing
   quality: QualityMode
 }

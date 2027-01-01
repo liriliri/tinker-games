@@ -50,8 +50,9 @@ export function createSpectatorsMaterial(
   material.fog = true
 
   const aCell = attribute<'vec2'>('aCell', 'vec2')
-  const aTint = attribute<'vec3'>('aTint', 'vec3')
-  const aPhase = attribute<'float'>('aPhase', 'float')
+  const aTintPhase = attribute<'vec4'>('aTintPhase', 'vec4')
+  const aTint = aTintPhase.xyz
+  const aPhase = aTintPhase.w
 
   const sampleMap = textureUniform(uniforms.uMap, true)
   const uLight = reference('value', 'color', uniforms.uLight)
@@ -79,7 +80,7 @@ export function createSpectatorsMaterial(
     return cameraProjectionMatrix.mul(modelViewMatrix.mul(world))
   })()
 
-  material.fragmentNode = Fn(() => {
+  material.colorNode = Fn(() => {
     const tex = sampleMap(vUv)
     const a = tex.a
       .sub(0.5)

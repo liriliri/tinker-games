@@ -10,6 +10,7 @@ import type {
 // Three's TRAA currently uses the canvas size for jitter and skips the
 // previous-depth copy when its history buffer is smaller than the canvas.
 type TRAAHistory = {
+  getTextureNode(): TextureNode
   setViewOffset(width: number, height: number): void
   setSize(width: number, height: number): void
   _historyRenderTarget: RenderTarget
@@ -40,18 +41,29 @@ export class InternalResolutionTRAA extends TemporalAA {
   }
 
   override updateBefore(frame: NodeFrame): boolean | undefined {
+    const history = this._historyRenderTarget
+    const beauty = this.beautyNode.value
+    const depth = this.depthNode.value
+    // Skip transitional frames where dynamic resolution updated color/depth on different ticks.
+    if (
+      beauty.width !== depth.width ||
+      beauty.height !== depth.height
+    ) {
+      return undefined
+    }
     const updated = super.updateBefore(frame)
     const { x, y } = this.renderer.getDrawingBufferSize(this.outputSize)
-    const history = this._historyRenderTarget
-    const depth = this.depthNode.value
+    const dstDepth = history.depthTexture
     if (
       (history.width !== x || history.height !== y) &&
+      dstDepth &&
       depth.width === history.width &&
       depth.height === history.height &&
-      history.depthTexture
+      dstDepth.width === depth.width &&
+      dstDepth.height === depth.height
     ) {
-      this.renderer.copyTextureToTexture(depth, history.depthTexture)
-      this._previousDepthNode.value = history.depthTexture
+      this.renderer.copyTextureToTexture(depth, dstDepth)
+      this._previousDepthNode.value = dstDepth
     }
     return updated
   }

@@ -222,7 +222,7 @@ export function createParticleMaterial(
     return select(aLife.greaterThanEqual(1.0), vec4(2.0, 2.0, 2.0, 1.0), cH)
   })()
 
-  material.fragmentNode = Fn(() => {
+  material.colorNode = Fn(() => {
     If(vLife.greaterThanEqual(1.0), () => {
       Discard()
     })

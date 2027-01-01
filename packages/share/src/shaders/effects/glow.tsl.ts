@@ -43,7 +43,7 @@ export function createGlowMaterial(uniforms: GlowUniforms): NodeMaterial {
   const uIntensity = reference('value', 'float', uniforms.uIntensity)
   const uFogDensity = reference('value', 'float', uniforms.uFogDensity)
 
-  material.fragmentNode = Fn(() => {
+  material.colorNode = Fn(() => {
     // v = 0 at the diffuser, 1 at the trail end; the peak must sit in the beam, since
     // v ~ 0.05 (0.26 m behind the diffuser) stays occluded under the floor.
     const v = vUv.y

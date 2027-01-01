@@ -180,7 +180,7 @@ export function createRainLightsMaterial(
     )
   })()
 
-  material.fragmentNode = Fn(() => {
+  material.colorNode = Fn(() => {
     const len2 = dot(vTravel, vTravel)
     const t = clamp(dot(vOffset, vTravel).div(max(len2, 0.0001)), 0.0, 1.0)
     const delta = vOffset.sub(vTravel.mul(t))

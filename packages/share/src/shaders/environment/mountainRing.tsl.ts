@@ -565,7 +565,7 @@ export function createMountainRingMaterial(
   const material = new NodeMaterial()
   material.name = 'MountainRing'
   material.vertexNode = farPlaneClip(positionLocal)
-  material.fragmentNode = mountainRingColor(
+  material.colorNode = mountainRingColor(
     varying(positionLocal, 'vDir'),
     uniforms,
   )

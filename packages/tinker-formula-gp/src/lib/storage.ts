@@ -5,7 +5,7 @@ import isBool from 'licia/isBool'
 import isFinite from 'licia/isFinite'
 import isNum from 'licia/isNum'
 import isStr from 'licia/isStr'
-import { AA_MODES, DEFAULT_QUALITY, QUALITY } from '../game/rendering/quality'
+import { DEFAULT_QUALITY, QUALITY } from '../game/rendering/quality'
 import { DEFAULT_WEATHER_ID, isWeatherId } from '../game/rendering/weather'
 import { DEFAULT_TRACK_ID, TRACKS } from 'tinker-share/scenes/track'
 import {
@@ -36,7 +36,6 @@ export function loadPrefs(defaultLaps: number): Prefs {
     hud,
     volume,
     quality,
-    antiAliasing,
   } = saved
   return {
     driver: isNum(driver) && Object.hasOwn(fullGrid(), driver) ? driver : 0,
@@ -57,7 +56,6 @@ export function loadPrefs(defaultLaps: number): Prefs {
       STARTING_GRID_OPTIONS.find(([slot]) => slot === gridSlot)?.[0] ?? 0,
     hud: isBool(hud) ? hud : true,
     volume: isNum(volume) && isFinite(volume) ? clamp(volume, 0, 1) : 0.7,
-    antiAliasing: AA_MODES.find((mode) => mode === antiAliasing) ?? 'auto',
     quality:
       quality === 'auto' || (isStr(quality) && Object.hasOwn(QUALITY, quality))
         ? quality
@@ -77,7 +75,6 @@ export function savePrefs({
   hud,
   volume,
   quality,
-  antiAliasing,
 }: Prefs): void {
   store.set('prefs', {
     driver,
@@ -91,6 +88,5 @@ export function savePrefs({
     hud,
     volume,
     quality,
-    antiAliasing,
   })
 }

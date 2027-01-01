@@ -547,10 +547,10 @@ export const standsPart = {
       if (!batch.length) continue
       // adult with a raised head is ~1.30 m of visible card.
       const geo = new THREE.PlaneGeometry(0.8, 1.3)
+      geo.deleteAttribute('normal')
       geo.translate(0, 0.6, 0)
       const cells = new Float32Array(batch.length * 2)
-      const tints = new Float32Array(batch.length * 3)
-      const phase = new Float32Array(batch.length)
+      const tintPhase = new Float32Array(batch.length * 4)
       const uTime = { value: 0 }
       this.animated.push(uTime)
       const placeholder = new NodeMaterial()
@@ -585,14 +585,16 @@ export const standsPart = {
           )
         const lf = s.lit ?? 1
         _col.multiplyScalar(lf)
-        tints[i * 3] = _col.r
-        tints[i * 3 + 1] = _col.g
-        tints[i * 3 + 2] = _col.b
-        phase[i] = rng()
+        tintPhase[i * 4] = _col.r
+        tintPhase[i * 4 + 1] = _col.g
+        tintPhase[i * 4 + 2] = _col.b
+        tintPhase[i * 4 + 3] = rng()
       }
       geo.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 2))
-      geo.setAttribute('aTint', new THREE.InstancedBufferAttribute(tints, 3))
-      geo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 1))
+      geo.setAttribute(
+        'aTintPhase',
+        new THREE.InstancedBufferAttribute(tintPhase, 4),
+      )
       inst.instanceMatrix.needsUpdate = true
       inst.frustumCulled = false
       inst.receiveShadow = true

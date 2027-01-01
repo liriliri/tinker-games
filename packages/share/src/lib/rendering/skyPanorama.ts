@@ -89,7 +89,7 @@ export class SkyPanorama {
     display.fog = false
     display.vertexNode = farPlaneClip(positionLocal)
     const sun = uniform(sky.sunDirection)
-    display.fragmentNode = Fn(() => {
+    display.colorNode = Fn(() => {
       const dir = normalize(varying(positionLocal))
       const u = fract(
         atan(dir.x, dir.z.negate())

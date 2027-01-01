@@ -130,6 +130,7 @@ function filterCarShadow({
 
 class DynamicCarShadows extends ShadowNode {
   readonly carLight: THREE.DirectionalLight
+  private frameIndex = 0
 
   constructor(
     private readonly key: THREE.DirectionalLight,
@@ -137,6 +138,7 @@ class DynamicCarShadows extends ShadowNode {
     mapSize: number,
     private readonly halfExtent: number,
     normalBias: number,
+    private readonly updateInterval = 1,
   ) {
     const light = new THREE.DirectionalLight()
     light.name = 'Cars'
@@ -161,6 +163,12 @@ class DynamicCarShadows extends ShadowNode {
     const shadow = light.shadow
     shadow.intensity = this.key.shadow.intensity
     if (!shadow.autoUpdate && !shadow.needsUpdate) return undefined
+    if (this.updateInterval > 1) {
+      const shouldUpdate =
+        shadow.needsUpdate || this.frameIndex % this.updateInterval === 0
+      this.frameIndex = shouldUpdate ? 1 : this.frameIndex + 1
+      if (!shouldUpdate) return undefined
+    }
 
     _rayDir.subVectors(this.key.position, this.key.target.position).normalize()
     // Snap shadow camera target to texel grid to prevent shimmering.
@@ -194,7 +202,8 @@ class CarShadowCascades extends DynamicCarShadows {
   private readonly center
 
   constructor(key: THREE.DirectionalLight, focus: THREE.Vector3, size: number) {
-    super(key, focus, size, CAR_SHADOW_HALF, 0.04)
+    // Wide distant-car silhouettes only need updating every other frame.
+    super(key, focus, size, CAR_SHADOW_HALF, 0.04, 2)
     this.near = new DynamicCarShadows(
       key,
       focus,
@@ -924,6 +933,17 @@ export class Lighting {
   setEnvironmentIntensity(v: number): void {
     this.environmentIntensity = v
     this.scene.environmentIntensity = v
+  }
+
+  setCarShadowsActive(active: boolean, forceUpdate = false): void {
+    const wide = this.nodeCascades.carLight.shadow
+    const near = this.nodeCascades.near.carLight.shadow
+    wide.autoUpdate = active
+    near.autoUpdate = active
+    if (forceUpdate) {
+      wide.needsUpdate = true
+      near.needsUpdate = true
+    }
   }
 
   dispose(): void {

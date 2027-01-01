@@ -1,33 +1,33 @@
 export const DEFAULT_QUALITY = 'medium'
-// Output pixel caps and scene-to-output ratios matching the reference tiers.
+// Output pixel caps per tier. internalScale stays 1 for native-res TRAA.
 export const QUALITY = {
   low: {
     labelKey: 'qualityLow',
     sceneryScale: 0.65,
     outputPixels: 1600 * 740,
-    internalScale: 0.6,
+    internalScale: 1,
     carShadowSize: 1024,
   },
   medium: {
     labelKey: 'qualityMedium',
     sceneryScale: 1,
     outputPixels: 1600 * 740,
-    internalScale: 0.7,
-    carShadowSize: 1536,
+    internalScale: 1,
+    carShadowSize: 1024,
   },
   high: {
     labelKey: 'qualityHigh',
-    sceneryScale: 1.5,
+    sceneryScale: 1,
     outputPixels: 1920 * 1080,
-    internalScale: 0.75,
-    carShadowSize: 2048,
+    internalScale: 1,
+    carShadowSize: 1024,
   },
   ultra: {
     labelKey: 'qualityUltra',
     sceneryScale: 0.65,
     outputPixels: 2560 * 1440,
     internalScale: 1,
-    carShadowSize: 2048,
+    carShadowSize: 1024,
   },
 }
 export type QualityTier = keyof typeof QUALITY
@@ -73,6 +73,3 @@ export class AutoQuality {
     return tier
   }
 }
-
-export const AA_MODES = ['auto', 'fxaa', 'smaa', 'taa', 'off'] as const
-export type AntiAliasing = (typeof AA_MODES)[number]

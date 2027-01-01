@@ -31,8 +31,8 @@ const BODY_SHADOW_LOD: Record<string, number> = {
   exhaust: 0,
 }
 
-// Includes the 100 m shadow frustum and space for cars casting into its edges.
-const SHADOW_CAST_RANGE = 160
+// Covers the 90 m wide shadow frustum diagonal plus room for cars casting into its edges.
+const SHADOW_CAST_RANGE = 110
 
 interface LODEntry {
   obj: THREE.Object3D

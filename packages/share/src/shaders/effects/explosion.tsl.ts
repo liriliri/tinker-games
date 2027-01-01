@@ -67,7 +67,7 @@ export function createExplosionMaterial(uniforms: ExplosionUniforms) {
     )
     return cameraProjectionMatrix.mul(vec4(center.xy.add(offset), center.zw))
   })()
-  material.fragmentNode = Fn(() => {
+  material.colorNode = Fn(() => {
     const p = uv().mul(2).sub(1)
     const r2 = p.dot(p)
     const result = vec4(color.rgb, r2.mul(-4.5).exp().mul(color.a)).toVar()

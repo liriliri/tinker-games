@@ -34,7 +34,6 @@ import {
   AutoQuality,
   DEFAULT_QUALITY,
   QUALITY,
-  type AntiAliasing,
   type QualityMode,
   type QualityTier,
 } from './rendering/quality'
@@ -613,7 +612,6 @@ export class Engine {
       this.camera,
       this.quality,
     )
-    this.postfx.setAntiAliasing(config?.antiAliasing ?? 'auto')
     this.postfx.setWeatherGrade(
       this.weather.isWet,
       this.weather.id === 'overcast',
@@ -874,10 +872,6 @@ export class Engine {
     })
   }
 
-  setAntiAliasing(mode: AntiAliasing): void {
-    this.postfx.setAntiAliasing(mode)
-  }
-
   setQuality(mode: QualityMode): void {
     if (mode === this.qualityMode) return
     this.qualityMode = mode
@@ -1111,6 +1105,7 @@ export class Engine {
       this.camera.position,
       this.field.activeCars,
     )
+    this.lighting.setCarShadowsActive(!this.frozen, this._camCut)
     this.lighting.update(dt, player.position)
 
     this._updateWorldLod()

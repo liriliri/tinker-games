@@ -171,7 +171,7 @@ export function createTyreSprayMaterial(
     return clip
   })()
 
-  material.fragmentNode = Fn(() => {
+  material.colorNode = Fn(() => {
     const radial = max(0.0, float(1.0).sub(dot(vLocalUV, vLocalUV)))
     If(radial.lessThanEqual(0.0).or(vCloud.x.lessThan(0.002)), () => {
       Discard()

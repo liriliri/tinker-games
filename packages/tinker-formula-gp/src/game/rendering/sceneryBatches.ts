@@ -1,8 +1,16 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-const BUILDING_GROUPS = ['StreetBuildings', 'InfieldPaddock', 'HotelAndParking']
-const CELL_SIZE = 72
+const BUILDING_GROUPS = [
+  'StreetBuildings',
+  'InfieldPaddock',
+  'HotelAndParking',
+  'InfieldBuildings',
+  'TracksideFurniture',
+  'Towers',
+  'PedestrianCrossing',
+]
+const CELL_SIZE = 128
 
 /** Merge nearby rigid building parts with identical materials and vertex layouts. */
 export function batchScenery(

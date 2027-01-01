@@ -194,7 +194,7 @@ export function createRainStreaksMaterial(
     return select(outOfRange, vec4(2.0, 2.0, 2.0, 1.0), clip)
   })()
 
-  material.fragmentNode = Fn(() => {
+  material.colorNode = Fn(() => {
     const side = float(1.0).sub(smoothstep(0.0, 1.0, abs(vTaper.x)))
     const lengthwise = float(1.0)
       .sub(smoothstep(0.24, 1.0, abs(vTaper.y)))

@@ -86,7 +86,7 @@ export class MountainPanorama {
     display.depthWrite = false
     display.fog = false
     display.vertexNode = farPlaneClip(positionLocal)
-    display.fragmentNode = displayColor(this.target.texture)
+    display.colorNode = displayColor(this.target.texture)
     this.mesh = new THREE.Mesh(displayGeo, display)
     this.mesh.name = 'MountainPanorama'
     this.mesh.frustumCulled = false
