@@ -1,4 +1,9 @@
-import Component from 'licia/Component'
+import 'luna-color-picker/css'
+import 'luna-param-panel/css'
+import 'luna-performance-monitor/css'
+import ParamPanel from 'luna-param-panel'
+import PerformanceMonitor from 'luna-performance-monitor'
+import { MeshBasicMaterial, type Scene } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import './debug.css'
 
@@ -9,145 +14,216 @@ export function isDev(): boolean {
 }
 
 const REFRESH_MS = 250
-
-interface DiagnosticsControlBase {
-  label: string
-  disabled?: boolean
-}
-
-export type DiagnosticsControl = DiagnosticsControlBase &
-  (
-    | {
-        type: 'toggle'
-        getValue: () => boolean
-        setValue: (value: boolean) => void
-        text?: (value: boolean) => string
-      }
-    | {
-        type: 'select'
-        choices: readonly { label: string; value: string }[]
-        getValue: () => string
-        setValue: (value: string) => void
-      }
-  )
+const MONITOR_HEIGHT = 48
 
 export type DiagnosticsOptions = {
   renderer: WebGPURenderer
   fps?: () => number
-  rows?: () => Array<[string, string]>
   /** Override the default development-only availability. */
   enabled?: boolean
-  controls?: readonly DiagnosticsControl[]
 }
 
-type ControlElement = HTMLButtonElement | HTMLSelectElement
-type ControlBinding = { change: () => void; refresh: () => void }
-
-/** A Tab-controlled renderer readout with game-owned control values. */
-export class DiagnosticsPanel extends Component {
-  private readonly readout = document.createElement('div')
-  private readonly toolbar = document.createElement('div')
-  private readonly bindings = new Map<ControlElement, ControlBinding>()
+/** A Tab-controlled diagnostics panel extending luna-param-panel. */
+export class DiagnosticsPanel extends ParamPanel {
+  private readonly monitors: PerformanceMonitor[] = []
+  private readonly statsUpdaters = new Set<() => void>()
+  private readonly cleanups: Array<() => void> = []
   private raf = 0
   private frames = 0
+  private latestFps = 0
   private windowStart = performance.now()
 
   constructor(
     container: HTMLElement,
     private readonly config: DiagnosticsOptions,
   ) {
-    super(document.createElement('div'))
-    this.container.className = 'tinker-diagnostics'
+    super(document.createElement('div'), {
+      title: 'Diagnostics',
+      theme: 'dark',
+    })
+    this.container.classList.add('tinker-diagnostics')
     this.container.style.display = 'none'
-    this.toolbar.className = 'diagnostics-toolbar'
-    this.readout.className = 'diagnostics-rows'
-    this.container.append(this.readout, this.toolbar)
-    this.listen('click', 'button', this.onControlChange)
-    this.listen('change', 'select', this.onControlChange)
-    for (const control of config.controls ?? []) this.addControl(control)
+    const monitorList = document.createElement('div')
+    monitorList.className = 'diagnostics-monitors'
+
+    this.addHtml(monitorList)
+    this.initMonitors(monitorList)
+    this.addStats(() => {
+      const { renderer } = this.config
+      const { width, height } = renderer.domElement
+      return [
+        [
+          'buffer',
+          `${width}x${height} @${Number(renderer.getPixelRatio().toFixed(2))}x`,
+        ],
+      ]
+    })
 
     if (config.enabled ?? isDev()) {
       container.appendChild(this.container)
       window.addEventListener('keydown', this.onKeyDown)
-      this.raf = requestAnimationFrame(this.draw)
+      if (!config.fps) this.startRaf()
     }
   }
 
-  /** Add a control and return a function that removes it. */
-  addControl(control: DiagnosticsControl): () => void {
-    let element: ControlElement
-    let binding: ControlBinding
-    const item = document.createElement('div')
-    item.className = 'diagnostics-row'
-    const label = document.createElement('span')
-    label.textContent = control.label
-
-    if (control.type === 'toggle') {
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.setAttribute('aria-label', control.label)
-      element = button
-      binding = {
-        change: () => control.setValue(!control.getValue()),
-        refresh: () => {
-          const value = control.getValue()
-          button.setAttribute('aria-pressed', String(value))
-          button.textContent = control.text?.(value) ?? (value ? 'on' : 'off')
-        },
-      }
-    } else {
-      const select = document.createElement('select')
-      for (const choice of control.choices) {
-        select.add(new Option(choice.label, choice.value))
-      }
-      select.setAttribute('aria-label', control.label)
-      element = select
-      binding = {
-        change: () => control.setValue(select.value),
-        refresh: () => {
-          select.value = control.getValue()
-        },
-      }
+  /** Add a live key-value readout refreshed while the panel is visible. */
+  addStats(getRows: () => Array<[string, string]>): () => void {
+    const el = document.createElement('div')
+    el.className = 'diagnostics-rows'
+    const item = this.addHtml(el)
+    const update = () => {
+      el.replaceChildren(
+        ...getRows().flatMap(([k, v]) => {
+          const label = document.createElement('span')
+          label.className = 'diagnostics-row-label'
+          label.textContent = k
+          const value = document.createElement('span')
+          value.className = 'diagnostics-row-value'
+          value.textContent = v
+          return [label, value]
+        }),
+      )
     }
-
-    element.disabled = control.disabled ?? false
-    binding.refresh()
-    this.bindings.set(element, binding)
-    item.append(label, element)
-    this.toolbar.appendChild(item)
+    this.statsUpdaters.add(update)
+    if (this.container.style.display !== 'none') update()
     return () => {
-      this.bindings.delete(element)
-      item.remove()
+      this.statsUpdaters.delete(update)
+      item.destroy()
     }
+  }
+
+  /** Add a wireframe display mode control scoped to the given scene. */
+  addWireframe(scene: Scene): void {
+    const state = { wireframe: 'off' }
+    const binding = this.add(state, 'wireframe', {
+      label: 'Wireframe',
+      options: {
+        Off: 'off',
+        'Shaded wireframe': 'shaded',
+        Wireframe: 'wireframe',
+      },
+    })
+    const wireMaterial = new MeshBasicMaterial({
+      wireframe: true,
+      color: '#d1d5db',
+      depthTest: true,
+    })
+    const { renderer } = this.config
+    const originalRender = renderer.render
+    renderer.render = (s, camera) => {
+      if (s !== scene || state.wireframe === 'off') {
+        return originalRender.call(renderer, s, camera)
+      }
+      const prevOverride = scene.overrideMaterial
+      if (state.wireframe === 'wireframe') {
+        scene.overrideMaterial = wireMaterial
+        try {
+          return originalRender.call(renderer, s, camera)
+        } finally {
+          scene.overrideMaterial = prevOverride
+        }
+      }
+      originalRender.call(renderer, s, camera)
+      const prevAutoClear = renderer.autoClear
+      renderer.autoClear = false
+      scene.overrideMaterial = wireMaterial
+      try {
+        originalRender.call(renderer, s, camera)
+      } finally {
+        scene.overrideMaterial = prevOverride
+        renderer.autoClear = prevAutoClear
+      }
+    }
+    this.cleanups.push(() => {
+      renderer.render = originalRender
+      wireMaterial.dispose()
+      binding.destroy()
+    })
   }
 
   destroy(): void {
     window.removeEventListener('keydown', this.onKeyDown)
-    cancelAnimationFrame(this.raf)
-    this.bindings.clear()
+    this.stopRaf()
+    for (const cleanup of this.cleanups) cleanup()
+    this.cleanups.length = 0
+    for (const monitor of this.monitors) monitor.destroy()
+    this.monitors.length = 0
+    this.statsUpdaters.clear()
     super.destroy()
     this.container.remove()
   }
 
-  private onControlChange = (event: { curTarget: ControlElement }) => {
-    const element = event.curTarget
-    const binding = this.bindings.get(element)
-    if (!binding || element.disabled) return
-    binding.change()
-    binding.refresh()
+  private startRaf(): void {
+    if (this.raf) return
+    this.frames = 0
+    this.windowStart = performance.now()
+    this.raf = requestAnimationFrame(this.draw)
+  }
+
+  private stopRaf(): void {
+    if (!this.raf) return
+    cancelAnimationFrame(this.raf)
+    this.raf = 0
+  }
+
+  private initMonitors(monitorList: HTMLElement): void {
+    const { renderer } = this.config
+    const specs = [
+      {
+        title: 'fps',
+        color: '#a4e8ad',
+        smooth: true,
+        data: () => Number((this.config.fps?.() ?? this.latestFps).toFixed(1)),
+      },
+      {
+        title: 'draws',
+        color: '#a8eaff',
+        smooth: false,
+        data: () => renderer.info.render.drawCalls,
+      },
+      {
+        title: 'tris',
+        unit: 'k',
+        color: '#ffd28a',
+        smooth: false,
+        data: () => Math.round(renderer.info.render.triangles / 1000),
+      },
+    ]
+    for (const spec of specs) {
+      const host = document.createElement('div')
+      monitorList.appendChild(host)
+      this.monitors.push(
+        new PerformanceMonitor(host, {
+          ...spec,
+          height: MONITOR_HEIGHT,
+          theme: 'dark',
+        }),
+      )
+    }
   }
 
   private onKeyDown = (event: KeyboardEvent) => {
     if (event.code !== 'Tab') return
+    const target = event.target as HTMLElement | null
+    if (
+      target &&
+      this.container.contains(target) &&
+      (target.matches('input, textarea, select') || target.isContentEditable)
+    )
+      return
     event.preventDefault()
     if (event.repeat) return
     const show = this.container.style.display === 'none'
-    this.container.style.display = show ? 'grid' : 'none'
-    if (show) this.refreshControls()
-  }
-
-  private refreshControls(): void {
-    for (const binding of this.bindings.values()) binding.refresh()
+    if (show) {
+      this.container.style.display = 'block'
+      for (const update of this.statsUpdaters) update()
+      for (const monitor of this.monitors) monitor.start()
+      this.startRaf()
+    } else {
+      for (const monitor of this.monitors) monitor.stop()
+      if (this.config.fps) this.stopRaf()
+      this.container.style.display = 'none'
+    }
   }
 
   private draw = () => {
@@ -156,33 +232,10 @@ export class DiagnosticsPanel extends Component {
     const now = performance.now()
     const elapsed = now - this.windowStart
     if (elapsed < REFRESH_MS) return
-    const fps = (this.frames * 1000) / elapsed
+    this.latestFps = (this.frames * 1000) / elapsed
     this.frames = 0
     this.windowStart = now
     if (this.container.style.display === 'none') return
-
-    const { renderer } = this.config
-    const render = renderer.info.render
-    const draws = render.drawCalls
-    const canvas = renderer.domElement
-    const rows: Array<[string, string]> = [
-      ['fps', (this.config.fps?.() ?? fps).toFixed(1)],
-      ['draws', String(draws)],
-      ['tris', `${(render.triangles / 1000).toFixed(0)}k`],
-      [
-        'buffer',
-        `${canvas.width}x${canvas.height} @${Number(renderer.getPixelRatio().toFixed(2))}x`,
-      ],
-      ...(this.config.rows?.() ?? []),
-    ]
-    const cells = rows.flatMap(([label, value]) => {
-      const name = document.createElement('span')
-      const text = document.createElement('span')
-      name.textContent = label
-      text.textContent = value
-      return [name, text]
-    })
-    this.readout.replaceChildren(...cells)
-    this.refreshControls()
+    for (const update of this.statsUpdaters) update()
   }
 }

@@ -57,6 +57,7 @@
   },
   "devDependencies": {
     "luna-color-picker": "^0.1.0",
-    "luna-param-panel": "^0.1.0"
+    "luna-param-panel": "^0.2.0",
+    "luna-performance-monitor": "^1.2.2"
   }
 }

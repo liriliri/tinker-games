@@ -138,6 +138,10 @@ export class Game {
     return this.battle.scene.renderer
   }
 
+  get scene() {
+    return this.battle.scene.scene
+  }
+
   start() {
     this.lastFrame = performance.now()
     void this.renderer.setAnimationLoop(this.loop)

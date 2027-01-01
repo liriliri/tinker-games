@@ -38,7 +38,8 @@ async function init() {
   const game = new Game(canvas, renderer, ui, textures)
   game.start()
   if (isDev()) {
-    new DiagnosticsPanel(root, { renderer: game.renderer })
+    const diagnostics = new DiagnosticsPanel(root, { renderer: game.renderer })
+    diagnostics.addWireframe(game.scene)
     Object.assign(window, { game })
   }
 }

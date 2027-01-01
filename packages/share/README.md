@@ -306,21 +306,21 @@ export const bindRenderScale = scale.bind
 
 ## Diagnostics
 
-Use `DiagnosticsPanel` from `tinker-share/lib/debug` to show frame rate and
-renderer draw counts. Press Tab to show or hide the panel. Games can supply
-extra rows and controls. The panel is available in development by default.
+Use `DiagnosticsPanel` from `tinker-share/lib/debug` to show realtime `fps`,
+`draws`, and `tris` graphs (`luna-performance-monitor`) plus the canvas buffer
+readout in a floating top-right `luna-param-panel`. Press Tab to show or hide
+the panel. The panel is available in development by default.
 
 ```ts
 import { DiagnosticsPanel } from 'tinker-share/lib/debug'
 
-const diagnostics = new DiagnosticsPanel(root, {
-  renderer,
-  rows: () => [['physics', `${stats.physicsMs.toFixed(2)} ms`]],
-})
+const diagnostics = new DiagnosticsPanel(root, { renderer })
+diagnostics.addStats(() => [['physics', `${stats.physicsMs.toFixed(2)} ms`]])
 ```
 
-Register toggles and selects with `controls` or add them later with
-`diagnostics.addControl()`. Call `diagnostics.destroy()` when tearing down
+Because `DiagnosticsPanel` extends `ParamPanel`, games can call `add()`,
+`addFolder()`, `addColor()`, `addHtml()`, and `on('change', ...)` directly for
+extra controls and sections. Call `diagnostics.destroy()` when tearing down
 the game.
 
 Use `GpuProfile` from the same entry point with an initialized Three.js

@@ -122,7 +122,7 @@ export class Game {
   }
 
   readonly renderer: WebGPURenderer
-  private scene = new THREE.Scene()
+  readonly scene = new THREE.Scene()
   private camera: THREE.PerspectiveCamera
   private light: THREE.PointLight
   private sideLight: THREE.DirectionalLight

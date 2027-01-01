@@ -32,10 +32,11 @@ async function init() {
   if (!isDev()) return
   Object.assign(window, { game })
 
-  new DiagnosticsPanel(root, {
+  const diagnostics = new DiagnosticsPanel(root, {
     renderer: game.renderer,
-    rows: () => diagnosticRows(game.stats, game.frameIntervals),
   })
+  diagnostics.addStats(() => diagnosticRows(game.stats, game.frameIntervals))
+  diagnostics.addWireframe(game.scene)
 }
 
 init()

@@ -61,39 +61,45 @@ async function init() {
     engine.gpuProfile = gpuProfile
     const diagnostics = new DiagnosticsPanel(root, {
       enabled: true,
-      controls: [
-        {
-          type: 'toggle',
-          label: 'GPU profiling',
-          getValue: () => gpuProfile.enabled,
-          setValue: (enabled) => gpuProfile.setEnabled(enabled),
-          disabled: !gpuProfile.supported,
-          text: gpuProfile.supported ? undefined : () => 'unavailable',
-        },
-      ],
       renderer: engine.renderer,
       fps: () => engine.fps,
-      rows: () => [
-        ['internal', engine.postfx.internalResolution.join('x')],
-        [
-          'quality',
-          engine.qualityPreference === 'auto'
-            ? `auto (${engine.qualityTier})`
-            : engine.qualityTier,
-        ],
-        ['sim', `${engine.stats.simMs.toFixed(2)} ms`],
-        ['render', `${engine.stats.renderMs.toFixed(2)} ms`],
-        ['camera', engine.rig.mode],
-        ...(gpuProfile.enabled && gpuProfile.lastSample
-          ? [
-              ['gpu', `${gpuProfile.lastSample.gpuRenderMs.toFixed(2)} ms`] as [
-                string,
-                string,
-              ],
-            ]
-          : []),
-      ],
     })
+    diagnostics.addWireframe(engine.scene)
+    diagnostics.addStats(() => [
+      ['internal', engine.postfx.internalResolution.join('x')],
+      [
+        'quality',
+        engine.qualityPreference === 'auto'
+          ? `auto (${engine.qualityTier})`
+          : engine.qualityTier,
+      ],
+      ['sim', `${engine.stats.simMs.toFixed(2)} ms`],
+      ['render', `${engine.stats.renderMs.toFixed(2)} ms`],
+      ['camera', engine.rig.mode],
+      ...(gpuProfile.enabled && gpuProfile.lastSample
+        ? [
+            ['gpu', `${gpuProfile.lastSample.gpuRenderMs.toFixed(2)} ms`] as [
+              string,
+              string,
+            ],
+          ]
+        : []),
+    ])
+    const gpuState = {
+      enabled: gpuProfile.supported ? gpuProfile.enabled : 'unavailable',
+    }
+    const gpuBinding = diagnostics.add(gpuState, 'enabled', {
+      label: 'GPU profiling',
+    })
+    if (gpuProfile.supported) {
+      diagnostics.on('change', (obj, prop, value) => {
+        if (obj === gpuState && prop === 'enabled')
+          gpuProfile.setEnabled(Boolean(value))
+      })
+    } else {
+      const input = gpuBinding.container.querySelector('input')
+      if (input) input.disabled = true
+    }
     engine.lifetime.signal.addEventListener(
       'abort',
       () => {
