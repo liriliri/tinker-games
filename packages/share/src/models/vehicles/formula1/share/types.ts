@@ -122,5 +122,4 @@ export interface FormulaKit {
     endplate: [number, number][]
   }
   rearWing: { rise: number; crown: [number, number][]; louvres: number }
-  vents: number
 }

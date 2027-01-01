@@ -1,140 +1,146 @@
 import * as THREE from 'three'
-import { loft, mergeGeometries } from '../../../../../lib/models/geometry'
+import { mergeGeometries } from '../../../../../lib/models/geometry'
 import { plateGeometry } from './geometry'
 import { BODY_V, bodyU } from '../livery/constants'
 import type { DetailSpec } from './spec'
 
-// Plan-view outline. The side profile is set separately so the upper rails
-// keep their shallow rake until they turn down into the rear mounts.
-const HALO_OUTLINE: THREE.Vector3[] = [
-  new THREE.Vector3(-0.352, 0, 0.216),
-  new THREE.Vector3(-0.341, 0, -0.13),
-  new THREE.Vector3(-0.292, 0, -0.398),
-  new THREE.Vector3(-0.17, 0, -0.566),
-  new THREE.Vector3(0, 0, -0.607),
-  new THREE.Vector3(0.17, 0, -0.566),
-  new THREE.Vector3(0.292, 0, -0.398),
-  new THREE.Vector3(0.341, 0, -0.13),
-  new THREE.Vector3(0.352, 0, 0.216),
-]
-const REAR_BEND_Z = -0.055
-const REAR_MOUNT_Z = 0.216
-const RAIL_RAKE = 0.055 // metres of drop per metre rearward
-const HOOP_HEIGHT = 0.88
-const REAR_DROP = HOOP_HEIGHT - 0.512 - RAIL_RAKE * (REAR_MOUNT_Z + 0.607)
-const STAY_RAKE = 1 // metres forward per metre down
-
-function haloProfile(n: number): THREE.Vector2[] {
-  const pts: THREE.Vector2[] = []
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2
-    const ca = Math.cos(a),
-      sa = Math.sin(a)
-    const taper = 1 - 0.14 * Math.max(0, sa)
-    pts.push(
-      new THREE.Vector2(ca * (0.032 * taper), sa * (sa > 0 ? 0.025 : 0.023)),
-    )
+function haloShell(D: DetailSpec) {
+  const n = D.low ? 8 : D.extras ? 24 : 16
+  const points: THREE.Vector3[] = []
+  const indices: number[] = []
+  const add = (p: THREE.Vector3) => points.push(p) - 1
+  function strip(a: number[], b: number[], length = a.length) {
+    for (let i = 0; i < length; i++) {
+      const j = (i + 1) % a.length
+      indices.push(a[i], a[j], b[i], a[j], b[j], b[i])
+    }
   }
-  return pts
-}
-
-// Keep the profile upright to prevent twist through the bends.
-function sweepHalo(
-  curve: THREE.Curve<THREE.Vector3>,
-  profile: readonly THREE.Vector2[],
-  segments: number,
-  low = false,
-) {
+  // Centreline from the brow to the right-hand rear mount.
+  const half = [
+    new THREE.Vector3(0, 0.864, -0.603),
+    new THREE.Vector3(0.115, 0.862, -0.564),
+    new THREE.Vector3(0.218, 0.853, -0.493),
+    new THREE.Vector3(0.294, 0.819, -0.37),
+    new THREE.Vector3(0.332, 0.716, -0.145),
+    new THREE.Vector3(0.346, 0.574, 0.101),
+    new THREE.Vector3(0.348, 0.505, 0.216),
+  ]
+  const left = half
+    .slice(1)
+    .reverse()
+    .map(({ x, y, z }) => new THREE.Vector3(-x, y, z))
+  const curve = new THREE.CatmullRomCurve3([...left, ...half])
   const up = new THREE.Vector3(0, 1, 0)
-  const T = new THREE.Vector3(),
-    N = new THREE.Vector3(),
-    B = new THREE.Vector3()
-  const sections: THREE.Vector3[][] = []
-  const samples = new Set(
-    Array.from({ length: segments + 1 }, (_, i) => i / segments),
-  )
-  // Keep the narrow nose mount resolved even on the lower detail meshes.
-  const range = low ? 1 : 6
-  for (let i = -range; i <= range; i++) samples.add(0.5 + i / (low ? 200 : 320))
-  for (const t of [...samples].sort((a, b) => a - b)) {
+  // Leave an opening under the brow. Its four edges form the last
+  // ring of the pillar, so both surfaces share vertices and normals.
+  const start = D.arc / 2
+  const end = start + n / 2
+  const span = 0.072 / curve.getLength()
+  const rows = Array.from({ length: end + start + 1 }, (_, i) => {
+    const t =
+      i < start
+        ? (i / start) * (0.5 - span)
+        : i > end
+          ? 0.5 + span + ((i - end) / start) * (0.5 - span)
+          : 0.5 + span * ((2 * (i - start)) / (end - start) - 1)
     const p = curve.getPointAt(t)
-    curve.getTangentAt(t, T)
-    const bendLength = REAR_MOUNT_Z - REAR_BEND_Z
-    const bend = THREE.MathUtils.clamp((p.z - REAR_BEND_Z) / bendLength, 0, 1)
-    p.y =
-      HOOP_HEIGHT -
-      RAIL_RAKE * (p.z + 0.607) -
-      REAR_DROP * bend ** 2 * (3 - 2 * bend)
-    const slope = -RAIL_RAKE - (6 * REAR_DROP * bend * (1 - bend)) / bendLength
-    T.setY(slope * T.z).normalize()
-    N.crossVectors(up, T).normalize()
-    B.crossVectors(T, N).normalize()
-    // A single rounded profile blends the stay into the hoop. A flat
-    // shoulder followed by a separate fillet creates a kink in silhouette.
-    const x = Math.abs(p.x)
-    const stay = 0.291 / (1 + (x / 0.018) ** 4)
-    const crown = 1 - THREE.MathUtils.smoothstep(x, 0, 0.14)
-    sections.push(
-      profile.map((q) => {
-        const underside = Math.max(0, -q.y / 0.023)
-        const front = Math.max(0, q.x / 0.032)
-        // Sweep the front edge down toward the stay, keeping the inner
-        // edge of the cockpit opening clear.
-        const fairing = 0.102 * crown * front * (1 - 0.5 * underside ** 2)
-        const drop = (0.045 * crown + stay) * underside ** 2
-        return new THREE.Vector3(
-          p.x + N.x * q.x + B.x * q.y,
-          p.y + B.y * q.y - drop - fairing * (0.24 + 0.28 * front),
-          p.z + N.z * q.x + B.z * q.y - drop * STAY_RAKE - fairing,
-        )
+    const tangent = curve.getTangentAt(t)
+    const outward = new THREE.Vector3().crossVectors(up, tangent).normalize()
+    const vertical = new THREE.Vector3().crossVectors(tangent, outward)
+    const brow = 1 - THREE.MathUtils.smoothstep(Math.abs(p.x), 0, 0.14)
+    return Array.from({ length: n }, (_, j) => {
+      if (i > start && i < end && j > n / 2) return -1
+      const a = (j * 2 * Math.PI) / n
+      return add(
+        p
+          .clone()
+          .addScaledVector(outward, Math.cos(a) * (0.044 + 0.022 * brow))
+          .addScaledVector(vertical, Math.sin(a) * (0.037 + 0.004 * brow)),
+      )
+    })
+  })
+  for (let i = 0; i < rows.length - 1; i++)
+    strip(rows[i], rows[i + 1], i >= start && i < end ? n / 2 : n)
+
+  // Walk clockwise from the right-hand edge towards the nose.
+  const rim: number[] = []
+  for (let j = (3 * n) / 4; j < n; j++) rim.push(rows[end][j])
+  for (let i = end; i > start; i--) rim.push(rows[i][0])
+  for (let j = n; j > n / 2; j--) rim.push(rows[start][j % n])
+  for (let i = start; i < end; i++) rim.push(rows[i][n / 2])
+  for (let j = n / 2; j < (3 * n) / 4; j++) rim.push(rows[end][j])
+
+  // Height, leading edge, trailing edge and half-width. The blade flares
+  // into the nose and sweeps back under the brow.
+  const stations = [
+    [0.557, -0.99, -0.705, 0.034],
+    [0.594, -0.967, -0.717, 0.025],
+    [0.637, -0.925, -0.767, 0.016],
+    [0.692, -0.873, -0.77, 0.012],
+    [0.724, -0.843, -0.735, 0.016],
+    [0.767, -0.8, -0.664, 0.027],
+    [0.798, -0.77, -0.611, 0.044],
+  ]
+  const rings = stations.map(([y, front, back, width]) =>
+    rim.map((_, i) => {
+      const a = (i * 2 * Math.PI) / rim.length
+      return add(
+        new THREE.Vector3(
+          width * Math.cos(a),
+          y,
+          (front + back) / 2 - ((back - front) / 2) * Math.sin(a),
+        ),
+      )
+    }),
+  )
+  const neck = rings[rings.length - 1]
+  const blendStart = points.length
+  for (const t of [0.25, 0.5, 0.75]) {
+    rings.push(
+      rim.map((id, i) => {
+        const p = points[neck[i]].clone().lerp(points[id], t)
+        // Continue the blade's leading edge before rolling onto the hoop.
+        p.z -=
+          0.022 *
+          Math.sin(Math.PI * t) *
+          Math.max(0, Math.sin((i * 2 * Math.PI) / rim.length))
+        return add(p)
       }),
     )
   }
-  // Split along the top and bottom of the section. Negative profile X
-  // faces the driver, including the back of the central stay.
-  const top = profile.length / 4
-  const bottom = 3 * top
-  const inner = sections.map((row) => row.slice(top, bottom + 1))
-  const outer = sections.map((row) =>
-    row.slice(bottom).concat(row.slice(0, top + 1)),
-  )
-  const trim = loft(inner)
-  const paint = loft(outer)
-  if (!low) {
-    const trimNormals = trim.attributes.normal
-    const paintNormals = paint.attributes.normal
-    const rowWidth = bottom - top + 1
-    const normal = new THREE.Vector3()
-    const other = new THREE.Vector3()
-    // Match the normals where the painted outer shell meets the inner trim.
-    for (let row = 0; row < sections.length; row++) {
-      const first = row * rowWidth
-      const last = first + rowWidth - 1
-      for (const trimIndex of [first, last]) {
-        const paintIndex = first + last - trimIndex
-        normal.fromBufferAttribute(trimNormals, trimIndex)
-        other.fromBufferAttribute(paintNormals, paintIndex)
-        normal.add(other).normalize()
-        trimNormals.setXYZ(trimIndex, normal.x, normal.y, normal.z)
-        paintNormals.setXYZ(paintIndex, normal.x, normal.y, normal.z)
-      }
-    }
-  }
-  return { trim, paint }
-}
+  rings.push(rim)
+  for (let i = 1; i < rings.length; i++) strip(rings[i - 1], rings[i])
 
-function haloCurve(): THREE.CatmullRomCurve3 {
-  return new THREE.CatmullRomCurve3(HALO_OUTLINE, false, 'catmullrom', 0.5)
+  // Relax only the junction, holding the blade and upper hoop fixed.
+  // Use edge neighbours only, avoiding bias from triangle diagonals.
+  const adjacent = new Map<number, Set<number>>()
+  for (const id of [...rim, ...neck]) adjacent.set(id, new Set())
+  for (let i = blendStart; i < points.length; i++) adjacent.set(i, new Set())
+  for (let i = 0; i < indices.length; i += 6) {
+    const [a, b, c, , , d] = indices.slice(i, i + 6)
+    adjacent.get(a)?.add(b).add(c)
+    adjacent.get(b)?.add(a).add(d)
+    adjacent.get(c)?.add(a).add(d)
+    adjacent.get(d)?.add(b).add(c)
+  }
+  for (let pass = 0; pass < 6; pass++) {
+    const next: THREE.Vector3[] = []
+    for (const [id, neighbors] of adjacent) {
+      const mean = new THREE.Vector3()
+      for (const j of neighbors) mean.add(points[j])
+      next.push(points[id].clone().lerp(mean.divideScalar(neighbors.size), 0.5))
+    }
+    let i = 0
+    for (const id of adjacent.keys()) points[id] = next[i++]
+  }
+  const geometry = new THREE.BufferGeometry().setFromPoints(points)
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return geometry
 }
 
 export function buildHalo(D: DetailSpec) {
-  const { trim, paint } = sweepHalo(
-    haloCurve(),
-    haloProfile(D.low ? 4 : D.extras ? 20 : 12),
-    D.arc,
-    D.low,
-  )
-  const parts = [paint]
+  const parts = [haloShell(D)]
 
   if (!D.low)
     for (const side of [-1, 1]) {
@@ -173,5 +179,5 @@ export function buildHalo(D: DetailSpec) {
       BODY_V.top - Math.asin(x) / (2 * Math.PI),
     )
   }
-  return { paint: geometry, trim }
+  return geometry
 }

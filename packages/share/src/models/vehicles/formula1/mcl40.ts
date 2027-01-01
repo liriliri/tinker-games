@@ -84,7 +84,6 @@ const kit: FormulaKit = {
     ],
     louvres: 5,
   },
-  vents: 5,
 }
 
 export const mcl40 = formula1Definition(models.mcl40, kit)

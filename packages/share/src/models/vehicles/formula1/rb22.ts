@@ -82,7 +82,6 @@ const kit: FormulaKit = {
     ],
     louvres: 3,
   },
-  vents: 6,
 }
 
 export const rb22 = formula1Definition(models.rb22, kit)

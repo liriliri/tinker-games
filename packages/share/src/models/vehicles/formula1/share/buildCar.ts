@@ -31,7 +31,6 @@ import {
   WHEEL_TILT,
 } from './steering/geometry'
 import {
-  buildLouvres,
   buildMirrorGlass,
   buildMirrors,
   buildShutlines,
@@ -104,7 +103,6 @@ function buildChassisGeometry(
     add('carbonMatte', rw.matte)
     const mirrors = buildMirrors(D)
     add('paint', mirrors.shells)
-    add(D.low ? 'carbon' : 'carbonMatte', mirrors.supports)
     if (mirrors.bezels) add('cockpitTrim', mirrors.bezels)
 
     add('carbonMatte', buildFloor(D))
@@ -117,9 +115,7 @@ function buildChassisGeometry(
       add('carbonMatte', buildFloorFences(D))
       add('carbonMatte', buildBargeboards(D))
     }
-    const halo = buildHalo(D)
-    add('paint', halo.paint)
-    add('cockpitTrim', halo.trim)
+    add('paint', buildHalo(D))
     if (!D.low) {
       const susp = buildSuspensionFairings(D)
       add('carbonMatte', susp.carbon)
@@ -139,7 +135,6 @@ function buildChassisGeometry(
       add('cockpitTrim', fittings.trim)
     }
     if (D.extras) {
-      add('carbonMatte', buildLouvres(D))
       add('carbonMatte', buildShutlines(D))
     }
 

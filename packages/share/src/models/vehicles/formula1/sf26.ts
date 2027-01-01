@@ -80,7 +80,6 @@ const kit: FormulaKit = {
     ],
     louvres: 6,
   },
-  vents: 12,
 }
 
 export const sf26 = formula1Definition(models.sf26, kit)

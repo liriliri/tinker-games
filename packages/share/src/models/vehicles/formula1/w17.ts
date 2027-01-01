@@ -78,7 +78,6 @@ const kit: FormulaKit = {
     ],
     louvres: 4,
   },
-  vents: 8,
 }
 
 export const w17 = formula1Definition(models.w17, kit)
