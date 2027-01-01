@@ -348,7 +348,8 @@ export function buildFrontWing(
   const leadingEdge = tip.zLE
   for (const side of [-1, 1]) {
     const plate = plateGeometry(wing.endplate, 0.014, {
-      bevel: D.low ? 0 : 0.15,
+      bevel: D.extras ? 0.22 : D.low ? 0 : 0.15,
+      bevelSegments: D.extras ? 3 : 1,
     })
     plate.translate(side * hs, 0, leadingEdge)
     parts.push(matteUV(plate))
@@ -520,6 +521,7 @@ export function buildRearWing(
   for (const side of [-1, 1]) {
     const g = plateGeometry(outline, 0.014, {
       bevel: D.low ? 0 : 0.4,
+      bevelSegments: D.extras ? 3 : 1,
       curveSegments: D.extras ? 4 : 2,
       curl: (y, z) =>
         side *

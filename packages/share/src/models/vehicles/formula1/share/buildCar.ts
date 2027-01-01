@@ -104,7 +104,8 @@ function buildChassisGeometry(
     add('carbonMatte', rw.matte)
     const mirrors = buildMirrors(D)
     add('paint', mirrors.shells)
-    add('carbon', mirrors.supports)
+    add(D.low ? 'carbon' : 'carbonMatte', mirrors.supports)
+    if (mirrors.bezels) add('cockpitTrim', mirrors.bezels)
 
     add('carbonMatte', buildFloor(D))
     if (!D.low) {

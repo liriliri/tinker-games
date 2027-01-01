@@ -19,7 +19,7 @@ const ARM_Y = MIRROR_Y - 0.027
 
 // The outer end sweeps back toward the driver. Both pieces use the same local glass plane.
 function mountMirror(part: THREE.BufferGeometry, side: number) {
-  part.rotateY(-side * 0.36)
+  part.rotateY(-side * 0.24)
   part.translate(side * 0.55, MIRROR_Y, -0.835)
   return part
 }
@@ -27,6 +27,7 @@ function mountMirror(part: THREE.BufferGeometry, side: number) {
 export function buildMirrors(D: BodySpec) {
   const shells: THREE.BufferGeometry[] = []
   const supports: THREE.BufferGeometry[] = []
+  const bezels: THREE.BufferGeometry[] = []
   for (const side of [-1, 1]) {
     if (D.low) {
       shells.push(
@@ -52,14 +53,14 @@ export function buildMirrors(D: BodySpec) {
     const shell = new RoundedBoxGeometry(
       0.206,
       0.068,
-      0.059,
+      0.074,
       D.extras ? 2 : 1,
       0.016,
     )
-    shell.translate(0, 0, -0.0295)
+    shell.translate(0, 0, -0.037)
     const { position, uv } = shell.attributes
     for (let i = 0; i < position.count; i++) {
-      const taper = THREE.MathUtils.smoothstep(-position.getZ(i), 0.015, 0.059)
+      const taper = THREE.MathUtils.smoothstep(-position.getZ(i), 0.015, 0.074)
       position.setX(i, position.getX(i) * (1 - taper * 0.16))
       position.setY(i, position.getY(i) * (1 - taper * 0.46))
       uv.setX(i, 0.25 - side * (0.12 + position.getY(i)))
@@ -68,36 +69,56 @@ export function buildMirrors(D: BodySpec) {
     shells.push(mountMirror(shell, side))
     const bezel = new RoundedBoxGeometry(0.196, 0.058, 0.012, 1, 0.006)
     bezel.translate(0, 0, -0.002)
-    supports.push(matteUV(mountMirror(bezel, side)))
+    bezels.push(matteUV(mountMirror(bezel, side)))
+    // The broad inboard fairing rises and narrows into the back of the housing.
     const arm: WingStation[] = [
-      { x: side * 0.255, y: ARM_Y, zLE: -0.942, chord: 0.08, aoa: 0 },
-      { x: side * 0.39, y: ARM_Y, zLE: -0.942, chord: 0.08, aoa: 0 },
+      { x: side * 0.244, y: ARM_Y - 0.004, zLE: -0.951, chord: 0.092, aoa: 0 },
+      { x: side * 0.303, y: ARM_Y, zLE: -0.947, chord: 0.085, aoa: 0 },
+      { x: side * 0.39, y: ARM_Y + 0.005, zLE: -0.94, chord: 0.069, aoa: 0 },
+      { x: side * 0.464, y: ARM_Y + 0.013, zLE: -0.926, chord: 0.055, aoa: 0 },
       {
         x: side * 0.515,
         y: MIRROR_Y - 0.008,
         zLE: -0.913,
-        chord: 0.045,
+        chord: 0.054,
         aoa: 0,
       },
     ]
     if (side < 0) arm.reverse()
-    supports.push(
-      buildWingGeometry(arm, { profileN: 5, thickness: 0.19, camber: 0.02 }),
-    )
+    const armGeometry = buildWingGeometry(arm, {
+      profileN: D.extras ? 8 : 5,
+      thickness: 0.24,
+      camber: 0.02,
+    })
     // Sink the wide foot into the sloping tub and carry the top into the arm.
     const postHeight = ARM_Y + 0.003 - 0.518
-    const post = new RoundedBoxGeometry(0.024, postHeight, 0.064, 1, 0.006)
+    const post = new RoundedBoxGeometry(
+      0.024,
+      postHeight,
+      0.064,
+      D.extras ? 2 : 1,
+      0.009,
+    )
     const vertices = post.attributes.position
     for (let i = 0; i < vertices.count; i++) {
       const t = vertices.getY(i) / postHeight + 0.5
+      const taper = THREE.MathUtils.smoothstep(t, 0, 1)
       vertices.setX(
         i,
-        vertices.getX(i) * (1.8 - t) + side * (0.224 + 0.055 * t),
+        vertices.getX(i) * (1.8 - taper) + side * (0.224 + 0.055 * taper),
       )
+      vertices.setZ(i, vertices.getZ(i) * (1.1 - 0.22 * taper) - 0.008 * taper)
     }
     post.translate(0, 0.518 + postHeight / 2, -0.906)
     post.computeVertexNormals()
-    supports.push(matteUV(post))
+    // Sample the same stripe of body lacquer as the adjoining mirror shell.
+    for (const painted of [armGeometry, post]) {
+      const { position, uv } = painted.attributes
+      for (let i = 0; i < uv.count; i++) {
+        uv.setX(i, 0.25 - side * (0.12 + position.getY(i) - MIRROR_Y))
+      }
+      shells.push(painted)
+    }
 
     // The inlet sits at a different depth and height on each chassis.
     const footZ = D.pod[0].z + 0.045
@@ -131,6 +152,7 @@ export function buildMirrors(D: BodySpec) {
   return {
     shells: bodyUV(mergeGeometries(shells)),
     supports: mergeGeometries(supports),
+    bezels: bezels.length ? mergeGeometries(bezels) : undefined,
   }
 }
 

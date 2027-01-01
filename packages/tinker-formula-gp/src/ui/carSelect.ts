@@ -3,6 +3,15 @@ import {
   type FormulaRenderer,
 } from '../game/rendering/renderer'
 import * as THREE from 'three'
+import { materialClearcoatRoughness, materialRoughness, max } from 'three/tsl'
+import {
+  MeshPhysicalNodeMaterial,
+  MeshStandardNodeMaterial,
+  PMREMGenerator,
+  RectAreaLightNode,
+} from 'three/webgpu'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js'
 import {
   assets,
   buildLiveryTexture,
@@ -37,6 +46,7 @@ import {
 
 export class CarSelect extends MenuPanel {
   private renderer?: FormulaRenderer
+  private studioReflection?: THREE.RenderTarget
   private destroyed = false
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.PerspectiveCamera(35, 1, 0.1, 40)
@@ -133,11 +143,18 @@ export class CarSelect extends MenuPanel {
     })
     this.camera.position.set(3.9, 2.1, -5.0)
     this.camera.lookAt(0, 0.12, 0)
-    const key = new THREE.DirectionalLight(0xfff3e4, 3)
-    key.position.set(4, 7, -5)
-    const rim = new THREE.DirectionalLight(0xaec8ff, 2)
-    rim.position.set(-4, 3, 5)
-    this.scene.add(key, rim, new THREE.HemisphereLight(0xe5ecff, 0x333842, 2))
+    RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init())
+    const key = new THREE.RectAreaLight(0xfff3e4, 5, 6, 4)
+    key.position.set(2, 4, -3)
+    key.lookAt(0, 0, 0)
+    const fill = new THREE.RectAreaLight(0xd9e5ff, 2, 5, 3)
+    fill.position.set(-3, 2.5, 3)
+    fill.lookAt(0, 0, 0)
+    this.scene.add(
+      key,
+      fill,
+      new THREE.HemisphereLight(0xe5ecff, 0x333842, 1.4),
+    )
     this.update()
     this.observer = new ResizeObserver(this.draw)
     this.observer.observe(this.canvas)
@@ -148,6 +165,21 @@ export class CarSelect extends MenuPanel {
           return
         }
         this.renderer = renderer
+        renderer.toneMapping = THREE.ACESFilmicToneMapping
+        const studio = new RoomEnvironment()
+        const pmrem = new PMREMGenerator(renderer)
+        try {
+          this.studioReflection = pmrem.fromScene(studio, 0.08, 0.1, 100, {
+            size: 64,
+          })
+          this.scene.environment = this.studioReflection.texture
+          this.scene.environmentIntensity = 0.3
+        } catch (error) {
+          console.warn('[formula] car preview studio reflections failed', error)
+        } finally {
+          pmrem.dispose()
+          studio.dispose()
+        }
         this.update()
         if (!this.reducedMotion.matches) {
           this.lastRender = performance.now()
@@ -181,7 +213,7 @@ export class CarSelect extends MenuPanel {
       this.camera.aspect = width / height
       this.camera.fov = this.camera.aspect < 1.6 ? 42 : 35
       this.camera.updateProjectionMatrix()
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
       this.renderer.setSize(width, height, false)
     }
     this.renderer.render(this.scene, this.camera)
@@ -219,6 +251,7 @@ export class CarSelect extends MenuPanel {
         car = entry.team.model.createCar(entry, 'high', entry.seat, false, {
           liveryTexture: texture,
         })
+        this.softenHighlights(car)
         this.carCache.set(driver, car)
         this.scene.add(car.group)
       }
@@ -248,6 +281,49 @@ export class CarSelect extends MenuPanel {
     })
   }
 
+  private softenHighlights(car: CarModel): void {
+    const { carbon, carbonMatte } = car.materials
+    // Keep the floor's woven texture visible under the studio softboxes.
+    carbonMatte.metalness = 0.25
+    carbonMatte.clearcoat = 0.15
+    carbonMatte.specularIntensity = 0.55
+    carbonMatte.anisotropy = 0.15
+    carbon.metalness = 0.35
+    carbon.clearcoat = 0.28
+    carbon.specularIntensity = 0.65
+    carbon.anisotropy = 0.3
+
+    const materials = new Set<THREE.Material>()
+    car.group.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return
+      const meshMaterials = Array.isArray(object.material)
+        ? object.material
+        : [object.material]
+      for (const material of meshMaterials) materials.add(material)
+    })
+
+    for (const material of materials) {
+      if (!(material instanceof MeshStandardNodeMaterial)) continue
+      // The race probe overrides the scene environment on car materials.
+      if (this.studioReflection) material.envNode = null
+      const roughnessFloor =
+        material === carbonMatte ? 0.68 : material === carbon ? 0.5 : 0.32
+      material.roughnessNode = max(
+        material.roughnessNode ?? materialRoughness,
+        roughnessFloor,
+      )
+      if (
+        material instanceof MeshPhysicalNodeMaterial &&
+        material.useClearcoat
+      ) {
+        material.clearcoatRoughnessNode = max(
+          material.clearcoatRoughnessNode ?? materialClearcoatRoughness,
+          0.3,
+        )
+      }
+    }
+  }
+
   private applyPaint(
     car: CarModel,
     team: { primary: string; secondary: string; accent: string },
@@ -275,6 +351,9 @@ export class CarSelect extends MenuPanel {
     }
     this.carCache.clear()
     this.car = undefined
+    this.scene.environment = null
+    this.studioReflection?.dispose()
+    this.studioReflection = undefined
     this.renderer?.dispose()
     this.renderer = undefined
     super.destroy()

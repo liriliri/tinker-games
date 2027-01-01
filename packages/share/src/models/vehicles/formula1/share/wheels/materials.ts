@@ -21,13 +21,8 @@ import {
 import { applyTyreDeformation } from '../../../../../shaders/deformation/tyreDeformation.tsl'
 import { setEnvGain } from '../materials/environment'
 import { COVER_OUTER, blurTexture } from './geometry'
-import { LINK_TEXTURE_KEYS, type TyreMaps, type WheelMaterials } from './types'
-import {
-  TYRE_RADIUS,
-  TYRE_SQUASH_STATIC,
-  tyreBulge,
-  bandColour,
-} from './tyre'
+import type { TyreMaps, WheelMaterials } from './types'
+import { TYRE_RADIUS, TYRE_SQUASH_STATIC, tyreBulge, bandColour } from './tyre'
 import * as THREE from 'three'
 
 import { DISC_RADIUS, DISC_BAND_IN, applyHeat } from './brakes'
@@ -39,7 +34,6 @@ export class WheelMaterialFactory {
   private _nutMat?: MeshPhysicalNodeMaterial
   private _bandMat?: THREE.MeshPhysicalMaterial
   private _coverMat?: MeshPhysicalNodeMaterial
-  private linkTextures: THREE.Texture[] = []
   private _linkMat?: MeshPhysicalNodeMaterial
   private _marbleMat?: THREE.MeshStandardMaterial
   blurMaterial?: THREE.MeshBasicMaterial
@@ -158,28 +152,13 @@ export class WheelMaterialFactory {
 
   link(): MeshPhysicalNodeMaterial {
     if (!this._linkMat) {
-      const m = this.materials.carbonMatte.clone()
-      const seen = new Map<THREE.Texture, THREE.Texture>()
-      for (const k of LINK_TEXTURE_KEYS) {
-        const t = m[k]
-        if (!t) continue
-        let c = seen.get(t)
-        if (!c) {
-          c = t.clone()
-          c.repeat.set(0.55, 1.85)
-          c.needsUpdate = true
-          seen.set(t, c)
-          this.linkTextures.push(c)
-        }
-        m[k] = c
-      }
-      m.color = new THREE.Color(0x3a3b3f)
-      m.roughness = 1.0
-      m.metalness = 0.1
-      m.normalScale = new THREE.Vector2(0.55, 0.55)
-      m.clearcoat = 0.65
-      m.clearcoatRoughness = 0.24
-      setEnvGain(m, 0.9, 0.72)
+      const m = this.materials.metal.clone()
+      m.color.setHex(0x757e88)
+      m.metalness = 0.85
+      m.roughness = 1.25
+      m.normalScale.setScalar(0.3)
+      m.anisotropy = 0.22
+      setEnvGain(m, 0.9, 1.0)
       this._linkMat = m
     }
     return this._linkMat
@@ -285,8 +264,6 @@ export class WheelMaterialFactory {
     this._coverMat?.dispose()
     this._flangeMat?.dispose()
     this._nutMat?.dispose()
-    for (const texture of this.linkTextures) texture.dispose()
-    this.linkTextures.length = 0
     this._linkMat?.dispose()
     this._marbleMat?.dispose()
     this.blurMaterial?.dispose()

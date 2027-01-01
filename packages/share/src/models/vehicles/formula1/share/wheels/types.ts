@@ -5,7 +5,6 @@ import type { TyreDeformationUniforms } from '../../../../../shaders/deformation
 import * as THREE from 'three'
 
 export interface WheelMaterials {
-  carbonMatte: MeshPhysicalNodeMaterial
   paint: MeshPhysicalNodeMaterial
   paintSecondary: MeshPhysicalNodeMaterial
   metal: MeshPhysicalNodeMaterial
@@ -38,7 +37,6 @@ export interface WheelLink {
   b: THREE.Vector3
   chord: number
   thick: number
-  steers?: boolean
 }
 
 export interface Wheel {
@@ -77,12 +75,3 @@ export interface TyreMaps {
   normalMap: THREE.CanvasTexture<Canvas2D>
   ormMap: THREE.CanvasTexture<Canvas2D>
 }
-
-export const LINK_TEXTURE_KEYS = [
-  'map',
-  'normalMap',
-  'aoMap',
-  'roughnessMap',
-  'metalnessMap',
-  'clearcoatNormalMap',
-] as const

@@ -45,7 +45,7 @@ import {
 } from './brakes'
 import {
   buildUprightGeometry,
-  buildAeroLinkGeometry,
+  buildLinkRodGeometry,
   _a,
   _b,
   _up,
@@ -220,7 +220,7 @@ export class WheelSet {
           ),
           materials.titanium,
         )
-        upright.position.x = -c.side * 0.055
+        upright.position.x = -c.side * (hw + 0.008)
         steerPivot.add(upright)
 
         const caliper = new THREE.Mesh(
@@ -286,6 +286,7 @@ export class WheelSet {
 
     if (high) this._buildMovingLinkage()
     else this._buildStaticLinkage(detail === 'low')
+    if (detail !== 'low') this._buildChassisMounts()
 
     if (high) this.setRubberPickup(this.pickup)
     this.setTyreTemp([85, 85, 85, 85])
@@ -305,9 +306,12 @@ export class WheelSet {
 
   _cornerLinks(c: Pick<CornerSpec, 'front' | 'side' | 'z'>): WheelLink[] {
     const zi = c.z
+    const halfWidth = c.front ? TYRE_HALF_WIDTH_FRONT : TYRE_HALF_WIDTH_REAR
+    // Keep the outer pickups on the inboard face of the wheel assembly.
+    const outX = -c.side * (halfWidth + 0.008)
     if (!c.front) {
-      const upperJoint = new THREE.Vector3(-c.side * 0.065, 0.132, 0)
-      const lowerJoint = new THREE.Vector3(-c.side * 0.065, -0.132, 0)
+      const upperJoint = new THREE.Vector3(outX, 0.132, 0)
+      const lowerJoint = new THREE.Vector3(outX, -0.132, 0)
       // The paired arms converge on the upright. Keep the aft lower
       // pickup on the gearbox above the diffuser as the wheel droops.
       return [
@@ -337,13 +341,13 @@ export class WheelSet {
         },
         {
           a: new THREE.Vector3(c.side * 0.078, 0.334, zi + 0.19),
-          b: new THREE.Vector3(-c.side * 0.065, -0.03, 0.09),
+          b: new THREE.Vector3(outX, -0.03, 0.09),
           chord: 0.034,
           thick: 0.012,
         },
         {
           a: new THREE.Vector3(c.side * 0.125, 0.252, zi - 0.22),
-          b: new THREE.Vector3(-c.side * 0.14, 0.108, -0.018),
+          b: new THREE.Vector3(outX, 0.132, -0.018),
           chord: 0.038,
           thick: 0.013,
         },
@@ -351,7 +355,6 @@ export class WheelSet {
     }
 
     const inX = c.side * 0.215
-    const outX = -c.side * 0.075
     return [
       {
         a: new THREE.Vector3(inX * 0.8, 0.352, zi - 0.335),
@@ -379,18 +382,59 @@ export class WheelSet {
       },
       {
         a: new THREE.Vector3(inX * 0.86, 0.205, zi - 0.245),
-        b: new THREE.Vector3(outX - c.side * 0.01, -0.03, -0.092),
+        b: new THREE.Vector3(outX, -0.03, -0.09),
         chord: 0.048,
         thick: 0.015,
-        steers: true,
       },
       {
         a: new THREE.Vector3(inX * 0.62, 0.43, zi + 0.235),
-        b: new THREE.Vector3(outX - c.side * 0.01, -0.128, 0.005),
+        b: new THREE.Vector3(outX, -0.132, 0.005),
         chord: 0.052,
         thick: 0.017,
       },
     ]
+  }
+
+  private _buildChassisMounts(): void {
+    const { frontZ, rearZ } = this.opts
+    const geometry = assets.geometry(
+      `wheels/chassis-mounts/${frontZ}/${rearZ}`,
+      () => {
+        const parts: THREE.BufferGeometry[] = []
+        for (const wheel of this.wheels) {
+          if (wheel.side < 0) continue
+          for (const { a, thick } of this._cornerLinks(wheel)) {
+            const radius = thick * 0.8
+            // The mirrored pickups share a crossmember inside the chassis.
+            const crossmember = new THREE.CylinderGeometry(
+              radius,
+              radius,
+              2 * (a.x + 0.006),
+              12,
+            )
+            crossmember.rotateZ(Math.PI / 2)
+            crossmember.translate(0, a.y, a.z)
+            parts.push(crossmember)
+
+            for (const side of [-1, 1]) {
+              const pivot = new THREE.CylinderGeometry(
+                radius * 1.2,
+                radius * 1.2,
+                0.032,
+                12,
+              )
+              pivot.rotateX(Math.PI / 2)
+              pivot.translate(side * a.x, a.y, a.z)
+              parts.push(pivot)
+            }
+          }
+        }
+        return mergeGeometries(parts)
+      },
+    )
+    const mounts = new THREE.Mesh(geometry, this.materials.darkMetal)
+    mounts.name = 'SuspensionChassisMounts'
+    this.group.add(mounts)
   }
 
   private _buildMovingLinkage() {
@@ -399,9 +443,8 @@ export class WheelSet {
       wheel.linkOffset = count
       count += wheel.links.length
     }
-    // The foil profile is linear in thickness (X) and chord (Z). Stretch
-    // the same unit foil along Y between each pair of moving pickups.
-    const geometry = buildAeroLinkGeometry(1, 1)
+    // Stretch one unit rod between each pair of moving pickups.
+    const geometry = buildLinkRodGeometry(1, 1)
     const mesh = new THREE.InstancedMesh(geometry, this.factory.link(), count)
     mesh.name = 'SuspensionLinks'
     mesh.castShadow = true
@@ -424,7 +467,7 @@ export class WheelSet {
           for (const l of this._cornerLinks(w)) {
             const g = low
               ? new THREE.BoxGeometry(l.thick, 1, l.chord).translate(0, 0.5, 0)
-              : buildAeroLinkGeometry(l.chord, l.thick)
+              : buildLinkRodGeometry(l.chord, l.thick)
             _a.copy(l.a)
             _b.copy(l.b).add(w.travelPivot.position)
             orientLink(scratch, _a, _b)
@@ -441,16 +484,15 @@ export class WheelSet {
     this.group.add(m)
   }
 
-  private _updateLinks(w: Wheel, steerOnly = false): void {
+  private _updateLinks(w: Wheel): void {
     const mesh = this.linkage
     if (!mesh) return
     const hub = w.travelPivot.position
     for (let i = 0; i < w.links.length; i++) {
       const l = w.links[i]
-      if (steerOnly && !l.steers) continue
       _a.copy(l.a)
       _b.copy(l.b)
-      if (l.steers) _b.applyAxisAngle(_up, w.steerPivot.rotation.y)
+      if (w.front) _b.applyAxisAngle(_up, w.steerPivot.rotation.y)
       _b.add(hub)
       orientLink(linkTransform, _a, _b)
       linkTransform.scale.x = l.thick
@@ -473,7 +515,7 @@ export class WheelSet {
         (w.side === Math.sign(rad) ? 0.14 : -0.1) *
           Math.min(1, Math.abs(rad) * 4)
       w.steerPivot.rotation.y = -rad * ack
-      if (this.high) this._updateLinks(w, true)
+      if (this.high) this._updateLinks(w)
     }
   }
 

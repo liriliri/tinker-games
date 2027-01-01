@@ -330,6 +330,7 @@ async function recreate(item: Entry, options?: ModelOptions) {
     selected = { ...previous, instance, release: () => instance.dispose() }
     span = instance.size.length()
     surfaces.show(instance.surface)
+    syncCameraAspect(instance.surface.canvas)
     mount(selected)
     updateModelStats(selected)
     previous.release()
@@ -377,6 +378,7 @@ async function select(item: Entry) {
   lastOptions = undefined
   parameterRevision++
   surfaces.show(entry.instance.surface)
+  syncCameraAspect(entry.instance.surface.canvas)
   buildPanel(item, entry)
   updateModelStats(entry)
   // Keep atlases, decals and masks facing forward by default.
@@ -411,7 +413,14 @@ function resize() {
   const surface = surfaces.current
   if (!surface) return
   surfaces.resize(surface)
-  const aspect = surface.canvas.clientWidth / surface.canvas.clientHeight
+  syncCameraAspect(surface.canvas)
+}
+
+function syncCameraAspect(canvas: HTMLCanvasElement) {
+  const { clientWidth: width, clientHeight: height } = canvas
+  if (!width || !height) return
+  const aspect = width / height
+  if (aspect === camera.aspect) return
   if (selected && controls.enabled) {
     const scale =
       fitDistance(selected, aspect) / fitDistance(selected, camera.aspect)

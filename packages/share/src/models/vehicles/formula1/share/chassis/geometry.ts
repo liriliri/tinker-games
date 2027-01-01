@@ -402,6 +402,7 @@ interface PlateOptions {
   curveSegments?: number
   curl?: ((y: number, z: number) => number) | null
   bevel?: number
+  bevelSegments?: number
 }
 
 export function plateGeometry(
@@ -409,7 +410,7 @@ export function plateGeometry(
   thickness: number,
   o: PlateOptions = {},
 ): THREE.BufferGeometry {
-  const { curveSegments = 4, curl = null, bevel = 0.4 } = o
+  const { curveSegments = 4, curl = null, bevel = 0.4, bevelSegments = 1 } = o
   const shape = new THREE.Shape()
   outline.forEach((p, i) =>
     i ? shape.lineTo(p[0], p[1]) : shape.moveTo(p[0], p[1]),
@@ -421,7 +422,7 @@ export function plateGeometry(
     bevelEnabled: b > 1e-4,
     bevelSize: b,
     bevelThickness: b,
-    bevelSegments: 1,
+    bevelSegments,
     curveSegments,
   })
   g.translate(0, 0, -thickness / 2)

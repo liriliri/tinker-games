@@ -10,9 +10,9 @@ const HALO_OUTLINE: THREE.Vector3[] = [
   new THREE.Vector3(-0.352, 0, 0.216),
   new THREE.Vector3(-0.341, 0, -0.13),
   new THREE.Vector3(-0.292, 0, -0.398),
-  new THREE.Vector3(-0.16, 0, -0.55),
+  new THREE.Vector3(-0.17, 0, -0.566),
   new THREE.Vector3(0, 0, -0.607),
-  new THREE.Vector3(0.16, 0, -0.55),
+  new THREE.Vector3(0.17, 0, -0.566),
   new THREE.Vector3(0.292, 0, -0.398),
   new THREE.Vector3(0.341, 0, -0.13),
   new THREE.Vector3(0.352, 0, 0.216),
@@ -20,7 +20,7 @@ const HALO_OUTLINE: THREE.Vector3[] = [
 const REAR_BEND_Z = -0.055
 const REAR_MOUNT_Z = 0.216
 const RAIL_RAKE = 0.055 // metres of drop per metre rearward
-const HOOP_HEIGHT = 0.855
+const HOOP_HEIGHT = 0.88
 const REAR_DROP = HOOP_HEIGHT - 0.512 - RAIL_RAKE * (REAR_MOUNT_Z + 0.607)
 const STAY_RAKE = 1 // metres forward per metre down
 
@@ -30,9 +30,9 @@ function haloProfile(n: number): THREE.Vector2[] {
     const a = (i / n) * Math.PI * 2
     const ca = Math.cos(a),
       sa = Math.sin(a)
-    const taper = 1 - 0.22 * Math.max(0, sa)
+    const taper = 1 - 0.14 * Math.max(0, sa)
     pts.push(
-      new THREE.Vector2(ca * (0.034 * taper), sa * (sa > 0 ? 0.028 : 0.023)),
+      new THREE.Vector2(ca * (0.032 * taper), sa * (sa > 0 ? 0.025 : 0.023)),
     )
   }
   return pts
@@ -55,8 +55,7 @@ function sweepHalo(
   )
   // Keep the narrow nose mount resolved even on the lower detail meshes.
   const range = low ? 1 : 6
-  for (let i = -range; i <= range; i++)
-    samples.add(0.5 + i / (low ? 200 : 320))
+  for (let i = -range; i <= range; i++) samples.add(0.5 + i / (low ? 200 : 320))
   for (const t of [...samples].sort((a, b) => a - b)) {
     const p = curve.getPointAt(t)
     curve.getTangentAt(t, T)
@@ -73,16 +72,16 @@ function sweepHalo(
     // A single rounded profile blends the stay into the hoop. A flat
     // shoulder followed by a separate fillet creates a kink in silhouette.
     const x = Math.abs(p.x)
-    const stay = 0.256 / (1 + (x / 0.013) ** 4)
-    const crown = Math.max(0, 1 - Math.hypot(x, 0.008) / 0.23) ** 2
+    const stay = 0.291 / (1 + (x / 0.018) ** 4)
+    const crown = 1 - THREE.MathUtils.smoothstep(x, 0, 0.14)
     sections.push(
       profile.map((q) => {
         const underside = Math.max(0, -q.y / 0.023)
-        const front = Math.max(0, q.x / 0.034)
+        const front = Math.max(0, q.x / 0.032)
         // Sweep the front edge down toward the stay, keeping the inner
         // edge of the cockpit opening clear.
-        const fairing = 0.165 * crown * front * (1 - 0.5 * underside ** 2)
-        const drop = (0.065 * crown + stay) * underside ** 2
+        const fairing = 0.102 * crown * front * (1 - 0.5 * underside ** 2)
+        const drop = (0.045 * crown + stay) * underside ** 2
         return new THREE.Vector3(
           p.x + N.x * q.x + B.x * q.y,
           p.y + B.y * q.y - drop - fairing * (0.24 + 0.28 * front),
@@ -131,7 +130,7 @@ function haloCurve(): THREE.CatmullRomCurve3 {
 export function buildHalo(D: DetailSpec) {
   const { trim, paint } = sweepHalo(
     haloCurve(),
-    haloProfile(D.low ? 4 : D.extras ? 16 : 12),
+    haloProfile(D.low ? 4 : D.extras ? 20 : 12),
     D.arc,
     D.low,
   )

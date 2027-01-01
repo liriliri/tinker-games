@@ -979,6 +979,22 @@ canvas {
   padding: 0 clamp(8px, 2vw, 32px);
   gap: 8px;
 }
+#formula-frontend .fs-car .fs-stage.track-carousel {
+  padding-inline: 0;
+}
+#formula-frontend .fs-car .car-preview {
+  grid-area: 1 / 1 / 2 / -1;
+}
+#formula-frontend .fs-car .track-nav {
+  grid-row: 1;
+  z-index: 2;
+}
+#formula-frontend .fs-car .track-nav-prev {
+  grid-column: 1;
+}
+#formula-frontend .fs-car .track-nav-next {
+  grid-column: 3;
+}
 #formula-frontend .fs-stage .track-stage {
   position: relative;
   width: 100%;
