@@ -1,4 +1,17 @@
 import * as T from 'three'
+import {
+  abs,
+  dot,
+  exp,
+  float,
+  fwidth,
+  max,
+  mix,
+  pow,
+  smoothstep,
+  vec2,
+  vec3,
+} from 'three/tsl'
 import models from './models'
 import { fishDefinition } from './share/definition'
 import type { Profile } from './share/types'
@@ -73,27 +86,48 @@ const profile: Profile = {
     offsetY: -0.019,
   },
   colors: [0x649fc6, 0xb3c8df, 0xe7e7f1, 0x83b8d9],
-  scaleDensity: 'vec2(2.85,.89)',
-  markings: `
- float sheen=smoothstep(.19,.43,v)*(1.-smoothstep(.7,.92,v));
- pigment=mix(pigment,vec3(.83,.94,1.),sheen*(1.-smoothstep(.13,.59,x))*.83);
- pigment=mix(pigment,vec3(.25,.46,.68),smoothstep(.68,.93,v)*.66);
- float lineY=.055-.044*smoothstep(-.72,.22,x)-.064*smoothstep(.16,.52,x);
- float d=abs(restHeight-lineY);
- float width=.011+.011*smoothstep(-.75,.18,x);
- float cheek=x-.373-.34*abs(restHeight+.056)-.46*pow(abs(restHeight+.056),2.);
- float gill=(1.-smoothstep(.009,.017,abs(cheek)))*(1.-smoothstep(.32,.45,v));
- float stripe=smoothstep(-.815,-.68,x)*(1.-smoothstep(-.02,.048,cheek));
- float aa=max(.002,fwidth(d));
- float core=(1.-smoothstep(width-aa,width+aa,d))*stripe;
- float glow=exp(-d*d/.0021)*stripe;
- pigment=mix(pigment,vec3(.006,.48,.61),gill);
- pigment=mix(pigment,vec3(.028,.94,.99),max(core,.69*glow));
- vec2 socket=(flankCoords-vec2(.68,.16))*vec2(7.,1.8);
- pigment*=1.-.67*exp(-dot(socket,socket));
- `,
-  coverage: 'coverage*=.58;',
-  emission: '0.62*core+.28*glow+.17*gill',
+  scaleDensity: [2.85, 0.89],
+  markings({ x, v, flankCoords, restHeight, pigment }) {
+    const sheen = smoothstep(0.19, 0.43, v).mul(
+      float(1).sub(smoothstep(0.7, 0.92, v)),
+    )
+    let out = mix(
+      pigment,
+      vec3(0.83, 0.94, 1),
+      sheen.mul(float(1).sub(smoothstep(0.13, 0.59, x))).mul(0.83),
+    )
+    out = mix(out, vec3(0.25, 0.46, 0.68), smoothstep(0.68, 0.93, v).mul(0.66))
+    const lineY = float(0.055)
+      .sub(smoothstep(-0.72, 0.22, x).mul(0.044))
+      .sub(smoothstep(0.16, 0.52, x).mul(0.064))
+    const d = abs(restHeight.sub(lineY))
+    const width = smoothstep(-0.75, 0.18, x).mul(0.011).add(0.011)
+    const ay = abs(restHeight.add(0.056))
+    const cheek = x
+      .sub(0.373)
+      .sub(ay.mul(0.34))
+      .sub(pow(ay, 2).mul(0.46))
+    const gill = float(1)
+      .sub(smoothstep(0.009, 0.017, abs(cheek)))
+      .mul(float(1).sub(smoothstep(0.32, 0.45, v)))
+    const stripe = smoothstep(-0.815, -0.68, x).mul(
+      float(1).sub(smoothstep(-0.02, 0.048, cheek)),
+    )
+    const aa = fwidth(d).max(0.002)
+    const core = float(1)
+      .sub(smoothstep(width.sub(aa), width.add(aa), d))
+      .mul(stripe)
+    const glow = exp(d.mul(d).div(0.0021).negate()).mul(stripe)
+    out = mix(out, vec3(0.006, 0.48, 0.61), gill)
+    out = mix(out, vec3(0.028, 0.94, 0.99), max(core, glow.mul(0.69)))
+    const socket = flankCoords.sub(vec2(0.68, 0.16)).mul(vec2(7, 1.8))
+    out = out.mul(float(1).sub(exp(dot(socket, socket).negate()).mul(0.67)))
+    return {
+      pigment: out,
+      coverageScale: float(0.58),
+      emission: core.mul(0.62).add(glow.mul(0.28)).add(gill.mul(0.17)),
+    }
+  },
   addTail(tail) {
     const blue = new T.Color(0x5796b9),
       frost = new T.Color(0xd4f5ff),

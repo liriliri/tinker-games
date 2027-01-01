@@ -1,5 +1,4 @@
 import Component from 'licia/Component'
-import type { WebGLRenderer } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import './debug.css'
 
@@ -33,7 +32,7 @@ export type DiagnosticsControl = DiagnosticsControlBase &
   )
 
 export type DiagnosticsOptions = {
-  renderer: WebGLRenderer | WebGPURenderer
+  renderer: WebGPURenderer
   fps?: () => number
   rows?: () => Array<[string, string]>
   /** Override the default development-only availability. */
@@ -164,7 +163,7 @@ export class DiagnosticsPanel extends Component {
 
     const { renderer } = this.config
     const render = renderer.info.render
-    const draws = 'drawCalls' in render ? render.drawCalls : render.calls
+    const draws = render.drawCalls
     const canvas = renderer.domElement
     const rows: Array<[string, string]> = [
       ['fps', (this.config.fps?.() ?? fps).toFixed(1)],

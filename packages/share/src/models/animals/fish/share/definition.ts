@@ -1,4 +1,5 @@
-import { Mesh, MeshStandardMaterial, Object3D } from 'three'
+import { Mesh, Object3D } from 'three'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
 import { createInstance, defineModel } from '../../../defineModel'
 import type { ModelInfo } from '../../../types'
 import { buildFishRig } from './rig'
@@ -35,7 +36,7 @@ export function fishDefinition(info: ModelInfo, profile: Profile) {
       const { body, swim, face } = buildFishRig(profile)
       const colors =
         hue % 360
-          ? new Map<MeshStandardMaterial, MeshStandardMaterial>()
+          ? new Map<MeshStandardNodeMaterial, MeshStandardNodeMaterial>()
           : undefined
       if (colors)
         body.traverse((part) => {
@@ -46,7 +47,7 @@ export function fishDefinition(info: ModelInfo, profile: Profile) {
           )
             return
           const source = part.material
-          if (!(source instanceof MeshStandardMaterial)) return
+          if (!(source instanceof MeshStandardNodeMaterial)) return
           if (!colors.has(source)) colors.set(source, shiftHue(source, hue))
           part.material = colors.get(source)!
         })

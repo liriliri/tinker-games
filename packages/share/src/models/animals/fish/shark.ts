@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { cos, dot, exp, float, mix, sin, smoothstep, vec2, vec3 } from 'three/tsl'
 import models from './models'
 import { fishDefinition } from './share/definition'
 import type { Anatomy, Profile } from './share/types'
@@ -91,18 +92,35 @@ const profile: Profile = {
   },
   colors: [0x637585, 0x334958, 0xf1ede3, 0x344652],
   fineScales: true,
-  markings: `
- float edgeY=mix(-.54,.13,smoothstep(.02,.79,x))+.49*smoothstep(.12,.76,-x);
- edgeY-=.49*smoothstep(.78,1.09,x);
- float fleck=.014*sin(124.*x+sin(47.*v))+.009*cos(253.*x+19.*v)+.018*sin(49.*x);
- float ivory=1.-smoothstep(edgeY-.014,edgeY+.014,v+fleck);
- vec3 back=mix(vec3(.038,.065,.09),vec3(.14,.19,.234),smoothstep(.12,.96,v));
- pigment=mix(back,vec3(.82,.814,.766),ivory);
- vec2 socket=vec2(x-.667,restHeight-.103)*vec2(17.,20.);
- pigment*=1.-.72*exp(-dot(socket,socket));
- float brow=(restHeight-.124+.27*(x-.667))*4.;
- pigment*=1.-.61*exp(-95.*brow*brow-78.*(x-.68)*(x-.68));
- `,
+  markings({ x, v, restHeight }) {
+    const edgeY = mix(float(-0.54), float(0.13), smoothstep(0.02, 0.79, x))
+      .add(smoothstep(0.12, 0.76, x.negate()).mul(0.49))
+      .sub(smoothstep(0.78, 1.09, x).mul(0.49))
+    const fleck = sin(x.mul(124).add(sin(v.mul(47))))
+      .mul(0.014)
+      .add(cos(x.mul(253).add(v.mul(19))).mul(0.009))
+      .add(sin(x.mul(49)).mul(0.018))
+    const ivory = float(1).sub(
+      smoothstep(edgeY.sub(0.014), edgeY.add(0.014), v.add(fleck)),
+    )
+    const back = mix(
+      vec3(0.038, 0.065, 0.09),
+      vec3(0.14, 0.19, 0.234),
+      smoothstep(0.12, 0.96, v),
+    )
+    let out = mix(back, vec3(0.82, 0.814, 0.766), ivory)
+    const socket = vec2(x.sub(0.667), restHeight.sub(0.103)).mul(vec2(17, 20))
+    out = out.mul(float(1).sub(exp(dot(socket, socket).negate()).mul(0.72)))
+    const brow = restHeight.sub(0.124).add(x.sub(0.667).mul(0.27)).mul(4)
+    out = out.mul(
+      float(1).sub(
+        exp(brow.mul(brow).mul(-95).sub(x.sub(0.68).mul(x.sub(0.68)).mul(78))).mul(
+          0.61,
+        ),
+      ),
+    )
+    return { pigment: out }
+  },
   addTail(tail) {
     const tailGeo = fin(
       [

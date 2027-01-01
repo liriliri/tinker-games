@@ -1,4 +1,22 @@
 import * as T from 'three'
+import { MeshStandardNodeMaterial, type Node } from 'three/webgpu'
+import {
+  abs,
+  clamp,
+  float,
+  mix,
+  mod,
+  normalMap,
+  positionLocal,
+  smoothstep,
+  texture,
+  uniform,
+  uv,
+  vec2,
+  vec3,
+  vec4,
+  vertexColor,
+} from 'three/tsl'
 import type { Profile } from './types'
 
 import { hash2 } from '../../../../lib/math'
@@ -64,7 +82,7 @@ function skinTexture() {
 }
 const SCALE_MAP = skinTexture()
 
-const RAY_MAP = mask((u, v) => {
+export const RAY_MAP = mask((u, v) => {
   const phase = tau * 14 * v + 0.24 * Math.sin(tau * u)
   const ridge = (0.5 + 0.5 * Math.cos(phase)) ** 6
   return (
@@ -76,7 +94,7 @@ const RAY_MAP = mask((u, v) => {
   )
 })
 
-export const satin = new T.MeshStandardMaterial({
+export const satin = new MeshStandardNodeMaterial({
   vertexColors: true,
   map: RAY_MAP,
   emissiveMap: RAY_MAP,
@@ -89,98 +107,90 @@ export const satin = new T.MeshStandardMaterial({
   side: T.DoubleSide,
 })
 
+function applyHueShift(rgb: Node<'vec3'>, hueOffset: Node<'float'>) {
+  const high = rgb.r.max(rgb.g).max(rgb.b)
+  const low = rgb.r.min(rgb.g).min(rgb.b)
+  const chroma = high.sub(low)
+  const safeChroma = chroma.max(0.0001)
+  const isRed = high.equal(rgb.r)
+  const isGreen = high.equal(rgb.g)
+  const hueR = rgb.g.sub(rgb.b).div(safeChroma)
+  const hueG = rgb.b.sub(rgb.r).div(safeChroma).add(2)
+  const hueB = rgb.r.sub(rgb.g).div(safeChroma).add(4)
+  const hue = isRed.select(hueR, isGreen.select(hueG, hueB))
+  const wave = abs(mod(vec3(0, 4, 2).add(hue).add(hueOffset), 6).sub(3))
+  const shifted = clamp(wave.sub(1), 0, 1).mul(chroma).add(low)
+  return chroma.greaterThan(0.0001).select(shifted, rgb)
+}
+
 // Evaluate markings in rest space so they follow the skin without sliding during a stroke.
 export function skinFor(profile: Profile) {
-  const skin = new T.MeshStandardMaterial({
+  const skin = new MeshStandardNodeMaterial({
     vertexColors: true,
     roughness: 0.5,
     normalMap: SCALE_MAP,
   })
-  skin.customProgramCacheKey = () => profile.id
-  skin.onBeforeCompile = (shader) => {
-    const { fineScales: fine, markings, coverage = '' } = profile
-    const density =
-      profile.scaleDensity ?? (fine ? 'vec2(3.8,2.2)' : 'vec2(2.1,1.16)')
-    shader.vertexShader =
-      'varying vec2 flankCoords; varying float restHeight;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `
- #include <begin_vertex>
- flankCoords=uv; restHeight=position.y;
- vNormalMapUv=uv*${density};
- `,
-      )
-    shader.fragmentShader =
-      'varying vec2 flankCoords; varying float restHeight;\n' +
-      shader.fragmentShader
-        .replace(
-          '#include <color_fragment>',
-          `
- #include <color_fragment>
- float x=flankCoords.x,v=flankCoords.y;
- vec3 pigment=diffuseColor.rgb;
- ${markings}
- vec4 relief=texture2D(normalMap,vNormalMapUv);
- float grain=relief.a-.69;
- float coverage=(1.-smoothstep(.22,.63,x))*(1.-smoothstep(.57,.96,abs(v)));
- ${coverage}
- float detail=${fine ? '.24+.18*coverage' : '.20+.80*coverage'};
- diffuseColor.rgb=pigment*(1.+grain*detail*1.25);
- `,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `
- #include <roughnessmap_fragment>
- roughnessFactor=clamp(roughnessFactor-.07*coverage-.86*grain*detail,.28,.68);
- `,
-        )
-        .replace(
-          '#include <normal_fragment_maps>',
-          `
- vec3 scaleNormal=relief.xyz*2.-1.;
- scaleNormal.xy*=detail;
- normal=normalize(tbn*scaleNormal);
- `,
-        )
-    if (profile.emission) {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * (${profile.emission});`,
-      )
-    }
+  const density =
+    profile.scaleDensity ?? (profile.fineScales ? [3.8, 2.2] : [2.1, 1.16])
+  const flankCoords = uv()
+  const restHeight = positionLocal.y
+  const x = flankCoords.x
+  const v = flankCoords.y
+  const normalUv = flankCoords.mul(vec2(density[0], density[1]))
+
+  const basePigment = vertexColor().rgb
+  const { pigment, coverageScale, emission } = profile.markings({
+    x,
+    v,
+    flankCoords,
+    restHeight,
+    pigment: basePigment,
+  })
+
+  const relief = texture(SCALE_MAP, normalUv)
+  const grain = relief.a.sub(0.69)
+  const baseCoverage = float(1)
+    .sub(smoothstep(0.22, 0.63, x))
+    .mul(float(1).sub(smoothstep(0.57, 0.96, v.abs())))
+  const coverage = coverageScale
+    ? baseCoverage.mul(coverageScale)
+    : baseCoverage
+  const detail = profile.fineScales
+    ? coverage.mul(0.18).add(0.24)
+    : coverage.mul(0.8).add(0.2)
+
+  const shadedColor = pigment.mul(grain.mul(detail).mul(1.25).add(1))
+  skin.colorNode = vec4(shadedColor, 1)
+  skin.roughnessNode = clamp(
+    float(0.5).sub(coverage.mul(0.07)).sub(grain.mul(detail).mul(0.86)),
+    0.28,
+    0.68,
+  )
+  skin.normalNode = normalMap(
+    vec3(relief.xy.sub(0.5).mul(detail).add(0.5), relief.z),
+  )
+  if (emission) {
+    skin.emissiveNode = shadedColor.mul(emission)
   }
   return skin
 }
 
 // Shift the final pigments so shader markings and vertex colors stay in sync.
-export function shiftHue(source: T.MeshStandardMaterial, degrees: number) {
+export function shiftHue(source: MeshStandardNodeMaterial, degrees: number) {
   const material = source.clone()
-  const offset = T.MathUtils.euclideanModulo(degrees, 360) / 60
-  material.customProgramCacheKey = () => source.customProgramCacheKey() + '-hue'
-  material.onBeforeCompile = (shader, renderer) => {
-    source.onBeforeCompile(shader, renderer)
-    shader.uniforms.hueOffset = { value: offset }
-    shader.fragmentShader =
-      'uniform float hueOffset;\n' +
-      shader.fragmentShader.replace(
-        '#include <roughnessmap_fragment>',
-        `
-      vec3 rgb=diffuseColor.rgb;
-      float high=max(max(rgb.r,rgb.g),rgb.b);
-      float low=min(min(rgb.r,rgb.g),rgb.b);
-      float chroma=high-low;
-      if(chroma>.0001){
-        float hue=high==rgb.r ? (rgb.g-rgb.b)/chroma :
-          high==rgb.g ? 2.+(rgb.b-rgb.r)/chroma : 4.+(rgb.r-rgb.g)/chroma;
-        vec3 wave=abs(mod(hue+hueOffset+vec3(0.,4.,2.),6.)-3.);
-        diffuseColor.rgb=low+chroma*clamp(wave-1.,0.,1.);
-      }
-      #include <roughnessmap_fragment>
-      `,
-      )
+  const offset = uniform(T.MathUtils.euclideanModulo(degrees, 360) / 60)
+  const sourceColor = source.colorNode
+  if (sourceColor) {
+    const rgb = (sourceColor as Node<'vec4'>).rgb
+    material.colorNode = vec4(applyHueShift(rgb, offset), 1)
+  } else {
+    const baseRgb = vertexColor().rgb.mul(
+      source.map ? texture(source.map).rgb : vec3(1),
+    )
+    material.colorNode = vec4(
+      applyHueShift(baseRgb.mul(vec3(source.color.r, source.color.g, source.color.b)), offset),
+      1,
+    )
   }
   return material
 }

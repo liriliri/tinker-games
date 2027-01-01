@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import clamp from 'licia/clamp'
 import max from 'licia/max'
@@ -35,7 +36,7 @@ import type { GameUI } from '../ui/gameUI'
 type HitResult = 'perfect' | 'ok' | 'current' | 'miss'
 
 export class Game {
-  private renderer: THREE.WebGLRenderer
+  private renderer: WebGPURenderer
   private scene = new THREE.Scene()
   private camera: THREE.OrthographicCamera
   private ground: Ground
@@ -70,11 +71,11 @@ export class Game {
 
   private readonly ui: GameUI
 
-  constructor(canvas: HTMLCanvasElement, ui: GameUI) {
+  constructor(renderer: WebGPURenderer, ui: GameUI) {
     preloadAudio()
 
     this.ui = ui
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+    this.renderer = renderer
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     // Original jump-jump has no filmic curve — keep midtones bright and flat.
     this.renderer.toneMapping = THREE.NoToneMapping
@@ -87,7 +88,7 @@ export class Game {
     this.scene.add(this.camera)
 
     // Soft room lighting so bottle clearcoat picks up opaque-glass reflections.
-    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    const pmrem = new PMREMGenerator(this.renderer)
     this.scene.environment = pmrem.fromScene(
       new RoomEnvironment(),
       0.04,
@@ -181,7 +182,7 @@ export class Game {
 
   start() {
     this.lastTime = now()
-    this.animate()
+    void this.renderer.setAnimationLoop(this.animate)
   }
 
   private resetLevel(animateBottle: boolean) {
@@ -239,7 +240,6 @@ export class Game {
   }
 
   private animate = () => {
-    requestAnimationFrame(this.animate)
     const t = now()
     const dt = clamp((t - this.lastTime) / 1000, 0, 0.05)
     this.lastTime = t

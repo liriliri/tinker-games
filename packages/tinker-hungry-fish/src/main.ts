@@ -1,4 +1,5 @@
-import { WebGLRenderer } from 'three'
+import getUrlParam from 'licia/getUrlParam'
+import { WebGPURenderer } from 'three/webgpu'
 import { chime, enableAudio } from './lib/audio'
 import { Game } from './game/game'
 import { initLanguage, registerI18n } from 'tinker-share/lib/i18n'
@@ -12,10 +13,18 @@ registerI18n({ 'en-US': enUS, 'zh-CN': zhCN })
 async function init() {
   await initLanguage()
 
+  const root = document.getElementById('game') as HTMLElement
+  const overlay = new Overlay(root, toggle)
   const game = new Game()
-  const canvas = document.querySelector<HTMLCanvasElement>('canvas')!
-  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true })
-  const overlay = new Overlay(game, canvas, toggle)
+  overlay.bind(game)
+  const canvas = overlay.canvas
+  const renderer = new WebGPURenderer({
+    canvas,
+    alpha: true,
+    antialias: true,
+    forceWebGL: getUrlParam('renderer') === 'webgl',
+  })
+  await renderer.init()
 
   function resize() {
     game.resize()
@@ -72,7 +81,7 @@ async function init() {
   canvas.addEventListener('pointerdown', move)
 
   let last = performance.now()
-  renderer.setAnimationLoop((now) => {
+  void renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     if (screen === 'playing' || screen === 'intro') {

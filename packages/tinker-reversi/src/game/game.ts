@@ -1,3 +1,4 @@
+import type { WebGPURenderer } from "three/webgpu";
 import clamp from "licia/clamp";
 import max from "licia/max";
 import { AudioKit } from "../lib/audio";
@@ -52,11 +53,11 @@ export class Game {
   private matchVersion = 0;
   private renderScheduled = false;
 
-  constructor(canvas: HTMLCanvasElement, ui: GameUI) {
+  constructor(renderer: WebGPURenderer, ui: GameUI) {
     this.ui = ui;
     this.audio = new AudioKit();
     this.state = createGameState(loadMode(), loadDifficulty());
-    this.scene = createScene(canvas);
+    this.scene = createScene(renderer);
 
     this.ui.on("start", () => this.startMatch());
     this.ui.on("menu", () => this.openMenu());

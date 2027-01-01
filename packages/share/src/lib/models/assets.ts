@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { WebGPURenderer } from 'three/webgpu'
 import {
   cloneMaps,
   setRepeat,
@@ -32,7 +33,7 @@ class AssetRegistry {
   private readonly releases = new Map<string, () => void>()
   items: Map<string, unknown>
   timings: Map<string, number>
-  renderer: THREE.WebGLRenderer | null
+  renderer: WebGPURenderer | null
 
   constructor() {
     this.items = new Map()
@@ -40,9 +41,9 @@ class AssetRegistry {
     this.renderer = null
   }
 
-  attachRenderer(renderer: THREE.WebGLRenderer): void {
+  attachRenderer(renderer: WebGPURenderer): void {
     this.renderer = renderer
-    setTextureAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()))
+    setTextureAnisotropy(Math.min(8, renderer.getMaxAnisotropy()))
   }
 
   get<T>(key: string, factory: () => T, release?: (value: T) => void): T {

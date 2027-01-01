@@ -5,7 +5,7 @@ import type { ShaderPreviewRenderer } from '../shaders/types'
 import type { ModelInstance, ModelParameters } from '../models/types'
 import type { Model, ModelOptions } from './models'
 import { makeRng } from '../lib/textures/noise'
-import { isNodeRenderer, type PreviewRenderer } from './renderer'
+import type { PreviewRenderer } from './renderer'
 import {
   sample,
   uniform,
@@ -52,7 +52,6 @@ export async function studioForNode(
   return {
     ...preview,
     prepare(renderer: PreviewRenderer) {
-      if (!isNodeRenderer(renderer)) return
       let target = nodeStudio.get(renderer)
       if (!target) {
         const room = new RoomEnvironment()
@@ -103,7 +102,6 @@ async function graded(): Promise<Preview> {
     ...reef,
     needs: 'node',
     render(renderer, draw) {
-      if (!isNodeRenderer(renderer)) return
       pipeline ??= new RenderPipeline(
         renderer,
         grade.createNode(texture(target.texture)),
@@ -274,30 +272,17 @@ async function surface(
   if (id === 'wood-tone') {
     const { woodGolden } = await import('../textures/materials/woodGolden')
     const maps = woodGolden.create({ repeat: 2 })
-    if (node) {
-      const { MeshStandardNodeMaterial } = await import('three/webgpu')
-      const { applyWoodTone } = await import('../shaders/surfaces/woodTone.tsl')
-      const mat = new MeshStandardNodeMaterial({
-        map: maps.map,
-        normalMap: maps.normalMap,
-        envMapIntensity: 0.5,
-      })
-      applyWoodTone(mat)
-      return studioForNode(
-        mat,
-        sample(new T.Mesh(horizontal(4), mat), () => woodGolden.dispose(maps)),
-      )
-    }
-    const { woodTone } = await import('../shaders/surfaces/woodTone')
-    const mat = new T.MeshStandardMaterial({
+    const { MeshStandardNodeMaterial } = await import('three/webgpu')
+    const { applyWoodTone } = await import('../shaders/surfaces/woodTone.tsl')
+    const mat = new MeshStandardNodeMaterial({
       map: maps.map,
       normalMap: maps.normalMap,
-      envMap: environment(),
       envMapIntensity: 0.5,
     })
-    woodTone.apply(mat)
-    return sample(new T.Mesh(horizontal(4), mat), () =>
-      woodGolden.dispose(maps),
+    applyWoodTone(mat)
+    return studioForNode(
+      mat,
+      sample(new T.Mesh(horizontal(4), mat), () => woodGolden.dispose(maps)),
     )
   }
   if (id !== 'snow' && id !== 'wet-concrete')
@@ -492,7 +477,7 @@ async function explosion() {
   )
 }
 
-async function cards(id: string, mat?: T.ShaderMaterial, node = false) {
+async function cards(id: string, mat?: T.Material, node = false) {
   const people = id === 'spectators'
   const flag = id === 'waving-flag'
   const atlas = people ? await import('../textures/sprites/crowd') : undefined
@@ -556,7 +541,7 @@ async function cards(id: string, mat?: T.ShaderMaterial, node = false) {
       mesh.material = createWavingFlagMaterial(uniforms, mesh.instanceMatrix)
     }
   } else if (mat) {
-    mat.uniforms = uniforms
+    ;(mat as T.Material & { uniforms?: typeof uniforms }).uniforms = uniforms
   }
   return {
     ...sample(
@@ -822,7 +807,7 @@ async function mountainRing(): Promise<Preview> {
   const mountains = new T.Mesh(shown, display)
   let dirty = true
   function prepare(renderer: PreviewRenderer) {
-    if (!dirty || !isNodeRenderer(renderer)) return
+    if (!dirty) return
     const previous = renderer.getRenderTarget()
     const color = renderer.getClearColor(new T.Color())
     const alpha = renderer.getClearAlpha()
@@ -935,7 +920,7 @@ export function shaderPreviews(environment: () => T.Texture): PreviewModel[] {
           ? { elevation: 0 }
           : { elevation: flat ? 0.92 : 0.12 },
       async loadRenderers() {
-        return (await entry.load()).previewRenderers ?? ['glsl']
+        return (await entry.load()).previewRenderers ?? ['webgpu', 'webgl']
       },
       create,
     }

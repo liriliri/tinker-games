@@ -1,7 +1,10 @@
 import * as THREE from "three";
+import { MeshStandardNodeMaterial, type WebGPURenderer } from "three/webgpu";
+import { texture } from "three/tsl";
 import clamp from "licia/clamp";
 import { woodGolden } from "tinker-share/textures/materials/woodGolden";
-import { woodTone } from "tinker-share/shaders/surfaces/woodTone";
+import { woodTone } from "tinker-share/shaders/surfaces/woodTone.tsl";
+import type { PhotoSurface } from "tinker-share/textures/types";
 import { BOARD_SIZE, BLACK, type Stone } from "./rules";
 
 const GRID_SPAN = BOARD_SIZE - 1;
@@ -14,7 +17,7 @@ const WIN_LINE_Y = STONE_Y + 0.25;
 type Cell = { row: number; column: number };
 
 export type GomokuScene = {
-  renderer: THREE.WebGLRenderer;
+  renderer: WebGPURenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   cursor: THREE.Group;
@@ -137,18 +140,26 @@ function makeGridOverlay() {
   return group;
 }
 
-export function createScene(canvas: HTMLCanvasElement): GomokuScene {
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: true,
-    powerPreference: "high-performance",
+export function loadBoardTextures(): Promise<PhotoSurface> {
+  return new Promise((resolve) => {
+    const surface = woodGolden.create({
+      repeat: 1.6,
+      anisotropy: 4,
+      onLoad: () => resolve(surface),
+    });
   });
+}
+
+export function createScene(
+  renderer: WebGPURenderer,
+  woodTextures: PhotoSurface,
+): GomokuScene {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#0e131a");
@@ -183,20 +194,17 @@ export function createScene(canvas: HTMLCanvasElement): GomokuScene {
   boardBody.receiveShadow = true;
   scene.add(boardBody);
 
-  const woodTextures = woodGolden.create({ repeat: 1.6, anisotropy: 4 });
-  const boardFace = new THREE.Mesh(
-    roundedFaceGeometry(),
-    new THREE.MeshStandardMaterial({
-      map: woodTextures.map,
-      normalMap: woodTextures.normalMap,
-      normalScale: new THREE.Vector2(0.7, 0.7),
-      color: 0xffffff,
-      roughness: 0.5,
-      side: THREE.DoubleSide,
-    }),
-  );
-  const boardFaceMaterial = boardFace.material as THREE.MeshStandardMaterial;
+  const boardFaceMaterial = new MeshStandardNodeMaterial({
+    map: woodTextures.map,
+    normalMap: woodTextures.normalMap,
+    normalScale: new THREE.Vector2(0.7, 0.7),
+    color: 0xffffff,
+    roughness: 0.5,
+    side: THREE.DoubleSide,
+  });
+  boardFaceMaterial.colorNode = texture(woodTextures.map).rgb;
   woodTone.apply(boardFaceMaterial);
+  const boardFace = new THREE.Mesh(roundedFaceGeometry(), boardFaceMaterial);
   boardFace.position.y = BOARD_Y;
   boardFace.receiveShadow = true;
   scene.add(boardFace);

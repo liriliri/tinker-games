@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import clamp from 'licia/clamp'
 import max from 'licia/max'
@@ -165,7 +166,7 @@ export class CubeView {
 
   private el: HTMLElement
   private cb: CubeViewCallbacks
-  private renderer: THREE.WebGLRenderer
+  private renderer: WebGPURenderer
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200)
   private root = new THREE.Group()
@@ -174,7 +175,6 @@ export class CubeView {
   private glow: THREE.Mesh
   private raycaster = new THREE.Raycaster()
   private ro: ResizeObserver
-  private raf = 0
   private w = 1
   private h = 1
   private insets = { top: 0, bottom: 0 }
@@ -193,12 +193,17 @@ export class CubeView {
   private lastTap = { t: 0, x: 0, y: 0, onCube: false }
   private spin: { start: number } | null = null
 
-  constructor(el: HTMLElement, state: CubeState, cb: CubeViewCallbacks) {
+  constructor(
+    el: HTMLElement,
+    renderer: WebGPURenderer,
+    state: CubeState,
+    cb: CubeViewCallbacks,
+  ) {
     this.el = el
     this.cb = cb
     this.state = state
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    this.renderer = renderer
     this.renderer.setPixelRatio(min(window.devicePixelRatio || 1, 2))
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.12
@@ -210,7 +215,7 @@ export class CubeView {
     canvas.style.touchAction = 'none'
     el.appendChild(canvas)
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    const pmrem = new PMREMGenerator(this.renderer)
     const room = new RoomEnvironment()
     this.scene.environment = pmrem.fromScene(room, 0.04).texture
     this.scene.environmentIntensity = 0.62
@@ -261,7 +266,7 @@ export class CubeView {
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(el)
     this.resize()
-    this.raf = requestAnimationFrame(this.loop)
+    void this.renderer.setAnimationLoop(this.loop)
   }
 
   setState(state: CubeState): void {
@@ -489,7 +494,6 @@ export class CubeView {
   }
 
   private loop = (now: number): void => {
-    this.raf = requestAnimationFrame(this.loop)
     this.step(now)
 
     if (this.spin) {

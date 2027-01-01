@@ -1,4 +1,11 @@
 import * as THREE from "three";
+import {
+  MeshBasicNodeMaterial,
+  PMREMGenerator,
+  RectAreaLightNode,
+  type WebGPURenderer,
+} from "three/webgpu";
+import { color, float, smoothstep, uv, vec4 } from "three/tsl";
 import clamp from "licia/clamp";
 import each from "licia/each";
 import Emitter from "licia/Emitter";
@@ -11,7 +18,7 @@ import min from "licia/min";
 import perfNow from "licia/perfNow";
 import random from "licia/random";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
+import { RectAreaLightTexturesLib } from "three/examples/jsm/lights/RectAreaLightTexturesLib.js";
 import {
   BOARD_SIZE,
   COLUMNS,
@@ -38,7 +45,7 @@ const BLACK_COLOR = 0x161616;
 export type Cell = { row: number; column: number };
 
 export type CheckersScene = {
-  renderer: THREE.WebGLRenderer;
+  renderer: WebGPURenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   cursor: THREE.Object3D;
@@ -100,34 +107,16 @@ function makeMarker(color: number, ring: boolean): THREE.Object3D {
 }
 
 function makeBoardShadow() {
-  const shadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(10, 10),
-    new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: {
-        shadowColor: { value: new THREE.Color(0x050806) },
-        opacity: { value: 0.62 },
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform vec3 shadowColor;
-        uniform float opacity;
-        varying vec2 vUv;
-        void main() {
-          float edge = max(abs(vUv.x * 2.0 - 1.0), abs(vUv.y * 2.0 - 1.0));
-          float alpha = 1.0 - smoothstep(0.84, 1.0, edge);
-          gl_FragColor = vec4(shadowColor, alpha * opacity);
-        }
-      `,
-    }),
-  );
+  const material = new MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+  });
+  const centered = uv().mul(2).sub(1).abs();
+  const edge = centered.x.max(centered.y);
+  const alpha = float(1).sub(smoothstep(0.84, 1.0, edge)).mul(0.62);
+  material.colorNode = vec4(color(0x050806), alpha);
+
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), material);
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.202;
   shadow.renderOrder = 0;
@@ -637,24 +626,19 @@ function updateSpeedLines(
   });
 }
 
-export function createScene(canvas: HTMLCanvasElement): CheckersScene {
-  RectAreaLightUniformsLib.init();
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: true,
-    powerPreference: "high-performance",
-  });
+export function createScene(renderer: WebGPURenderer): CheckersScene {
+  RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());
   renderer.setPixelRatio(min(window.devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#0b0c0e");
   scene.fog = new THREE.Fog("#0b0c0e", 18, 38);
-  const environmentGenerator = new THREE.PMREMGenerator(renderer);
+  const environmentGenerator = new PMREMGenerator(renderer);
   scene.environment = environmentGenerator.fromScene(
     new RoomEnvironment(),
     0.04,

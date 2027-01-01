@@ -11,7 +11,7 @@ import type { SurfaceKind } from './surfaces'
 import { materials, studioEnvironment } from './materials'
 import { createThumbnail, Library, type Catalog } from './library'
 import { pressed, PreviewUI } from './previewUI'
-import { classifyMaterials, isNodeRenderer, supportsWebGPU } from './renderer'
+import { supportsWebGPU } from './renderer'
 import { createSurfaces } from './surfaces'
 import { trackScenes } from './scenes'
 import './style.css'
@@ -37,14 +37,10 @@ let dirty = true
 function invalidate() {
   dirty = true
 }
-// Two renderers share the viewer: WebGLRenderer draws everything that is not
-// TSL, and WebGPURenderer draws the TSL previews on the backend they pick.
 const gpu = await supportsWebGPU()
 const surfaces = createSurfaces(ui.views, invalidate)
-const webglSurface = await surfaces.get('webgl')
-if (isNodeRenderer(webglSurface.renderer))
-  throw new Error('Expected WebGLRenderer')
-const environment = studioEnvironment(webglSurface.renderer)
+const defaultSurface = await surfaces.get(gpu ? 'webgpu' : 'webgl2')
+const environment = studioEnvironment(defaultSurface.renderer)
 
 type Choice = { catalog: Catalog; id: string }
 function choiceKey(item: Choice) {
@@ -67,7 +63,7 @@ function choiceFor(item: Choice, renderers: ShaderPreviewRenderer[]) {
 }
 
 const rendererSurfaces: Record<ShaderPreviewRenderer, SurfaceKind> = {
-  glsl: 'webgl',
+  glsl: 'webgl2',
   webgl: 'webgl2',
   webgpu: 'webgpu',
 }
@@ -99,10 +95,7 @@ function makeEntry(model: PreviewModel, catalog: Catalog) {
     let renderers
     let renderer
     try {
-      const needs = instance.needs ?? classifyMaterials(root)
-      renderers = availableRenderers(
-        declared ?? (needs === 'webgl' ? ['glsl'] : ['webgpu', 'webgl']),
-      )
+      renderers = availableRenderers(declared ?? ['webgpu', 'webgl'])
       renderer = choiceFor(item, renderers)
       surface = await surfaces.get(rendererSurfaces[renderer])
     } catch (error) {
@@ -483,13 +476,10 @@ function renderThumbnail() {
   const ratio = surface.renderer.getPixelRatio()
   surface.renderer.setViewport(0, 0, width / ratio, height / ratio)
   render(entry, thumbnailCamera)
-  // WebGL viewports start at the bottom left, WebGPURenderer's at the top.
-  const sourceY = isNodeRenderer(surface.renderer)
-    ? 0
-    : surface.canvas.height - height
+  // WebGPURenderer viewports start at the top left on both backends.
   thumbnail
     .getContext('2d')!
-    .drawImage(surface.canvas, 0, sourceY, width, height, 0, 0, width, height)
+    .drawImage(surface.canvas, 0, 0, width, height, 0, 0, width, height)
   surface.renderer.setViewport(
     0,
     0,

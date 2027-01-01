@@ -1,8 +1,10 @@
 import clamp from 'licia/clamp'
 import contain from 'licia/contain'
 import min from 'licia/min'
+import type { WebGPURenderer } from 'three/webgpu'
 import { AudioKit } from '../lib/audio'
 import { t } from 'tinker-share/lib/i18n'
+import type { GameUI } from '../ui/gameUI'
 import {
   getBest,
   loadPrefs,
@@ -45,22 +47,8 @@ interface TimerState {
 }
 
 export class Game {
-  private stageEl: HTMLElement
-  private topEl: HTMLElement
-  private bottomEl: HTMLElement
-  private timerEl: HTMLElement
-  private bestEl: HTMLElement
-  private movesBlockEl: HTMLElement
-  private movesEl: HTMLElement
-  private movesLabelEl: HTMLElement
-  private sizeTogglesEl: HTMLElement
-  private btnHint: HTMLButtonElement
-  private btnScramble: HTMLButtonElement
-  private webglErrorEl: HTMLElement
-  private modalEl: HTMLElement
-  private confirmTitleEl: HTMLElement
-  private confirmCancelBtn: HTMLButtonElement
-  private confirmOkBtn: HTMLButtonElement
+  private readonly ui: GameUI
+  private readonly renderer: WebGPURenderer
 
   private view: CubeView | null = null
   private prefs = loadPrefs()
@@ -82,51 +70,25 @@ export class Game {
   private autoSolveGen = 0
   private audio = new AudioKit()
 
-  constructor() {
-    this.stageEl = document.getElementById('cube-stage')!
-    this.topEl = document.getElementById('hud-top')!
-    this.bottomEl = document.getElementById('hud-bottom')!
-    this.timerEl = document.getElementById('timer')!
-    this.bestEl = document.getElementById('best')!
-    this.movesBlockEl = document.getElementById('moves-block')!
-    this.movesEl = document.getElementById('moves')!
-    this.movesLabelEl = document.getElementById('moves-label')!
-    this.sizeTogglesEl = document.getElementById('size-toggles')!
-    this.btnHint = document.getElementById('btn-hint') as HTMLButtonElement
-    this.btnScramble = document.getElementById(
-      'btn-scramble',
-    ) as HTMLButtonElement
-    this.webglErrorEl = document.getElementById('webgl-error')!
-    this.modalEl = document.getElementById('confirm-modal')!
-    this.confirmTitleEl = document.getElementById('confirm-title')!
-    this.confirmCancelBtn = document.getElementById(
-      'confirm-cancel',
-    ) as HTMLButtonElement
-    this.confirmOkBtn = document.getElementById(
-      'confirm-ok',
-    ) as HTMLButtonElement
+  constructor(renderer: WebGPURenderer, ui: GameUI) {
+    this.renderer = renderer
+    this.ui = ui
 
     this.order = contain(CUBE_SIZES, this.prefs.order) ? this.prefs.order : 3
     this.best = getBest()
 
-    this.stageEl.setAttribute('aria-label', t('cubeLabel'))
     this.bindUi()
-    this.renderStaticLabels()
     this.mountView(this.restoreSize(this.order))
     this.refreshUi()
     void prepareSolver().catch(() => undefined)
   }
 
   private bindUi(): void {
-    this.btnHint.addEventListener('click', () => void this.toggleAutoSolve())
-    this.btnScramble.addEventListener('click', () => this.requestScramble())
-    this.confirmCancelBtn.addEventListener('click', () =>
-      this.closeConfirmModal(),
-    )
-    this.confirmOkBtn.addEventListener('click', () => this.confirmPending())
-    this.modalEl.querySelectorAll('[data-modal-dismiss]').forEach((el) => {
-      el.addEventListener('click', () => this.closeConfirmModal())
-    })
+    this.ui.on('size', (size: CubeSize) => this.requestSizeChange(size))
+    this.ui.on('hint', () => void this.toggleAutoSolve())
+    this.ui.on('scramble', () => this.requestScramble())
+    this.ui.on('confirmCancel', () => this.closeConfirmModal())
+    this.ui.on('confirmOk', () => this.confirmPending())
 
     const unlock = () => this.audio.unlock()
     window.addEventListener('pointerdown', unlock, { once: true })
@@ -143,30 +105,7 @@ export class Game {
       this.persist()
     })
 
-    const ro = new ResizeObserver(() => this.syncInsets())
-    ro.observe(this.topEl)
-    ro.observe(this.bottomEl)
-  }
-
-  private renderStaticLabels(): void {
-    this.sizeTogglesEl.innerHTML = ''
-    for (const size of CUBE_SIZES) {
-      const btn = document.createElement('button')
-      btn.type = 'button'
-      btn.className = 'toggle'
-      btn.dataset.size = String(size)
-      btn.textContent = t('sizeLabel', { n: size })
-      btn.setAttribute('aria-label', `${size}×${size}`)
-      btn.addEventListener('click', () => this.requestSizeChange(size))
-      this.sizeTogglesEl.appendChild(btn)
-    }
-
-    this.webglErrorEl.textContent = t('webglError')
-    this.movesLabelEl.textContent = t('movesLabel')
-    this.btnScramble.textContent = t('scramble')
-    this.btnHint.setAttribute('aria-label', t('hint'))
-    this.confirmCancelBtn.setAttribute('aria-label', t('confirmCancel'))
-    this.confirmOkBtn.setAttribute('aria-label', t('confirmOk'))
+    this.ui.observeInsets((top, bottom) => this.view?.setInsets(top, bottom))
   }
 
   private needsProgressConfirm(): boolean {
@@ -175,7 +114,7 @@ export class Game {
 
   private mountView(state: CubeState): void {
     try {
-      this.view = new CubeView(this.stageEl, state, {
+      this.view = new CubeView(this.ui.stageEl, this.renderer, state, {
         onMove: (move, next, tag) => this.handleMove(move, next, tag),
         onTurnStart: () => this.handleTurnStart(),
         onDoubleTap: () => {
@@ -188,17 +127,12 @@ export class Game {
           }
         },
       })
-      this.syncInsets()
     } catch (err) {
-      console.error('[rubiks-cube] WebGL/scene init failed:', err)
+      console.error('[rubiks-cube] WebGPU/scene init failed:', err)
       this.failed = true
-      this.webglErrorEl.classList.remove('hidden')
+      this.ui.showError()
       this.refreshUi()
     }
-  }
-
-  private syncInsets(): void {
-    this.view?.setInsets(this.topEl.offsetHeight, this.bottomEl.offsetHeight)
   }
 
   private restoreSize(size: CubeSize): CubeState {
@@ -452,24 +386,21 @@ export class Game {
   private openConfirmModal(pending: PendingConfirm): void {
     this.stopAutoSolve()
     this.pendingConfirm = pending
-    this.confirmTitleEl.textContent =
+    const title =
       pending === 'scramble' ? t('confirmScrambleTitle') : t('confirmSizeTitle')
     this.resumeTimerAfterModal = this.timer.running
     this.pauseTimer()
     this.modalOpen = true
     if (this.view) this.view.locked = true
-    this.modalEl.classList.remove('hidden')
-    this.modalEl.setAttribute('aria-hidden', 'false')
+    this.ui.openConfirm(title)
     this.refreshUi()
-    this.confirmOkBtn.focus()
   }
 
   private closeConfirmModal(resume = true): void {
     if (!this.modalOpen) return
     this.modalOpen = false
     this.pendingConfirm = null
-    this.modalEl.classList.add('hidden')
-    this.modalEl.setAttribute('aria-hidden', 'true')
+    this.ui.closeConfirm()
     if (this.view && this.phase !== 'scrambling') this.view.locked = false
     if (resume && this.resumeTimerAfterModal && this.phase === 'solving') {
       this.timer.start = performance.now()
@@ -539,10 +470,11 @@ export class Game {
           : '0.00'
         : '0.00'
 
-    this.timerEl.textContent = value
-    this.timerEl.classList.toggle('dim', !showLive)
-    this.bestEl.textContent =
-      this.best > 0 ? t('best', { time: formatTime(this.best) }) : ''
+    this.ui.setTimer(
+      value,
+      showLive,
+      this.best > 0 ? t('best', { time: formatTime(this.best) }) : '',
+    )
   }
 
   private refreshMoves(): void {
@@ -551,11 +483,10 @@ export class Game {
       this.phase === 'solving' ||
       this.phase === 'scrambling'
     const show = active || !!this.result
-    this.movesBlockEl.classList.toggle('hidden', !show)
     const count = this.result ? this.result.moves : this.moves
-    this.movesEl.textContent = String(count)
-    this.movesEl.classList.toggle(
-      'dim',
+    this.ui.setMoves(
+      count,
+      show,
       this.phase === 'ready' || this.phase === 'scrambling',
     )
   }
@@ -568,25 +499,12 @@ export class Game {
     this.refreshTimer()
     this.refreshMoves()
 
-    for (const btn of this.sizeTogglesEl.querySelectorAll<HTMLButtonElement>(
-      '.toggle',
-    )) {
-      const size = Number(btn.dataset.size) as CubeSize
-      btn.classList.toggle('active', size === this.order)
-      btn.disabled = busy || this.failed
-    }
-
-    this.btnHint.disabled =
-      this.failed || solved || scrambling || this.modalOpen
-    this.btnHint.classList.toggle('is-on', this.autoSolving)
-    this.btnHint.setAttribute(
-      'aria-pressed',
-      this.autoSolving ? 'true' : 'false',
-    )
-    this.btnHint.setAttribute(
-      'aria-label',
-      this.autoSolving ? t('hintStop') : t('hint'),
-    )
-    this.btnScramble.disabled = busy || this.failed || this.autoSolving
+    this.ui.updateTop({
+      order: this.order,
+      busy,
+      failed: this.failed,
+      solved,
+      autoSolving: this.autoSolving,
+    })
   }
 }

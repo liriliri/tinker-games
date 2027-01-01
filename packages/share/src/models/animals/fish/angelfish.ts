@@ -2,6 +2,7 @@ import models from './models'
 import { fishDefinition } from './share/definition'
 import type { Profile } from './share/types'
 import * as T from 'three'
+import { abs, cos, float, max, min, mix, sin, smoothstep, vec3 } from 'three/tsl'
 import { surface, ringSampler } from './share/geometry'
 import { satin } from './share/scales'
 import { addLips } from './share/mouth'
@@ -23,20 +24,36 @@ const profile: Profile = {
   ],
   eye: { x: 0.59, radius: 0.09512, iris: 0xb7b6ac, yaw: 0.34 },
   colors: [0xf6a42b, 0xffb337, 0xffdfa1, 0xb9d1e9],
-  scaleDensity: 'vec2(1.85,1.12)',
-  coverage: 'coverage*=1.-max(veil,smoothstep(.46,.74,h));',
+  scaleDensity: [1.85, 1.12],
   flank: (x, y, z) => [x, z, y],
   flex: (y) => 1 - T.MathUtils.smoothstep(Math.abs(y), 0.18, 0.85),
-  markings: `
- float h=abs(v);
- float sweep=max(0.,h-.51);
- float front=.21-.075*v*v-2.32*sweep*sweep;
- float rear=-.326+.055*sin(v*4.)-1.93*sweep*sweep;
- float bars=min(abs(x-front)-.074,abs(x-rear)-.095);
- float veil=smoothstep(.31,.68,h)*(1.-smoothstep(rear-.11,rear-.08,x));
- pigment=mix(pigment,vec3(.54,.68,.86)*(.92+.08*cos(87.*(x-.74*h))+.04*cos(174.*(x-.74*h))),veil);
- pigment=mix(pigment,vec3(.012,.036,.16),1.-smoothstep(-.007,.007,bars));
- `,
+  markings({ x, v, pigment }) {
+    const h = abs(v)
+    const sweep = max(0, h.sub(0.51))
+    const front = float(0.21)
+      .sub(v.mul(v).mul(0.075))
+      .sub(sweep.mul(sweep).mul(2.32))
+    const rear = float(-0.326)
+      .add(sin(v.mul(4)).mul(0.055))
+      .sub(sweep.mul(sweep).mul(1.93))
+    const bars = min(abs(x.sub(front)).sub(0.074), abs(x.sub(rear)).sub(0.095))
+    const veil = smoothstep(0.31, 0.68, h).mul(
+      float(1).sub(smoothstep(rear.sub(0.11), rear.sub(0.08), x)),
+    )
+    const veilShade = float(0.92)
+      .add(cos(x.sub(h.mul(0.74)).mul(87)).mul(0.08))
+      .add(cos(x.sub(h.mul(0.74)).mul(174)).mul(0.04))
+    let out = mix(pigment, vec3(0.54, 0.68, 0.86).mul(veilShade), veil)
+    out = mix(
+      out,
+      vec3(0.012, 0.036, 0.16),
+      float(1).sub(smoothstep(-0.007, 0.007, bars)),
+    )
+    return {
+      pigment: out,
+      coverageScale: float(1).sub(max(veil, smoothstep(0.46, 0.74, h))),
+    }
+  },
   addTail(tail, caudalFin) {
     const caudalTint = new T.Color()
     const caudal = surface(46, 80, (u, a) => {

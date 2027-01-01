@@ -1,5 +1,6 @@
 import { sweptFin } from './share/fins'
 import * as T from 'three'
+import { abs, exp, float, length, mix, pow, smoothstep, vec2, vec3 } from 'three/tsl'
 import models from './models'
 import { fishDefinition } from './share/definition'
 import type { Profile } from './share/types'
@@ -68,24 +69,45 @@ const profile: Profile = {
   },
   colors: [0x102949, 0x92a8c5, 0xe3e9ef, 0x314d72],
   fineScales: true,
-  markings: `
- float bill=smoothstep(.43,.63,x);
- float border=.35-.36*smoothstep(.15,.47,x)-.72*bill;
- float cape=smoothstep(border-.026,border+.026,v);
- vec3 slate=mix(vec3(.013,.042,.101),vec3(.004,.014,.044),smoothstep(.66,1.,v));
- pigment=mix(pigment,slate,cape);
- float silver=1.-smoothstep(-.46,.09,v+.14*bill);
- pigment=mix(pigment,vec3(.84,.88,.95),silver*(1.-bill)*.84);
- pigment=mix(pigment,vec3(.021,.052,.106),bill*.58);
- float gill=x-.122-.073*v*v;
- float gate=smoothstep(-.79,-.55,v)*(1.-smoothstep(.31,.44,v));
- pigment*=1.-.34*exp(-550.*gill*gill)*gate;
- pigment=mix(pigment,vec3(.004,.014,.037),(1.-smoothstep(.003,.008,abs(gill)))*gate);
- vec2 socket=(vec2(x,restHeight)-vec2(.356,.009))/vec2(.058,.049);
- float orbit=length(socket);
- pigment*=1.-.82*exp(-1.45*orbit*orbit);
- pigment*=1.-.54*exp(-12.*pow(abs(orbit-.73),2.));
- `,
+  markings({ x, v, restHeight, pigment }) {
+    const bill = smoothstep(0.43, 0.63, x)
+    const border = float(0.35)
+      .sub(smoothstep(0.15, 0.47, x).mul(0.36))
+      .sub(bill.mul(0.72))
+    const cape = smoothstep(border.sub(0.026), border.add(0.026), v)
+    const slate = mix(
+      vec3(0.013, 0.042, 0.101),
+      vec3(0.004, 0.014, 0.044),
+      smoothstep(0.66, 1, v),
+    )
+    let out = mix(pigment, slate, cape)
+    const silver = float(1).sub(smoothstep(-0.46, 0.09, v.add(bill.mul(0.14))))
+    out = mix(
+      out,
+      vec3(0.84, 0.88, 0.95),
+      silver.mul(float(1).sub(bill)).mul(0.84),
+    )
+    out = mix(out, vec3(0.021, 0.052, 0.106), bill.mul(0.58))
+    const gill = x.sub(0.122).sub(v.mul(v).mul(0.073))
+    const gate = smoothstep(-0.79, -0.55, v).mul(
+      float(1).sub(smoothstep(0.31, 0.44, v)),
+    )
+    out = out.mul(
+      float(1).sub(exp(gill.mul(gill).mul(-550)).mul(gate).mul(0.34)),
+    )
+    out = mix(
+      out,
+      vec3(0.004, 0.014, 0.037),
+      float(1).sub(smoothstep(0.003, 0.008, abs(gill))).mul(gate),
+    )
+    const socket = vec2(x, restHeight).sub(vec2(0.356, 0.009)).div(vec2(0.058, 0.049))
+    const orbit = length(socket)
+    out = out.mul(float(1).sub(exp(orbit.mul(orbit).mul(-1.45)).mul(0.82)))
+    out = out.mul(
+      float(1).sub(exp(pow(abs(orbit.sub(0.73)), 2).mul(-12)).mul(0.54)),
+    )
+    return { pigment: out }
+  },
   addTail(tail) {
     const geo = foil(
       [

@@ -1,8 +1,15 @@
 import type { MeshStandardNodeMaterial, Node } from 'three/webgpu'
 import { dot, materialColor, mix, vec3 } from 'three/tsl'
 import { defineShader, tslRenderers } from '../defineShader'
-import type { WoodToneOptions } from './woodTone'
 import shaders from './shaders'
+
+export interface WoodToneOptions {
+  /** How much of the flat luminance stays in the albedo. */
+  saturation?: number
+  /** Colour balance applied after the desaturation. */
+  balance?: [number, number, number]
+  key?: string
+}
 
 export function applyWoodTone<T extends MeshStandardNodeMaterial>(
   material: T,

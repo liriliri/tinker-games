@@ -6,7 +6,6 @@ import {
   seamlessFbm,
   type Rng,
 } from '../../lib/textures/noise'
-import cloudFieldGLSL from './cloudField.glsl?raw'
 
 function lattice(size: number, rng: Rng, gradients: boolean) {
   const values = new Float32Array(size ** 3 * 3)
@@ -184,5 +183,3 @@ export function createCloudField(seed: number) {
     noise: cloudNoise(hashSeed('cloud-noise', seed)),
   }
 }
-
-export { cloudFieldGLSL }

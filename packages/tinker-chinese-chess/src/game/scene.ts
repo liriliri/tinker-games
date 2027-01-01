@@ -1,7 +1,14 @@
 import * as THREE from "three";
+import {
+  MeshBasicNodeMaterial,
+  MeshStandardNodeMaterial,
+  type WebGPURenderer,
+} from "three/webgpu";
+import { color, float, smoothstep, texture, uv, vec4 } from "three/tsl";
 import clamp from "licia/clamp";
 import { woodLight } from "tinker-share/textures/materials/woodLight";
-import { woodTone } from "tinker-share/shaders/surfaces/woodTone";
+import { woodTone } from "tinker-share/shaders/surfaces/woodTone.tsl";
+import type { PhotoSurface } from "tinker-share/textures/types";
 import {
   COLUMNS,
   columnOf,
@@ -50,7 +57,7 @@ function disposeObject(root: THREE.Object3D, disposeTextures = true) {
 export type Cell = { row: number; column: number };
 
 export type ChessScene = {
-  renderer: THREE.WebGLRenderer;
+  renderer: WebGPURenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   cursor: THREE.Group;
@@ -172,35 +179,18 @@ function makePlaneText(text: string, color: string) {
 }
 
 function makeBoardShadow() {
+  const material = new MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+  });
+  const centered = uv().mul(2).sub(1).abs();
+  const edge = centered.x.max(centered.y);
+  const alpha = float(1).sub(smoothstep(0.84, 1.0, edge)).mul(0.48);
+  material.colorNode = vec4(color(0x050806), alpha);
+
   const shadow = new THREE.Mesh(
     new THREE.PlaneGeometry(BOARD_WIDTH + 0.8, BOARD_DEPTH + 0.8),
-    new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: {
-        shadowColor: { value: new THREE.Color(0x050806) },
-        opacity: { value: 0.48 },
-      },
-      vertexShader: `
-        varying vec2 vUv;
-
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform vec3 shadowColor;
-        uniform float opacity;
-        varying vec2 vUv;
-
-        void main() {
-          float edge = max(abs(vUv.x * 2.0 - 1.0), abs(vUv.y * 2.0 - 1.0));
-          float alpha = 1.0 - smoothstep(0.84, 1.0, edge);
-          gl_FragColor = vec4(shadowColor, alpha * opacity);
-        }
-      `,
-    }),
+    material,
   );
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = BOARD_Y - 0.518;
@@ -340,7 +330,6 @@ function makePiece(piece: Piece, animate: boolean, woodTexture: THREE.Texture) {
   const group = new THREE.Group();
   const pieceTexture = woodTexture.clone();
   pieceTexture.offset.set(Math.random(), Math.random());
-  pieceTexture.needsUpdate = true;
   const pieceMaterial = new THREE.MeshPhysicalMaterial({
     map: pieceTexture,
     color: 0xffffff,
@@ -508,18 +497,26 @@ function makeBoardTopGeometry() {
   return geometry;
 }
 
-export function createScene(canvas: HTMLCanvasElement): ChessScene {
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: true,
-    powerPreference: "high-performance",
+export function loadBoardTextures(): Promise<PhotoSurface> {
+  return new Promise((resolve) => {
+    const surface = woodLight.create({
+      repeat: 1.6,
+      anisotropy: 4,
+      onLoad: () => resolve(surface),
+    });
   });
+}
+
+export function createScene(
+  renderer: WebGPURenderer,
+  woodTextures: PhotoSurface,
+): ChessScene {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#11171a");
@@ -536,9 +533,8 @@ export function createScene(canvas: HTMLCanvasElement): ChessScene {
   floor.receiveShadow = true;
   scene.add(floor, makeBoardShadow());
 
-  const woodTextures = woodLight.create({ repeat: 1.6, anisotropy: 4 });
   const contactShadowTexture = makeContactShadowTexture();
-  const boardMaterial = new THREE.MeshStandardMaterial({
+  const boardMaterial = new MeshStandardNodeMaterial({
     map: woodTextures.map,
     normalMap: woodTextures.normalMap,
     normalScale: new THREE.Vector2(0.72, 0.72),
@@ -547,6 +543,7 @@ export function createScene(canvas: HTMLCanvasElement): ChessScene {
     metalness: 0.02,
     side: THREE.DoubleSide,
   });
+  boardMaterial.colorNode = texture(woodTextures.map).rgb;
   woodTone.apply(boardMaterial);
   const pieceWoodTexture = woodTextures.map.clone();
   pieceWoodTexture.repeat.set(1.4, 1.4);

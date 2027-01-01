@@ -1,3 +1,5 @@
+import type { PhotoSurface } from "tinker-share/textures/types";
+import type { WebGPURenderer } from "three/webgpu";
 import clamp from "licia/clamp";
 import contain from "licia/contain";
 import filter from "licia/filter";
@@ -59,11 +61,15 @@ export class Game {
   private renderScheduled = false;
   private computerMoveTimer: number | undefined;
 
-  constructor(canvas: HTMLCanvasElement, ui: GameUI) {
+  constructor(
+    renderer: WebGPURenderer,
+    woodTextures: PhotoSurface,
+    ui: GameUI,
+  ) {
     this.ui = ui;
     this.audio = new AudioKit();
     this.state = createGameState(loadMode(), loadDifficulty());
-    this.scene = createScene(canvas);
+    this.scene = createScene(renderer, woodTextures);
     initGodogpawEngine();
 
     this.ui.on("start", () => this.startMatch());

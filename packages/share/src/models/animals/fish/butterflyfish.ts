@@ -2,6 +2,16 @@ import models from './models'
 import { fishDefinition } from './share/definition'
 import type { Profile } from './share/types'
 import * as T from 'three'
+import {
+  abs,
+  float,
+  fract,
+  min,
+  mix,
+  sin,
+  smoothstep,
+  vec3,
+} from 'three/tsl'
 import { surface, blade } from './share/geometry'
 import { satin } from './share/scales'
 import { addLips } from './share/mouth'
@@ -38,28 +48,52 @@ const profile: Profile = {
       v,
     ]
   },
-  markings: `
- vec3 ink=vec3(.014,.011,.025);
- vec3 lemon=vec3(1.,.72,.032);
- float y=restHeight;
- float face=x-.38*abs(y+.31);
- float line=y+.92*x-.22*x*x+.09*sin(2.7*x)+.06;
- float bands=abs(fract(line/.322+.5)-.5);
- float width=.15*(1.-smoothstep(.12,.56,x))*(1.-smoothstep(.58,.89,abs(v)));
- pigment=mix(pigment,vec3(1.,.455,.005),smoothstep(0.,.035,width)*(1.-smoothstep(width,width+.024,bands))*smoothstep(-.78,-.54,x));
- pigment=mix(pigment,vec3(1.,.88,.4),smoothstep(.32,.58,face));
- float cheek=x+.055*sin(5.*y+1.)-.19*y*y;
- float mask=min(abs(cheek-.486)-.012,abs(cheek-.56)-.021);
- mask=min(mask,abs(cheek-.69)-.044);
- mask=min(mask,abs(cheek-.82)-.052);
- pigment=mix(pigment,ink,(1.-smoothstep(-.004,.005,mask))*smoothstep(.32,.44,face));
- float rim=abs(v);
- float border=v>0. ? .965 : .89+.1*smoothstep(-.52,.04,x);
- float trim=(1.-smoothstep(.4,.74,x))*smoothstep(.125,.21,abs(y));
- pigment=mix(pigment,ink,trim*smoothstep(border-.008,border,rim));
- pigment=mix(pigment,lemon,trim*smoothstep(.978,.99,rim));
- pigment=mix(pigment,vec3(.98,.93,.87),smoothstep(.89,.937,x));
- `,
+  markings({ x, v, restHeight, pigment }) {
+    const ink = vec3(0.014, 0.011, 0.025)
+    const lemon = vec3(1, 0.72, 0.032)
+    const y = restHeight
+    const face = x.sub(abs(y.add(0.31)).mul(0.38))
+    const line = y
+      .add(x.mul(0.92))
+      .sub(x.mul(x).mul(0.22))
+      .add(sin(x.mul(2.7)).mul(0.09))
+      .add(0.06)
+    const bands = abs(fract(line.div(0.322).add(0.5)).sub(0.5))
+    const width = float(0.15)
+      .mul(float(1).sub(smoothstep(0.12, 0.56, x)))
+      .mul(float(1).sub(smoothstep(0.58, 0.89, abs(v))))
+    let out = mix(
+      pigment,
+      vec3(1, 0.455, 0.005),
+      smoothstep(0, 0.035, width)
+        .mul(float(1).sub(smoothstep(width, width.add(0.024), bands)))
+        .mul(smoothstep(-0.78, -0.54, x)),
+    )
+    out = mix(out, vec3(1, 0.88, 0.4), smoothstep(0.32, 0.58, face))
+    const cheek = x.add(sin(y.mul(5).add(1)).mul(0.055)).sub(y.mul(y).mul(0.19))
+    const mask = min(
+      min(abs(cheek.sub(0.486)).sub(0.012), abs(cheek.sub(0.56)).sub(0.021)),
+      min(abs(cheek.sub(0.69)).sub(0.044), abs(cheek.sub(0.82)).sub(0.052)),
+    )
+    out = mix(
+      out,
+      ink,
+      float(1)
+        .sub(smoothstep(-0.004, 0.005, mask))
+        .mul(smoothstep(0.32, 0.44, face)),
+    )
+    const rim = abs(v)
+    const border = v
+      .greaterThan(0)
+      .select(float(0.965), smoothstep(-0.52, 0.04, x).mul(0.1).add(0.89))
+    const trim = float(1)
+      .sub(smoothstep(0.4, 0.74, x))
+      .mul(smoothstep(0.125, 0.21, abs(y)))
+    out = mix(out, ink, trim.mul(smoothstep(border.sub(0.008), border, rim)))
+    out = mix(out, lemon, trim.mul(smoothstep(0.978, 0.99, rim)))
+    out = mix(out, vec3(0.98, 0.93, 0.87), smoothstep(0.89, 0.937, x))
+    return { pigment: out }
+  },
   midline: (x) => -0.43 * T.MathUtils.smoothstep(x, 0.1, 0.96),
   addTail(tail) {
     const caudalTint = new T.Color()

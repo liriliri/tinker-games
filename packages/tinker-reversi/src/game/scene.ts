@@ -1,9 +1,30 @@
 import * as THREE from "three";
+import {
+  MeshPhysicalNodeMaterial,
+  PMREMGenerator,
+  RectAreaLightNode,
+  type Node,
+  type WebGPURenderer,
+} from "three/webgpu";
+import {
+  cameraPosition,
+  color,
+  dot,
+  float,
+  mix,
+  normalWorld,
+  positionWorld,
+  pow,
+  texture,
+  uv,
+  vec2,
+  vec3,
+} from "three/tsl";
 import clamp from "licia/clamp";
 import each from "licia/each";
 import random from "licia/random";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
+import { RectAreaLightTexturesLib } from "three/examples/jsm/lights/RectAreaLightTexturesLib.js";
 import { woodDark } from "tinker-share/textures/materials/woodDark";
 import {
   BOARD_SIZE,
@@ -24,7 +45,7 @@ const DIAGONAL_FLIP_AXIS = new THREE.Vector3(1, 0, -1).normalize();
 type Cell = { row: number; column: number };
 
 export type ReversiScene = {
-  renderer: THREE.WebGLRenderer;
+  renderer: WebGPURenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   cursor: THREE.Group;
@@ -238,23 +259,18 @@ function makeCornerMarker(color: number) {
   return group;
 }
 
-export function createScene(canvas: HTMLCanvasElement): ReversiScene {
-  RectAreaLightUniformsLib.init();
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: true,
-    powerPreference: "high-performance",
-  });
+export function createScene(renderer: WebGPURenderer): ReversiScene {
+  RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.88;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#091920");
   scene.fog = new THREE.Fog("#091920", 24, 52);
-  const environmentGenerator = new THREE.PMREMGenerator(renderer);
+  const environmentGenerator = new PMREMGenerator(renderer);
   scene.environment = environmentGenerator.fromScene(
     new RoomEnvironment(),
     0.04,
@@ -295,8 +311,42 @@ export function createScene(canvas: HTMLCanvasElement): ReversiScene {
   boardBody.receiveShadow = true;
   scene.add(boardBody);
 
+  const boardHash = (point: Node<"vec2">) =>
+    dot(point, vec2(127.1, 311.7)).sin().mul(43758.5453).fract();
+  const boardNoise = (point: Node<"vec2">) => {
+    const cell = point.floor();
+    const localRaw = point.fract();
+    const local = localRaw.mul(localRaw).mul(float(3).sub(localRaw.mul(2)));
+    return mix(
+      mix(boardHash(cell), boardHash(cell.add(vec2(1, 0))), local.x),
+      mix(
+        boardHash(cell.add(vec2(0, 1))),
+        boardHash(cell.add(vec2(1, 1))),
+        local.x,
+      ),
+      local.y,
+    );
+  };
+
   const fabricTextures = loadFabricTextures();
-  const boardFaceMaterial = new THREE.MeshPhysicalMaterial({
+  const mapUv = uv().mul(1.4);
+  const boardVariation = mix(
+    float(0.84),
+    float(1.12),
+    boardNoise(mapUv.mul(4.5))
+      .mul(0.72)
+      .add(boardNoise(mapUv.mul(18.0)).mul(0.28)),
+  );
+  const boardLightDirection = vec3(-8.5, 9, 12.5).sub(positionWorld).normalize();
+  const boardViewDirection = cameraPosition.sub(positionWorld).normalize();
+  const boardHalfVector = boardLightDirection.add(boardViewDirection).normalize();
+  const boardSpecular = pow(dot(normalWorld, boardHalfVector).max(0), 10);
+  const boardFresnel = pow(
+    float(1).sub(dot(normalWorld, boardViewDirection).max(0)),
+    2,
+  );
+
+  const boardFaceMaterial = new MeshPhysicalNodeMaterial({
     map: fabricTextures.color,
     normalMap: fabricTextures.normal,
     normalScale: new THREE.Vector2(0.42, 0.42),
@@ -308,64 +358,12 @@ export function createScene(canvas: HTMLCanvasElement): ReversiScene {
     envMapIntensity: 0.92,
     side: THREE.DoubleSide,
   });
-  boardFaceMaterial.onBeforeCompile = (shader) => {
-    shader.uniforms.boardLightPosition = {
-      value: new THREE.Vector3(-8.5, 9, 12.5),
-    };
-    shader.uniforms.boardReflectionColor = {
-      value: new THREE.Color(0xc9e5d9),
-    };
-    shader.fragmentShader = `
-      uniform vec3 boardLightPosition;
-      uniform vec3 boardReflectionColor;
-      float boardHash(vec2 point) {
-        return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453);
-      }
-      float boardNoise(vec2 point) {
-        vec2 cell = floor(point);
-        vec2 local = fract(point);
-        local = local * local * (3.0 - 2.0 * local);
-        return mix(
-          mix(
-            boardHash(cell),
-            boardHash(cell + vec2(1.0, 0.0)),
-            local.x
-          ),
-          mix(
-            boardHash(cell + vec2(0.0, 1.0)),
-            boardHash(cell + vec2(1.0, 1.0)),
-            local.x
-          ),
-          local.y
-        );
-      }
-    ${shader.fragmentShader}`;
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;",
-      `float boardVariation = mix(
-        0.84,
-        1.12,
-        boardNoise(vMapUv * 4.5) * 0.72 + boardNoise(vMapUv * 18.0) * 0.28
-      );
-      vec3 outgoingLight =
-        totalDiffuse * boardVariation + totalSpecular + totalEmissiveRadiance;
-      vec3 boardLightDirection = normalize(
-        (viewMatrix * vec4(boardLightPosition, 1.0)).xyz - vViewPosition
-      );
-      vec3 boardViewDirection = normalize(-vViewPosition);
-      vec3 boardHalfVector = normalize(boardLightDirection + boardViewDirection);
-      float boardSpecular = pow(
-        max(dot(normal, boardHalfVector), 0.0),
-        10.0
-      );
-      float boardFresnel = pow(
-        1.0 - max(dot(normal, boardViewDirection), 0.0),
-        2.0
-      );
-      outgoingLight += boardReflectionColor *
-        (boardSpecular * 0.48 + boardFresnel * 0.08);`,
-    );
-  };
+  boardFaceMaterial.colorNode = texture(fabricTextures.color)
+    .rgb.mul(color(0x70977f))
+    .mul(boardVariation);
+  boardFaceMaterial.emissiveNode = color(0xc9e5d9).mul(
+    boardSpecular.mul(0.48).add(boardFresnel.mul(0.08)),
+  );
   const boardFace = new THREE.Mesh(roundedFaceGeometry(), boardFaceMaterial);
   boardFace.position.y = BOARD_Y;
   boardFace.receiveShadow = true;

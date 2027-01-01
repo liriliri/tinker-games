@@ -1,4 +1,5 @@
 import type * as T from 'three'
+import type { MeshStandardNodeMaterial, Node } from 'three/webgpu'
 
 export interface Anatomy {
   model: T.Group
@@ -7,12 +8,26 @@ export interface Anatomy {
   muzzle(x: number, y: number): number
   curve: T.CatmullRomCurve3
   addFlexible(geometry: T.BufferGeometry, material: T.Material): void
-  skinMesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
+  skinMesh: T.Mesh<T.BufferGeometry, MeshStandardNodeMaterial>
   finColor: T.Color
 }
 
+export interface FishMarkingsContext {
+  x: Node<'float'>
+  v: Node<'float'>
+  flankCoords: Node<'vec2'>
+  restHeight: Node<'float'>
+  pigment: Node<'vec3'>
+}
+
+export interface FishMarkingsResult {
+  pigment: Node<'vec3'>
+  coverageScale?: Node<'float'>
+  emission?: Node<'float'>
+}
+
 export interface Profile {
-  /** Species key — unique per fish, used as the shader program cache key. */
+  /** Species key — unique per fish. */
   id: string
   // The trunk runs along +X. Rings specify X, vertical radius and lateral radius.
   rings: [number, number, number][]
@@ -29,8 +44,7 @@ export interface Profile {
     sclera?: boolean
   }
   fineScales?: boolean
-  scaleDensity?: string
-  coverage?: string
+  scaleDensity?: [number, number]
   sides?: number
   cheek?(x: number, y: number, z: number): number
   flank?(
@@ -41,8 +55,7 @@ export interface Profile {
   ): [x: number, z: number, textureY: number]
   flex?(y: number): number
   addGills?(body: Anatomy, side: number): void
-  markings: string
-  emission?: string
+  markings(ctx: FishMarkingsContext): FishMarkingsResult
   midline?(x: number): number
   muzzle?(x: number, y: number): number
   addTail(tail: T.Group, finColor: T.Color): void

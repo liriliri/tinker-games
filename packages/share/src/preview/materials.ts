@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { createBaker } from '../lib/textures/bakeTexture'
 import { textures } from '../textures/catalog'
@@ -11,13 +12,13 @@ import type {
 } from '../textures/types'
 import type { Model } from './models'
 
-export function studioEnvironment(renderer: T.WebGLRenderer) {
+export function studioEnvironment(renderer: WebGPURenderer) {
   // Keep studio reflections local to the samples so model lighting stays unchanged.
   let studio: T.Texture | undefined
   return function environment() {
     if (!studio) {
       const room = new RoomEnvironment()
-      const pmrem = new T.PMREMGenerator(renderer)
+      const pmrem = new PMREMGenerator(renderer)
       studio = pmrem.fromScene(room).texture
       room.dispose()
       pmrem.dispose()

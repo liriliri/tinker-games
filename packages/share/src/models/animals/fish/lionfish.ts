@@ -2,25 +2,52 @@ import models from './models'
 import { fishDefinition } from './share/definition'
 import type { Profile } from './share/types'
 import * as T from 'three'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+import {
+  abs,
+  cos,
+  float,
+  fract,
+  fwidth,
+  length,
+  mix,
+  sin,
+  smoothstep,
+  texture,
+  uv,
+  vec2,
+  vec3,
+  vec4,
+  vertexColor,
+} from 'three/tsl'
 import { surface, tube } from './share/geometry'
-import { satin } from './share/scales'
+import { RAY_MAP, satin } from './share/scales'
 import { addLips } from './share/mouth'
 // Spots follow the soft fin rays as they spread from the root.
-const spottedFin = satin.clone()
-spottedFin.onBeforeCompile = (shader) => {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <color_fragment>',
-    `
-  #include <color_fragment>
-  vec2 cell=vMapUv*vec2(8.,16.);
-  cell.x+=.33*sin(floor(cell.y)*21.);
-  float d=length((fract(cell)-.5)*vec2(1.,.84));
-  float aa=max(.018,fwidth(d));
-  float spot=(1.-smoothstep(.14-aa,.14+aa,d))*smoothstep(.12,.42,vMapUv.x);
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.047,.085),spot);
-  `,
-  )
-}
+const spottedFin = new MeshStandardNodeMaterial({
+  vertexColors: true,
+  map: RAY_MAP,
+  emissiveMap: RAY_MAP,
+  emissive: 0xffc8ac,
+  emissiveIntensity: 0.065,
+  bumpMap: RAY_MAP,
+  bumpScale: 0.009,
+  roughness: 0.54,
+  color: new T.Color(1.37, 1.31, 1.29),
+  side: T.DoubleSide,
+})
+const finUv = uv()
+const finCellY = finUv.y.mul(16)
+const finCellX = finUv.x.mul(8).add(sin(finCellY.floor().mul(21)).mul(0.33))
+const finD = length(fract(vec2(finCellX, finCellY)).sub(0.5).mul(vec2(1, 0.84)))
+const finAa = fwidth(finD).max(0.018)
+const finSpot = float(1)
+  .sub(smoothstep(float(0.14).sub(finAa), float(0.14).add(finAa), finD))
+  .mul(smoothstep(0.12, 0.42, finUv.x))
+const finBase = vertexColor()
+  .rgb.mul(texture(RAY_MAP).rgb)
+  .mul(vec3(1.37, 1.31, 1.29))
+spottedFin.colorNode = vec4(mix(finBase, vec3(0.045, 0.047, 0.085), finSpot), 1)
 
 const profile: Profile = {
   id: 'lion',
@@ -47,17 +74,35 @@ const profile: Profile = {
     glint: true,
   },
   colors: [0xea3d19, 0xf4461e, 0xffcfb7, 0xed421c],
-  markings: `
- float cheek=smoothstep(.28,.9,x);
- float band=x-.09*v-.12*v*v+.021*sin(5.*v+6.*x)+.3*cheek*cheek+.13*cheek*v;
- band+=smoothstep(.54,.88,x)*(.21*v*v-.11*v);
- float phase=band*4.75+.018*sin(31.*restHeight+12.*x);
- float stripe=abs(fract(phase)-.5);
- float width=.159+.028*cos(11.*x+3.*v);
- float white=1.-smoothstep(width-.018,width+.018,stripe);
- pigment=mix(pigment,vec3(1.,.89,.84),white*(1.-smoothstep(.84,.97,x)));
- pigment=mix(pigment,vec3(1.,.75,.66),smoothstep(.62,.96,-v)*.75);
- `,
+  markings({ x, v, restHeight, pigment }) {
+    const cheek = smoothstep(0.28, 0.9, x)
+    const band = x
+      .sub(v.mul(0.09))
+      .sub(v.mul(v).mul(0.12))
+      .add(sin(v.mul(5).add(x.mul(6))).mul(0.021))
+      .add(cheek.mul(cheek).mul(0.3))
+      .add(cheek.mul(v).mul(0.13))
+      .add(
+        smoothstep(0.54, 0.88, x).mul(
+          v.mul(v).mul(0.21).sub(v.mul(0.11)),
+        ),
+      )
+    const phase = band
+      .mul(4.75)
+      .add(sin(restHeight.mul(31).add(x.mul(12))).mul(0.018))
+    const stripe = abs(fract(phase).sub(0.5))
+    const width = cos(x.mul(11).add(v.mul(3))).mul(0.028).add(0.159)
+    const white = float(1).sub(
+      smoothstep(width.sub(0.018), width.add(0.018), stripe),
+    )
+    let out = mix(
+      pigment,
+      vec3(1, 0.89, 0.84),
+      white.mul(float(1).sub(smoothstep(0.84, 0.97, x))),
+    )
+    out = mix(out, vec3(1, 0.75, 0.66), smoothstep(0.62, 0.96, v.negate()).mul(0.75))
+    return { pigment: out }
+  },
   midline: (x) => -0.21 * T.MathUtils.smoothstep(x, 0.32, 0.94),
   stroke(fin, side, stroke, bend) {
     fin.rotation.y =

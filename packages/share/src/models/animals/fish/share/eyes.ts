@@ -1,59 +1,59 @@
 import * as T from 'three'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+import {
+  atan,
+  color,
+  float,
+  fwidth,
+  length,
+  mix,
+  positionLocal,
+  smoothstep,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import type { Profile } from './types'
 
 const lens = new T.SphereGeometry(1, 40, 24)
-const materials = new Map<Profile, T.MeshStandardMaterial>()
+const materials = new Map<Profile, MeshStandardNodeMaterial>()
 
 function cornea(profile: Profile) {
   const cached = materials.get(profile)
   if (cached) return cached
-  const material = new T.MeshStandardMaterial({
+
+  const eyePos = positionLocal.xy
+  const r = profile.eye.sclera ? length(eyePos).mul(1.46) : length(eyePos)
+  const edge = fwidth(r).max(0.015)
+  const fibers = atan(eyePos.y, eyePos.x.add(0.00001))
+    .mul(53)
+    .add(r.mul(9))
+    .sin()
+  const iris = color(profile.eye.iris).mul(
+    float(0.84).sub(eyePos.y.mul(0.27)).add(fibers.mul(0.13)),
+  )
+  const ring = smoothstep(float(0.62).sub(edge), float(0.62).add(edge), r).mul(
+    float(1).sub(smoothstep(0.84, 0.98, r)),
+  )
+  let eyeColor = mix(vec3(0.003, 0.005, 0.007), iris, ring)
+  if (profile.eye.sclera) {
+    const sclera = smoothstep(float(1).sub(edge), float(1).add(edge), r).mul(
+      float(1).sub(smoothstep(1.32, 1.44, r)),
+    )
+    eyeColor = mix(eyeColor, vec3(0.94, 0.91, 0.87), sclera)
+  }
+  if (profile.eye.glint) {
+    const glint = float(1).sub(
+      smoothstep(0.045, 0.096, length(eyePos.sub(vec2(0.21, 0.32)))),
+    )
+    eyeColor = eyeColor.add(vec3(0.8).mul(glint))
+  }
+
+  const material = new MeshStandardNodeMaterial({
     color: profile.eye.iris,
     roughness: 0.23,
   })
-  material.customProgramCacheKey = () =>
-    profile.eye.sclera
-      ? 'sclera-eye'
-      : profile.eye.glint
-        ? 'lion-eye'
-        : 'fish-eye'
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      'varying vec2 eyePos;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\n eyePos=position.xy;',
-      )
-    shader.fragmentShader =
-      'varying vec2 eyePos;\n' +
-      shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `
-      #include <color_fragment>
-      float r=length(eyePos);${profile.eye.sclera ? 'r*=1.46;' : ''}
-      float edge=max(.015,fwidth(r));
-      float fibers=sin(atan(eyePos.y,eyePos.x+.00001)*53.+r*9.);
-      vec3 iris=diffuseColor.rgb*(.84-.27*eyePos.y+.13*fibers);
-      float ring=smoothstep(.62-edge,.62+edge,r)*(1.-smoothstep(.84,.98,r));
-      diffuseColor.rgb=mix(vec3(.003,.005,.007),iris,ring);${
-        profile.eye.sclera
-          ? `
-      float sclera=smoothstep(1.-edge,1.+edge,r)*(1.-smoothstep(1.32,1.44,r));
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.94,.91,.87),sclera);
-      `
-          : ''
-      }
-      ${
-        profile.eye.glint
-          ? `
-      float glint=1.-smoothstep(.045,.096,length(eyePos-vec2(.21,.32)));
-      diffuseColor.rgb+=vec3(.8)*glint;
-      `
-          : ''
-      }
-      `,
-      )
-  }
+  material.colorNode = vec4(eyeColor, 1)
   materials.set(profile, material)
   return material
 }

@@ -1,7 +1,7 @@
 import { createPreviewRenderer, type PreviewRenderer } from './renderer'
 
-/** Which renderer draws an asset. */
-export type SurfaceKind = 'webgl' | 'webgpu' | 'webgl2'
+/** Which WebGPURenderer backend draws an asset. */
+export type SurfaceKind = 'webgpu' | 'webgl2'
 
 interface Surface {
   kind: SurfaceKind

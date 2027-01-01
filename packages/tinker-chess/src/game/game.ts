@@ -1,3 +1,4 @@
+import type { WebGPURenderer } from 'three/webgpu'
 import clamp from 'licia/clamp'
 import contain from 'licia/contain'
 import filter from 'licia/filter'
@@ -59,11 +60,11 @@ export class Game {
   private computerMoveTimer: number | undefined
   private resultTimer: number | undefined
 
-  constructor(canvas: HTMLCanvasElement, ui: GameUI) {
+  constructor(renderer: WebGPURenderer, ui: GameUI) {
     this.ui = ui
     this.audio = new AudioKit()
     this.state = createGameState(loadMode(), loadDifficulty())
-    this.scene = createScene(canvas, () => this.requestRender())
+    this.scene = createScene(renderer, () => this.requestRender())
 
     this.scene.onPieceMotionComplete(() => this.audio.play())
     this.ui.on('start', () => this.startMatch())

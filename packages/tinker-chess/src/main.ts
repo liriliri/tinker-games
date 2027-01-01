@@ -1,3 +1,5 @@
+import getUrlParam from 'licia/getUrlParam'
+import { WebGPURenderer } from 'three/webgpu'
 import './ui/style.css'
 import { initLanguage, locale, registerI18n } from 'tinker-share/lib/i18n'
 import { Game } from './game/game'
@@ -18,8 +20,16 @@ async function init() {
   uiContainer.className = 'ui-root'
   root.append(canvas, uiContainer)
 
+  const renderer = new WebGPURenderer({
+    canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+    forceWebGL: getUrlParam('renderer') === 'webgl',
+  })
+  await renderer.init()
+
   const ui = new GameUI(uiContainer)
-  const game = new Game(canvas, ui)
+  const game = new Game(renderer, ui)
   game.start()
 }
 

@@ -1,3 +1,5 @@
+import type { PhotoSurface } from "tinker-share/textures/types";
+import type { WebGPURenderer } from "three/webgpu";
 import clamp from "licia/clamp";
 import { AudioKit } from "../lib/audio";
 import { bindInput } from "../lib/input";
@@ -51,11 +53,15 @@ export class Game {
   private resultTimer: number | undefined;
   private matchVersion = 0;
 
-  constructor(canvas: HTMLCanvasElement, ui: GameUI) {
+  constructor(
+    renderer: WebGPURenderer,
+    woodTextures: PhotoSurface,
+    ui: GameUI,
+  ) {
     this.ui = ui;
     this.audio = new AudioKit();
     this.state = createGameState(loadMode(), loadDifficulty());
-    this.scene = createScene(canvas);
+    this.scene = createScene(renderer, woodTextures);
 
     this.ui.on("start", () => this.startMatch());
     this.ui.on("menu", () => this.openMenu());
@@ -94,7 +100,7 @@ export class Game {
 
   start() {
     this.ui.setTurn(this.state);
-    requestAnimationFrame(this.renderFrame);
+    void this.scene.renderer.setAnimationLoop(this.renderFrame);
   }
 
   // ------------------------------------------------------------------ match
@@ -246,7 +252,6 @@ export class Game {
   }
 
   private renderFrame = (now: number) => {
-    requestAnimationFrame(this.renderFrame);
     this.pollGamepad();
     const visible =
       this.state.phase === "play" || this.state.phase === "thinking";

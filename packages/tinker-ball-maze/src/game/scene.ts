@@ -1,5 +1,26 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {
+  MeshPhongNodeMaterial,
+  MeshStandardNodeMaterial,
+  type WebGPURenderer,
+} from 'three/webgpu'
+import {
+  color,
+  float,
+  mix,
+  normalMap,
+  normalWorld,
+  positionLocal,
+  positionWorld,
+  smoothstep,
+  texture,
+  uniform,
+  uv,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl'
 import { brickWall } from 'tinker-share/textures/materials/brickWall'
 import { wornMetal } from 'tinker-share/textures/materials/wornMetal'
 import { cobblestone } from 'tinker-share/textures/road/cobblestone'
@@ -59,7 +80,25 @@ export function loadGameTextures(anisotropy: number): GameTextures {
 export function createWallMaterial(textures: GameTextures) {
   configureRepeat(textures.brick, 0.5)
 
-  const material = new THREE.MeshPhongMaterial({
+  const worldPos = positionWorld
+  const worldNormal = normalWorld
+  const sideXUv = vec2(worldPos.y, worldPos.z).mul(0.5)
+  const sideYUv = vec2(worldPos.x, worldPos.z).mul(0.5)
+  const sideUv = worldNormal.x
+    .abs()
+    .greaterThan(worldNormal.y.abs())
+    .select(sideXUv, sideYUv)
+  const wallUv = worldNormal.z
+    .abs()
+    .lessThan(0.6)
+    .select(sideUv, uv().mul(0.5))
+
+  const baseContact = float(1).sub(smoothstep(0.0, 0.1, worldPos.z))
+  const contactTint = mix(float(1), float(0.4), baseContact)
+  const topFace = smoothstep(0.6, 0.92, worldNormal.z)
+  const topTint = mix(float(1), float(0.84), topFace)
+
+  const material = new MeshPhongNodeMaterial({
     map: textures.brick.map,
     normalMap: textures.brick.normalMap,
     normalScale: new THREE.Vector2(2.7, 2.7),
@@ -67,78 +106,22 @@ export function createWallMaterial(textures: GameTextures) {
     shininess: 18,
     color: 0xf2ebe2,
   })
-  material.customProgramCacheKey = () => 'wall-phong-relief'
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <common>',
-      `#include <common>
-varying vec3 vWallWorldPos;
-varying vec3 vWallWorldNormal;`,
-    )
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
-vec4 wallWorldPos = vec4(transformed, 1.0);
-#ifdef USE_INSTANCING
-  wallWorldPos = instanceMatrix * wallWorldPos;
-#endif
-vWallWorldPos = (modelMatrix * wallWorldPos).xyz;
-vWallWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`,
-    )
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <common>',
-      `#include <common>
-varying vec3 vWallWorldPos;
-varying vec3 vWallWorldNormal;
-
-vec2 wallOrientedMapUv(vec2 defaultUv) {
-  if (abs(vWallWorldNormal.z) < 0.6) {
-    if (abs(vWallWorldNormal.x) > abs(vWallWorldNormal.y)) {
-      return vec2(vWallWorldPos.y, vWallWorldPos.z) * 0.5;
-    }
-    return vec2(vWallWorldPos.x, vWallWorldPos.z) * 0.5;
-  }
-  return defaultUv;
-}`,
-    )
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `#ifdef USE_MAP
-  vec4 sampledDiffuseColor = texture2D(map, wallOrientedMapUv(vMapUv));
-  #ifdef DECODE_VIDEO_TEXTURE
-    sampledDiffuseColor = sRGBTransferEOTF(sampledDiffuseColor);
-  #endif
-  diffuseColor *= sampledDiffuseColor;
-#endif`,
-    )
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <normal_fragment_begin>',
-      THREE.ShaderChunk.normal_fragment_begin.replace(
-        'vNormalMapUv',
-        'wallOrientedMapUv(vNormalMapUv)',
-      ),
-    )
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <normal_fragment_maps>',
-      THREE.ShaderChunk.normal_fragment_maps.replace(
-        'vec3 mapN = texture2D( normalMap, vNormalMapUv )',
-        'vec3 mapN = texture2D( normalMap, wallOrientedMapUv(vNormalMapUv) )',
-      ),
-    )
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <color_fragment>',
-      `#include <color_fragment>
-float baseContact = 1.0 - smoothstep(0.0, 0.1, vWallWorldPos.z);
-diffuseColor.rgb *= mix(1.0, 0.4, baseContact);
-float topFace = smoothstep(0.6, 0.92, vWallWorldNormal.z);
-diffuseColor.rgb *= mix(1.0, 0.84, topFace);`,
-    )
-  }
+  material.colorNode = vec4(
+    texture(textures.brick.map, wallUv)
+      .rgb.mul(color(0xf2ebe2))
+      .mul(contactTint)
+      .mul(topTint),
+    1,
+  )
+  material.normalNode = normalMap(
+    texture(textures.brick.normalMap, wallUv),
+    vec2(2.7, 2.7),
+  )
   return material
 }
 
 function createBallMaterial(textures: GameTextures, envMap: THREE.Texture) {
-  const material = new THREE.MeshStandardMaterial({
+  const material = new MeshStandardNodeMaterial({
     map: textures.metal.map,
     color: 0xffffff,
     emissive: 0x241a12,
@@ -150,20 +133,14 @@ function createBallMaterial(textures: GameTextures, envMap: THREE.Texture) {
     envMap,
     envMapIntensity: 0.82,
   })
-  material.customProgramCacheKey = () => 'bright-metal-ball'
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `#include <map_fragment>
-diffuseColor.rgb = min(diffuseColor.rgb * 1.28 + vec3(0.035), vec3(1.0));`,
-    )
-  }
+  const sampled = texture(textures.metal.map, uv())
+  material.colorNode = vec4(sampled.rgb.mul(1.28).add(0.035).min(1), sampled.a)
   return material
 }
 
 function generateMazeMeshes(
   field: MazeGrid,
-  wallMaterial: THREE.MeshPhongMaterial,
+  wallMaterial: MeshPhongNodeMaterial,
 ) {
   const walls: THREE.Vector2[] = []
 
@@ -253,13 +230,17 @@ export function disposeLevelMeshes(scene: THREE.Scene, meshes: LevelMeshes) {
   disposeMesh(scene, meshes.ballMesh)
 }
 
-function blendExitIntoGrass(
-  material: THREE.MeshStandardMaterial,
-  grass: PhotoSurface,
+function createFloorMaterial(
+  textures: GameTextures,
   { escapeX, escapeY }: LevelLayout,
   dimension: number,
   grassSize: number,
 ) {
+  const floorMap = textures.floor.map
+  const floorNormal = textures.floor.normalMap
+  const grassMap = textures.grass.map
+  const grassNormal = textures.grass.normalMap
+
   const outward = new THREE.Vector2(
     escapeX < 0 ? -1 : escapeX >= dimension ? 1 : 0,
     escapeY < 0 ? -1 : escapeY >= dimension ? 1 : 0,
@@ -270,72 +251,59 @@ function blendExitIntoGrass(
     escapeY - center,
   ).addScaledVector(outward, -0.5)
 
-  material.customProgramCacheKey = () => 'floor-exit-grass'
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.exitEdge = { value: edge }
-    shader.uniforms.exitOutward = { value: outward }
-    shader.uniforms.exitGrassSize = { value: grassSize }
-    shader.uniforms.exitGrassRepeat = { value: grass.map.repeat.clone() }
-    shader.uniforms.exitGrassMap = { value: grass.map }
-    shader.uniforms.exitGrassNormal = { value: grass.normalMap }
+  const floorPos = positionLocal.xy
+  const uEdge = uniform(edge)
+  const uOutward = uniform(outward)
+  const uGrassSize = uniform(grassSize)
+  const uGrassRepeat = uniform(grassMap.repeat.clone())
+  const uFloorRepeat = uniform(floorMap.repeat.clone())
 
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nvarying vec2 vFloorPosition;',
-      )
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvFloorPosition = position.xy;',
-      )
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying vec2 vFloorPosition;
-uniform vec2 exitEdge;
-uniform vec2 exitOutward;
-uniform float exitGrassSize;
-uniform vec2 exitGrassRepeat;
-uniform sampler2D exitGrassMap;
-uniform sampler2D exitGrassNormal;`,
-      )
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-vec2 fromExit = vFloorPosition - exitEdge;
-float inward = -dot(fromExit, exitOutward);
-float across = abs(dot(fromExit, vec2(-exitOutward.y, exitOutward.x)));
-float grassBlend = 0.0;
-vec2 grassUv = (vFloorPosition / exitGrassSize + 0.5) * exitGrassRepeat;
-vec2 grassDx = dFdx(grassUv);
-vec2 grassDy = dFdy(grassUv);
-if (inward < 1.35 && across < 0.59) {
-  float irregularity = sin(across * 39.0) * sin(fromExit.x * 17.0 + fromExit.y * 23.0);
-  float reach = 1.05 + 0.25 * irregularity;
-  grassBlend = (1.0 - smoothstep(0.08, reach, inward))
-    * (1.0 - smoothstep(0.48, 0.59, across));
-  diffuseColor.rgb = mix(diffuseColor.rgb,
-    textureGrad(exitGrassMap, grassUv, grassDx, grassDy).rgb, grassBlend);
-}`,
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.92, grassBlend);',
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        THREE.ShaderChunk.normal_fragment_maps.replace(
-          'mapN.xy *= normalScale;',
-          `mapN.xy *= normalScale;
-        if (grassBlend > 0.0) {
-          vec3 grassN = textureGrad(exitGrassNormal, grassUv, grassDx, grassDy).xyz * 2.0 - 1.0;
-          grassN.xy *= 0.75;
-          mapN = mix(mapN, grassN, grassBlend);
-        }`,
-        ),
-      )
-  }
+  const fromExit = floorPos.sub(uEdge)
+  const inward = fromExit.dot(uOutward).negate()
+  const perp = vec2(uOutward.y.negate(), uOutward.x)
+  const across = fromExit.dot(perp).abs()
+
+  const irregularity = across
+    .mul(39.0)
+    .sin()
+    .mul(fromExit.x.mul(17.0).add(fromExit.y.mul(23.0)).sin())
+  const reach = float(1.05).add(irregularity.mul(0.25))
+  const rawBlend = float(1)
+    .sub(smoothstep(0.08, reach, inward))
+    .mul(float(1).sub(smoothstep(0.48, 0.59, across)))
+  const insideZone = inward.lessThan(1.35).and(across.lessThan(0.59))
+  const grassBlend = insideZone.select(rawBlend, float(0))
+
+  const floorUv = uv().mul(uFloorRepeat)
+  const grassUv = floorPos.div(uGrassSize).add(0.5).mul(uGrassRepeat)
+  const grassDx = grassUv.dFdx()
+  const grassDy = grassUv.dFdy()
+
+  const floorColor = texture(floorMap, floorUv).rgb.mul(color(0xfff6ea))
+  const grassColor = texture(grassMap, grassUv).grad(grassDx, grassDy).rgb
+
+  const floorN = texture(floorNormal, floorUv).rgb.mul(2).sub(1)
+  const grassN = texture(grassNormal, grassUv)
+    .grad(grassDx, grassDy)
+    .rgb.mul(2)
+    .sub(1)
+  const blendedN = mix(
+    vec3(floorN.xy.mul(4.2), floorN.z),
+    vec3(grassN.xy.mul(0.75), grassN.z),
+    grassBlend,
+  )
+
+  const material = new MeshStandardNodeMaterial({
+    map: floorMap,
+    normalMap: floorNormal,
+    color: 0xfff6ea,
+    roughness: 0.52,
+    metalness: 0.0,
+  })
+  material.colorNode = vec4(mix(floorColor, grassColor, grassBlend), 1)
+  material.roughnessNode = mix(float(0.52), float(0.92), grassBlend)
+  material.normalNode = normalMap(blendedN.mul(0.5).add(0.5))
+  return material
 }
 
 type BuildLevelArgs = {
@@ -344,7 +312,7 @@ type BuildLevelArgs = {
   layout: LevelLayout
   mazeDimension: number
   textures: GameTextures
-  wallMaterial: THREE.MeshPhongMaterial
+  wallMaterial: MeshPhongNodeMaterial
   envMap: THREE.Texture
   camera: THREE.PerspectiveCamera
   light: THREE.PointLight
@@ -417,21 +385,7 @@ export function buildLevelScene(args: BuildLevelArgs): LevelMeshes {
 
   const planeMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(mazeDimension, mazeDimension),
-    new THREE.MeshStandardMaterial({
-      map: textures.floor.map,
-      normalMap: textures.floor.normalMap,
-      normalScale: new THREE.Vector2(4.2, 4.2),
-      color: 0xfff6ea,
-      roughness: 0.52,
-      metalness: 0.0,
-    }),
-  )
-  blendExitIntoGrass(
-    planeMesh.material,
-    textures.grass,
-    layout,
-    mazeDimension,
-    grassSize,
+    createFloorMaterial(textures, layout, mazeDimension, grassSize),
   )
   planeMesh.position.set(
     (mazeDimension - 1) / 2,
@@ -465,7 +419,7 @@ export class BallReflection {
 
   update(
     ballMesh: THREE.Mesh,
-    renderer: THREE.WebGLRenderer,
+    renderer: WebGPURenderer,
     scene: THREE.Scene,
     envCamera: THREE.CubeCamera,
   ) {

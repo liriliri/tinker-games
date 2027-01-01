@@ -1,3 +1,4 @@
+import Component from 'licia/Component'
 import { chime, enableAudio } from '../lib/audio'
 import { t } from 'tinker-share/lib/i18n'
 import { GOAL, type Game } from '../game/game'
@@ -8,37 +9,82 @@ export type Screen = 'intro' | 'playing' | 'paused' | 'end'
 const BEST_KEY = 'hungry-fish-endless-best'
 const MUTE_KEY = 'fish-muted'
 
-export class Overlay {
-  readonly sound = document.querySelector<HTMLButtonElement>('#sound')!
-  private readonly menu = document.querySelector<HTMLElement>('main')!
-  private readonly hud = document.querySelector<HTMLElement>('header')!
-  private readonly title = this.menu.querySelector('h1')!
-  private readonly heading = this.menu.querySelector('h2')!
-  private readonly detail = this.menu.querySelector('p')!
-  private readonly footnote = this.menu.querySelector('footer')!
-  private readonly play = this.menu.querySelector<HTMLButtonElement>('#play')!
-  private readonly pause = this.hud.querySelector<HTMLButtonElement>('#pause')!
-  private readonly hearts = this.hud.querySelector('strong')!
-  private readonly lengthLabel = this.hud.querySelector('b')!
-  private readonly progress = this.hud.querySelector('progress')!
-  private readonly score = this.hud.querySelector('span')!
-  private readonly combo = document.querySelector<HTMLElement>('aside')!
+export class Overlay extends Component {
+  readonly canvas: HTMLCanvasElement
+  readonly sound: HTMLButtonElement
+  private readonly menu: HTMLElement
+  private readonly hud: HTMLElement
+  private readonly title: HTMLElement
+  private readonly heading: HTMLElement
+  private readonly detail: HTMLElement
+  private readonly footnote: HTMLElement
+  private readonly play: HTMLButtonElement
+  private readonly pause: HTMLButtonElement
+  private readonly hearts: HTMLElement
+  private readonly lengthLabel: HTMLElement
+  private readonly progress: HTMLProgressElement
+  private readonly score: HTMLElement
+  private readonly combo: HTMLElement
+  private game!: Game
   private best = Number(localStorage.getItem(BEST_KEY))
   private soundOff = localStorage.getItem(MUTE_KEY) === '1'
 
-  constructor(
-    private readonly game: Game,
-    private readonly canvas: HTMLCanvasElement,
-    onToggle: () => void,
-  ) {
-    game.onEvolve = (kind) => this.evolve(kind)
-    game.onBite = (points, gain) => this.bite(points, gain)
-    this.play.addEventListener('click', onToggle)
-    this.pause.addEventListener('click', onToggle)
-    this.sound.addEventListener('click', () => this.toggleSound())
+  constructor(container: HTMLElement, onToggle: () => void) {
+    super(container)
+    this.setHtml(`
+      <div class="lagoon" aria-hidden="true">
+        <div class="ocean"></div>
+        <div class="shelf"></div>
+        <div class="coral-left"></div>
+        <div class="coral-right"></div>
+      </div>
+      <canvas></canvas>
+      <button id="sound"></button>
+      <header hidden>
+        <strong></strong>
+        <div id="growth"><b></b><progress max="100"></progress></div>
+        <span></span><button id="pause">Ⅱ</button>
+      </header>
+      <aside hidden></aside>
+      <main>
+        <h1></h1>
+        <section>
+          <h2></h2>
+          <p></p>
+          <button id="play"></button>
+          <footer></footer>
+        </section>
+      </main>
+    `)
+
+    this.canvas = this.find('canvas').get(0) as HTMLCanvasElement
+    this.sound = this.find('#sound').get(0) as HTMLButtonElement
+    this.menu = this.find('main').get(0) as HTMLElement
+    this.hud = this.find('header').get(0) as HTMLElement
+    this.title = this.find('h1').get(0) as HTMLElement
+    this.heading = this.find('h2').get(0) as HTMLElement
+    this.detail = this.find('p').get(0) as HTMLElement
+    this.footnote = this.find('footer').get(0) as HTMLElement
+    this.play = this.find('#play').get(0) as HTMLButtonElement
+    this.pause = this.find('#pause').get(0) as HTMLButtonElement
+    this.hearts = this.find('header strong').get(0) as HTMLElement
+    this.lengthLabel = this.find('#growth b').get(0) as HTMLElement
+    this.progress = this.find('progress').get(0) as HTMLProgressElement
+    this.score = this.find('header span').get(0) as HTMLElement
+    this.combo = this.find('aside').get(0) as HTMLElement
+
+    this.listen('click', '#play', onToggle)
+    this.listen('click', '#pause', onToggle)
+    this.listen('click', '#sound', () => this.toggleSound())
     this.pause.setAttribute('aria-label', t('pause'))
     document.title = t('title')
     this.syncSound()
+  }
+
+  bind(game: Game): void {
+    this.game = game
+    game.onEvolve = (kind) => this.evolve(kind)
+    game.onBite = (points, gain) => this.bite(points, gain)
   }
 
   get muted(): boolean {
@@ -131,7 +177,7 @@ export class Overlay {
         450,
       )
     }
-    document.body.append(popup)
+    this.container.append(popup)
     popup.animate(
       [
         { transform: 'translate(-50%,0)' },

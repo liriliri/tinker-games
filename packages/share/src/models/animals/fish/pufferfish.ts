@@ -1,4 +1,16 @@
 import * as T from 'three'
+import {
+  abs,
+  exp,
+  float,
+  fract,
+  length,
+  mix,
+  pow,
+  smoothstep,
+  vec2,
+  vec3,
+} from 'three/tsl'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { surface } from './share/geometry'
 import models from './models'
@@ -126,19 +138,39 @@ const profile: Profile = {
   },
   colors: [0x489eae, 0x7ec1cc, 0xe3f1f5, 0x559cab],
   fineScales: true,
-  markings: `
- pigment=mix(pigment,vec3(.83,.92,.94),.68*smoothstep(.03,.61,-v));
- float face=smoothstep(-.35,.78,x);
- pigment*=.68+.36*face;
- pigment=mix(pigment,vec3(.30,.73,.76),.55*face*smoothstep(-.12,.58,v));
- vec2 cell=vec2(6.*x,5.*v);
- cell.x+=.5*floor(cell.y);
- float spot=length(fract(cell)-.5);
- pigment*=1.-.24*(1.-smoothstep(.10,.19,spot))*smoothstep(-.08,.48,v)*(1.-smoothstep(.04,.45,x));
- vec2 socket=vec2(1.31*(x-.596)+.18*(restHeight-.155),restHeight-.155);
- float orbit=length(socket);
- pigment*=1.-.57*exp(-pow(abs(orbit-.14)/.044,2.));
- `,
+  markings({ x, v, restHeight, pigment }) {
+    let out = mix(
+      pigment,
+      vec3(0.83, 0.92, 0.94),
+      smoothstep(0.03, 0.61, v.negate()).mul(0.68),
+    )
+    const face = smoothstep(-0.35, 0.78, x)
+    out = out.mul(face.mul(0.36).add(0.68))
+    out = mix(
+      out,
+      vec3(0.3, 0.73, 0.76),
+      face.mul(smoothstep(-0.12, 0.58, v)).mul(0.55),
+    )
+    const cellY = v.mul(5)
+    const cellX = x.mul(6).add(cellY.floor().mul(0.5))
+    const spot = length(fract(vec2(cellX, cellY)).sub(0.5))
+    out = out.mul(
+      float(1).sub(
+        float(1)
+          .sub(smoothstep(0.1, 0.19, spot))
+          .mul(smoothstep(-0.08, 0.48, v))
+          .mul(float(1).sub(smoothstep(0.04, 0.45, x)))
+          .mul(0.24),
+      ),
+    )
+    const dy = restHeight.sub(0.155)
+    const socket = vec2(x.sub(0.596).mul(1.31).add(dy.mul(0.18)), dy)
+    const orbit = length(socket)
+    out = out.mul(
+      float(1).sub(exp(pow(abs(orbit.sub(0.14)).div(0.044), 2).negate()).mul(0.57)),
+    )
+    return { pigment: out }
+  },
   addTail(tail) {
     const fin = fan(0.495, 0.357, 0.106, 8)
     fin.position.x = 0.045

@@ -1,8 +1,12 @@
 import * as THREE from 'three'
+import {
+  CubeRenderTarget,
+  type MeshPhongNodeMaterial,
+  type WebGPURenderer,
+} from 'three/webgpu'
 import { Howl, Howler } from 'howler'
 import { Body, Box, Circle, Contact, ContactImpulse, Vec2, World } from 'planck'
 import clamp from 'licia/clamp'
-import { isDev } from 'tinker-share/lib/debug'
 import {
   AMBIENT_LIGHT_INTENSITY,
   BALL_RADIUS,
@@ -68,7 +72,6 @@ import {
 type GameStats = {
   physicsMs: number
   renderMs: number
-  gpuMs?: number
   envMs: number
   renderScale: number
 }
@@ -104,10 +107,6 @@ export function diagnosticRows(
   return [
     ['physics', `${stats.physicsMs.toFixed(2)} ms`],
     ['render CPU', `${stats.renderMs.toFixed(2)} ms`],
-    [
-      'WebGL GPU',
-      stats.gpuMs === undefined ? '—' : `${stats.gpuMs.toFixed(2)} ms`,
-    ],
     ['env', `${stats.envMs.toFixed(2)} ms`],
     ['frame', `${frame.medianMs.toFixed(1)} ms ±${frame.spreadMs.toFixed(1)}`],
     ['scale', `${stats.renderScale.toFixed(2)}x`],
@@ -122,7 +121,7 @@ export class Game {
     renderScale: 1,
   }
 
-  readonly renderer: THREE.WebGLRenderer
+  readonly renderer: WebGPURenderer
   private scene = new THREE.Scene()
   private camera: THREE.PerspectiveCamera
   private light: THREE.PointLight
@@ -140,17 +139,10 @@ export class Game {
   private axisInput: AxisInput
 
   private textures!: GameTextures
-  private wallMaterial: THREE.MeshPhongMaterial
-  private envTarget: THREE.WebGLCubeRenderTarget
+  private wallMaterial: MeshPhongNodeMaterial
+  private envTarget: CubeRenderTarget
   private envCamera: THREE.CubeCamera
   private ballReflection = new BallReflection()
-
-  private gpuTimer?: {
-    gl: WebGL2RenderingContext
-    elapsed: number
-    disjoint: number
-    query: WebGLQuery | null
-  }
 
   private shadowDirty = true
   private lastFrameAt = 0
@@ -175,34 +167,15 @@ export class Game {
   private lastHitSoundTime = 0
 
   constructor(
-    canvas: HTMLCanvasElement,
+    renderer: WebGPURenderer,
     private readonly ui: GameUI,
   ) {
-    this.renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      powerPreference: 'high-performance',
-    })
-    if (isDev()) {
-      const gl = this.renderer.getContext()
-      const extension = gl.getExtension('EXT_disjoint_timer_query_webgl2')
-      if (extension && 'beginQuery' in gl) {
-        this.gpuTimer = {
-          gl,
-          elapsed: extension.TIME_ELAPSED_EXT,
-          disjoint: extension.GPU_DISJOINT_EXT,
-          query: null,
-        }
-      }
-    }
+    this.renderer = renderer
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = TONE_MAPPING_EXPOSURE
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFShadowMap
-    // Three refreshes the shadow map on every render() call and the cube
-    // camera makes several of them, so the map is refreshed once per frame.
-    this.renderer.shadowMap.autoUpdate = false
     this.applyRenderScale()
 
     this.scene.add(new THREE.AmbientLight(0xffffff, AMBIENT_LIGHT_INTENSITY))
@@ -222,6 +195,9 @@ export class Game {
     this.scene.add(this.sideLightTarget)
     this.sideLight = new THREE.DirectionalLight(0xffeedd, 0.72)
     this.sideLight.castShadow = true
+    // Three refreshes the shadow map on every render() call and the cube
+    // camera makes several of them, so the map is refreshed once per frame.
+    this.sideLight.shadow.autoUpdate = false
     this.sideLight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE)
     this.sideLight.shadow.intensity = SHADOW_INTENSITY
     this.sideLight.shadow.bias = -0.00045
@@ -232,10 +208,10 @@ export class Game {
     this.sideLight.target = this.sideLightTarget
     this.scene.add(this.sideLight)
 
-    this.envTarget = new THREE.WebGLCubeRenderTarget(ENV_MAP_SIZE)
+    this.envTarget = new CubeRenderTarget(ENV_MAP_SIZE)
     this.envCamera = new THREE.CubeCamera(0.1, 100, this.envTarget)
     this.textures = loadGameTextures(
-      Math.min(this.renderer.capabilities.getMaxAnisotropy(), MAX_ANISOTROPY),
+      Math.min(this.renderer.getMaxAnisotropy(), MAX_ANISOTROPY),
     )
     this.wallMaterial = createWallMaterial(this.textures)
 
@@ -256,12 +232,10 @@ export class Game {
   }
 
   start() {
-    this.animate()
+    void this.renderer.setAnimationLoop(this.animate)
   }
 
   private animate = () => {
-    requestAnimationFrame(this.animate)
-
     const now = performance.now()
     if (this.lastFrameAt > 0) {
       this.frameIntervals.push(now - this.lastFrameAt)
@@ -271,7 +245,6 @@ export class Game {
     }
     this.lastFrameAt = now
 
-    const gpuSample = this.gameState === 'play' && this.beginGpuSample()
     switch (this.gameState) {
       case 'boot':
         this.boot()
@@ -284,28 +257,7 @@ export class Game {
         break
     }
 
-    if (gpuSample) this.gpuTimer!.gl.endQuery(this.gpuTimer!.elapsed)
     this.updateRenderScale()
-  }
-
-  private beginGpuSample() {
-    const timer = this.gpuTimer
-    if (!timer || timer.gl.isContextLost()) return false
-
-    const { gl, query, elapsed, disjoint } = timer
-    if (query) {
-      if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) return false
-
-      this.stats.gpuMs = gl.getParameter(disjoint)
-        ? undefined
-        : gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6
-      gl.deleteQuery(query)
-    }
-
-    timer.query = gl.createQuery()
-    if (!timer.query) return false
-    gl.beginQuery(elapsed, timer.query)
-    return true
   }
 
   private boot() {
@@ -635,7 +587,7 @@ export class Game {
     this.shadowDirty = false
     this.lastShadowX = x
     this.lastShadowY = y
-    this.renderer.shadowMap.needsUpdate = true
+    this.sideLight.shadow.needsUpdate = true
   }
 
   private updateMinimap() {

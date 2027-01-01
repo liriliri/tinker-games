@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
+import { positionLocal, reference, uv, vec3 } from 'three/tsl'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 const UP = new T.Vector3(0, 1, 0)
@@ -187,26 +189,28 @@ function garden(side: number, near: boolean, createSeaweed: SeaweedMaterial) {
   return { group, current, side, near }
 }
 
-const glslSeaweed: SeaweedMaterial = (parameters, current) => {
-  const seaweed = new T.MeshStandardMaterial(parameters)
-  seaweed.onBeforeCompile = (shader) => {
-    shader.uniforms.current = current
-    shader.vertexShader =
-      'uniform float current;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `
- #include <begin_vertex>
- float h=uv.y;
- transformed.x+=h*h*(.26*sin(current+position.x*1.4+h*2.)+.12*sin(current*.61+position.y));
- transformed.z+=.18*h*sin(current*.79+position.x*2.);
- `,
-      )
-  }
+const tslSeaweed: SeaweedMaterial = (parameters, current) => {
+  const seaweed = new MeshStandardNodeMaterial(parameters)
+  const uCurrent = reference('value', 'float', current)
+  const h = uv().y
+  const swayX = h
+    .mul(h)
+    .mul(
+      uCurrent
+        .add(positionLocal.x.mul(1.4))
+        .add(h.mul(2))
+        .sin()
+        .mul(0.26)
+        .add(uCurrent.mul(0.61).add(positionLocal.y).sin().mul(0.12)),
+    )
+  const swayZ = h
+    .mul(0.18)
+    .mul(uCurrent.mul(0.79).add(positionLocal.x.mul(2)).sin())
+  seaweed.positionNode = positionLocal.add(vec3(swayX, 0, swayZ))
   return seaweed
 }
 
-export function gardens(scene: T.Object3D, createSeaweed = glslSeaweed) {
+export function gardens(scene: T.Object3D, createSeaweed = tslSeaweed) {
   const patches = [
     garden(-1, false, createSeaweed),
     garden(1, false, createSeaweed),
