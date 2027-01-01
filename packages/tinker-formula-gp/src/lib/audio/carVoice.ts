@@ -1,6 +1,6 @@
 import type { EngineAudioContext, FieldCarLike, WaveSet } from './types'
 
-export interface CarVoiceHost {
+interface CarVoiceHost {
   ctx: EngineAudioContext | null
   waves: WaveSet
   busOpponents: GainNode

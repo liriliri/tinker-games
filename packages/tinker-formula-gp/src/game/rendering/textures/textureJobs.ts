@@ -308,7 +308,9 @@ function liveryJob(entry: GridEntry): TextureJob {
           [numberPanelTextureKey(team, driver)]: packTexture(
             numberPanelTexture(team, driver),
           ),
-          [helmetTextureKey(entry, false)]: packTexture(paintHelmet(entry, false)),
+          [helmetTextureKey(entry, false)]: packTexture(
+            paintHelmet(entry, false),
+          ),
           ['sleeve/' + team.primary]: packTexture(sleeveMap(team.primary)),
           ['torso/' + team.primary]: packTexture(torsoMap(team.primary)),
         },

@@ -14,7 +14,7 @@ const CAR_LOD_RADIUS = 2.6
 const CAR_LOD_MARGIN = 14
 
 /** Coarsest tier at which each `body:*` bucket still CASTS. A shadow is a silhouette, so only the shells and the tyres carry it. */
-export const BODY_SHADOW_LOD: Record<string, number> = {
+const BODY_SHADOW_LOD: Record<string, number> = {
   paint: 3,
   carbonMatte: 3,
   carbon: 3,

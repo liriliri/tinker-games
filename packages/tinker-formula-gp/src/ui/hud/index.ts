@@ -317,12 +317,7 @@ export class HUD {
     this._glassUsed.add(id)
   }
 
-  /**
-   * Frosted panel: DOM blur behind, translucent tint and hairline edge on canvas.
-   * The shadow is clipped outside the silhouette because a canvas shadow paints
-   * behind the whole shape; an unmasked fill would stack dark washes and turn
-   * every panel opaque.
-   */
+  /** Frosted panel with shadow clipped outside the silhouette so translucent fills do not darken. */
   _panel(
     id: string,
     x: number,

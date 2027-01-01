@@ -23,7 +23,6 @@
   "loadingPitLane": "正在搭建维修区和赛道设施…",
   "loadingScenery": "正在布置植被和远景…",
   "bakingStaticShadows": "正在烘焙赛道静态阴影…",
-  "bakingGlobalIllumination": "正在预烘焙多向全局光照与天空遮蔽…",
   "bakingEnvironmentProbes": "正在预烘焙赛道 3D 环境反射探针…",
   "loadingCulling": "正在划分场景渲染区块…",
   "loadingGrid": "正在准备赛车和发车阵容…",

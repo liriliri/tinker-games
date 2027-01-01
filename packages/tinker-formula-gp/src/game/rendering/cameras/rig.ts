@@ -37,7 +37,7 @@ const CAMERA_MODES = [
 ] as const
 
 /** Director-only shots: never part of the manual camera cycle. */
-export const DIRECTOR_MODES = ['side', 'front', 'rear', 'trackside'] as const
+const DIRECTOR_MODES = ['side', 'front', 'rear', 'trackside'] as const
 
 type CameraMode =
   (typeof CAMERA_MODES)[number] | (typeof DIRECTOR_MODES)[number]

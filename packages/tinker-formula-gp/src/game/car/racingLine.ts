@@ -162,7 +162,7 @@ export function speedProfileFor(
   return p
 }
 
-export interface SpeedProfileOptions {
+interface SpeedProfileOptions {
   line?: RacingLine
 }
 

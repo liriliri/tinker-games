@@ -187,18 +187,7 @@ const OFF_TRACK_DUST = {
   gravel: { rate: 0.55, density: 1.15, rise: 1 },
   grass: { rate: 0.1, density: 0.45, rise: 0.4 },
 }
-/**
- * Four titanium skid contact points sit in the 1.0 m plank as two strips
- * ~0.30 m either side of centre in front/rear pairs; `wr`/`tr` bilinearly read
- * each skid's suspension travel from `[FL,FR,RL,RR]` (compression positive,
- * axle z -1.62/+1.98, contact x -0.80/+0.80), so roll digs the outside skid in
- * and lifts the inside, and `bite` is the travel that reaches tarmac with the
- * car's 28 mm front / 78 mm rear rake.
- *
- * Calibrated against the suspension rates and aero map: bite must sit 1-2 mm
- * under straight-line p50 and 3 mm over mid-corner p99, keeping the DRS
- * straight 1-4 mm inside both bites and mid-corner 3-4 mm clear.
- */
+/** Titanium skid strips read bilinear suspension travel from `[FL,FR,RL,RR]`; `bite` sits 1–2 mm under straight-line p50 and 3 mm over mid-corner p99. */
 interface SkidStation {
   z: number
   x: number
@@ -326,7 +315,9 @@ export class Particles {
       turbScale: 0.3,
       wind: 1,
       growDecay: 1.15,
-      defines: ['LIT', 'SOFT', 'ERODE'],
+      lit: true,
+      softFade: true,
+      erode: true,
       renderOrder: 20,
     })
     this._ribbon = new SmokeRibbon(scene, puff)
@@ -347,7 +338,9 @@ export class Particles {
       turbScale: 0.5,
       wind: 0.7,
       growDecay: 1.4,
-      defines: ['LIT', 'SOFT', 'ERODE'],
+      lit: true,
+      softFade: true,
+      erode: true,
       renderOrder: 20,
     })
 
@@ -371,7 +364,8 @@ export class Particles {
       camRel: 1,
       maxStreak: 18,
       maxPx: 11,
-      defines: ['STRETCH', 'EMBER', 'SOFT', 'ADDITIVE'],
+      ember: true,
+      softFade: true,
       renderOrder: 22,
     })
 
@@ -387,7 +381,9 @@ export class Particles {
       soft: 0.25,
       bounce: 0.3,
       depthWrite: true,
-      defines: ['CHIP', 'LIT', 'SOFT'],
+      chip: true,
+      lit: true,
+      softFade: true,
       renderOrder: 19,
     })
 
@@ -407,7 +403,7 @@ export class Particles {
       turbulence: 0.55,
       soft: 1.6,
       maxPx: 150,
-      defines: ['REFRACT', 'SOFT'],
+      softFade: true,
       renderOrder: 23,
     })
 
@@ -422,7 +418,7 @@ export class Particles {
       soft: 0.6,
       stretch: 0.055,
       maxStreak: 70,
-      defines: ['STRETCH', 'SOFT', 'ADDITIVE'],
+      softFade: true,
       renderOrder: 22,
     })
 
@@ -1242,7 +1238,7 @@ export class Particles {
   // -- frame update --
 
   setViewport(heightPx: number, fovDeg: number): this {
-    // gl_PointSize is in DRAWING-BUFFER pixels, so fold the pixel ratio in.
+    // Billboard size scale is in drawing-buffer pixels, so fold the pixel ratio in.
     const dpr = this.renderer ? this.renderer.getPixelRatio() : 1
     const scale =
       (heightPx * dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(fovDeg) * 0.5))

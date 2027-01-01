@@ -7,7 +7,7 @@ export interface PacejkaConfig {
   E: number
 }
 
-export interface AssistsConfig {
+interface AssistsConfig {
   traction: number
   abs: number
   stability: number
@@ -154,7 +154,7 @@ export interface VehicleConfig {
   assists: AssistsConfig
 }
 
-export type VehicleConfigInput = Partial<Omit<VehicleConfig, 'assists'>> & {
+type VehicleConfigInput = Partial<Omit<VehicleConfig, 'assists'>> & {
   assists?: Partial<AssistsConfig>
 }
 

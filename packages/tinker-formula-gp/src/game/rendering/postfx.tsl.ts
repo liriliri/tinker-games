@@ -1,3 +1,4 @@
+import clamp from 'licia/clamp'
 import {
   NoToneMapping,
   Vector2,
@@ -85,7 +86,7 @@ export class NodePostFX {
     this.pipeline = new RenderPipeline(renderer)
     this.pipeline.outputColorTransform = false
     const sceneColor = this.scenePass.getTextureNode()
-    // The WebGL bloom threshold is in exposed, scene-linear units.
+    // Bloom threshold is in exposed, scene-linear units.
     this.bloomNode = bloom(
       vec4(sceneColor.rgb.mul(this.exposure).clamp(0, 4), 1),
       0.14,
@@ -261,8 +262,7 @@ export class NodePostFX {
         result.a,
       )
     }
-    // Three's ACES function divides its exposure argument by 0.6.
-    // Match the WebGL fitted ACES curve by passing neutral exposure here.
+    // Three's ACES function divides its exposure argument by 0.6; pass 0.6 for neutral exposure.
     const luminance = result.rgb.dot(vec3(0.2126, 0.7152, 0.0722))
     const highlights = mix(
       result.rgb,
@@ -300,8 +300,7 @@ export class NodePostFX {
     }
     const antialiased = this.temporal ?? this.spatial ?? display
     if (aa !== 'off') {
-      // Match the WebGL finish pass's contrast-adaptive sharpen at output
-      // resolution. Limiting the gain in dark and bright areas avoids halos.
+      // Contrast-adaptive sharpen at output resolution; limiting the gain avoids halos.
       const image = rtt(antialiased)
       this.intermediateTargets.push(image)
       const coord = uv()
@@ -366,7 +365,7 @@ export class NodePostFX {
     }
     const { x, y } = this.renderer.getDrawingBufferSize(this.bufferSize)
     const scale = Math.sqrt(SUPERSAMPLE_PIXELS / (x * y))
-    this.scenePass.setResolutionScale(Math.max(1, Math.min(1.15, scale)))
+    this.scenePass.setResolutionScale(clamp(scale, 1, 1.15))
   }
 
   render(): void {

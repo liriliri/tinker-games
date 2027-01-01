@@ -94,7 +94,7 @@ export function updateOpponents(
   }
 }
 
-export function updateVoice(
+function updateVoice(
   audio: EngineAudio,
   voice: CarVoice,
   v: VehicleLike,

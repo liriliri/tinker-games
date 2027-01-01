@@ -30,12 +30,7 @@ export const C = {
   amber: '#ff9a17',
 }
 
-/**
- * PANEL_R (3 px) softens corners the chamfer does not claim; PANEL_BLUR is
- * backdrop blur in design px. PANEL_DIM, not ink alpha, gives white numerals
- * contrast over a sunlit sky: transmission is `PANEL_DIM * (1 - bodyAlpha)`,
- * 0.62 x (1 - 0.63) = 23 %, so raising one means lowering the other.
- */
+/** Panel corner radius, backdrop blur (design px), and dim factor. Transmission is `PANEL_DIM * (1 - bodyAlpha)` (~23%), so raising one requires lowering the other. */
 export const PANEL_R = 3
 export const PANEL_BLUR = 6
 export const PANEL_DIM = 0.62

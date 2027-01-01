@@ -54,7 +54,11 @@ import {
 import { Circuit } from 'tinker-share/scenes/track/circuit'
 import { resolveTrackEnvironment } from 'tinker-share/scenes/track/circuit/environment'
 import { getTrackDefinition } from 'tinker-share/scenes/track'
-import { prepareExteriorAccess, prepareTrack, prepareWorldPartitions } from './prepareTrack'
+import {
+  prepareExteriorAccess,
+  prepareTrack,
+  prepareWorldPartitions,
+} from './prepareTrack'
 import { installRacingLine } from './car/racingLine'
 import {
   prewarmTextures,
@@ -376,7 +380,11 @@ export class Engine {
     this.lifetime.signal.throwIfAborted()
     this.circuit = new Circuit({ track, layout: preparedTrack.layout })
     if (preparedTrack.ai)
-      installRacingLine(this.circuit, preparedTrack.ai.offsets, preparedTrack.ai.limit)
+      installRacingLine(
+        this.circuit,
+        preparedTrack.ai.offsets,
+        preparedTrack.ai.limit,
+      )
 
     await this.ui.loadingStep('buildingCircuit')
     this.environment = new Environment(this.circuit, {

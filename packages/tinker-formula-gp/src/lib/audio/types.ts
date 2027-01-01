@@ -1,7 +1,7 @@
 import type { EarlyTap, OscillatorPair } from 'tinker-share/lib/audio/dsp'
 import type { Aabb } from 'tinker-share/lib/audio/occlusion'
 
-export interface MixProfile {
+interface MixProfile {
   engine: number
   intake: number
   turbo: number
@@ -56,7 +56,7 @@ export const MODE_TO_MIX: Record<string, string> = {
   chase: 'chase',
 }
 
-export interface SpaceProfile {
+interface SpaceProfile {
   seconds: number
   decay: number
   predelay: number
@@ -109,18 +109,18 @@ export const SPACES: Record<string, SpaceProfile> = {
   },
 }
 
-export interface Vec3Like {
+interface Vec3Like {
   x: number
   y: number
   z: number
 }
 
-export interface AudioVehicleConfig {
+interface AudioVehicleConfig {
   redline: number
   wheelRadius?: number
 }
 
-export interface AudioVehicleControls {
+interface AudioVehicleControls {
   throttle?: number
   brake?: number
   ers?: boolean | number
@@ -144,31 +144,31 @@ export interface VehicleLike {
   position: Vec3Like
 }
 
-export interface Matrix4Like {
+interface Matrix4Like {
   elements: ArrayLike<number>
 }
 
-export interface BoundingBoxLike {
+interface BoundingBoxLike {
   min: Vec3Like
   max: Vec3Like
 }
 
-export interface BufferGeometryLike {
+interface BufferGeometryLike {
   boundingBox?: BoundingBoxLike | null
   computeBoundingBox?: () => void
 }
 
-export interface MeshLike {
+interface MeshLike {
   geometry?: BufferGeometryLike | null
   matrixWorld: Matrix4Like
   updateWorldMatrix?: (updateParents: boolean, updateChildren: boolean) => void
 }
 
-export interface CameraLike {
+interface CameraLike {
   matrixWorld: Matrix4Like
 }
 
-export interface CameraRigLike {
+interface CameraRigLike {
   mode?: string | null
 }
 
@@ -176,15 +176,15 @@ export interface FieldCarLike {
   vehicle: VehicleLike
 }
 
-export interface FieldLike {
+interface FieldLike {
   cars?: FieldCarLike[] | null
 }
 
-export interface CircuitLike {
+interface CircuitLike {
   halfWidth?: number
 }
 
-export interface EnvironmentLike {
+interface EnvironmentLike {
   grandstands?: MeshLike[] | null
   pitFrom?: number
   pitTo?: number

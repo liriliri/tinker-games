@@ -124,7 +124,11 @@ export interface PoolOptions {
   turbScale?: number
   wind?: number
   growDecay?: number
-  defines?: string[]
+  chip?: boolean
+  softFade?: boolean
+  erode?: boolean
+  lit?: boolean
+  ember?: boolean
   renderOrder?: number
   stretch?: number
   bounce?: number

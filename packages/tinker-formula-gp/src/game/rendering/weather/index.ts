@@ -10,7 +10,7 @@ import { RainEffect } from './rainEffect'
 
 export type WeatherId = 'clear' | 'overcast' | 'rain'
 
-export interface WeatherSkyProfile {
+interface WeatherSkyProfile {
   cloudCoverage: number
   cloudDensity: number
   cloudBase: number
@@ -34,7 +34,7 @@ export interface WeatherSkyProfile {
   intensity: number
 }
 
-export interface WeatherLightingProfile {
+interface WeatherLightingProfile {
   sunBoost: number
   environmentIntensity: number
   shadowIntensity: number
@@ -46,13 +46,13 @@ export interface WeatherLightingProfile {
   floodlight?: number
 }
 
-export interface WeatherFogProfile {
+interface WeatherFogProfile {
   densityScale: number
   /** 0 keeps the raw sky hue, 1 turns the distance haze completely neutral. */
   desaturate: number
 }
 
-export interface WeatherDef {
+interface WeatherDef {
   id: WeatherId
   labelKey: string
   /** Optional clock time override (0..24); uses the engine's default when omitted. */
@@ -87,11 +87,11 @@ export interface WeatherEffect {
   dispose?(): void
 }
 
-export type WeatherEffectFactory = (ctx: WeatherEffectContext) => WeatherEffect
+type WeatherEffectFactory = (ctx: WeatherEffectContext) => WeatherEffect
 
 export const DEFAULT_WEATHER_ID: WeatherId = 'clear'
 
-export const WEATHER_DEFS: Record<WeatherId, WeatherDef> = {
+const WEATHER_DEFS: Record<WeatherId, WeatherDef> = {
   clear: {
     id: 'clear',
     labelKey: 'weatherClear',
@@ -222,14 +222,14 @@ export function isWeatherId(value: unknown): value is WeatherId {
   return isStr(value) && Object.hasOwn(WEATHER_DEFS, value)
 }
 
-export function getWeatherDef(id?: string): WeatherDef {
+function getWeatherDef(id?: string): WeatherDef {
   return isWeatherId(id) ? WEATHER_DEFS[id] : WEATHER_DEFS[DEFAULT_WEATHER_ID]
 }
 
 const effectFactories = new Map<string, WeatherEffectFactory>()
 
 /** Register a pluggable weather effect (e.g. rain particles, wet surface, spray). */
-export function registerWeatherEffect(
+function registerWeatherEffect(
   id: string,
   factory: WeatherEffectFactory,
 ): void {
@@ -238,7 +238,7 @@ export function registerWeatherEffect(
 
 registerWeatherEffect('rain', (ctx) => new RainEffect(ctx))
 
-export interface WeatherControllerHooks {
+interface WeatherControllerHooks {
   getCars?: () => readonly OpponentCar[]
   getCircuit?: () => Circuit | undefined
   reducedRainEffects?: () => boolean

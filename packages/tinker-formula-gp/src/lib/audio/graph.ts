@@ -56,10 +56,7 @@ export function build(audio: EngineAudio): void {
   audio.setMix(audio.mix, true)
 }
 
-export function noiseSource(
-  audio: EngineAudio,
-  offset = 0,
-): AudioBufferSourceNode {
+function noiseSource(audio: EngineAudio, offset = 0): AudioBufferSourceNode {
   const src = audio.ctx!.createBufferSource()
   src.buffer = audio.noiseBuffer
   src.loop = true
@@ -90,7 +87,7 @@ export function noiseBand(
   return { source, filter, gain }
 }
 
-export function buildMaster(audio: EngineAudio): void {
+function buildMaster(audio: EngineAudio): void {
   const ctx = audio.ctx!
 
   audio.master = ctx.createGain()
@@ -166,7 +163,7 @@ export function buildMaster(audio: EngineAudio): void {
   audio.busTransient = bus(1.0)
 }
 
-export function buildEngine(audio: EngineAudio): void {
+function buildEngine(audio: EngineAudio): void {
   const ctx = audio.ctx!
 
   audio.oscLow = makeOscillatorPair(ctx, { wave: audio.waves.low })
@@ -324,7 +321,7 @@ export function buildEngine(audio: EngineAudio): void {
   audio.idleSub.start()
 }
 
-export function buildTurbo(audio: EngineAudio): void {
+function buildTurbo(audio: EngineAudio): void {
   const ctx = audio.ctx!
 
   const turbo1 = makeOscillatorPair(ctx, {
@@ -367,7 +364,7 @@ export function buildTurbo(audio: EngineAudio): void {
   audio.rushGain = rush.gain
 }
 
-export function buildGearbox(audio: EngineAudio): void {
+function buildGearbox(audio: EngineAudio): void {
   const ctx = audio.ctx!
   audio.gearFinal = makeOscillatorPair(ctx, {
     type: 'triangle',
@@ -381,7 +378,7 @@ export function buildGearbox(audio: EngineAudio): void {
   }) // gear cluster, tracks engine speed
 }
 
-export function buildTyres(audio: EngineAudio): void {
+function buildTyres(audio: EngineAudio): void {
   const ctx = audio.ctx!
 
   const scrub = noiseBand(audio, 0.37, audio.busTyre, 1300, 1.1)
@@ -419,7 +416,7 @@ export function buildTyres(audio: EngineAudio): void {
   audio.brakeGain = brake.gain
 }
 
-export function buildSurfaces(audio: EngineAudio): void {
+function buildSurfaces(audio: EngineAudio): void {
   const ctx = audio.ctx!
 
   audio.ribOsc = ctx.createOscillator()
@@ -451,7 +448,7 @@ export function buildSurfaces(audio: EngineAudio): void {
   audio.roughGain = rough.gain
 }
 
-export function buildAero(audio: EngineAudio): void {
+function buildAero(audio: EngineAudio): void {
   const windLow = noiseBand(audio, 0.05, audio.busWind, 240, 0.5)
   audio.windLowBP = windLow.filter
   audio.windLowGain = windLow.gain
@@ -461,7 +458,7 @@ export function buildAero(audio: EngineAudio): void {
   audio.windHiGain = windHi.gain
 }
 
-export function buildSpace(audio: EngineAudio): void {
+function buildSpace(audio: EngineAudio): void {
   const ctx = audio.ctx!
   audio.convA = ctx.createConvolver()
   audio.convB = ctx.createConvolver()

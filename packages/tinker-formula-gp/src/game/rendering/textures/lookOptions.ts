@@ -1,12 +1,7 @@
 import { makeLookLUT } from 'tinker-share/lib/textures/lookLut'
 
-/**
- * Display grade. ACES already sits on the shoulder, so this LUT only shapes
- * contrast and colour: contrast/pivot keep the toe off the clip point, lift
- * opens the shadows the aerial haze leaves behind, and both tints stay close
- * to neutral so the daylight key does not read as a yellow cast.
- */
-export const LOOK_OPTIONS = {
+/** Display grade LUT layered after ACES to shape contrast and keep daylight tints neutral. */
+const LOOK_OPTIONS = {
   contrast: 1.05,
   pivot: 0.42,
   shadowTint: [-0.004, 0.0, 0.012],

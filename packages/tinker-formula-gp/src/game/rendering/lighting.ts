@@ -39,12 +39,7 @@ const FLOODLIGHT_COLOUR = new THREE.Color(1.0, 0.93, 0.8)
 
 const NEUTRAL_KEY = new THREE.Color(1, 1, 1)
 
-/**
- * The sun ray's transmittance is a deep amber (1.00, 0.88, 0.72) even with the
- * sun at 36 deg, which cast every sunlit surface yellow. A real sun that high is
- * close to white, so the key is white balanced this far toward neutral; the
- * night floodlights keep their own warm colour.
- */
+/** White-balance the amber low-angle sun transmittance toward neutral; night floodlights stay warm. */
 const KEY_WHITE_BALANCE = 0.58
 
 // Hemispherical IBL albedo: half tarmac (0.07), half grass/gravel (0.16), area-weighted mean ~0.11.
@@ -167,9 +162,7 @@ class DynamicCarShadows extends ShadowNode {
     shadow.intensity = this.key.shadow.intensity
     if (!shadow.autoUpdate && !shadow.needsUpdate) return undefined
 
-    _rayDir
-      .subVectors(this.key.position, this.key.target.position)
-      .normalize()
+    _rayDir.subVectors(this.key.position, this.key.target.position).normalize()
     // Snap shadow camera target to texel grid to prevent shimmering.
     _shadowRight.crossVectors(WORLD_UP, _rayDir)
     if (_shadowRight.lengthSq() < 1e-6) _shadowRight.set(1, 0, 0)
@@ -187,9 +180,7 @@ class DynamicCarShadows extends ShadowNode {
       .addScaledVector(_rayDir, tz)
 
     light.target.position.copy(_shadowPos)
-    light.position
-      .copy(_shadowPos)
-      .addScaledVector(_rayDir, CAR_SHADOW_DEPTH)
+    light.position.copy(_shadowPos).addScaledVector(_rayDir, CAR_SHADOW_DEPTH)
     light.updateMatrixWorld(true)
     light.target.updateMatrixWorld(true)
     shadow.updateMatrices(light)

@@ -77,8 +77,8 @@ function createSprayNoiseTexture(): THREE.DataTexture {
         sample(x, y, 32) * 0.35 +
         sample(x, y, 64) * 0.35 +
         sample(x, y, 128) * 0.3
-      const v0 = Math.max(0, Math.min(1, (low - 0.5) * 2.2 + 0.5))
-      const v1 = Math.max(0, Math.min(1, (fine - 0.5) * 2.3 + 0.5))
+      const v0 = clamp((low - 0.5) * 2.2 + 0.5, 0, 1)
+      const v1 = clamp((fine - 0.5) * 2.3 + 0.5, 0, 1)
       data[i] = Math.round(v0 * 255)
       data[i + 1] = Math.round(v1 * 255)
       data[i + 2] = Math.round(Math.pow(rng(), 6) * 255)
@@ -212,8 +212,7 @@ export class RainEffect implements WeatherEffect {
           m instanceof MeshStandardNodeMaterial
         ))
           continue
-        // Other effects extend the shader cache key. The shared uniforms are
-        // the road material's contract for wetness and planar reflections.
+        // Shared uniforms are the road material's contract for wetness and planar reflections.
         const rainUniforms = m.userData.rainUniforms as RainUniforms | undefined
         if (!rainUniforms) continue
         if (seen.has(m)) continue

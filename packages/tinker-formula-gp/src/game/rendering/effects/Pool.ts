@@ -86,9 +86,6 @@ export class Pool {
     ]
     this.index = new Uint16Array(count)
 
-    const defines: Record<string, string> = {}
-    for (const d of o.defines ?? []) defines[d] = ''
-
     this.uniforms = {
       uMap: { value: o.map },
       uAtlas: { value: new THREE.Vector2(o.atlas ?? 1, o.atlas ?? 1) },
@@ -144,13 +141,13 @@ export class Pool {
     }
     this.material = createParticleMaterial(this.uniforms, {
       stretch: Boolean(o.stretch),
-      chip: 'CHIP' in defines,
-      refract: 'REFRACT' in defines,
-      soft: 'SOFT' in defines,
+      chip: Boolean(o.chip),
+      refract: Boolean(o.refract),
+      soft: Boolean(o.softFade),
       useViewportTextures: true,
-      erode: 'ERODE' in defines,
-      lit: 'LIT' in defines,
-      ember: 'EMBER' in defines,
+      erode: Boolean(o.erode),
+      lit: Boolean(o.lit),
+      ember: Boolean(o.ember),
       additive: o.blending === THREE.AdditiveBlending,
     })
     this.material.depthWrite = o.depthWrite ?? false

@@ -18,7 +18,7 @@ const PROBE_COUNT_BY_QUALITY: Record<QualityTier, number> = {
   ultra: 36,
 }
 
-export interface TrackProbesBakeHooks {
+interface TrackProbesBakeHooks {
   /** Temporarily stage world chunk visibility & LOD around a 3D probe position. */
   prepareViewAt?: (position: THREE.Vector3) => void
   /** Restore camera-centric world visibility before yielding to a live frame. */

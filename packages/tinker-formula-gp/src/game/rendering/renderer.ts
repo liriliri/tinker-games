@@ -1,3 +1,4 @@
+import getUrlParam from 'licia/getUrlParam'
 import type { AsphaltRainUniforms } from 'tinker-share/scenes/track/shaders/asphalt.tsl'
 import {
   float,
@@ -28,7 +29,11 @@ export async function createRenderer(
     'antialias' | 'alpha' | 'powerPreference' | 'stencil' | 'depth'
   > & { canvas: HTMLCanvasElement },
 ): Promise<FormulaRenderer> {
-  const renderer = new WebGPURenderer({ ...options, trackTimestamp: true })
+  const renderer = new WebGPURenderer({
+    ...options,
+    forceWebGL: getUrlParam('renderer') === 'webgl',
+    trackTimestamp: true,
+  })
   await renderer.init()
   // Enable queries only for frames selected by the race profiler.
   Object.assign(renderer.backend, { trackTimestamp: false })
@@ -98,11 +103,9 @@ export function useNodeRoadMaterial(
     const material = object.material
     if (applied.has(material)) return
     const rain = material.userData.rainUniforms as
-      | AsphaltRainUniforms
-      | undefined
+      AsphaltRainUniforms | undefined
     const baseEmissive = material.userData.asphaltBaseEmissive as
-      | Node<'vec3'>
-      | undefined
+      Node<'vec3'> | undefined
     if (!rain || !baseEmissive) return
     applied.add(material)
 
