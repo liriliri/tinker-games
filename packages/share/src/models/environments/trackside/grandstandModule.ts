@@ -87,49 +87,26 @@ function addTier(k: Kit, first: number, compact: boolean) {
     rx: angle,
     colour: 0x82909d,
   })
-  const bands = compact ? 1 : rows
+  const bands = 1
   for (let i = 0; i < bands; i++) {
     const row = first + i
-    const z = -0.65 - row * STAND_TREAD
-    const base = standRowY(row)
-    if (!compact) {
-      k.box(29.94, 0.55, STAND_TREAD, { y: base - 0.035, z, colour: 0xa8b1ba })
-      for (const x of aisles) {
-        k.box(2.04, 0.24, 0.46, {
-          x,
-          y: base + 0.36,
-          z: z - 0.23,
-          colour: trim,
-        })
-      }
-    }
     for (const [x, width, seats] of [
       [-11.65, 6.16, 12],
       [0, 12.8, 24],
       [11.65, 6.16, 12],
     ]) {
       const start = x < 0 ? 0 : x === 0 ? 12 : 36
-      const plane = new THREE.PlaneGeometry(width, compact ? length : 0.61)
+      const plane = new THREE.PlaneGeometry(width, length)
       k.add(plane, {
         x,
-        y: compact ? centreY + 0.42 : base + 0.53,
-        z: compact ? centreZ : z - 0.32,
-        rx: compact ? angle - Math.PI / 2 : -0.18,
-        uv: [seats / 48, (compact ? rows : 1) / atlasRows],
-        uvo: [
-          start / 48,
-          (STAND_ROWS - row - (compact ? rows : 1) + 1) / atlasRows,
-        ],
+        y: centreY + 0.42,
+        z: centreZ,
+        rx: angle - Math.PI / 2,
+        uv: [seats / 48, rows / atlasRows],
+        uvo: [start / 48, (STAND_ROWS - row - rows + 1) / atlasRows],
         colour: first === 0 ? 0xedeff4 : 0xb1bdcb,
         dispose: true,
       })
-      if (!compact)
-        k.box(width, 0.105, 0.46, {
-          x,
-          y: base + 0.31,
-          z: z - 0.1,
-          colour: 0x344c68,
-        })
     }
   }
   for (const x of aisles) {
@@ -140,7 +117,7 @@ function addTier(k: Kit, first: number, compact: boolean) {
       rx: angle,
       colour: trim,
     })
-    for (let i = 0; i <= rows; i += compact ? 10 : 2) {
+    for (let i = 0; i <= rows; i += compact ? 10 : 5) {
       k.box(0.06, 1, 0.06, {
         x,
         y: y + i * rise + 0.55,
@@ -172,22 +149,21 @@ function addCanopy(k: Kit, compact: boolean) {
       rx: -Math.atan2(1.72, 4),
       colour: steel,
     })
-    for (const lightZ of [-1, -8, -15]) {
+    for (const lightZ of [-2, -14]) {
       k.box(1.28, 0.16, 0.5, { x, y: 17.16, z: lightZ, colour: steel })
-      for (const offset of [-0.34, 0.34])
-        k.box(0.54, 0.07, 0.42, {
-          x: x + offset,
-          y: 17.06,
-          z: lightZ,
-          colour: 0xfff2cd,
-        })
+      k.box(1.02, 0.07, 0.42, {
+        x,
+        y: 17.06,
+        z: lightZ,
+        colour: 0xfff2cd,
+      })
     }
   }
   if (!compact)
-    for (let i = 0; i < 12; i++)
+    for (let i = 0; i < 6; i++)
       k.box(29.96, 0.15, 0.14, {
         y: 17.77,
-        z: front - 0.6 - i * 1.95,
+        z: front - 0.6 - i * 4.2,
         colour: 0x687685,
       })
 }
@@ -232,9 +208,9 @@ export function grandstandModuleGeometry(
   k.box(29.96, 0.13, 0.44, { y: 2.13, z: 0.44, colour: steel })
   if (!compact) {
     k.box(29.98, 0.055, 0.06, { y: 3.65, z: 0.24, colour: steel })
-    for (let i = -9; i <= 9; i++)
+    for (let i = -3; i <= 3; i++)
       k.box(0.055, 0.36, 0.055, {
-        x: i * 1.64,
+        x: i * 4.92,
         y: 3.47,
         z: 0.24,
         colour: steel,

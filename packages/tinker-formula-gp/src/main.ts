@@ -1,6 +1,6 @@
 import { initLanguage, locale, registerI18n } from 'tinker-share/lib/i18n'
 import { DiagnosticsPanel, GpuProfile } from 'tinker-share/lib/debug'
-import type { Engine } from './game/game'
+import type { Engine, RenderFlags } from './game/game'
 import type { FrontEndConfig } from './game/types'
 import enUS from './i18n/en-US.json'
 import zhCN from './i18n/zh-CN.json'
@@ -100,6 +100,29 @@ async function init() {
       const input = gpuBinding.container.querySelector('input')
       if (input) input.disabled = true
     }
+    const renderToggleItems: readonly [keyof RenderFlags, string][] = [
+      ['shadows', '阴影'],
+      ['roadMirror', '路面反射'],
+      ['cockpitMirror', '后视镜'],
+      ['fog', '大气雾'],
+      ['particles', '粒子'],
+      ['weatherRain', '雨滴效果'],
+      ['bloom', '泛光 Bloom'],
+      ['grade', '高光去饱和/湿地调色'],
+      ['vignette', '暗角'],
+      ['flare', '太阳眩光'],
+      ['tonemap', 'AgX 色调映射'],
+      ['grain', '胶片噪点'],
+    ]
+    const renderState: RenderFlags = { ...engine.renderFlags }
+    for (const [key, label] of renderToggleItems) {
+      diagnostics.add(renderState, key, { label })
+    }
+    diagnostics.on('change', (obj, prop, value) => {
+      if (obj === renderState && typeof prop === 'string') {
+        engine.setRenderFlag(prop as keyof RenderFlags, Boolean(value))
+      }
+    })
     engine.lifetime.signal.addEventListener(
       'abort',
       () => {

@@ -28,10 +28,10 @@ export interface DetailSpec {
 
 export const DETAIL: Record<DetailLevel, DetailSpec> = {
   high: {
-    ring: 36,
-    wingN: 9,
-    wingSteps: 15,
-    arc: 56,
+    ring: 28,
+    wingN: 7,
+    wingSteps: 11,
+    arc: 40,
     extras: true,
     fences: 4,
     strakes: 2,

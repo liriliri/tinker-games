@@ -346,7 +346,7 @@ export const standsPart = {
     const c = this.circuit
     const rng = this.rngFor('crowd')
     const ROWS = STAND_ROWS
-    const perRow = 38
+    const perRow = 24
     const attendance = this.rngFor('rain-attendance')
     const seats: CrowdSeat[] = []
 
@@ -355,7 +355,7 @@ export const standsPart = {
       const basis = new THREE.Matrix4().makeRotationFromQuaternion(q)
       for (let r = 0; r < ROWS; r++) {
         for (let k = 0; k < perRow; k++) {
-          if (rng() < 0.09 + 0.18 * (r / ROWS)) continue
+          if (rng() < 0.18 + 0.25 * (r / ROWS)) continue
           const seatX =
             (k - (perRow - 1) / 2) * (29 / perRow) + (rng() - 0.5) * 0.22
           if (Math.abs(Math.abs(seatX) - 7.5) < 1.15) continue
@@ -374,7 +374,7 @@ export const standsPart = {
           seats.push({
             p: local,
             q,
-            flag: rng() < 0.03,
+            flag: rng() < 0.02,
             dryOnly: attendance() < 0.6,
             scale: standing ? 1.24 + rng() * 0.12 : 0.94 + rng() * 0.1,
             lit: 1.14 - 0.48 * Math.pow(rowT, 0.72),
@@ -389,8 +389,8 @@ export const standsPart = {
       0xd93829, 0x2c5aa0, 0x2f7d4a, 0xe8b923, 0x6b4c9a, 0xd8dade, 0x4b5563,
       0xc2652a, 0x3b6e8c, 0x8f3a4a,
     ]
-    const targetCount = 480
-    const anchorCount = 30
+    const targetCount = 240
+    const anchorCount = 18
 
     // Score candidate viewing spots along both sides of the circuit: outside of
     // corners and elevated verges draw denser crowds than flat straights.
@@ -621,7 +621,7 @@ export const standsPart = {
     cells: number,
     oz = 0,
   ): THREE.InstancedMesh {
-    const g = new THREE.PlaneGeometry(w, h, 5, 1)
+    const g = new THREE.PlaneGeometry(w, h, 2, 1)
     g.translate(ox + w / 2, oy, oz)
     const rng = this.rngFor('flag-animation')
     const phase = new Float32Array(list.length)

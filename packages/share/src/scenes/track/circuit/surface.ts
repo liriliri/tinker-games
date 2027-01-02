@@ -50,11 +50,14 @@ function asphaltNoiseLattice(): THREE.DataTexture {
 }
 
 // Share one longitudinal subdivision across the crown and both road edges.
-function previewRoadRows(circuit: Circuit): number[] {
+function previewRoadRows(circuit: Circuit, tight = false): number[] {
   const { samples, step, halfWidth } = circuit
   const count = samples.length
   const pavedEdge = halfWidth + VERGE + 0.5
-  const maxSpan = Math.max(1, Math.floor(32 / step))
+  const maxSpan = Math.max(1, Math.floor((tight ? 24 : 32) / step))
+  const edgeTol = tight ? 0.03 : 0.08
+  const heightTol = tight ? 0.008 : 0.018
+  const widthTol = tight ? 0.05 : 0.12
   return decimateSpan(count, maxSpan, (start, i, end) => {
     const a = samples[start]
     const b = samples[end % count]
@@ -75,9 +78,9 @@ function previewRoadRows(circuit: Circuit): number[] {
       pavedEdge * 0.5 * Math.abs(sample.banking - lerp(a.banking, b.banking, t))
     const widthError = Math.abs(sample.width - lerp(a.width, b.width, t))
     return Math.max(
-      (centerError + edgeError) / 0.08,
-      heightError / 0.018,
-      widthError / 0.12,
+      (centerError + edgeError) / edgeTol,
+      heightError / heightTol,
+      widthError / widthTol,
     )
   })
 }
@@ -161,7 +164,7 @@ export const circuitSurfacePart = {
     // overhang columns at both detail levels. The run-off apron
     // picks up at exactly hw + VERGE, so tucking our asphalt under it turns
     // sub-pixel seams that would show green into asphalt-on-asphalt.
-    const INNER = this.detail === 'low' ? 3 : 33
+    const INNER = this.detail === 'low' ? 3 : 7
     const cols = new Float32Array(INNER + 4)
     cols[0] = -(hw + VERGE + 0.5)
     cols[1] = -(hw + VERGE)
@@ -170,8 +173,8 @@ export const circuitSurfacePart = {
     cols[INNER + 2] = hw + VERGE
     cols[INNER + 3] = hw + VERGE + 0.5
     const cc = cols.length
-    const rowIndices = this.detail === 'low' ? previewRoadRows(this) : undefined
-    const rows = rowIndices?.length ?? n + 1
+    const rowIndices = previewRoadRows(this, this.detail !== 'low')
+    const rows = rowIndices.length
 
     const pos = new Float32Array(rows * cc * 3)
     const uv = new Float32Array(rows * cc * 2)
@@ -319,7 +322,7 @@ export const circuitSurfacePart = {
         (_, sm) => side * (sm.width - 0.16),
         0.14,
         ink,
-        1,
+        2,
       )
     }
 
@@ -362,8 +365,8 @@ export const circuitSurfacePart = {
       const pos: number[] = [],
         uv: number[] = [],
         idx: number[] = []
-      const rows = 3,
-        COLS = 13
+      const rows = 2,
+        COLS = 5
       for (let r = 0; r < rows; r++) {
         const s = this.wrapS(-0.3 + (r / (rows - 1)) * 0.6)
         const sm = this.sampleAt(s)
@@ -408,8 +411,8 @@ export const circuitSurfacePart = {
         uv: number[] = [],
         idx: number[] = []
       let base = 0
-      const ROWS = 11,
-        COLS = 7
+      const ROWS = 4,
+        COLS = 3
       for (let i = 0; i < 20; i++) {
         const slot = this.gridSlot(i)
         const cu = (i % GRID_COLS) / GRID_COLS,

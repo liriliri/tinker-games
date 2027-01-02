@@ -247,6 +247,7 @@ interface WeatherControllerHooks {
 export class WeatherController {
   current: WeatherDef = WEATHER_DEFS[DEFAULT_WEATHER_ID]
   private activeEffects: WeatherEffect[] = []
+  private effectsEnabled = true
   private readonly defaultTimeOfDay: number
 
   constructor(
@@ -374,9 +375,16 @@ export class WeatherController {
     }
   }
 
+  setEffectsEnabled(enabled: boolean): void {
+    if (this.effectsEnabled === enabled) return
+    this.effectsEnabled = enabled
+    if (enabled) this.mountEffects(this.current)
+    else this.clearEffects()
+  }
+
   private mountEffects(def: WeatherDef): void {
     this.clearEffects()
-    if (!def.effects?.length) return
+    if (!this.effectsEnabled || !def.effects?.length) return
     const ctx = this.effectContext(def)
     for (const effectId of def.effects) {
       const factory = effectFactories.get(effectId)

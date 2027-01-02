@@ -128,8 +128,8 @@ export function bodySpec(detail: DetailSpec, kit: FormulaKit) {
 }
 export type BodySpec = ReturnType<typeof bodySpec>
 
-export function buildFin(kit: FormulaKit) {
-  const fin = plateGeometry(kit.fin, 0.013, { bevel: 0.18 })
+export function buildFin(kit: FormulaKit, low = false) {
+  const fin = plateGeometry(kit.fin, 0.013, { bevel: low ? 0 : 0.18 })
   const uv = fin.getAttribute('uv')
   const position = fin.getAttribute('position')
   for (let i = 0; i < uv.count; i++) {

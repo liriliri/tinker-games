@@ -33,7 +33,7 @@ export function buildCockpit(D: BodySpec) {
   ]
   const front = D.tub.filter((st) => st.z < opening[0][0])
   const back = D.tub.filter((st) => st.z > opening[opening.length - 1][0])
-  const count = D.low ? 8 : D.extras ? 32 : 16
+  const count = D.low ? 8 : D.extras ? 24 : 16
   const right = count / 8,
     left = 3 * right
   const rows = opening.map(([z, width]) => {
@@ -116,9 +116,9 @@ export function buildCockpit(D: BodySpec) {
   const radius = 0.01
   const rim = new THREE.TubeGeometry(
     rimPath,
-    D.extras ? 72 : 48,
+    D.extras ? 48 : 36,
     radius,
-    D.extras ? 8 : 6,
+    6,
     true,
   )
   const backrest = plateGeometry(
@@ -137,24 +137,24 @@ export function buildCockpit(D: BodySpec) {
     0.28,
     { bevel: 0.014 },
   )
-  const headrest = new THREE.CapsuleGeometry(0.084, 0.28, 3, 12)
+  const headrest = new THREE.CapsuleGeometry(0.084, 0.28, 2, 8)
   headrest
     .rotateZ(Math.PI / 2)
     .scale(1, 1.3, 0.88)
     .translate(0, 0.565, 0.022)
   const pads = [-1, 1].map((side) =>
-    new THREE.CapsuleGeometry(0.037, 0.094, 3, 10)
+    new THREE.CapsuleGeometry(0.037, 0.094, 2, 8)
       .rotateX(Math.PI / 2)
       .scale(1, 1.5, 1)
       .translate(side * 0.214, 0.63, -0.017),
   )
   const dash = (
     D.extras
-      ? new RoundedBoxGeometry(0.326, 0.136, 0.058, 2, 0.012)
+      ? new RoundedBoxGeometry(0.326, 0.136, 0.058, 1, 0.012)
       : new THREE.BoxGeometry(0.32, 0.133, 0.058)
   ).translate(0, 0.514, -0.69)
   const columnLength = 0.05
-  const column = new THREE.CylinderGeometry(0.012, 0.02, columnLength, 12)
+  const column = new THREE.CylinderGeometry(0.012, 0.02, columnLength, 8)
     .rotateX(Math.PI / 2)
     .translate(0, 0, HUB_Z * STEERING_WHEEL_SCALE - columnLength / 2)
     .rotateX(WHEEL_TILT)

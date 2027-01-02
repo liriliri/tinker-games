@@ -90,7 +90,7 @@ export const vergePart = {
     const c = this.circuit
     const n = c.samples.length
     const hw = c.halfWidth
-    const COLS = c.detail === 'low' ? 4 : 6
+    const COLS = c.detail === 'low' ? 3 : 4
     const pos: number[] = []
     const uv: number[] = []
     const col: number[] = []
@@ -152,9 +152,11 @@ export const vergePart = {
           // Always put a vertex on the barrier, even when the tail is narrow.
           const column = side < 0 ? COLS - 1 - cix : cix
           const distance =
-            column <= 2
-              ? lerp(inner, shelf, column / 2)
-              : lerp(shelf, end, (column - 2) / (COLS - 3))
+            column === 0
+              ? inner
+              : column === 1
+                ? shelf
+                : lerp(shelf, end, (column - 1) / (COLS - 2))
           const t = clamp(
             (distance - inner) / Math.max(0.5, outer - inner),
             0,
@@ -166,15 +168,11 @@ export const vergePart = {
             column === 0
               ? this._edgeY(sm, lat)
               : this._edgeY(sm, lat) - 0.015 - VERGE_DROP * t * t * t
-          if (pit && column < 2) {
+          if (pit && column < 1) {
             const blend = smoothstep(inner - 1, inner, pavement)
-            _v.y = lerp(
-              _v.y,
-              pitSurfaceY(this, sm, lat),
-              blend * (1 - column / 2),
-            )
+            _v.y = lerp(_v.y, pitSurfaceY(this, sm, lat), blend)
           }
-          if (column > 2) {
+          if (column > 1) {
             const ground = this.terrainHeightAt(_v.x, _v.z)
             const blend = smoothstep(Math.max(shelf, end - 5), end, distance)
             _v.y = lerp(_v.y, Math.min(_v.y, ground - 0.03), blend)
@@ -203,13 +201,13 @@ export const vergePart = {
       if (this.showShortGrass) {
         // Keep regularly mown grass inside the barrier and scatter taller
         // tufts on the less maintained outer verge.
-        const innerColumn = side < 0 ? COLS - 3 : 0
+        const innerColumn = side < 0 ? COLS - 2 : 0
         for (let row = 0; row < rowList.length - 1; row++) {
           const start = sideStart + row * (COLS - 1) * 6
           const first = start + innerColumn * 6
-          for (let i = first; i < first + 12; i++) grassIndices.push(idx[i])
-          const outer = side < 0 ? start : start + 12
-          for (let i = outer; i < outer + (COLS - 3) * 6; i++)
+          for (let i = first; i < first + 6; i++) grassIndices.push(idx[i])
+          const outer = side < 0 ? start : start + 6
+          for (let i = outer; i < outer + (COLS - 2) * 6; i++)
             roughGrassIndices.push(idx[i])
         }
       }
@@ -323,7 +321,7 @@ export const vergePart = {
   _buildServiceRoad(this: Environment): THREE.Mesh {
     const c = this.circuit
     const n = c.samples.length
-    const COLS = c.detail === 'low' ? 2 : 3
+    const COLS = 2
     const pos = [],
       uv = [],
       idx: number[] = []
@@ -348,10 +346,7 @@ export const vergePart = {
       }
       for (const fullRun of runs) {
         if (fullRun.length < 3) continue
-        const run =
-          c.detail === 'low'
-            ? previewServiceRoadRun(this, side, fullRun)
-            : fullRun
+        const run = previewServiceRoadRun(this, side, fullRun)
         const b0 = base
         for (const row of run) {
           const i = row % n

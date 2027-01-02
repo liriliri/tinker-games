@@ -42,7 +42,6 @@ export class Circuit extends CircuitLayout {
     this.prepareRacing()
     this.group.add(this._buildRoad())
     this.group.add(this._buildKerbs())
-    this.group.add(this._buildLines())
     this.group.add(this._buildStartLine())
     this._built = true
     return this.group

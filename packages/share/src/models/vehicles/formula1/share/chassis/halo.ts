@@ -5,7 +5,7 @@ import { BODY_V, bodyU } from '../livery/constants'
 import type { DetailSpec } from './spec'
 
 function haloShell(D: DetailSpec) {
-  const n = D.low ? 8 : D.extras ? 24 : 16
+  const n = D.low ? 8 : D.extras ? 16 : 12
   const points: THREE.Vector3[] = []
   const indices: number[] = []
   const add = (p: THREE.Vector3) => points.push(p) - 1
@@ -161,7 +161,7 @@ export function buildHalo(D: DetailSpec) {
         0.026,
         0.03,
         0.052,
-        D.extras ? 12 : 6,
+        D.extras ? 8 : 6,
       )
       boss.rotateZ(Math.PI / 2)
       boss.translate(side * 0.348, 0.512, 0.216)

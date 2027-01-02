@@ -14,25 +14,33 @@ import {
 import * as THREE from 'three'
 import type { DetailLevel } from '../types'
 
-const TYRE_SEGMENTS = { high: 36, medium: 24, low: 12 }
+const TYRE_SEGMENTS = { high: 28, medium: 24, low: 10 }
 
 // Keep the original rings at the bead, color band, and tread edge.
-const LOW_PROFILE_RINGS = [0, 3, 6, 10, 18, 22, 25, 28]
+const LOW_PROFILE_RINGS = [0, 3, 10, 18, 25, 28]
+const HIGH_PROFILE_RINGS = [
+  0, 2, 3, 4, 5, 7, 8, 10, 12, 14, 16, 18, 20, 21, 23, 24, 25, 26, 28,
+]
 
 export function buildTyreGeometry(
   halfWidth: number,
   detail: DetailLevel,
   segments = TYRE_SEGMENTS[detail],
 ): THREE.BufferGeometry {
-  const low = detail === 'low'
-  const rings = low ? LOW_PROFILE_RINGS.map((i) => PROFILE[i]) : PROFILE
+  const ringIds =
+    detail === 'low'
+      ? LOW_PROFILE_RINGS
+      : detail === 'high'
+        ? HIGH_PROFILE_RINGS
+        : null
+  const rings = ringIds ? ringIds.map((i) => PROFILE[i]) : PROFILE
   const pts = rings.map(([r, a]) => new THREE.Vector2(r, a * halfWidth))
   const g = new THREE.LatheGeometry(pts, segments)
 
-  if (low) {
+  if (ringIds) {
     const uv = g.attributes.uv
     for (let i = 0; i < uv.count; i++) {
-      uv.setY(i, LOW_PROFILE_RINGS[i % rings.length] / (PROFILE.length - 1))
+      uv.setY(i, ringIds[i % rings.length] / (PROFILE.length - 1))
     }
   }
   g.rotateZ(-Math.PI / 2)
@@ -119,11 +127,10 @@ function coverDishSlope(r: number): number {
 export function buildRimBarrelGeometry(
   halfWidth: number,
   high = true,
-  includeHub = true,
 ): THREE.BufferGeometry {
   const parts = []
   const w = halfWidth * HALF_PROFILE[0][1] * -1
-  const seg = high ? 24 : 20
+  const seg = high ? 32 : 24
 
   const barrel = new THREE.CylinderGeometry(
     RIM_RADIUS - 0.005,
@@ -146,13 +153,6 @@ export function buildRimBarrelGeometry(
     lip.rotateY(Math.PI / 2)
     lip.translate(s * w, 0, 0)
     parts.push(lip)
-  }
-
-  if (includeHub) {
-    const hub = new THREE.CylinderGeometry(0.06, 0.052, 0.075, 12)
-    hub.rotateZ(-Math.PI / 2)
-    hub.translate(coverPlaneX(halfWidth) - 0.055, 0, 0)
-    parts.push(hub, buildBrakeBellGeometry())
   }
 
   return mergeGeometries(parts)
@@ -249,9 +249,9 @@ function buildCoverMeshGeometry(
   const idx: number[] = []
 
   const pitch = (Math.PI * 2) / COVER_SLOTS
-  const slotSeg = high ? 3 : 2
-  const spokeCols = high ? 2 : 1
-  const slotCols = high ? 2 : 1
+  const slotSeg = high ? 2 : 2
+  const spokeCols = 1
+  const slotCols = 1
   const xBack = plane
   const xFront = plane + depth
 
@@ -602,7 +602,7 @@ export function buildWheelCoverGeometry(
   // Keep segment counts divisible by COVER_SLOTS (12) so the outer rim and
   // hub hole align symmetrically with the cooling slots.
   const outerSeg = high ? 48 : 36
-  const capSeg = high ? 24 : 12
+  const capSeg = 12
 
   parts.push(buildCoverMeshGeometry(plane, DEPTH, high))
 
@@ -672,8 +672,8 @@ export function buildWheelNutGeometry(halfWidth: number): THREE.BufferGeometry {
   const clip = new THREE.TorusGeometry(
     NUT_R * 0.8,
     0.0022,
-    4,
-    16,
+    3,
+    12,
     Math.PI * 1.62,
   )
   clip.rotateY(Math.PI / 2)
@@ -722,21 +722,4 @@ export function blurTexture(): THREE.Texture {
   })
 }
 
-function buildBrakeBellGeometry(): THREE.BufferGeometry {
-  const parts = []
-  const bell = new THREE.CylinderGeometry(0.058, 0.066, 0.06, 12, 1, true)
-  bell.rotateZ(-Math.PI / 2)
-  bell.translate(-0.03, 0, 0)
-  parts.push(bell)
-  const web = new THREE.RingGeometry(0.062, 0.101, 12, 1)
-  web.rotateY(Math.PI / 2)
-  parts.push(web)
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2
-    const peg = new THREE.BoxGeometry(0.03, 0.018, 0.014)
-    peg.translate(0, 0.104, 0)
-    peg.rotateX(a)
-    parts.push(peg)
-  }
-  return mergeGeometries(parts)
-}
+

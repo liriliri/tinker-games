@@ -94,7 +94,7 @@ function buildChassisGeometry(
     add('paint', buildSidepod(-1, D))
     add('paint', buildSidepod(1, D))
 
-    add('paint', buildFin(kit))
+    add('paint', buildFin(kit, D.low))
     add(
       kit.wing.painted ? 'paintSecondary' : 'carbonMatte',
       buildFrontWing(D, kit.wing),
@@ -144,8 +144,7 @@ function buildChassisGeometry(
     if (cockpit.dash) add('cockpitPanel', cockpit.dash)
     if (!D.low) add('glass', buildMirrorGlass())
 
-    // Keep the three rain lights in one draw call. Only the low-detail
-    // model uses solid lenses to avoid distant LED shimmer.
+    // Keep the three rain lights in one draw call using a tiled LED dot alphaMap.
     function rainLight(
       x: number,
       y: number,
@@ -158,26 +157,12 @@ function buildChassisGeometry(
       const h = rows * pitch
       const bezel = new THREE.BoxGeometry(w + 0.012, h + 0.012, 0.03)
       add('darkMetal', bezel.translate(x, y, z - 0.015))
-      if (D.low) {
-        add(
-          'rainLight',
-          new THREE.PlaneGeometry(w, h).translate(x, y, z + 0.002),
-        )
-        return
+      const panel = new THREE.PlaneGeometry(w, h)
+      const uv = panel.getAttribute('uv')
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, uv.getX(i) * cols, uv.getY(i) * rows)
       }
-      for (let i = 0; i < cols; i++) {
-        for (let j = 0; j < rows; j++) {
-          const led = new THREE.CircleGeometry(0.0095, 8)
-          add(
-            'rainLight',
-            led.translate(
-              x + (i + 0.5) * pitch - w / 2,
-              y + (j + 0.5) * pitch - h / 2,
-              z + 0.002,
-            ),
-          )
-        }
-      }
+      add('rainLight', panel.translate(x, y, z + 0.002))
     }
     rainLight(0, 0.306, 2.505, 5, 6)
     for (const side of [-1, 1])
@@ -233,9 +218,11 @@ function buildChassisGeometry(
         liner.rotateX(Math.PI / 2).translate(x, y, z - depth / 2),
       )
     }
-    tailpipe(0, EXHAUST_Y, 2.5, 0.052, 0.2, D.extras ? 24 : 8)
-    for (const side of [-1, 1]) {
-      tailpipe(side * 0.086, 0.47, 2.45, 0.022, 0.155, D.extras ? 12 : 8)
+    tailpipe(0, EXHAUST_Y, 2.5, 0.052, 0.2, D.extras ? 16 : D.low ? 6 : 8)
+    if (!D.low) {
+      for (const side of [-1, 1]) {
+        tailpipe(side * 0.086, 0.47, 2.45, 0.022, 0.155, 8)
+      }
     }
 
     const merged = new Map<ChassisBucketName, THREE.BufferGeometry>()
@@ -262,6 +249,14 @@ interface CarAnchors {
   frontWing: THREE.Vector3
 }
 
+const SHADOW_BUCKETS = new Set<ChassisBucketName>([
+  'paint',
+  'paintSecondary',
+  'rearWingPaint',
+  'carbon',
+  'carbonMatte',
+])
+
 function mountChassis(
   root: THREE.Group,
   entry: CarEntry,
@@ -273,8 +268,8 @@ function mountChassis(
   const bodyMeshes = []
   for (const [name, geometry] of buckets) {
     const mesh = new THREE.Mesh(geometry, materials[name])
-    mesh.castShadow = mesh.receiveShadow =
-      name !== 'glass' && name !== 'rainLight'
+    mesh.castShadow = SHADOW_BUCKETS.has(name)
+    mesh.receiveShadow = name !== 'glass' && name !== 'rainLight'
     mesh.name = `body:${name}`
     root.add(mesh)
     bodyMeshes.push(mesh)
@@ -284,7 +279,8 @@ function mountChassis(
   const drsPivot = new THREE.Group()
   drsPivot.position.copy(DRS_HINGE)
   const flap = new THREE.Mesh(drsFlap, materials.rearWingPaint)
-  flap.castShadow = flap.receiveShadow = true
+  flap.castShadow = detail !== 'low'
+  flap.receiveShadow = true
   drsPivot.add(flap)
   root.add(drsPivot)
   return { bodyMeshes, drsPivot }
@@ -310,6 +306,7 @@ const DRS_CLOSED_ANGLE = -0.62
 interface CarModelOptions {
   liveryTexture?: THREE.Texture | null
   chassis: FormulaKit
+  materials?: CarMaterials
   distant?: boolean
   deferDriver?: boolean
   driver?: boolean
@@ -325,6 +322,7 @@ export class CarModel {
   readonly far?: CarModel
   group: THREE.Group
   materials: CarMaterials
+  private readonly ownsMaterials: boolean
   bodyMeshes: THREE.Mesh[]
   drsPivot: THREE.Group
   drsClosedAngle: number
@@ -356,9 +354,12 @@ export class CarModel {
     this.group.name = `Car:${entry.team.id}:${entry.driver.code}`
 
     const liveryTex = opts.liveryTexture ?? null
-    this.materials = createCarMaterials(entry.team, liveryTex, {
-      carbonWeave: opts.carbonWeave ?? true,
-    })
+    this.ownsMaterials = !opts.materials
+    this.materials =
+      opts.materials ??
+      createCarMaterials(entry.team, liveryTex, {
+        carbonWeave: opts.carbonWeave ?? true,
+      })
 
     const { bodyMeshes, drsPivot } = mountChassis(
       this.group,
@@ -396,6 +397,7 @@ export class CarModel {
       this.far = new CarModel(entry, {
         chassis: this.chassis,
         liveryTexture: liveryTex,
+        materials: this.materials,
         detail: 'low',
         deferDriver: true,
       })
@@ -449,7 +451,7 @@ export class CarModel {
 
   dispose(): void {
     this.far?.dispose()
-    this.materials.dispose()
+    if (this.ownsMaterials) this.materials.dispose()
     this.wheels.dispose()
     this.driverInstance?.dispose()
   }

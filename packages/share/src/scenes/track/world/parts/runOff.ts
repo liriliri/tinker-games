@@ -23,7 +23,7 @@ export const runOffPart = {
     const c = this.circuit
     const n = c.samples.length
     const hw = c.halfWidth
-    const COLS = c.detail === 'low' ? 5 : 9
+    const COLS = c.detail === 'low' ? 3 : 5
     const pos = [],
       uv = [],
       col = [],

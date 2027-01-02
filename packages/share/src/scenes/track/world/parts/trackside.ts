@@ -347,9 +347,9 @@ export const tracksidePart = {
               row.r.z - lerp(a.r.z, b.r.z, t),
             )
             return Math.max(
-              posError / (preview ? 0.15 : 0.004),
-              heightError / (preview ? 0.05 : 0.003),
-              dirError / (preview ? 0.04 : 0.003),
+              posError / (preview ? 0.15 : 0.025),
+              heightError / (preview ? 0.05 : 0.015),
+              dirError / (preview ? 0.04 : 0.015),
             )
           }).map((k) => list[k])
         }
@@ -361,8 +361,7 @@ export const tracksidePart = {
           withColour: boolean,
           mustKeep?: Set<TrackRibbonRow>,
         ): void => {
-          if (this.circuit.detail === 'low' || target === rail)
-            rows = simplifyRows(rows, mustKeep)
+          rows = simplifyRows(rows, mustKeep)
           if (rows.length < 2) return
           const b0 = target.base
           const nc = colsFor(rows[0]).length
@@ -413,28 +412,31 @@ export const tracksidePart = {
                 [0.11, -0.12, 1.6, 0, true],
                 [0.11, 1.19, 1.6, 1.19 * 3.2, true],
               ]
-            : ARMCO_PROFILE.map(([o, h], k) => [
-                o,
-                k === 0 ? -0.12 : h,
-                1.6,
-                h * 3.2,
-                true,
-              ])
+            : [
+                [0.27, -0.12, 1.6, 0, true],
+                [0.13, 0.22, 1.6, 0.22 * 3.2, true],
+                ...Array.from({ length: 3 }, (_, tier) => {
+                  const base = 0.3 + tier * 0.29
+                  return [
+                    [0.11, base - 0.01, 1.6, (base - 0.01) * 3.2, true],
+                    [0.02, base + 0.12, 1.6, (base + 0.12) * 3.2, true],
+                    [0.11, base + 0.25, 1.6, (base + 0.25) * 3.2, true],
+                  ] as EmitColumn[]
+                }).flat(),
+                [0.11, 1.19, 1.6, 1.19 * 3.2, true],
+              ]
         const face: EmitColumn[] =
           this.circuit.detail === 'low'
             ? [
                 [0.0, -0.12, 0.5, 0, true],
                 [lip, lipHeight, 0.5, lipHeight * 0.5, true],
               ]
-            : wall
-                .slice(0, -1)
-                .map(([o, h], k) => [
-                  o,
-                  k === 0 ? -0.12 : h,
-                  0.5,
-                  h * 0.5,
-                  true,
-                ])
+            : [
+                [wall[0][0], -0.12, 0.5, 0, true],
+                [wall[2][0], wall[2][1], 0.5, wall[2][1] * 0.5, true],
+                [wall[4][0], wall[4][1], 0.5, wall[4][1] * 0.5, true],
+                [lip, lipHeight, 0.5, lipHeight * 0.5, true],
+              ]
         const terminal: EmitColumn[] = face.map(([, h, u, v, abs]) => [
           0,
           h,
@@ -557,7 +559,7 @@ export const tracksidePart = {
         )
         const railRows =
           this.circuit.detail === 'low' ? rows : simplifyRows(rows)
-        // Each is a 45 mm chamfered ribbon standing 30 mm proud of the mesh.
+        // Each is a 45 mm flat cable ribbon standing 30 mm proud of the mesh.
         for (const [ho, hy] of [
           [0.62, y0 + 0.05],
           [0.62, 4.6],
@@ -567,9 +569,8 @@ export const tracksidePart = {
             frail,
             railRows,
             () => [
-              [ho, hy - 0.024, 1.0, 0, true],
-              [ho + 0.03, hy, 1.0, 0.5, true],
-              [ho, hy + 0.024, 1.0, 1, true],
+              [ho + 0.015, hy - 0.024, 1.0, 0, true],
+              [ho + 0.015, hy + 0.024, 1.0, 1, true],
             ],
             false,
           )

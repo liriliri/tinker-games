@@ -23,6 +23,15 @@ import {
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { QUALITY, type QualityTier } from './quality'
 
+export interface PostFXFlags {
+  bloom: boolean
+  grade: boolean
+  vignette: boolean
+  flare: boolean
+  tonemap: boolean
+  grain: boolean
+}
+
 /**
  * Streamlined post-processing without GTAONode, TRAANode, or velocity MRT:
  * scene pass, low-res Bloom (0.2× scaled with renderScale), subtle wet grade,
@@ -39,7 +48,21 @@ export class NodePostFX {
   private readonly skyGlare = uniform(new Vector3(0.5, 0.5, 0))
   private readonly wet = uniform(0)
   private readonly bloomWeight = uniform(0.2)
+  private readonly bloomOn = uniform(1)
+  private readonly gradeOn = uniform(1)
+  private readonly vignetteOn = uniform(1)
+  private readonly flareOn = uniform(1)
+  private readonly tonemapOn = uniform(1)
+  private readonly grainOn = uniform(1)
   private readonly grainSeed = uniform(0)
+  private readonly _flags: PostFXFlags = {
+    bloom: true,
+    grade: true,
+    vignette: true,
+    flare: true,
+    tonemap: true,
+    grain: true,
+  }
   private frameCounter = 0
   private quality: QualityTier
 
@@ -95,23 +118,60 @@ export class NodePostFX {
     // No temporal history buffer in the streamlined pipeline.
   }
 
+  get flags(): Readonly<PostFXFlags> {
+    return this._flags
+  }
+
+  setFlag<K extends keyof PostFXFlags>(key: K, value: boolean): void {
+    this._flags[key] = value
+    const v = Number(value)
+    switch (key) {
+      case 'bloom':
+        this.bloomOn.value = v
+        break
+      case 'grade':
+        this.gradeOn.value = v
+        break
+      case 'vignette':
+        this.vignetteOn.value = v
+        break
+      case 'flare':
+        this.flareOn.value = v
+        break
+      case 'tonemap':
+        this.tonemapOn.value = v
+        break
+      case 'grain':
+        this.grainOn.value = v
+        break
+    }
+  }
+
   private rebuild(): void {
     const sceneColor = this.scenePass.getTextureNode()
     let result = vec4(sceneColor.rgb.mul(this.exposure), 1)
-    const glare = this.bloomNode.rgb.clamp(0, 0.45).mul(this.bloomWeight)
+    const glare = this.bloomNode.rgb
+      .clamp(0, 0.45)
+      .mul(this.bloomWeight)
+      .mul(this.bloomOn)
     result = vec4(result.rgb.add(glare), result.a)
 
     // Subtle filmic highlight roll-off / desaturation + wet grade (matching apexline).
     const luma = result.rgb.dot(vec3(0.2126, 0.7152, 0.0722))
     const hiDesat = luma.smoothstep(0.31, 1.18).mul(0.14)
     result = vec4(
-      mix(result.rgb, vec3(luma), this.wet.mul(0.08).add(hiDesat).clamp(0, 1)),
+      mix(
+        result.rgb,
+        vec3(luma),
+        this.wet.mul(0.08).add(hiDesat).clamp(0, 1).mul(this.gradeOn),
+      ),
       result.a,
     )
 
-    const vignette = float(1).sub(
+    const vignetteRaw = float(1).sub(
       screenUV.sub(0.5).length().smoothstep(0.28, 0.72).mul(0.15),
     )
+    const vignette = mix(float(1), vignetteRaw, this.vignetteOn)
     const sunDepth = this.scenePass
       .getTextureNode('depth')
       .sample(this.skyGlare.xy).r
@@ -127,14 +187,16 @@ export class NodePostFX {
             .mul(flare)
             .mul(this.skyGlare.z)
             .mul(skyVisible)
-            .mul(0.14),
+            .mul(0.14)
+            .mul(this.flareOn),
         ),
       result.a,
     )
 
     // AgX handles the highlight shoulder and gamut compression together.
     const mapped = agxToneMapping(result.rgb, float(1)) as Node<'vec3'>
-    const display = renderOutput(vec4(mapped, result.a), NoToneMapping)
+    const toneOutput = mix(result.rgb, mapped, this.tonemapOn)
+    const display = renderOutput(vec4(toneOutput, result.a), NoToneMapping)
     // Subtle dark-weighted film grain + anti-banding dither.
     const noise = fract(
       sin(
@@ -145,7 +207,9 @@ export class NodePostFX {
       ).mul(43758.5453),
     ).sub(0.5)
     const outLuma = display.rgb.dot(vec3(0.2126, 0.7152, 0.0722))
-    const grainAmp = mix(float(0.012), float(0.003), outLuma.clamp(0, 1))
+    const grainAmp = mix(float(0.012), float(0.003), outLuma.clamp(0, 1)).mul(
+      this.grainOn,
+    )
     const graded = display.rgb.add(noise.mul(grainAmp)).max(0)
 
     this.updateSceneResolution()

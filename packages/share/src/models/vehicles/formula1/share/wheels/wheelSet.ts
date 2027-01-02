@@ -39,7 +39,6 @@ import * as THREE from 'three'
 
 import {
   buildBrakeDiscGeometry,
-  buildCaliperGeometry,
   buildBrakeDuctGeometry,
   applyHeat,
 } from './brakes'
@@ -120,6 +119,9 @@ export class WheelSet {
       { front: false, side: 1, z: opts.rearZ, track: opts.rearTrack },
     ]
 
+    let lowTyre:
+      | ReturnType<WheelMaterialFactory['makeTyre']>
+      | undefined
     for (const c of corners) {
       const hw = c.front ? TYRE_HALF_WIDTH_FRONT : TYRE_HALF_WIDTH_REAR
       const hubX = (c.side * c.track) / 2
@@ -131,7 +133,14 @@ export class WheelSet {
       steerPivot.add(spinGroup)
       this.group.add(travelPivot)
 
-      const { tyreMat, deformation } = this.factory.makeTyre(maps, hw)
+      const { tyreMat, deformation } =
+        detail === 'low'
+          ? (lowTyre ??= (() => {
+              const t = this.factory.makeTyre(maps, hw)
+              t.tyreMat.sheen = 0
+              return t
+            })())
+          : this.factory.makeTyre(maps, hw)
       this.tyreMaterials.push(tyreMat)
       const tyre = new THREE.Mesh(tyreGeometry(hw, c.side, detail), tyreMat)
       tyre.scale.x = c.side // v = 1 (the lettered bead) always faces out
@@ -139,15 +148,17 @@ export class WheelSet {
       tyre.receiveShadow = true
       spinGroup.add(tyre)
 
-      const bandMat = this.factory.band(this.compound)
-      const band = new THREE.Mesh(
-        assets.geometry(geoKey(`band/${hw}/${detail}`), () =>
-          buildBandGeometry(hw, detail),
-        ),
-        bandMat,
-      )
-      band.scale.x = c.side
-      spinGroup.add(band)
+      if (detail !== 'low') {
+        const bandMat = this.factory.band(this.compound)
+        const band = new THREE.Mesh(
+          assets.geometry(geoKey(`band/${hw}/${detail}`), () =>
+            buildBandGeometry(hw, detail),
+          ),
+          bandMat,
+        )
+        band.scale.x = c.side
+        spinGroup.add(band)
+      }
 
       if (high) {
         const barrel = new THREE.Mesh(
@@ -223,14 +234,6 @@ export class WheelSet {
         upright.position.x = -c.side * (hw + 0.008)
         steerPivot.add(upright)
 
-        const caliper = new THREE.Mesh(
-          assets.geometry(geoKey(`caliper/${c.side}`), () =>
-            buildCaliperGeometry(c.side),
-          ),
-          materials.caliper,
-        )
-        steerPivot.add(caliper)
-
         const ductMat = this.factory.duct(c.side)
         this.ductMaterials.push(ductMat)
         const duct = new THREE.Mesh(
@@ -285,7 +288,7 @@ export class WheelSet {
     }
 
     if (high) this._buildMovingLinkage()
-    else this._buildStaticLinkage(detail === 'low')
+    else if (detail !== 'low') this._buildStaticLinkage(false)
     if (detail !== 'low') this._buildChassisMounts()
 
     if (high) this.setRubberPickup(this.pickup)
@@ -643,7 +646,7 @@ export class WheelSet {
     this.linkage?.geometry.dispose()
     this.linkage?.dispose()
     for (const w of this.wheels) w.marbles?.dispose()
-    for (const m of this.tyreMaterials) m.dispose()
+    for (const m of new Set(this.tyreMaterials)) m.dispose()
     for (const m of this.discMaterials) m.dispose()
     for (const m of this.ductMaterials) m.dispose()
     this.factory.dispose()

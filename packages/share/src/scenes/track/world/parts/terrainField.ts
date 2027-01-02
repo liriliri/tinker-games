@@ -681,8 +681,8 @@ export const terrainFieldPart = {
     trackMin: number,
     trackMax: number,
   ): number[] {
-    const roadGridStep = this.circuit.track?.street ? 6 : 9
-    const margin = 260
+    const roadGridStep = this.circuit.track?.street ? 10 : 14
+    const margin = 160
     // Sample the distant hills more sparsely than the track.
     const axis: number[] = []
     const step = FAR_TERRAIN_REACH / SURROUND_STEPS

@@ -9,37 +9,13 @@ export const DISC_RADIUS = 0.164
 export const DISC_BAND_IN = 0.615
 
 export function buildBrakeDiscGeometry(
-  detail: Exclude<DetailLevel, 'low'>,
+  _detail: Exclude<DetailLevel, 'low'>,
 ): THREE.BufferGeometry {
   const rOuter = DISC_RADIUS,
     rInner = 0.098,
     thick = 0.032
-  const shape = new THREE.Shape(circlePoly(rOuter, detail === 'high' ? 36 : 28))
-  shape.holes.push(
-    new THREE.Path(circlePoly(rInner, detail === 'high' ? 20 : 16, 0, 0, true)),
-  )
-
-  if (detail === 'high') {
-    for (const [radius, count, phase] of [
-      [0.1165, 16, 0],
-      [0.144, 20, 0.5],
-    ]) {
-      for (let i = 0; i < count; i++) {
-        const a = ((i + phase) / count) * Math.PI * 2
-        shape.holes.push(
-          new THREE.Path(
-            circlePoly(
-              0.0058,
-              5,
-              Math.cos(a) * radius,
-              Math.sin(a) * radius,
-              true,
-            ),
-          ),
-        )
-      }
-    }
-  }
+  const shape = new THREE.Shape(circlePoly(rOuter, 28))
+  shape.holes.push(new THREE.Path(circlePoly(rInner, 16, 0, 0, true)))
 
   const disc = new THREE.ExtrudeGeometry(shape, {
     depth: thick,
@@ -62,36 +38,9 @@ export function buildCaliperGeometry(side: number): THREE.BufferGeometry {
   const spine = new THREE.BoxGeometry(0.06, 0.046, 0.14)
   spine.translate(0, R + 0.046, 0)
   parts.push(spine)
-  for (let i = 0; i < 3; i++) {
-    for (const s of [-1, 1]) {
-      const p = new THREE.CylinderGeometry(0.019, 0.019, 0.018, 8)
-      p.rotateZ(Math.PI / 2)
-      p.translate(s * 0.048, R - 0.004, -0.038 + i * 0.038)
-      parts.push(p)
-    }
-  }
-  const line = new THREE.CylinderGeometry(0.006, 0.006, 0.06, 6)
-  line.rotateX(Math.PI / 2)
-  line.translate(0, R + 0.056, -0.046)
-  parts.push(line)
 
   const g = mergeGeometries(parts)
   g.translate(side * 0.01, 0, 0)
-  return g
-}
-
-function flipFaces(g: THREE.BufferGeometry): THREE.BufferGeometry {
-  const idx = g.index as THREE.BufferAttribute
-  for (let i = 0; i < idx.count; i += 3) {
-    const a = idx.getX(i)
-    idx.setX(i, idx.getX(i + 2))
-    idx.setX(i + 2, a)
-  }
-  idx.needsUpdate = true
-  const n = g.attributes.normal
-  for (let i = 0; i < n.count; i++)
-    n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i))
-  n.needsUpdate = true
   return g
 }
 
@@ -108,7 +57,7 @@ export function buildBrakeDuctGeometry(
   const T0 = Math.PI * 0.14,
     TL = Math.PI * 1.72
 
-  const drumSeg = high ? 24 : 18
+  const drumSeg = high ? 16 : 14
   const drum = new THREE.CylinderGeometry(
     0.194,
     0.194,
@@ -123,19 +72,10 @@ export function buildBrakeDuctGeometry(
   drum.translate(-out * 0.02, 0, 0)
   parts.push(drum)
 
-  const liner = flipFaces(
-    new THREE.CylinderGeometry(0.1925, 0.1925, 0.148, drumSeg, 1, true, T0, TL),
-  )
-  liner.rotateZ(-Math.PI / 2)
-  liner.translate(-out * 0.02, 0, 0)
-  parts.push(liner)
-
-  for (const n of [1, -1]) {
-    const plate = new THREE.RingGeometry(0.022, 0.1945, drumSeg, 1)
-    plate.rotateY((n * out * Math.PI) / 2)
-    plate.translate(-out * (0.093 + (n > 0 ? 0 : 0.0015)), 0, 0)
-    parts.push(plate)
-  }
+  const plate = new THREE.RingGeometry(0.022, 0.1945, drumSeg, 1)
+  plate.rotateY((out * Math.PI) / 2)
+  plate.translate(-out * 0.093, 0, 0)
+  parts.push(plate)
 
   const sx = (d: number): number => out * (halfWidth * 0.8 - d)
   const SHROUD = [
@@ -156,15 +96,6 @@ export function buildBrakeDuctGeometry(
     parts.push(cone)
   }
 
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 + Math.PI / 12
-    const rib = new THREE.BoxGeometry(0.04, 0.088, 0.0075)
-    rib.translate(0, 0.163, 0)
-    rib.rotateX(a)
-    rib.translate(out * (halfWidth * 0.8 - 0.052), 0, 0)
-    parts.push(rib)
-  }
-
   const fence = new THREE.CylinderGeometry(0.184, 0.184, 0.012, drumSeg)
   fence.rotateZ(Math.PI / 2)
   fence.translate(inner - out * 0.012, 0, 0)
@@ -179,7 +110,7 @@ export function buildBrakeDuctGeometry(
     k: number,
   ): THREE.Vector3[] => {
     const pts = []
-    const N = 14
+    const N = high ? 10 : 8
     for (let i = 0; i < N; i++) {
       const a = (i / N) * Math.PI * 2
       const ca = Math.cos(a),
@@ -209,25 +140,6 @@ export function buildBrakeDuctGeometry(
   const splitter = new THREE.BoxGeometry(0.056, 0.004, 0.05)
   splitter.translate(mouthX, mouthY, fore * 0.211)
   parts.push(splitter)
-
-  if (high) {
-    for (let i = 0; i < 9; i++) {
-      const a = T0 + TL * ((i + 0.5) / 9)
-      const v = new THREE.BoxGeometry(0.108, 0.048, 0.008)
-      v.translate(0, 0.17, 0)
-      v.rotateX(a + Math.PI / 2)
-      v.rotateY(out * 0.22)
-      v.translate(-out * 0.03, 0, 0)
-      parts.push(v)
-    }
-    for (let i = 0; i < 4; i++) {
-      const w = new THREE.BoxGeometry(0.048, 0.007, 0.075)
-      w.translate(0, -0.075 + i * 0.055, fore * 0.075)
-      w.rotateZ(out * 0.14)
-      w.translate(inner - out * 0.04, 0, 0)
-      parts.push(w)
-    }
-  }
 
   return mergeGeometries(parts)
 }

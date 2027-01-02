@@ -67,8 +67,8 @@ export function tecProBlockGeometry(
 ): THREE.BufferGeometry {
   if (detail === 'low') {
     const outline = [
-      ...arc(NOSE_CENTER, HALF_WIDTH, false, -1, 4),
-      ...arc(TAIL, HALF_WIDTH, true, -1, 4),
+      ...arc(NOSE_CENTER, HALF_WIDTH, false, -1, 3),
+      ...arc(TAIL, HALF_WIDTH, true, -1, 3),
     ]
     const rings = [0, HEIGHT].map((height) =>
       outline.map(({ x, y }) => new THREE.Vector3(x, height, y)),
@@ -78,10 +78,8 @@ export function tecProBlockGeometry(
       .add(cap(outline, HEIGHT), { mask: 1, dispose: true })
       .build()
   }
-  // At distance keep the three recessed bands and interlocking outline.
-  // The small lid pocket, clips and edge bevels only need near geometry.
   const medium = detail === 'medium'
-  const segments = medium ? 5 : 12
+  const segments = medium ? 4 : 12
   const outline = [
     ...arc(NOSE_CENTER, HALF_WIDTH, false, -1, segments),
     new THREE.Vector2(0.48, HALF_WIDTH),
@@ -91,15 +89,7 @@ export function tecProBlockGeometry(
     new THREE.Vector2(0.48, -HALF_WIDTH),
   ]
   const heights = medium
-    ? [
-        [0, 0],
-        ...GROOVES.flatMap((y) => [
-          [y - 0.014, 0],
-          [y, 0.012],
-          [y + 0.014, 0],
-        ]),
-        [HEIGHT, 0],
-      ]
+    ? [[0, 0], ...GROOVES.map((y) => [y, 0.012]), [HEIGHT, 0]]
     : [
         [0, 0.008],
         [0.018, 0],
@@ -194,10 +184,21 @@ export function tecProMaterial(): THREE.Material {
 }
 
 /** TecPro impact block — the red/blue interlocking barrier element. */
-export const tecProBlock = defineProp(models.tecProBlock, {
-  geometryKey: 'env/tecpro',
-  materialKey: 'env/tecproMat',
-  build: () => tecProBlockGeometry(),
-  surface: tecProMaterial,
-  tint: { attribute: 'aTec', colour: 0xb8b9b8 },
-})
+export const tecProBlock = defineProp<{ detail?: 'high' | 'medium' | 'low' }>(
+  models.tecProBlock,
+  {
+    parameters: {
+      detail: {
+        label: 'Detail',
+        initial: 'High',
+        choices: { High: 'high', Medium: 'medium', Low: 'low' },
+      },
+    },
+    geometryKey: ({ detail = 'high' } = {}) =>
+      detail === 'high' ? 'env/tecpro' : `env/tecpro/${detail}`,
+    materialKey: 'env/tecproMat',
+    build: ({ detail = 'high' } = {}) => tecProBlockGeometry(detail),
+    surface: tecProMaterial,
+    tint: { attribute: 'aTec', colour: 0xb8b9b8 },
+  },
+)

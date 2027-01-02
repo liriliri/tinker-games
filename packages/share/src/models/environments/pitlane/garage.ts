@@ -120,47 +120,18 @@ function addFacadeDetails(k: Kit) {
     })
     k.box(0.19, 0.057, 0.04, { x, y: 1.59, z: 0.46, colour: 0x39ffac, mask: 1 })
     const post = side * 5.61
-    k.cyl(0.115, 0.86, 10, { x: post, y: 0.43, z: 0.16, colour: 0xe99527 })
-    for (const y of [0.47, 0.69]) {
-      k.cyl(0.119, 0.1, 10, { x: post, y, z: 0.16, colour: charcoal })
-    }
-    for (let i = 0; i < 4; i++) {
-      k.box(0.085, 1.45, 0.19, {
-        x: side * (4.25 + i * 0.34),
-        y: 6.52,
-        z: 0.12,
-        rz: -side * 0.32,
-        colour: i === 0 ? copper : 0x658397,
-      })
-    }
+    k.cyl(0.115, 0.86, 6, { x: post, y: 0.43, z: 0.16, colour: 0xe99527 })
   }
-  // Rooftop air handlers with louvred intakes and twin exhaust fans.
+  // Rooftop air handlers with twin exhaust fans.
   for (const x of [-4.2, 4.2]) {
     k.box(3.45, 0.86, 1.68, { x, y: roofY + 0.5, z: -12.6, colour: 0x81949f })
-    for (let i = 0; i < 5; i++) {
-      k.box(3.1, 0.07, 0.08, {
-        x,
-        y: roofY + 0.25 + i * 0.13,
-        z: -11.74,
-        colour: charcoal,
-      })
-    }
     for (const offset of [-0.8, 0.8]) {
-      k.cyl(0.62, 0.12, 16, {
+      k.cyl(0.62, 0.12, 8, {
         x: x + offset,
         y: roofY + 0.98,
         z: -12.6,
         colour: charcoal,
       })
-      for (let i = 0; i < 5; i++) {
-        k.box(1.14, 0.03, 0.04, {
-          x: x + offset,
-          y: roofY + 1.05,
-          z: -12.6,
-          ry: (i * Math.PI) / 5,
-          colour: cladding,
-        })
-      }
     }
   }
 }
@@ -289,9 +260,9 @@ function garageShellGeometry(detail: DetailLevel): THREE.BufferGeometry {
     mask: 1,
   })
 
-  // Align the curtain wall with the garage openings.
+  // Align the curtain wall with the garage openings; individual pane mullions
+  // are drawn by the tiled glazing texture.
   const upperZ = upperFront - upperDepth / 2
-  const pitch = (width - 0.24) / glazingBays
   for (let floor = 0; floor < upperStoreys; floor++) {
     const sill = glazingSill + floor * storeyHeight
     const head = glazingHead + floor * storeyHeight
@@ -319,38 +290,12 @@ function garageShellGeometry(detail: DetailLevel): THREE.BufferGeometry {
         z: upperZ,
         colour: charcoal,
       })
-    }
-    for (const side of [-1, 1]) {
       const x = side * (width / 2)
-      for (let i = 0; i <= sideGlazingBays; i++) {
-        const z =
-          upperFront - 0.36 - (i * (upperDepth - 0.72)) / sideGlazingBays
-        k.box(0.085, height, 0.105, {
-          x: x - side * 0.035,
-          y,
-          z,
-          colour: charcoal,
-        })
-      }
-      k.box(0.07, 0.085, upperDepth - 0.1, {
-        x,
-        y: sill + 2.56,
-        z: upperZ,
-        colour: charcoal,
-      })
       k.box(0.05, 0.1, upperDepth, {
         x,
         y: sill - 0.15,
         z: upperZ,
         colour: 0x81929e,
-      })
-    }
-    for (let i = 0; i <= glazingBays; i++) {
-      k.box(0.1, height, 0.14, {
-        x: (i - glazingBays / 2) * pitch,
-        y,
-        z: upperFront + 0.04,
-        colour: charcoal,
       })
     }
     k.box(width - 0.12, 0.075, 0.2, {
@@ -459,32 +404,28 @@ function garageMaterial(): THREE.Material {
 
 function garageGlazingGeometry(): THREE.BufferGeometry {
   const k = new Kit(1)
-  const pitch = (GARAGE.width - 0.32) / glazingBays
-  const sidePitch = (upperDepth - 0.72) / sideGlazingBays
+  const frontW = GARAGE.width - 0.32
+  const sideW = upperDepth - 0.72
+  const h = glazingHead - glazingSill
   for (let floor = 0; floor < upperStoreys; floor++) {
     const y = (glazingSill + glazingHead) / 2 + floor * storeyHeight
-    for (let i = 0; i < glazingBays; i++) {
-      k.box(pitch - 0.075, glazingHead - glazingSill, 0.12, {
-        x: (i + 0.5 - glazingBays / 2) * pitch,
-        y,
-        z: upperFront - 0.035,
-        uv: [1, 1],
-        colour: i % 3 === 1 ? 0x9eb8c5 : 0xc1d2d8,
-      })
-    }
+    k.add(new THREE.PlaneGeometry(frontW, h), {
+      y,
+      z: upperFront + 0.03,
+      uv: [glazingBays, 1],
+      colour: 0xb6ccd6,
+      dispose: true,
+    })
     for (const side of [-1, 1]) {
-      for (let i = 0; i < sideGlazingBays; i++) {
-        k.box(0.06, glazingHead - glazingSill - 0.12, sidePitch - 0.1, {
-          x: side * (GARAGE.width / 2 - 0.075),
-          y,
-          z:
-            upperFront -
-            upperDepth / 2 +
-            (i + 0.5 - sideGlazingBays / 2) * sidePitch,
-          uv: [1, 1],
-          colour: 0xadc4cf,
-        })
-      }
+      k.add(new THREE.PlaneGeometry(sideW, h), {
+        x: side * (GARAGE.width / 2 - 0.045),
+        y,
+        z: upperFront - upperDepth / 2,
+        ry: (side * Math.PI) / 2,
+        uv: [sideGlazingBays, 1],
+        colour: 0xadc4cf,
+        dispose: true,
+      })
     }
   }
   // Tint the upper edges like reflected sky, even in scenes without an environment map.
@@ -600,14 +541,14 @@ function garageFitoutGeometry(detail: DetailLevel): THREE.BufferGeometry {
     for (const x of [-3.8, 3.8]) {
       // Hanging service reels and coiled air lines.
       k.box(0.14, 0.55, 0.14, { x, y: 3.88, z: -2.6, colour: charcoal })
-      k.cyl(0.29, 0.22, 16, {
+      k.cyl(0.29, 0.22, 8, {
         x,
         y: 3.5,
         z: -2.6,
         rx: Math.PI / 2,
         colour: copper,
       })
-      k.cyl(0.16, 0.25, 16, {
+      k.cyl(0.16, 0.25, 8, {
         x,
         y: 3.5,
         z: -2.6,
@@ -700,16 +641,6 @@ function garageFitoutGeometry(detail: DetailLevel): THREE.BufferGeometry {
     z: -2.3,
     colour: 0x6e757c,
   })
-  for (let t = 0; t < 5; t++) {
-    for (let u = 0; u < 4; u++) {
-      k.cyl(0.35, 0.25, 10, {
-        x: -GARAGE_INTERIOR_WIDTH / 2 + 0.55,
-        y: 0.14 + u * 0.26,
-        z: -2.2 - t * 0.78,
-        colour: 0x4b4d50,
-      })
-    }
-  }
   k.box(1.75, 0.42, 4.4, { y: 0.34, z: -4.2, colour: 0xbcc2c8 })
   k.box(1.05, 0.36, 2.2, { y: 0.68, z: -4.0, colour: 0xc8ced4 })
   k.box(1.55, 0.14, 0.7, { y: 0.24, z: -1.9, colour: 0xa8aeb4 })
@@ -783,6 +714,51 @@ function createGarageParts<T extends THREE.Mesh>(
   )
   shutter.name = 'GarageShutters'
   shutter.receiveShadow = true
+  if (detail === 'high') {
+    const slashes = createMesh(
+      assets.geometry('env/garageSlashes', () => {
+        const g = new Kit(1)
+        const p = new THREE.PlaneGeometry(1.75, 1.38)
+        g.add(p, { x: -4.76, y: 6.52, z: 0.025, uv: [1, 1], dispose: true })
+        g.add(p, {
+          x: 4.76,
+          y: 6.52,
+          z: 0.025,
+          uv: [-1, 1],
+          uvo: [1, 0],
+          dispose: true,
+        })
+        return g.build()
+      }),
+      assets.material('env/garageSlashesMat', () => {
+        const map = drawCanvasTexture(
+          'env/garageSlashesTex',
+          256,
+          192,
+          (ctx, w, h) => {
+            ctx.clearRect(0, 0, w, h)
+            for (let i = 0; i < 4; i++) {
+              ctx.save()
+              ctx.translate(w * (0.2 + i * 0.2), h * 0.5)
+              ctx.rotate(0.32)
+              ctx.fillStyle = i === 0 ? '#e28a48' : '#658397'
+              ctx.fillRect(-w * 0.032, -h * 0.65, w * 0.064, h * 1.3)
+              ctx.restore()
+            }
+          },
+        )
+        return new THREE.MeshStandardMaterial({
+          map,
+          alphaTest: 0.5,
+          roughness: 0.46,
+          metalness: 0.24,
+        })
+      }),
+    )
+    slashes.name = 'GarageSlashes'
+    slashes.receiveShadow = true
+    return [shell, interior, fitout, glazing, shutter, slashes]
+  }
   return [shell, interior, fitout, glazing, shutter]
 }
 

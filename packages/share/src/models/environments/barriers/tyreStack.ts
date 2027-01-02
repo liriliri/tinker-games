@@ -18,11 +18,11 @@ function tyreStackGeometry(
     return k.cyl(0.365, height, 8, { y: height / 2, colour: 0x242428 }).build()
   }
   for (let i = 0; i < count; i++) {
-    k.cyl(0.365, 0.155, 12, {
+    k.cyl(0.365, 0.155, 8, {
       y: 0.09 + i * TYRE_STEP,
       colour: i % 2 ? 0x2c2c2e : 0x232326,
     })
-    k.cyl(0.315, 0.105, 12, { y: 0.215 + i * TYRE_STEP, colour: 0x18191c })
+    k.cyl(0.315, 0.105, 8, { y: 0.215 + i * TYRE_STEP, colour: 0x18191c })
   }
   return k.build()
 }
@@ -52,7 +52,10 @@ function detailedTyreStackGeometry(
           [0, 1, 3, 6, 8, 9, 11].map((i) => profile[i]),
           8,
         )
-      : new THREE.LatheGeometry(profile, 16)
+      : new THREE.LatheGeometry(
+          [0, 1, 3, 6, 8, 9, 11].map((i) => profile[i]),
+          10,
+        )
   const kit = new Kit(1.2)
   const bandIndex = Math.min(2, count - 1)
   for (let i = 0; i < count; i++) {
@@ -112,7 +115,7 @@ function tyreBeltMaterial(): THREE.MeshStandardMaterial {
 function tyreBandGeometry(count = DEFAULT_TYRE_COUNT): THREE.BufferGeometry {
   const bandIndex = Math.min(2, count - 1)
   return new Kit(1.0)
-    .cyl(0.378, 0.145, 12, {
+    .cyl(0.378, 0.145, 8, {
       y: 0.085 + bandIndex * TYRE_STEP,
       colour: 0xffffff,
     })

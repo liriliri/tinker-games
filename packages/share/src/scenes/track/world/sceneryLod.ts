@@ -261,9 +261,16 @@ export function sceneryLevels(
     const medium = assets.geometry('env/tecpro/medium', () =>
       tecProBlockGeometry('medium'),
     )
+    const low = assets.geometry('env/tecpro/low', () =>
+      tecProBlockGeometry('low'),
+    )
     return {
-      distances: [75],
-      geometries: [mesh.geometry, instanceCell(medium, mesh.geometry)],
+      distances: [40, 120],
+      geometries: [
+        mesh.geometry,
+        instanceCell(medium, mesh.geometry),
+        instanceCell(low, mesh.geometry),
+      ],
       level: 0,
     }
   }

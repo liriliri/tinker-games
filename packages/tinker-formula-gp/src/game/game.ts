@@ -142,6 +142,21 @@ interface EngineStats {
   worldChunks: number
 }
 
+export interface RenderFlags {
+  shadows: boolean
+  roadMirror: boolean
+  cockpitMirror: boolean
+  fog: boolean
+  particles: boolean
+  weatherRain: boolean
+  bloom: boolean
+  grade: boolean
+  vignette: boolean
+  flare: boolean
+  tonemap: boolean
+  grain: boolean
+}
+
 const RESOLUTION_STEP = 0.05
 
 export class Engine {
@@ -155,6 +170,20 @@ export class Engine {
   ready: boolean
 
   stats: EngineStats
+  readonly renderFlags: RenderFlags = {
+    shadows: true,
+    roadMirror: true,
+    cockpitMirror: true,
+    fog: true,
+    particles: true,
+    weatherRain: true,
+    bloom: true,
+    grade: true,
+    vignette: true,
+    flare: true,
+    tonemap: true,
+    grain: true,
+  }
 
   renderer!: FormulaRenderer
   scene!: THREE.Scene
@@ -393,7 +422,7 @@ export class Engine {
     await this.ui.loadingStep('buildingCircuit')
     this.environment = new Environment(this.circuit, {
       detail: this.opts.detail ?? 'high',
-      showShortGrass: true,
+      showShortGrass: false,
     })
     this.scene.add(this.circuit.build())
     {
@@ -850,12 +879,38 @@ export class Engine {
     )
   }
 
+  setRenderFlag<K extends keyof RenderFlags>(key: K, value: boolean): void {
+    this.renderFlags[key] = value
+    switch (key) {
+      case 'shadows':
+        if (this.renderer) this.renderer.shadowMap.enabled = value
+        break
+      case 'fog':
+        this._syncFog()
+        break
+      case 'particles':
+        this.particles?.setEnabled(value)
+        break
+      case 'weatherRain':
+        this.weather?.setEffectsEnabled(value)
+        break
+      case 'bloom':
+      case 'grade':
+      case 'vignette':
+      case 'flare':
+      case 'tonemap':
+      case 'grain':
+        this.postfx?.setFlag(key, value)
+        break
+    }
+  }
+
   private _syncFog(): void {
     if (!this.fog) return
     this.weather.fogColor(this.fog.color)
     this.weather.fogColor(this.upperFogColor, 0.65)
     const sunUp = clamp(this.sky.sunDirection.y, 0, 1)
-    this.fog.density = this.weather.fogDensity(sunUp)
+    this.fog.density = this.renderFlags.fog ? this.weather.fogDensity(sunUp) : 0
   }
 
   /** Re-bake both sky panoramas for the current weather; `seed` re-rolls the ridgeline. */
@@ -1281,7 +1336,12 @@ export class Engine {
     const mirrorState = this.nodeRoadMirror
     const { mirror, ready, exclusions, hidden } = mirrorState
     ready.value = 0
-    if (!this.weather.isWet || !this.lighting.shadowsReady) return
+    if (
+      !this.renderFlags.roadMirror ||
+      !this.weather.isWet ||
+      !this.lighting.shadowsReady
+    )
+      return
     mirror.scale = this.quality === 'low' ? 0.35 : 0.5
     const resolution = this.renderer.getDrawingBufferSize(this.reflectionSize)
     if (mirrorState.exclusionsDirty) {
@@ -1315,6 +1375,7 @@ export class Engine {
     const model = this.player.model
     const glass = model.materials.glass
     const active =
+      this.renderFlags.cockpitMirror &&
       this.rig.mode === 'cockpit' &&
       !this.rig.lookBack &&
       !(this.quality === 'ultra' && this.weather.isWet)

@@ -266,6 +266,7 @@ export class Particles {
 
   _glow: SparkGlow
   wet = false
+  enabled = true
   _ribbon: SmokeRibbon
   _carState: Map<ParticleCar, CarState>
   _teleport: boolean
@@ -1276,7 +1277,25 @@ export class Particles {
     this._camPrevValid = true
   }
 
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled
+    if (!enabled) {
+      this._glow.hide()
+      this._ribbon.mesh.visible = false
+      for (const p of this.pools) p.points.visible = false
+    } else {
+      this._ribbon.mesh.visible = true
+    }
+  }
+
   update(dt: number): void {
+    if (!this.enabled) {
+      this._glow.hide()
+      this._ribbon.mesh.visible = false
+      for (const p of this.pools) p.points.visible = false
+      return
+    }
+    this._ribbon.mesh.visible = true
     this._teleport = false
     this.time += dt
     this._trackCamera(dt)

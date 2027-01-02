@@ -136,9 +136,9 @@ export function cornerRows(env: Environment, side: number): number[] {
     const arc = c.step * (outside ? 1 + k * outerLat : 1)
     const turn = Math.acos(clamp(a.right.dot(b.right), -1, 1))
     const segs =
-      turn < 0.02 && (!outside || arc <= 2.4)
+      turn < 0.04 && (!outside || arc <= 4.0)
         ? 1
-        : clamp(Math.ceil(Math.max(arc / 1.4, turn / 0.03)), 1, 6)
+        : clamp(Math.ceil(Math.max(arc / 4.0, turn / 0.08)), 1, 2)
     for (let s = 0; s < segs; s++) rows.push(i + s / segs)
   }
   rows.push(n)

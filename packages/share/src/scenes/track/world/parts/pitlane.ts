@@ -448,15 +448,15 @@ export const pitlanePart = {
       }
       const BAG = [0, 4, 6, 7, 8, 3]
       const pick = () => BAG[Math.floor(rngG() * BAG.length)]
-      for (let j = 0; j < 3; j++) {
+      for (let j = 0; j < 1; j++) {
         place(
-          (j - 1) * 3.4 + (rngG() - 0.5) * 2,
+          (rngG() - 0.5) * 2.4,
           outer - 3.0 - rngG() * 3.4,
           [0, 4, 6, 8, 3][Math.floor(rngG() * 5)],
           0.19,
         )
       }
-      for (const dS of [-2.6, 2.6, -2.6, 2.6]) {
+      for (const dS of [-2.2, 2.2]) {
         place(
           dS + (rngG() - 0.5) * 1.5,
           (rngG() < 0.5 ? inner - 3.2 : inner - 6.6) + (rngG() - 0.5) * 1.4,
@@ -468,18 +468,6 @@ export const pitlanePart = {
         inner - 8.6 + (rngG() - 0.5) * 1.2,
         rngG() < 0.55 ? 2 : 7,
       )
-      place(
-        -7.0 + (rngG() - 0.5) * 2.4,
-        outer + 4.2 + (rngG() - 0.5) * 2.0,
-        pick(),
-      )
-      place(
-        7.4 + (rngG() - 0.5) * 2.4,
-        outer + 5.4 + (rngG() - 0.5) * 2.0,
-        pick(),
-      )
-      if (rngG() < 0.6)
-        place((rngG() - 0.5) * 12, outer + 2.0 + rngG() * 3.0, pick())
     }
     const sg = stripGeometry(sp, suv, sidx)
     const signs = new THREE.Mesh(sg, signMat)

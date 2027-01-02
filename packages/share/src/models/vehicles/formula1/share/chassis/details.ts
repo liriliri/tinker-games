@@ -35,7 +35,7 @@ function mirrorArm(D: BodySpec, side: number) {
     [0.527, MIRROR_Y - 0.03, -0.873, 0.005],
     [0.534, MIRROR_Y - 0.015, -0.872, 0.007],
   ]
-  const count = D.low ? 6 : D.extras ? 16 : 10
+  const count = D.low ? 6 : D.extras ? 10 : 8
   const rows = path.map(([x, y, z, r], i) => {
     const direction = (a: number, b: number) =>
       new THREE.Vector2(
@@ -91,7 +91,7 @@ export function buildMirrors(D: BodySpec) {
         0.206,
         0.068,
         0.074,
-        D.extras ? 2 : 1,
+        1,
         0.016,
       )
       shell.translate(0, 0, -0.037)
@@ -133,7 +133,7 @@ export function buildMirrors(D: BodySpec) {
       ],
       thickness,
       {
-        bevel,
+        bevel: D.low ? 0 : bevel,
         curl: (y) =>
           THREE.MathUtils.lerp(
             foot.x,
@@ -265,7 +265,7 @@ export function buildSuspensionFairings(D: DetailSpec): {
       0.024,
       0.024,
       0.116,
-      D.extras ? 12 : 6,
+      D.extras ? 8 : 6,
     )
     fbar.rotateZ(Math.PI / 2)
     fbar.translate(side * 0.204, 0.446, -1.392)
@@ -287,7 +287,7 @@ export function buildSuspensionFairings(D: DetailSpec): {
       0.026,
       0.026,
       0.15,
-      D.extras ? 12 : 6,
+      D.extras ? 8 : 6,
     )
     rbar.rotateZ(Math.PI / 2)
     rbar.translate(side * 0.11, 0.268, 1.788)
@@ -295,11 +295,11 @@ export function buildSuspensionFairings(D: DetailSpec): {
   }
 
   if (D.extras) {
-    const heave = new THREE.CylinderGeometry(0.03, 0.03, 0.256, 14)
+    const heave = new THREE.CylinderGeometry(0.03, 0.03, 0.256, 8)
     heave.rotateZ(Math.PI / 2)
     heave.translate(0, 0.47, -1.318)
     metal.push(matteUV(heave))
-    const rheave = new THREE.CylinderGeometry(0.028, 0.028, 0.19, 14)
+    const rheave = new THREE.CylinderGeometry(0.028, 0.028, 0.19, 8)
     rheave.rotateZ(Math.PI / 2)
     rheave.translate(0, 0.352, 1.706)
     metal.push(matteUV(rheave))

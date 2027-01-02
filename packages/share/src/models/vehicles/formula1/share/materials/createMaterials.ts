@@ -1,4 +1,5 @@
 import { assets } from '../assets'
+import { canvas2d } from '../../../../../lib/textures/canvas'
 import { rubber } from '../../../../../textures/materials/rubber'
 import {
   cloneMaps,
@@ -232,13 +233,10 @@ export function createCarMaterials(
   )
 
   const exhaust = envResponse(
-    new MeshPhysicalNodeMaterial({
+    new MeshStandardNodeMaterial({
       color: 0x4a443f,
       roughness: 0.36,
       metalness: 1,
-      iridescence: 0.85,
-      iridescenceIOR: 1.9,
-      iridescenceThicknessRange: [180, 720],
     }),
     1.0,
     1.35,
@@ -389,6 +387,21 @@ export function createCarMaterials(
     rainLight: new THREE.MeshBasicMaterial({
       color: new THREE.Color().setRGB(3, 0.025, 0.008),
       toneMapped: false,
+      alphaTest: 0.5,
+      alphaMap: assets.texture('car/rainLight/dot', () => {
+        const size = 64
+        const { c, x } = canvas2d(size, size)
+        x.fillStyle = '#000'
+        x.fillRect(0, 0, size, size)
+        x.fillStyle = '#fff'
+        x.beginPath()
+        x.arc(size / 2, size / 2, size * 0.43, 0, Math.PI * 2)
+        x.fill()
+        const tex = new THREE.CanvasTexture(c)
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+        tex.colorSpace = THREE.NoColorSpace
+        return tex
+      }),
     }),
     tyre,
     glass,
