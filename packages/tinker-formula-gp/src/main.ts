@@ -107,7 +107,7 @@ async function init() {
       ['fog', '大气雾 / 空气雾'],
       ['particles', '粒子'],
       ['weatherRain', '雨滴效果'],
-      ['antialias', '抗锯齿 SMAA'],
+      ['antialias', '抗锯齿 TAA'],
     ]
     const postFxItems: readonly [keyof RenderFlags, string][] = [
       ['bloom', '泛光 Bloom'],

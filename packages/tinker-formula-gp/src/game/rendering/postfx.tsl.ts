@@ -1,16 +1,34 @@
 import {
+  ClampToEdgeWrapping,
+  HalfFloatType,
+  LinearFilter,
   MathUtils,
+  Matrix4,
   NoToneMapping,
+  RenderTarget,
+  Vector2,
   Vector3,
+  type Object3D,
   type PerspectiveCamera,
   type Scene,
 } from 'three'
-import { RenderPipeline, type Node, type WebGPURenderer } from 'three/webgpu'
 import {
+  MeshBasicNodeMaterial,
+  QuadMesh,
+  RenderPipeline,
+  type Node,
+  type WebGPURenderer,
+} from 'three/webgpu'
+import {
+  abs,
+  clamp,
+  dot,
   float,
   floor,
   Fn,
   fract,
+  max,
+  min,
   mix,
   mrt,
   normalView,
@@ -18,13 +36,14 @@ import {
   pass,
   renderOutput,
   screenUV,
+  smoothstep,
+  texture,
   uniform,
   vec2,
   vec3,
   vec4,
 } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
-import { smaa, type SMAANode } from 'three/addons/tsl/display/SMAANode.js'
 import SSRNode, { ssr } from 'three/addons/tsl/display/SSRNode.js'
 import { QUALITY, type QualityTier } from './quality'
 
@@ -113,9 +132,34 @@ const spaLensDropCover = Fn(([uv, time, seed]: [Node<'vec2'>, Node<'float'>, Nod
 // Subtle onboard camera barrel distortion amount (spa lens.shape.y).
 const LENS_DISTORTION = 0.025
 
+// 4-phase sub-pixel jitter sequence from hotlap-nordschleife TAA (split/11-livery.js).
+const TAA_JITTER: readonly (readonly [number, number])[] = [
+  [-0.375, 0.125],
+  [0.125, 0.375],
+  [0.375, -0.125],
+  [-0.125, -0.375],
+]
+const TAA_LUMA = vec3(0.25, 0.625, 0.125)
+const DEFAULT_CAR_BOX_CENTER = new Vector3(0, 0.55, 0)
+const DEFAULT_CAR_BOX_HALF = new Vector3(1.15, 0.85, 2.85)
+
+function createHistoryTarget(): RenderTarget {
+  return new RenderTarget(1, 1, {
+    type: HalfFloatType,
+    depthBuffer: false,
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    wrapS: ClampToEdgeWrapping,
+    wrapT: ClampToEdgeWrapping,
+    generateMipmaps: false,
+  })
+}
+
 /**
  * Post-processing aligned with references/spa's camera pipeline while keeping
- * Three.js native BloomNode and renderOutput sRGB encoding:
+ * Three.js native BloomNode and renderOutput sRGB encoding, and hotlap-style
+ * zero-MRT TAA (depth reprojection + player-car local box reprojection +
+ * 5-tap neighborhood clamp + contrast-aware detail sharpening):
  * - thresholdless low-res Bloom blended via energy-conserving mix()
  * - 3x3 luminance sun-visibility flare + 4 lens ghosts
  * - aspect/FOV-aware cos^4 vignette approximation
@@ -128,9 +172,32 @@ export class NodePostFX {
   private readonly scenePass
   private readonly pipeline
   private readonly bloomNode
-  private smaaNode: SMAANode | null = null
   private ssrNode: SSRNode | null = null
   private renderScale = 1
+  private focusCar: Object3D | null = null
+
+  // Hotlap-style no-MRT TAA state.
+  private historyRead = createHistoryTarget()
+  private historyWrite = createHistoryTarget()
+  private taaQuad: QuadMesh | null = null
+  private taaMat: MeshBasicNodeMaterial | null = null
+  private readonly taaHistoryTex = texture(this.historyRead.texture)
+  private readonly taaSceneMat = uniform(new Matrix4())
+  private readonly taaVehicleMat = uniform(new Matrix4())
+  private readonly taaLocalMat = uniform(new Matrix4())
+  private readonly taaTexel = uniform(new Vector2(1, 1))
+  private readonly taaWeight = uniform(0)
+  private readonly taaHasCar = uniform(0)
+  private readonly taaBoxC = uniform(DEFAULT_CAR_BOX_CENTER.clone())
+  private readonly taaBoxH = uniform(DEFAULT_CAR_BOX_HALF.clone())
+  private readonly currVP = new Matrix4()
+  private readonly invCurrVP = new Matrix4()
+  private readonly prevVP = new Matrix4()
+  private readonly invCarWorld = new Matrix4()
+  private readonly prevCamPos = new Vector3(Infinity, 0, 0)
+  private taaFrame = 0
+  private taaHasHistory = false
+
   private readonly exposure = uniform(1)
   private readonly skyGlare = uniform(new Vector3(0.5, 0.5, 0))
   private readonly bloomMix = uniform(0.04)
@@ -211,7 +278,105 @@ export class NodePostFX {
   }
 
   resetHistory(): void {
-    // No temporal history buffer in the streamlined pipeline.
+    this.taaHasHistory = false
+    this.taaFrame = 0
+    this.prevCamPos.set(Infinity, 0, 0)
+  }
+
+  setFocusCar(car: Object3D | null): void {
+    this.focusCar = car
+  }
+
+  private buildHotlapTAA(
+    colorTex: ReturnType<typeof texture>,
+    depthTex: ReturnType<typeof texture>,
+  ): Node<'vec3'> {
+    const uv = screenUV
+    const texel = this.taaTexel
+    const cRaw = min(colorTex.sample(uv).rgb, vec3(8))
+    const z = depthTex.sample(uv).r
+    const clip = vec4(uv.mul(2).sub(1), z.mul(2).sub(1), 1)
+    const local = this.taaLocalMat.mul(clip)
+    const inCar = abs(local.xyz.sub(this.taaBoxC.mul(local.w))).lessThan(
+      this.taaBoxH.mul(local.w),
+    )
+    const onCar = inCar.x.and(inCar.y).and(inCar.z)
+    const useCar = this.taaHasCar.greaterThan(0.5).and(onCar)
+    const prev = useCar.select(
+      this.taaVehicleMat.mul(local),
+      this.taaSceneMat.mul(clip),
+    )
+    const oldUV = prev.xy.div(max(float(1e-6), prev.w)).mul(0.5).add(0.5)
+
+    const dx = vec2(texel.x, 0)
+    const dy = vec2(0, texel.y)
+    const a = min(colorTex.sample(uv.add(dx)).rgb, vec3(8))
+    const b = min(colorTex.sample(uv.sub(dx)).rgb, vec3(8))
+    const d = min(colorTex.sample(uv.add(dy)).rgb, vec3(8))
+    const e = min(colorTex.sample(uv.sub(dy)).rgb, vec3(8))
+    const lo = min(cRaw, min(min(a, b), min(d, e)))
+    const hi = max(cRaw, max(max(a, b), max(d, e)))
+    const hist = this.taaHistoryTex.sample(oldUV).rgb
+
+    // Contrast-aware detail sharpening (hotlap fineDetail=true): lift low-contrast
+    // detail without repeatedly sharpening lamps, horizon lines or white markings.
+    const peak = dot(hi, TAA_LUMA)
+    const floorY = dot(lo, TAA_LUMA)
+    const rangeY = peak.sub(floorY)
+    const contrast = rangeY.div(peak.add(floorY).add(0.018))
+    const contour = smoothstep(0.34, 0.85, contrast)
+    const gain = float(0.71).mul(float(1).sub(smoothstep(0.17, 0.59, contrast)))
+    const residual = cRaw.sub(a.add(b).add(d).add(e).mul(0.25))
+    const lift = clamp(residual.mul(gain), cRaw.mul(-0.23), cRaw.mul(0.28))
+    const edge = clamp(
+      residual,
+      peak.mul(-0.22).sub(cRaw.mul(0.35)),
+      cRaw.mul(0.88),
+    )
+    const c = max(vec3(0), cRaw.add(lift).sub(edge.mul(contour).mul(0.34)))
+
+    const safe = clamp(hist, min(lo, c), max(hi, c))
+    const motion = uv.sub(oldUV).div(texel)
+    const phase = fract(motion)
+    const spread = dot(phase, vec2(1).sub(phase))
+    const reject = min(
+      float(1),
+      dot(abs(hist.sub(safe)), TAA_LUMA).div(
+        float(0.018).add(peak.mul(0.2)).add(rangeY.mul(0.24)),
+      ),
+    )
+    const dist2 = dot(motion, motion)
+    const travel = smoothstep(0.08, 17, dist2)
+    const bias = mix(
+      float(0.178),
+      contour.mul(0.1),
+      useCar.select(float(1), min(float(1), dist2.mul(4))),
+    )
+    let k = this.taaWeight
+      .mul(float(1).sub(reject.mul(0.61)))
+      .mul(
+        float(1)
+          .add(bias)
+          .sub(bias.add(0.25).mul(travel))
+          .sub(spread.mul(0.245)),
+      )
+    const offscreen = prev.w
+      .lessThanEqual(0)
+      .or(max(abs(oldUV.x.sub(0.5)), abs(oldUV.y.sub(0.5))).greaterThan(0.5))
+    k = offscreen.select(float(0), clamp(k, 0, 0.92))
+    return mix(c, safe, k)
+  }
+
+  private ensureTaaQuad(): void {
+    if (this.taaQuad && this.taaMat) return
+    const colorTex = this.scenePass.getTextureNode()
+    const depthTex = this.scenePass.getTextureNode('depth')
+    const mat = new MeshBasicNodeMaterial()
+    mat.depthTest = false
+    mat.depthWrite = false
+    mat.colorNode = vec4(this.buildHotlapTAA(colorTex, depthTex), 1)
+    this.taaMat = mat
+    this.taaQuad = new QuadMesh(mat)
   }
 
   get flags(): Readonly<PostFXFlags> {
@@ -259,6 +424,10 @@ export class NodePostFX {
 
   private rebuild(): void {
     const sceneColor = this.scenePass.getTextureNode()
+    const sceneDepth = this.scenePass.getTextureNode('depth')
+    const baseColor = this._flags.antialias
+      ? this.buildHotlapTAA(sceneColor, sceneDepth)
+      : sceneColor.rgb
     const wide = vec2(this.aspect, 1)
     const pRaw = screenUV.sub(0.5).mul(wide)
     const r2 = pRaw.dot(pRaw).div(wide.dot(wide).mul(0.25))
@@ -272,11 +441,13 @@ export class NodePostFX {
     const edge = float(0.0005)
     const at = warpedUV.clamp(edge, float(1).sub(edge))
     const split = screenUV.sub(0.5).mul(r2).mul(0.0011).mul(this.lensOn)
-    const sampledRGB = vec3(
-      sceneColor.sample(at.add(split).clamp(edge, float(1).sub(edge))).r,
-      sceneColor.sample(at).g,
-      sceneColor.sample(at.sub(split).clamp(edge, float(1).sub(edge))).b,
-    )
+    const sampledRGB = this._flags.antialias
+      ? baseColor
+      : vec3(
+          sceneColor.sample(at.add(split).clamp(edge, float(1).sub(edge))).r,
+          sceneColor.sample(at).g,
+          sceneColor.sample(at.sub(split).clamp(edge, float(1).sub(edge))).b,
+        )
     let color: Node<'vec3'> = sampledRGB.mul(this.exposure)
 
     // Enable normal MRT only when rain SSR is actually active (avoids extra full-res write in dry weather).
@@ -390,16 +561,7 @@ export class NodePostFX {
     const byLuma = c.mul(spaCurveScalar(l).div(l)).clamp(0, 1)
     const mapped = mix(perChannel, byLuma, CURVE_KEEP)
     const toneOutput = mix(color, mapped, this.tonemapOn)
-    // SMAA runs on linear input before sRGB conversion (no MRT required, sharper than FXAA).
-    this.smaaNode?.dispose()
-    this.smaaNode = null
-    const aaInput = vec4(toneOutput, 1)
-    let aaOutput: Node<'vec4'> = aaInput
-    if (this._flags.antialias) {
-      this.smaaNode = smaa(aaInput)
-      aaOutput = this.smaaNode as unknown as Node<'vec4'>
-    }
-    const display = renderOutput(aaOutput, NoToneMapping)
+    const display = renderOutput(vec4(toneOutput, 1), NoToneMapping)
 
     // Triangular chromatic film grain + 0.5/255 anti-banding dither (spa develop.wgsl).
     const cell = vec3(
@@ -418,6 +580,11 @@ export class NodePostFX {
     const graded = display.rgb.add(grain).add(dither).max(0)
 
     this.updateSceneResolution()
+    if (this._flags.antialias) {
+      this.ensureTaaQuad()
+    } else {
+      this.resetHistory()
+    }
     this.pipeline.outputNode = vec4(graded, 1)
     this.pipeline.needsUpdate = true
   }
@@ -442,14 +609,90 @@ export class NodePostFX {
     this.exposure.value = this.renderer.toneMappingExposure
     this.aspect.value = this.camera.aspect || 16 / 9
     this.tanHalfFov.value = Math.tan(MathUtils.degToRad(this.camera.fov) * 0.5)
-    this.pipeline.render()
+
+    if (!this._flags.antialias) {
+      this.pipeline.render()
+      return
+    }
+
+    const rtW = Math.max(1, this.scenePass.renderTarget.width)
+    const rtH = Math.max(1, this.scenePass.renderTarget.height)
+    if (this.historyRead.width !== rtW || this.historyRead.height !== rtH) {
+      this.historyRead.setSize(rtW, rtH)
+      this.historyWrite.setSize(rtW, rtH)
+      this.taaTexel.value.set(1 / rtW, 1 / rtH)
+      this.resetHistory()
+    }
+
+    this.camera.updateMatrixWorld()
+    this.currVP.multiplyMatrices(
+      this.camera.projectionMatrix,
+      this.camera.matrixWorldInverse,
+    )
+    this.invCurrVP.copy(this.currVP).invert()
+    this.taaSceneMat.value.multiplyMatrices(this.prevVP, this.invCurrVP)
+
+    const car = this.focusCar
+    if (car) {
+      car.updateMatrixWorld()
+      this.invCarWorld.copy(car.matrixWorld).invert()
+      this.taaLocalMat.value.multiplyMatrices(this.invCarWorld, this.invCurrVP)
+      this.taaHasCar.value = 1
+    } else {
+      this.taaHasCar.value = 0
+    }
+
+    this.taaWeight.value =
+      this.taaHasHistory &&
+      this.prevCamPos.distanceToSquared(this.camera.position) < 25
+        ? 0.77
+        : 0
+    this.taaHistoryTex.value = this.historyRead.texture
+
+    const elems = this.camera.projectionMatrix.elements
+    const k8 = elems[8]
+    const k9 = elems[9]
+    const [jx, jy] = TAA_JITTER[this.taaFrame % TAA_JITTER.length]
+    elems[8] = k8 + (2 * jx) / rtW
+    elems[9] = k9 + (2 * jy) / rtH
+    this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert()
+
+    try {
+      this.pipeline.render()
+    } finally {
+      elems[8] = k8
+      elems[9] = k9
+      this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert()
+    }
+
+    // Save current TAA frame into ping-pong history buffer (without bloom/grain/tonemap).
+    if (this.taaQuad) {
+      const prevTarget = this.renderer.getRenderTarget()
+      this.renderer.setRenderTarget(this.historyWrite)
+      this.taaQuad.render(this.renderer)
+      this.renderer.setRenderTarget(prevTarget)
+      const swap = this.historyRead
+      this.historyRead = this.historyWrite
+      this.historyWrite = swap
+    }
+
+    this.prevVP.copy(this.currVP)
+    this.prevCamPos.copy(this.camera.position)
+    if (car) {
+      this.taaVehicleMat.value.multiplyMatrices(this.currVP, car.matrixWorld)
+    }
+    this.taaHasHistory = true
+    this.taaFrame = (this.taaFrame + 1) % TAA_JITTER.length
   }
 
   dispose(): void {
     this.ssrNode?.dispose()
     this.ssrNode = null
-    this.smaaNode?.dispose()
-    this.smaaNode = null
+    this.taaQuad = null
+    this.taaMat?.dispose()
+    this.taaMat = null
+    this.historyRead.dispose()
+    this.historyWrite.dispose()
     this.bloomNode.dispose()
     this.scenePass.dispose()
     this.pipeline.dispose()

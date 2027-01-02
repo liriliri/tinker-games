@@ -1428,6 +1428,7 @@ export class Engine {
     }
     this.updateMirrors()
     this.weather.beforeRender(this.renderer, dt)
+    this.postfx.setFocusCar(this.player?.model.group ?? null)
     this.postfx.render(dt)
     this.stats.drawCalls = this.renderer.info.render.drawCalls
     this.stats.triangles = this.renderer.info.render.triangles

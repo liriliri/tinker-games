@@ -1,5 +1,5 @@
 export const DEFAULT_QUALITY = 'medium'
-// Non-TRAA pipeline: render medium/high/ultra at native 1:1 so SMAA stays crisp.
+// Zero-MRT TAA pipeline: render medium/high/ultra at native 1:1.
 export const QUALITY = {
   low: {
     labelKey: 'qualityLow',
