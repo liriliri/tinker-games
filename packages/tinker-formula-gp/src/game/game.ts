@@ -48,6 +48,7 @@ import { PEOPLE_CELL, PeopleBatches } from './rendering/peopleBatches'
 import { batchScenery } from './rendering/sceneryBatches'
 import type { GpuProfile } from 'tinker-share/lib/debug'
 import { SkyPanorama } from 'tinker-share/lib/rendering/skyPanorama'
+import { ForestPanorama } from 'tinker-share/lib/rendering/forestPanorama'
 import { MountainPanorama } from 'tinker-share/lib/rendering/mountainPanorama'
 import {
   DEFAULT_WEATHER_ID,
@@ -199,6 +200,7 @@ export class Engine {
 
   sky!: Sky
   skyPanorama!: SkyPanorama
+  private forestPanorama?: ForestPanorama
   mountainPanorama!: MountainPanorama
   lighting!: Lighting
   gpuProfile?: GpuProfile
@@ -338,7 +340,8 @@ export class Engine {
 
     await this.ui.loadingStep('loadingLighting')
     const track = getTrackDefinition(config?.trackId)
-    const { timeOfDay } = resolveTrackEnvironment(track)
+    const landscape = resolveTrackEnvironment(track)
+    const { timeOfDay } = landscape
     const defaultTimeOfDay =
       this.opts.timeOfDay ?? (timeOfDay === 'night' ? 22 : 15.35)
     this.sky = new Sky({
@@ -363,6 +366,10 @@ export class Engine {
     this.scene.add(this.skyPanorama.mesh)
     this.mountainPanorama = new MountainPanorama(this.sky, 4096)
     this.scene.add(this.mountainPanorama.mesh)
+    if (landscape.trees !== 'none' && landscape.vegetationDensity > 0) {
+      this.forestPanorama = new ForestPanorama(landscape, track.id)
+      this.scene.add(this.forestPanorama.mesh)
+    }
     this.lighting = new Lighting(this.renderer, this.scene, this.sky, {
       carShadowSize: QUALITY[this.quality].carShadowSize,
     })
@@ -421,6 +428,7 @@ export class Engine {
     this.environment = new Environment(this.circuit, {
       detail: this.opts.detail ?? 'high',
       showShortGrass: false,
+      skylineMargin: this.forestPanorama?.skylineMargin,
     })
     this.scene.add(this.circuit.build())
     const envGroup = await this.environment.build(
@@ -434,6 +442,11 @@ export class Engine {
         },
       },
     )
+    if (this.environment.terrain)
+      this.forestPanorama?.blendTerrain(
+        this.environment.terrain.surround,
+        this.environment.bounds,
+      )
     const convertTrackMaterial = useNodeTrackMaterials(
       envGroup,
       this.lighting.fill,
@@ -910,6 +923,10 @@ export class Engine {
       )
       this.skyPanorama.bake(this.renderer)
     }
+    if (this.forestPanorama)
+      this.forestPanorama.brightness.value =
+        this.lighting.aerialBrightness *
+        (1 - MOUNTAIN_BY_WEATHER[this.weather.id].overcast * 0.35)
     this.mountainPanorama?.bake(this.renderer, {
       ...MOUNTAIN_BY_WEATHER[this.weather.id],
       aerialBrightness: this.lighting.aerialBrightness,
@@ -1549,6 +1566,7 @@ export class Engine {
     this.postfx.dispose()
     this.weather.dispose()
     this.lighting.dispose()
+    this.forestPanorama?.dispose()
     this.mountainPanorama.dispose()
     this.skyPanorama.dispose()
     this.sky.dispose()

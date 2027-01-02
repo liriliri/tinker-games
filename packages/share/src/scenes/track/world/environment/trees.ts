@@ -12,7 +12,6 @@ import {
   pineTreeGeometry,
 } from 'tinker-share/models/environments/vegetation/pineTree'
 import { ashShrubGeometry } from 'tinker-share/models/environments/vegetation/shrubs'
-import { aerialPerspective } from './foliage'
 
 interface TreeInstance {
   species: BroadleafSpecies | 'pine' | 'shrub'
@@ -38,19 +37,15 @@ export function treeFoliage(leafKind: BroadleafSpecies | 'pine') {
   return assets.material(`env/tree/foliage/${leafKind}`, () => {
     const pine = leafKind === 'pine'
     const material = pine ? pineLeafMaterial() : broadleafLeafMaterial(leafKind)
-    return aerialPerspective(material, {
-      key: 'tree-leaves',
-    })
+    material.userData.matteFoliage = true
+    return material
   })
 }
 
 function treeBark(species: TreeInstance['species']) {
   const kind = species === 'pine' ? 'pine' : 'broadleaf'
   return assets.material(`env/tree/bark/${kind}`, () =>
-    aerialPerspective(
-      kind === 'pine' ? pineBarkMaterial() : broadleafBarkMaterial(),
-      { key: 'tree-bark' },
-    ),
+    kind === 'pine' ? pineBarkMaterial() : broadleafBarkMaterial(),
   )
 }
 

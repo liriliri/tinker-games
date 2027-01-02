@@ -14,6 +14,13 @@ export default {
     type: 'shader',
   },
   sky: { id: 'sky', name: 'Sky', category: 'environment', type: 'shader' },
+  forestPanorama: {
+    id: 'forest-panorama',
+    name: 'Forest Panorama',
+    category: 'environment',
+    type: 'shader',
+    tags: ['woodland', 'trees', 'horizon', 'ring'],
+  },
   mountainRing: {
     id: 'mountain-ring',
     name: 'Mountain Ring',

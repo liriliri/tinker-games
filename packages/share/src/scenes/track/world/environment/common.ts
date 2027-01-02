@@ -106,6 +106,8 @@ export interface EnvironmentOptions {
   showFarShrubs?: boolean
   showPeople?: boolean
   showShortGrass?: boolean
+  /** Maximum distance outside the core terrain for skyline lots. */
+  skylineMargin?: number
 }
 
 export interface Sponsor {
@@ -131,13 +133,6 @@ export interface BoardTexturesOptions {
 export interface BoardTexturesResult {
   map: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>
   tint?: THREE.CanvasTexture<HTMLCanvasElement | OffscreenCanvas>
-}
-
-export interface AerialPerspectiveOptions {
-  k?: number
-  max?: number
-  desat?: number
-  key: string
 }
 
 export interface Bounds2D {

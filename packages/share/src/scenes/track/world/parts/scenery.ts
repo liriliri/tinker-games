@@ -8,7 +8,6 @@ import { facadeTexture } from 'tinker-share/textures/materials/facade'
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { concrete } from 'tinker-share/textures/road/concrete'
-import { treeMass } from 'tinker-share/textures/sprites/treeMass'
 
 import { setShadows } from 'tinker-share/lib/models/shadow'
 
@@ -26,7 +25,7 @@ import { UP } from '../../circuit/layout'
 import { tiledMaps } from '../materials'
 
 import { addTrees, treeFoliage, treeModel } from '../environment/trees'
-import { aerialPerspective } from '../environment/foliage'
+
 import { woodlandCanopy } from '../environment/woodland'
 import { DiscGrid } from '../environment/forestField'
 import type { Environment } from '../environment'
@@ -251,15 +250,11 @@ export const sceneryPart = {
       c.samples.reduce((sum, sm) => sum + sm.position.y, 0) / c.samples.length
     const trees: THREE.Matrix4[] = []
     const colours: number[] = []
-    const woodlandCards: THREE.Matrix4[] = []
-    const cardColours: number[] = []
-    const cardGrid = new DiscGrid(24)
     const planted = new DiscGrid(8)
     const perSide =
       treeKind === 'none' ? 0 : Math.round(130 * vegetationDensity)
     const count = perSide * 2
     const preview = this.detail === 'low'
-    const cardMinDistance = 130
     for (let i = 0; i < count; i++) {
       const si = c.sampleIndex(
         ((Math.floor(i / 2) + rng()) / perSide) * c.length,
@@ -274,51 +269,6 @@ export const sceneryPart = {
       if (rng() > 0.68 + 0.32 * this.densityFields.forestDensity(cx, cz))
         continue
       if (rng() > woodlandChance(this, cx, cz)) continue
-      // Wide forest cards are cheap for the map preview, but read as flat
-      // walls during race views. Race views use terrain-following trees.
-      if (
-        preview &&
-        depth >= 130 &&
-        this._sampleField(cx, cz).d >= cardMinDistance
-      ) {
-        if (!cardGrid.fits(cx, cz, 24)) continue
-        const yaw =
-          Math.atan2(-sm.tangent.z, sm.tangent.x) + lerp(-0.55, 0.55, rng())
-        const width = lerp(32, 56, rng())
-        const steps = Math.ceil(width / 6)
-        let low = Infinity
-        let high = -Infinity
-        // Check the full length so the backdrop clears buildings and never
-        // bridges another stretch of the circuit or a steep hillside.
-        for (let j = 0; j <= steps; j++) {
-          const offset = width * (j / steps - 0.5)
-          const x = cx + Math.cos(yaw) * offset
-          const z = cz - Math.sin(yaw) * offset
-          if (
-            this._sampleField(x, z).d < cardMinDistance ||
-            this._inStructure(x, z, 8)
-          ) {
-            high = Infinity
-            break
-          }
-          const y = this.terrainHeightAt(x, z)
-          low = Math.min(low, y)
-          high = Math.max(high, y)
-        }
-        if (high > valleyY + 68 || high - low > 7) continue
-        cardGrid.add(cx, cz, 24)
-        if (thinningRng() >= TREE_KEEP_RATIO) continue
-        _q.setFromAxisAngle(UP, yaw)
-        _m.compose(
-          _v.set(cx, low - 0.35, cz),
-          _q,
-          _v2.set(width, lerp(12, 19, rng()) + high - low, 1),
-        )
-        woodlandCards.push(_m.clone())
-        const light = lerp(0.7, 1, rng())
-        cardColours.push(light, light, light)
-        continue
-      }
       const size = lerp(1.25, 2.15, rng())
       const density = 14 + Math.floor(rng() * 14)
       for (let j = 0; j < density; j++) {
@@ -385,144 +335,6 @@ export const sceneryPart = {
         }),
         instancedMesh(trunk, bark, trees, { name: 'Woodland-trunks' }),
       )
-    }
-    if (woodlandCards.length) {
-      const geometry = assets.geometry('env/woodland-card', () =>
-        new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0),
-      )
-      const palette = pine ? 'pine' : season === 'autumn' ? 'autumn' : 'green'
-      const key = `env/woodland-card/${palette}`
-      const map = assets.texture(key, () =>
-        treeMass.create({
-          key: palette,
-          solid: 0.85,
-          dark: pine ? [28, 43, 32] : undefined,
-          lit:
-            palette === 'autumn'
-              ? [138, 90, 42]
-              : pine
-                ? [71, 93, 64]
-                : undefined,
-        }),
-      )
-      const material = assets.material(key, () =>
-        aerialPerspective(
-          new THREE.MeshStandardMaterial({
-            map,
-            alphaTest: 0.45,
-            side: THREE.DoubleSide,
-            roughness: 0.95,
-          }),
-          { key: 'woodland-card' },
-        ),
-      )
-      group.add(
-        instancedMesh(geometry, material, woodlandCards, {
-          name: 'Woodland-cards',
-          colours: cardColours,
-        }),
-      )
-    }
-    // Two-layer terrain-following distant forest horizon rings (Forza/AC style):
-    // baked vertical AO/canopy gradient + subtle 360° hue variation + lit shading
-    // + aerialPerspective so the treeline melts into the terrain and mountain rim.
-    if (treeKind !== 'none') {
-      const cx = (this.bounds.minX + this.bounds.maxX) / 2
-      const cz = (this.bounds.minZ + this.bounds.maxZ) / 2
-      const rx = (this.bounds.maxX - this.bounds.minX) / 2 + 120
-      const rz = (this.bounds.maxZ - this.bounds.minZ) / 2 + 120
-      const baseRadius = Math.hypot(rx, rz) * 0.78
-      const palette = pine ? 'pine' : season === 'autumn' ? 'autumn' : 'green'
-      const texKey = `env/forest-horizon-ring/${palette}`
-      const ringMap = assets.texture(texKey, () => {
-        const tex = treeMass.create({
-          key: palette,
-          solid: 0.88,
-          dark: pine ? [24, 39, 28] : undefined,
-          lit:
-            palette === 'autumn'
-              ? [138, 90, 42]
-              : pine
-                ? [66, 88, 58]
-                : undefined,
-        })
-        tex.wrapS = THREE.RepeatWrapping
-        tex.wrapT = THREE.ClampToEdgeWrapping
-        return tex
-      })
-      const ringMat = assets.material(texKey, () =>
-        aerialPerspective(
-          new THREE.MeshStandardMaterial({
-            map: ringMap,
-            vertexColors: true,
-            alphaTest: 0.32,
-            side: THREE.BackSide,
-            roughness: 0.96,
-            metalness: 0,
-            envMapIntensity: 0.35,
-          }),
-          { key: 'forest-horizon-ring' },
-        ),
-      )
-
-      const layers = [
-        { name: 'ForestHorizonRingInner', rScale: 0.92, h: 42, repeatW: 85, seed: 1.7, ao: 0.56, top: 1.02 },
-        { name: 'ForestHorizonRingOuter', rScale: 1.08, h: 68, repeatW: 118, seed: 4.3, ao: 0.68, top: 0.92 },
-      ]
-      const segments = 128
-      for (const layer of layers) {
-        const radius = baseRadius * layer.rScale
-        const pos: number[] = []
-        const uvs: number[] = []
-        const cols: number[] = []
-        const idx: number[] = []
-        const circumference = 2 * Math.PI * radius
-        const uRepeat = Math.max(8, Math.round(circumference / layer.repeatW))
-        for (let i = 0; i <= segments; i++) {
-          const t = i / segments
-          const ang = t * Math.PI * 2
-          const px = cx + Math.cos(ang) * radius
-          const pz = cz + Math.sin(ang) * radius
-          const groundY = this.terrainHeightAt(px, pz) - 3.5
-          // Undulating 360° height variation breaks up the ribbon silhouette.
-          const wave =
-            0.78 +
-            0.22 * Math.sin(ang * 5 + layer.seed) +
-            0.14 * Math.cos(ang * 11 - layer.seed * 1.4) +
-            0.09 * Math.sin(ang * 19 + layer.seed * 0.7)
-          const h = layer.h * wave
-          // Subtle macro hue/value drift around the ring avoids visible tiling.
-          const patch =
-            0.88 +
-            0.12 * Math.sin(ang * 7 + layer.seed) * Math.cos(ang * 3 - layer.seed)
-          const warm = 1 + 0.06 * Math.sin(ang * 9 + layer.seed)
-          // Bottom vertex: darkened AO blending into the valley floor.
-          pos.push(px, groundY, pz)
-          uvs.push(t * uRepeat, 0)
-          cols.push(layer.ao * patch, layer.ao * patch * 1.04, layer.ao * patch * 0.94)
-          // Top vertex: sunlit canopy tone.
-          pos.push(px, groundY + h, pz)
-          uvs.push(t * uRepeat, 1)
-          cols.push(layer.top * patch * warm, layer.top * patch, layer.top * patch * (2 - warm))
-          if (i < segments) {
-            const a = i * 2
-            const b = a + 1
-            const c = a + 2
-            const d = a + 3
-            idx.push(a, b, c, b, d, c)
-          }
-        }
-        const geo = new THREE.BufferGeometry()
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-        geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3))
-        geo.setIndex(idx)
-        geo.computeVertexNormals()
-        const mesh = new THREE.Mesh(geo, ringMat)
-        mesh.name = layer.name
-        mesh.frustumCulled = false
-        group.add(mesh)
-      }
     }
     setShadows(group, false, false)
     return group
@@ -618,6 +430,10 @@ export const sceneryPart = {
     const buildingBounds: THREE.Box3[] = []
 
     const levelPlot = (bounds: THREE.Box3): number | undefined => {
+      const core = this.bounds
+      const dx = Math.max(core.minX - bounds.min.x, bounds.max.x - core.maxX, 0)
+      const dz = Math.max(core.minZ - bounds.min.z, bounds.max.z - core.maxZ, 0)
+      if (Math.hypot(dx, dz) > this.skylineMargin) return
       // Level every triangle under the footprint; adjacent triangles transition
       // to the hillside without a separate slab or seam.
       const i0 = terrainCell(x, bounds.min.x - 1)

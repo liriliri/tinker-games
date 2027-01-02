@@ -1,3 +1,4 @@
+import { panoramaGradients } from './gradients.tsl'
 import type * as THREE from 'three'
 import {
   Discard,
@@ -5,8 +6,6 @@ import {
   If,
   atan,
   cos,
-  dFdx,
-  dFdy,
   float,
   fract,
   max,
@@ -50,10 +49,7 @@ export function displayColor(pano: THREE.Texture) {
     // Compute derivatives in uniform control flow before any discard, and wrap
     // horizontal gradients so the 360° seam stays invisible.
     const uv = vec2(u, v).toVar()
-    const dx = dFdx(uv).toVar()
-    const dy = dFdy(uv).toVar()
-    const gradX = vec2(fract(dx.x.add(0.5)).sub(0.5), dx.y)
-    const gradY = vec2(fract(dy.x.add(0.5)).sub(0.5), dy.y)
+    const [gradX, gradY] = panoramaGradients(uv)
     If(dir.y.greaterThan(MAX_Y).or(dir.y.lessThan(MIN_Y)), () => {
       Discard()
     })

@@ -5,7 +5,7 @@ import { Inspector } from './inspector'
 import { modelParameterPanel } from './modelParameters'
 import { models, type ModelOptions } from './models'
 import { reefLights } from '../models/environments/reef/lights'
-import { shaderPreviews, type PreviewModel } from './shaders'
+import { isFlatShader, shaderPreviews, type PreviewModel } from './shaders'
 import type { ShaderPreviewRenderer } from '../shaders/types'
 import type { SurfaceKind } from './surfaces'
 import { materials } from './materials'
@@ -386,9 +386,7 @@ async function select(item: Entry) {
   // Keep atlases, decals and masks facing forward by default.
   const flat =
     entry.instance.size.z === 0 &&
-    (entry.catalog === 'Materials' ||
-      entry.id === 'volumetric-clouds' ||
-      entry.id === 'mountain-ring')
+    (entry.catalog === 'Materials' || isFlatShader(entry.id))
   if (world) setFlight(false)
   setRotate(
     controls.enabled &&

@@ -1,9 +1,8 @@
+import { panoramaGradients } from '../../shaders/environment/panorama/gradients.tsl'
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu'
 import {
   atan,
   cos,
-  dFdx,
-  dFdy,
   float,
   fract,
   max,
@@ -101,10 +100,7 @@ export class SkyPanorama {
         dirY.div(dirY.mul(1 - HORIZON_WARP).add(HORIZON_WARP)),
       )
       const uv = vec2(u, v)
-      const dx = dFdx(uv)
-      const dy = dFdy(uv)
-      const gradX = vec2(fract(dx.x.add(0.5)).sub(0.5), dx.y)
-      const gradY = vec2(fract(dy.x.add(0.5)).sub(0.5), dy.y)
+      const [gradX, gradY] = panoramaGradients(uv)
       const sample = (coords: typeof uv) =>
         texture(this.target.texture, coords).grad(gradX, gradY).rgb
       const hazeAtHorizon = float(1).sub(smoothstep(0, 0.25, dirY))

@@ -879,6 +879,12 @@ export type PreviewModel = Omit<Model, 'create'> & {
     renderer?: ShaderPreviewRenderer,
   ): Promise<Preview>
 }
+export function isFlatShader(id: string) {
+  return (
+    id === 'volumetric-clouds' || id === 'forest-panorama' || id === 'mountain-ring'
+  )
+}
+
 export function shaderPreviews(): PreviewModel[] {
   return shaders.map((entry) => {
     const { id, name, category, type, search } = entry
@@ -904,10 +910,7 @@ export function shaderPreviews(): PreviewModel[] {
       category: 'Shaders',
       group: category[0].toUpperCase() + category.slice(1),
       search,
-      preview:
-        id === 'volumetric-clouds' || id === 'mountain-ring'
-          ? { elevation: 0 }
-          : { elevation: flat ? 0.92 : 0.12 },
+      preview: { elevation: isFlatShader(id) ? 0 : flat ? 0.92 : 0.12 },
       async loadRenderers() {
         return (await entry.load()).previewRenderers ?? ['webgpu', 'webgl']
       },
