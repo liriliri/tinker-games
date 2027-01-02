@@ -11,13 +11,26 @@ interface TimestampBackend {
   }
 }
 
+interface PassStats {
+  name: string
+  drawCalls: number
+  triangles: number
+}
+
+interface PassStackEntry extends PassStats {
+  startDrawCalls: number
+  startTriangles: number
+  childDrawCalls: number
+  childTriangles: number
+}
+
 interface FrameSample {
   elapsedMs: number
   cpuRenderMs: number
   drawCalls: number
   triangles: number
   gpuRenderMs: number
-  passes: { name: string; gpuMs: number }[]
+  passes: { name: string; gpuMs: number; drawCalls: number; triangles: number }[]
 }
 
 export interface GpuProfileOptions {
@@ -34,7 +47,8 @@ export class GpuProfile {
   private readonly backend: TimestampBackend
   private readonly restoreInspector?: () => void
   private previousTrackTimestamp?: boolean
-  private readonly passes = new Map<string, string>()
+  private readonly passes = new Map<string, PassStats>()
+  private readonly passStack: { uid: string; entry: PassStackEntry }[] = []
   private samples: FrameSample[] = []
   private started = 0
   private frameStart = 0
@@ -54,16 +68,44 @@ export class GpuProfile {
 
     const inspector = renderer.inspector
     const beginRender = inspector.beginRender
+    const finishRender = inspector.finishRender
     inspector.beginRender = (uid, scene, camera, target) => {
       beginRender.call(inspector, uid, scene, camera, target)
       if (this.previousTrackTimestamp === undefined) return
       const name = scene.name.startsWith('Shadow Map')
         ? scene.name
         : target?.texture.name || scene.name || 'Canvas'
-      this.passes.set(uid, name)
+      const entry: PassStackEntry = {
+        name,
+        startDrawCalls: renderer.info.render.drawCalls,
+        startTriangles: renderer.info.render.triangles,
+        childDrawCalls: 0,
+        childTriangles: 0,
+        drawCalls: 0,
+        triangles: 0,
+      }
+      this.passStack.push({ uid, entry })
+      this.passes.set(uid, entry)
+    }
+    inspector.finishRender = (uid) => {
+      finishRender.call(inspector, uid)
+      if (this.previousTrackTimestamp === undefined) return
+      const top = this.passStack.pop()
+      if (!top) return
+      const { entry } = top
+      const totalDraws = renderer.info.render.drawCalls - entry.startDrawCalls
+      const totalTris = renderer.info.render.triangles - entry.startTriangles
+      entry.drawCalls = totalDraws - entry.childDrawCalls
+      entry.triangles = totalTris - entry.childTriangles
+      const parent = this.passStack[this.passStack.length - 1]
+      if (parent) {
+        parent.entry.childDrawCalls += totalDraws
+        parent.entry.childTriangles += totalTris
+      }
     }
     this.restoreInspector = () => {
       inspector.beginRender = beginRender
+      inspector.finishRender = finishRender
     }
   }
 
@@ -99,6 +141,7 @@ export class GpuProfile {
     if (this.previousTrackTimestamp === undefined) return
     const passes = [...this.passes]
     this.passes.clear()
+    this.passStack.length = 0
     const samples = this.samples
     const elapsedMs = this.frameStart - this.started
     const resolved = this.renderer.resolveTimestampsAsync()
@@ -106,9 +149,16 @@ export class GpuProfile {
     this.pending = resolved
       .then(() => {
         if (this.disposed) return
-        const timings = passes.flatMap(([uid, name]) =>
+        const timings = passes.flatMap(([uid, pass]) =>
           this.backend.hasTimestampQuery(uid)
-            ? [{ name, gpuMs: this.backend.getTimestamp(uid) }]
+            ? [
+                {
+                  name: pass.name,
+                  gpuMs: this.backend.getTimestamp(uid),
+                  drawCalls: pass.drawCalls,
+                  triangles: pass.triangles,
+                },
+              ]
             : [],
         )
         if (!timings.length) return

@@ -526,11 +526,17 @@ export class Engine {
       },
       ruleFor: (mesh: THREE.InstancedMesh) => {
         const rule = sceneryRule(mesh)
+        if (!rule) return rule
         // Each pose and outfit already has its own instance batch. A larger
         // cell avoids splitting small groups of people into several draws.
-        return rule && mesh.name.startsWith('People-')
-          ? { ...rule, cell: PEOPLE_CELL }
-          : rule
+        if (mesh.name.startsWith('People-'))
+          return { ...rule, cell: PEOPLE_CELL }
+        // Match Woodland's coarser cells so distant canopy/trees don't fragment into hundreds of draws.
+        const [part, kind] = mesh.name.split('-')
+        if (part === 'WoodlandCanopy') return { ...rule, cell: 480 }
+        if ((part === 'TreeTrunks' || part === 'Canopy') && kind !== 'shrub')
+          return { ...rule, cell: 288 }
+        return rule
       },
       levelsFor: (mesh: THREE.Mesh) => {
         const levels = sceneryLevels(mesh, sceneryRule(mesh))

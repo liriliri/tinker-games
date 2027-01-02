@@ -48,7 +48,6 @@ export class NodePostFX {
   private readonly skyGlare = uniform(new Vector3(0.5, 0.5, 0))
   private readonly wet = uniform(0)
   private readonly bloomWeight = uniform(0.2)
-  private readonly bloomOn = uniform(1)
   private readonly gradeOn = uniform(1)
   private readonly vignetteOn = uniform(1)
   private readonly flareOn = uniform(1)
@@ -123,11 +122,12 @@ export class NodePostFX {
   }
 
   setFlag<K extends keyof PostFXFlags>(key: K, value: boolean): void {
+    const changed = this._flags[key] !== value
     this._flags[key] = value
     const v = Number(value)
     switch (key) {
       case 'bloom':
-        this.bloomOn.value = v
+        if (changed) this.rebuild()
         break
       case 'grade':
         this.gradeOn.value = v
@@ -150,11 +150,12 @@ export class NodePostFX {
   private rebuild(): void {
     const sceneColor = this.scenePass.getTextureNode()
     let result = vec4(sceneColor.rgb.mul(this.exposure), 1)
-    const glare = this.bloomNode.rgb
-      .clamp(0, 0.45)
-      .mul(this.bloomWeight)
-      .mul(this.bloomOn)
-    result = vec4(result.rgb.add(glare), result.a)
+    if (this._flags.bloom) {
+      const glare = this.bloomNode.rgb
+        .clamp(0, 0.45)
+        .mul(this.bloomWeight)
+      result = vec4(result.rgb.add(glare), result.a)
+    }
 
     // Subtle filmic highlight roll-off / desaturation + wet grade (matching apexline).
     const luma = result.rgb.dot(vec3(0.2126, 0.7152, 0.0722))
