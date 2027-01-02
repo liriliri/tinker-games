@@ -345,8 +345,8 @@ export function createAsphaltNodeMaterial(
       .add(apexNoise(vWorld.xz.mul(0.71).add(vec2(91.3, 91.3))).mul(0.12))
 
     let col = hexColor
-      .mul(float(0.585).add(macro.mul(0.44)))
-      .mul(float(0.88).add(det.b.mul(0.17)).add(det2.b.mul(0.1)))
+      .mul(float(0.74).add(macro.mul(0.26)))
+      .mul(float(0.92).add(det.b.mul(0.11)).add(det2.b.mul(0.07)))
     let rough = baseRough
     let nrm: Node<'vec3'> = hexNrm
 
@@ -365,16 +365,16 @@ export function createAsphaltNodeMaterial(
     const roller = apexNoise(vec2(latM.mul(0.62), sM.mul(0.035)))
       .sub(0.5)
       .mul(efA)
-    col = col.mul(float(1.0).add(mid.mul(0.36)).add(roller.mul(0.13)))
-    rough = clamp(rough.sub(mid.mul(0.15)).sub(roller.mul(0.06)), 0.3, 1.0)
+    col = col.mul(float(1.0).add(mid.mul(0.16)).add(roller.mul(0.08)))
+    rough = clamp(rough.sub(mid.mul(0.1)).sub(roller.mul(0.04)), 0.3, 1.0)
 
     // Loose grit and rubber crumb (~8 cm).
     const crumbFade = float(1.0).sub(smoothstep(0.013, 0.04, apexEff))
     const crumb = apexNoise(vWorld.xz.mul(12.6).add(vec2(5.3, 5.3)))
       .sub(0.5)
       .mul(crumbFade)
-    col = col.mul(float(1.0).add(crumb.mul(0.26)))
-    rough = clamp(rough.add(crumb.mul(0.12)), 0.3, 1.0)
+    col = col.mul(float(1.0).add(crumb.mul(0.1)))
+    rough = clamp(rough.add(crumb.mul(0.06)), 0.3, 1.0)
 
     // Age hue drift (fresh binder blue-black -> oxidised neutral grey).
     const age = clamp(macro.mul(0.75).add(det2.b.mul(0.5)), 0.0, 1.0)
@@ -444,7 +444,7 @@ export function createAsphaltNodeMaterial(
       0.0,
       1.0,
     )
-    col = mix(col, vec3(0.52, 0.515, 0.495), covEdge)
+    col = mix(col, vec3(0.46, 0.455, 0.435), covEdge)
     rough = mix(rough, 0.78, covEdge)
 
     // Tar snakes.
@@ -481,8 +481,8 @@ export function createAsphaltNodeMaterial(
 
     col = col.mul(mix(vec3(1.0), vec3(0.618, 0.621, 0.634), lay))
     const polish = lCore.mul(traffic).mul(0.62)
-    rough = mix(rough, 0.56, polish)
-    nrm = vec3(mix(nrm.xy, vec2(0.5), polish.mul(0.55)), nrm.z)
+    rough = mix(rough, 0.44, polish)
+    nrm = vec3(mix(nrm.xy, vec2(0.5), polish.mul(0.65)), nrm.z)
 
     // Marbles and dirty shoulder.
     const outM = vWear.w

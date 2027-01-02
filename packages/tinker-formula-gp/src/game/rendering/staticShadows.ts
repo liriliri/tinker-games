@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { ShadowNode, type NodeFrame } from 'three/webgpu'
 
-// A fixed light-space map for the circuit. The proxies share geometry,
-// materials and instance transforms with the corresponding scenery meshes.
+// A fixed light-space map for the circuit, baked once on load / sun change.
+// Zero per-frame shadow-map re-renders; proxies share geometry, materials and
+// instance transforms with the corresponding scenery meshes.
 export class StaticTrackShadows extends ShadowNode {
   private readonly casters = new THREE.Scene()
   private readonly bounds = new THREE.Box3()

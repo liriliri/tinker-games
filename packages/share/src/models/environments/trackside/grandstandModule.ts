@@ -35,28 +35,28 @@ function seatTexture() {
       ctx.fillRect(0, 0, w, h)
       const random = makeRng(746)
       const colours = [
-        '#f7fafb',
-        '#e6eaef',
-        '#fcf8e8',
-        '#eff4fc',
-        '#426bb0',
-        '#224984',
-        '#008b84',
-        '#e04a39',
-        '#ffb630',
+        '#5a6068',
+        '#4f555d',
+        '#646a72',
+        '#474d55',
+        '#4a5666',
+        '#3f4a59',
+        '#585e66',
+        '#6e4744',
+        '#454c54',
       ]
       for (let row = 0; row < STAND_ROWS; row++) {
         const y = row * 32
-        ctx.fillStyle = '#384454'
+        ctx.fillStyle = '#2f343c'
         ctx.fillRect(0, y, w, 32)
         for (let seat = 0; seat < 48; seat++) {
           const x = seat * 32
           const shade = ctx.createLinearGradient(0, y, 0, y + 32)
           const colour = colours[Math.floor(random() * colours.length)]
-          shade.addColorStop(0, '#ffffff')
-          shade.addColorStop(0.13, colour)
-          shade.addColorStop(0.8, colour)
-          shade.addColorStop(1, '#273447')
+          shade.addColorStop(0, '#7c828a')
+          shade.addColorStop(0.16, colour)
+          shade.addColorStop(0.82, colour)
+          shade.addColorStop(1, '#232830')
           ctx.fillStyle = shade
           ctx.beginPath()
           ctx.roundRect(x + 1, y + 1, 30, 30, 6)
@@ -273,12 +273,12 @@ export function grandstandMaterial() {
   const material = new MeshStandardNodeMaterial({
     map: assets.texture('env/standSeats', seatTexture),
     vertexColors: true,
-    roughness: 0.74,
-    metalness: 0.08,
+    roughness: 0.88,
+    metalness: 0.04,
   })
   material.emissiveNode = diffuseColor.rgb
-    .mul(vec3(0.38, 0.384, 0.401))
-    .add(0.012)
+    .mul(vec3(0.11, 0.11, 0.115))
+    .add(0.004)
   return material
 }
 

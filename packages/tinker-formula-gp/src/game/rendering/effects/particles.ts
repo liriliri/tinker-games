@@ -358,7 +358,7 @@ export class Particles {
       blending: A,
       opacity: 1.0,
       fadeIn: 0.02,
-      fadeOut: 0.52,
+      fadeOut: 0.7,
       soft: 0.06,
       stretch: 0.0035,
       bounce: 0.42,
@@ -670,11 +670,17 @@ export class Particles {
         (o.rise ?? 2.5) + this.rng() * 3.5,
         this._j(vel.z, o.spread ?? 5),
       )
+      const baseCol = o.colour ?? GRAVEL_CHIP
+      const wetScale = this.wet ? 0.6 : 1
       this.debris.spawn(_sp, _sv, {
         size: (o.size ?? 0.03) * (0.6 + this.rng() * 0.9),
         grow: 0,
         lifetime: o.lifetime ?? 1.4 + this.rng() * 1.6,
-        colour: o.colour ?? GRAVEL_CHIP,
+        colour: [
+          baseCol[0] * wetScale,
+          baseCol[1] * wetScale,
+          baseCol[2] * wetScale,
+        ],
         alpha: 1,
         seed: this.rng(),
         drag: o.drag ?? 0.3,

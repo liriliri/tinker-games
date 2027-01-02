@@ -101,10 +101,10 @@ function bake(size: number, wear: number, coarse: number) {
 
   const chipTone = (tn: number): number =>
     tn < 0.44
-      ? 0.07 + tn * 0.15 // 0.070..0.136  basalt
-      : 0.15 + (tn - 0.44) * 0.25 // 0.150..0.290  quartzite
+      ? 0.075 + tn * 0.08 // 0.075..0.110  basalt
+      : 0.115 + (tn - 0.44) * 0.12 // 0.115..0.182  quartzite
 
-  return bakeSurfacePixels(size, 0.3 * (size / 1024), 4, (u, v, t) => {
+  return bakeSurfacePixels(size, 0.16 * (size / 1024), 4, (u, v, t) => {
     chipAt(pCoarse, cells, u, v, _chipA)
     const dC = _chipA[0]
     const toneC = _chipA[1]
@@ -140,9 +140,9 @@ function bake(size: number, wear: number, coarse: number) {
     t.h = clamp(h + (lay - 0.5) * 0.05, 0, 1)
     t.ao = 1 - (1 - Math.max(topC, topF * 0.7)) * 0.34
     t.rough = clamp(
-      0.985 - topC * (0.14 + toneC * 0.2) - topF * 0.1 - wear * 0.05 * topC,
-      0.52,
-      1,
+      0.86 - topC * (0.14 + toneC * 0.18) - topF * 0.08 - wear * 0.05 * topC,
+      0.42,
+      0.95,
     )
     t.metal = 0
   })

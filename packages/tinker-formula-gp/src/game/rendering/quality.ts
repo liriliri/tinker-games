@@ -1,25 +1,25 @@
 export const DEFAULT_QUALITY = 'medium'
-// Desktop internalScale tiers aligned with apexline-racing (lowest / medium / high / highest).
+// Non-TRAA pipeline: render medium/high/ultra at native 1:1 so SMAA stays crisp.
 export const QUALITY = {
   low: {
     labelKey: 'qualityLow',
     sceneryScale: 0.65,
     outputPixels: 1600 * 740,
-    internalScale: 0.67,
+    internalScale: 0.75,
     carShadowSize: 1024,
   },
   medium: {
     labelKey: 'qualityMedium',
     sceneryScale: 1,
     outputPixels: 1600 * 740,
-    internalScale: 0.72,
+    internalScale: 1,
     carShadowSize: 1024,
   },
   high: {
     labelKey: 'qualityHigh',
     sceneryScale: 1,
     outputPixels: 1920 * 1080,
-    internalScale: 0.86,
+    internalScale: 1,
     carShadowSize: 1024,
   },
   ultra: {

@@ -1,4 +1,4 @@
-import { min, mix, positionWorld, texture, uniform, vec2 } from 'three/tsl'
+import { float, min, mix, positionWorld, texture, uniform, vec2 } from 'three/tsl'
 import {
   PMREMGenerator,
   ShadowNode,
@@ -17,8 +17,8 @@ import { WIDE_CAR_SHADOW_LAYER } from './lod/carLod'
 import { StaticTrackShadows } from './staticShadows'
 
 const CAR_SHADOW_HALF = 30
-const NEAR_CAR_SHADOW_HALF = 14
-const NEAR_CAR_SHADOW_SIZE = 1024
+const NEAR_CAR_SHADOW_HALF = 7
+const NEAR_CAR_SHADOW_SIZE = 2048
 const CAR_SHADOW_DEPTH = 90
 const _camDir = new THREE.Vector3()
 const _colour = new THREE.Color()
@@ -104,7 +104,20 @@ interface KeyRescueLog {
   hits: KeyProbeHit[] | null
 }
 
-// Anchor the 4-tap PCF filter to the shadow map (aligned with apexline-racing).
+// Exact sampling offsets from references/spa/src/wgsl/light/sun.wgsl.
+const SPREAD8 = [
+  [0.25, 0.0],
+  [-0.319267, 0.292486],
+  [0.048872, -0.556874],
+  [0.402452, 0.524912],
+  [-0.738535, -0.130634],
+  [0.699605, -0.445022],
+  [-0.234003, 0.870485],
+  [-0.446259, -0.859279],
+] as const
+
+// 8-tap rotated-disk PCF using spa's SPREAD8 pattern. Uses hardware `.compare()`
+// exclusively so WebGPU never mixes raw depth loads with comparison samplers.
 function filterCarShadow({
   depthTexture,
   shadowCoord,
@@ -114,38 +127,36 @@ function filterCarShadow({
   shadowCoord: Node<'vec3'>
   shadow: THREE.DirectionalLightShadow
 }): Node<'float'> {
-  const radius = 0.68 / shadow.mapSize.x
-  // Depth comparison returns a scalar. TextureNode's declaration retains vec4.
-  const compare = (x: number, y: number) =>
-    texture(depthTexture, shadowCoord.xy.add(vec2(x, y))).compare(
-      shadowCoord.z,
-    ) as unknown as Node<'float'>
-
-  return compare(-radius, -radius)
-    .add(
-      compare(radius, -radius),
-      compare(-radius, radius),
-      compare(radius, radius),
+  const radius = 1.25 / shadow.mapSize.x
+  let lit: Node<'float'> = float(0)
+  for (const [ox, oy] of SPREAD8) {
+    const sampleUv = shadowCoord.xy.add(vec2(ox * radius, oy * radius))
+    lit = lit.add(
+      texture(depthTexture, sampleUv).compare(
+        shadowCoord.z,
+      ) as unknown as Node<'float'>,
     )
-    .mul(0.25)
+  }
+  return lit.mul(1 / 8)
 }
 
 class DynamicCarShadows extends ShadowNode {
   readonly carLight: THREE.DirectionalLight
   private frameIndex = 0
+  private halfExtent: number
 
   constructor(
     private readonly key: THREE.DirectionalLight,
     private readonly focus: THREE.Vector3,
     mapSize: number,
-    private readonly halfExtent: number,
+    halfExtent: number,
     normalBias: number,
     private readonly updateInterval = 1,
   ) {
     const light = new THREE.DirectionalLight()
     light.name = 'Cars'
     light.shadow.mapSize.setScalar(mapSize)
-    light.shadow.bias = -0.0001
+    light.shadow.bias = -0.0002
     light.shadow.normalBias = normalBias
     Object.assign(light.shadow, { filterNode: filterCarShadow })
     const cam = light.shadow.camera
@@ -153,11 +164,35 @@ class DynamicCarShadows extends ShadowNode {
     cam.right = halfExtent
     cam.top = halfExtent
     cam.bottom = -halfExtent
+    const depth = halfExtent <= 10 ? CAR_SHADOW_DEPTH * 0.5 : CAR_SHADOW_DEPTH
     cam.near = 1
-    cam.far = CAR_SHADOW_DEPTH * 2
+    cam.far = depth * 2
     cam.updateProjectionMatrix()
     super(light, light.shadow)
     this.carLight = light
+    this.halfExtent = halfExtent
+  }
+
+  setFrustum(halfExtent: number, normalBias: number, bias: number): void {
+    if (
+      this.halfExtent === halfExtent &&
+      this.carLight.shadow.normalBias === normalBias &&
+      this.carLight.shadow.bias === bias
+    )
+      return
+    this.halfExtent = halfExtent
+    this.carLight.shadow.normalBias = normalBias
+    this.carLight.shadow.bias = bias
+    const cam = this.carLight.shadow.camera
+    cam.left = -halfExtent
+    cam.right = halfExtent
+    cam.top = halfExtent
+    cam.bottom = -halfExtent
+    const depth = halfExtent <= 10 ? CAR_SHADOW_DEPTH * 0.5 : CAR_SHADOW_DEPTH
+    cam.near = 1
+    cam.far = depth * 2
+    cam.updateProjectionMatrix()
+    this.carLight.shadow.needsUpdate = true
   }
 
   override updateBefore(frame: NodeFrame): boolean | undefined {
@@ -182,7 +217,8 @@ class DynamicCarShadows extends ShadowNode {
     const texel = (this.halfExtent * 2) / shadow.mapSize.x
     const tx = Math.round(this.focus.dot(_shadowRight) / texel) * texel
     const ty = Math.round(this.focus.dot(_shadowUp) / texel) * texel
-    const tz = this.focus.dot(_rayDir)
+    // Quantize depth along the light ray so curved bodywork/halo in cockpit view don't shimmer.
+    const tz = Math.round(this.focus.dot(_rayDir) / 0.5) * 0.5
     _shadowPos
       .set(0, 0, 0)
       .addScaledVector(_shadowRight, tx)
@@ -190,7 +226,8 @@ class DynamicCarShadows extends ShadowNode {
       .addScaledVector(_rayDir, tz)
 
     light.target.position.copy(_shadowPos)
-    light.position.copy(_shadowPos).addScaledVector(_rayDir, CAR_SHADOW_DEPTH)
+    const depth = this.halfExtent <= 10 ? CAR_SHADOW_DEPTH * 0.5 : CAR_SHADOW_DEPTH
+    light.position.copy(_shadowPos).addScaledVector(_rayDir, depth)
     light.updateMatrixWorld(true)
     light.target.updateMatrixWorld(true)
     shadow.updateMatrices(light)
@@ -202,19 +239,34 @@ class CarShadowCascades extends DynamicCarShadows {
   staticShadows?: StaticTrackShadows
   readonly near: DynamicCarShadows
   private readonly center
+  private readonly blendStart = uniform(4.5)
+  private readonly blendEnd = uniform(6.5)
 
   constructor(key: THREE.DirectionalLight, focus: THREE.Vector3, size: number) {
     // Wide distant-car silhouettes only need updating every other frame.
-    super(key, focus, size, CAR_SHADOW_HALF, 0.024, 2)
+    super(key, focus, size, CAR_SHADOW_HALF, 0.036, 2)
     this.near = new DynamicCarShadows(
       key,
       focus,
       NEAR_CAR_SHADOW_SIZE,
       NEAR_CAR_SHADOW_HALF,
-      0.015,
+      0.022,
     )
     this.near.carLight.name = 'Cars near player'
     this.center = uniform(focus)
+  }
+
+  setCockpitMode(enabled: boolean): void {
+    if (enabled) {
+      // Tighten to 6.4m x 6.4m around the car (~3.1mm/texel at 2048) for crisp halo/cockpit/nose shadows.
+      this.near.setFrustum(3.2, 0.008, -0.00012)
+      this.blendStart.value = 2.3
+      this.blendEnd.value = 3.0
+    } else {
+      this.near.setFrustum(NEAR_CAR_SHADOW_HALF, 0.022, -0.0002)
+      this.blendStart.value = 4.5
+      this.blendEnd.value = 6.5
+    }
   }
 
   override setup(builder: NodeBuilder) {
@@ -223,7 +275,7 @@ class CarShadowCascades extends DynamicCarShadows {
 
     // Blend inside the near map so its orthographic border never shows.
     const distance = positionWorld.distance(this.center)
-    const fade = distance.smoothstep(9, 12)
+    const fade = distance.smoothstep(this.blendStart, this.blendEnd)
     const cars = mix(
       this.near as unknown as Node<'vec4'>,
       wide as Node<'vec4'>,
@@ -880,6 +932,10 @@ export class Lighting {
         if (isNil(m.shadowSide)) m.shadowSide = THREE.DoubleSide
       }
     })
+  }
+
+  setCockpitShadows(enabled: boolean): void {
+    this.nodeCascades.setCockpitMode(enabled)
   }
 
   setStaticShadowCasters(

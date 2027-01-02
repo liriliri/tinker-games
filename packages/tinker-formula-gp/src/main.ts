@@ -100,24 +100,81 @@ async function init() {
       const input = gpuBinding.container.querySelector('input')
       if (input) input.disabled = true
     }
-    const renderToggleItems: readonly [keyof RenderFlags, string][] = [
+    const renderPassItems: readonly [keyof RenderFlags, string][] = [
       ['shadows', '阴影'],
-      ['roadMirror', '路面反射'],
+      ['roadMirror', '屏幕反射 SSR'],
       ['cockpitMirror', '后视镜'],
-      ['fog', '大气雾'],
+      ['fog', '大气雾 / 空气雾'],
       ['particles', '粒子'],
       ['weatherRain', '雨滴效果'],
+      ['antialias', '抗锯齿 SMAA'],
+    ]
+    const postFxItems: readonly [keyof RenderFlags, string][] = [
       ['bloom', '泛光 Bloom'],
-      ['grade', '高光去饱和/湿地调色'],
+      ['grade', '饱和度 / 色彩矩阵'],
       ['vignette', '暗角'],
-      ['flare', '太阳眩光'],
-      ['tonemap', 'AgX 色调映射'],
-      ['grain', '胶片噪点'],
+      ['flare', '太阳眩光 / 鬼影'],
+      ['tonemap', '色调映射曲线'],
+      ['grain', '胶片噪点 / 抖动'],
+      ['lens', '畸变 / 色散'],
+      ['sharpen', '机内锐化'],
+      ['drops', '镜头水珠 (雨天)'],
     ]
     const renderState: RenderFlags = { ...engine.renderFlags }
-    for (const [key, label] of renderToggleItems) {
-      diagnostics.add(renderState, key, { label })
+    const renderInputs = new Map<keyof RenderFlags, HTMLInputElement>()
+    const setGroup = (keys: readonly (keyof RenderFlags)[], value: boolean) => {
+      for (const key of keys) {
+        renderState[key] = value
+        engine.setRenderFlag(key, value)
+        const input = renderInputs.get(key)
+        if (input) input.checked = value
+      }
     }
+    const addGroupHeader = (
+      title: string,
+      keys: readonly (keyof RenderFlags)[],
+    ) => {
+      const row = document.createElement('div')
+      row.style.cssText =
+        'display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px 4px;border-top:1px solid rgba(255,255,255,0.12);font-size:11px;color:#d1d5db;'
+      const label = document.createElement('span')
+      label.textContent = title
+      label.style.fontWeight = '600'
+      const actions = document.createElement('div')
+      actions.style.cssText = 'display:flex;gap:4px;'
+      for (const [text, value] of [
+        ['全开', true],
+        ['全关', false],
+      ] as const) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.textContent = text
+        btn.style.cssText =
+          'padding:2px 6px;font-size:10px;line-height:1.3;border:1px solid rgba(255,255,255,0.2);border-radius:3px;background:rgba(255,255,255,0.08);color:#e5e7eb;cursor:pointer;'
+        btn.addEventListener('click', () => setGroup(keys, value))
+        actions.appendChild(btn)
+      }
+      row.append(label, actions)
+      diagnostics.addHtml(row)
+    }
+    const addToggleGroup = (
+      title: string,
+      items: readonly [keyof RenderFlags, string][],
+    ) => {
+      addGroupHeader(
+        title,
+        items.map(([key]) => key),
+      )
+      for (const [key, label] of items) {
+        const binding = diagnostics.add(renderState, key, { label })
+        const input = binding.container.querySelector('input')
+        if (input instanceof HTMLInputElement) renderInputs.set(key, input)
+      }
+    }
+    const allKeys = [...renderPassItems, ...postFxItems].map(([key]) => key)
+    addGroupHeader('全部开关', allKeys)
+    addToggleGroup('渲染通道', renderPassItems)
+    addToggleGroup('后处理', postFxItems)
     diagnostics.on('change', (obj, prop, value) => {
       if (obj === renderState && typeof prop === 'string') {
         engine.setRenderFlag(prop as keyof RenderFlags, Boolean(value))

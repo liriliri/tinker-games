@@ -1,15 +1,27 @@
 import type { Color, FogExp2, Vector3 } from 'three'
+import type { Node } from 'three/webgpu'
 import {
   cameraPosition,
+  cos,
   float,
   fog,
   mix,
   positionWorld,
   reference,
+  sin,
   uniform,
 } from 'three/tsl'
 
 const SCALE_HEIGHT = 115
+const MIST_HEIGHT = 16 // Matches spa fx/mist.wgsl HIGH = 16.0 m.
+
+// Dual-lobe Henyey-Greenstein phase function aligned with spa fx/mist.wgsl:
+// 0.65 * hg(cosine, 0.6) + 0.35 * hg(cosine, 0.05), normalized relative to isotropic.
+function henyeyGreenstein(cosine: Node<'float'>, g: number) {
+  const g2 = g * g
+  const denom = float(1 + g2).sub(cosine.mul(2 * g)).max(1e-3)
+  return float(1 - g2).div(denom.pow(1.5))
+}
 
 export function createAerialPerspective(
   settings: FogExp2,
@@ -23,8 +35,7 @@ export function createAerialPerspective(
   const distance = ray.length()
   const direction = ray.div(distance.max(0.01))
 
-  // Integrate an exponential height profile along the sightline. Keep the
-  // near track clear so the mist doesn't wash over the car or braking markers.
+  // Integrate an exponential height profile along the sightline.
   const airDensity = (height: typeof ray.y) =>
     height
       .sub(roadHeight)
@@ -35,19 +46,42 @@ export function createAerialPerspective(
     .add(airDensity(mix(cameraPosition.y, positionWorld.y, 0.5)).mul(4))
     .add(airDensity(positionWorld.y))
     .div(6)
+
+  // Low-altitude patchy mist veil matching spa fx/mist.wgsl (HIGH = 16 m, 0.6 + 0.8 * big).
+  const mistHeight = (height: typeof ray.y) =>
+    height
+      .sub(roadHeight)
+      .max(0)
+      .mul(-1 / MIST_HEIGHT)
+      .exp()
+  const avgMist = mistHeight(cameraPosition.y)
+    .add(mistHeight(mix(cameraPosition.y, positionWorld.y, 0.5)).mul(4))
+    .add(mistHeight(positionWorld.y))
+    .div(6)
+  // Smooth world-space macro density variation (~180-260 m scale, zero texture lookups).
+  const wx = positionWorld.x
+  const wz = positionWorld.z
+  const macroPatch = sin(wx.mul(0.024).add(wz.mul(0.017)))
+    .mul(cos(wz.mul(0.029).sub(wx.mul(0.013))))
+    .mul(0.5)
+    .add(0.5)
+  const mistMod = float(0.6).add(macroPatch.mul(0.8))
+
+  const baseDepth = averageDensity.mul(1.75)
+  const lowMistDepth = avgMist.mul(mistMod).mul(0.35)
   const opticalDepth = distance.mul(
-    distance.smoothstep(30, 120),
+    distance.smoothstep(0, 18),
     density,
-    averageDensity,
-    1.55,
+    baseDepth.add(lowMistDepth),
   )
 
   const sun = uniform(sunDirection)
-  const forwardScatter = direction
-    .dot(sun)
-    .max(0)
-    .pow(6)
-    .mul(sun.y.max(0), 0.18)
+  const cosine = direction.dot(sun)
+  const phase = henyeyGreenstein(cosine, 0.6)
+    .mul(0.65)
+    .add(henyeyGreenstein(cosine, 0.05).mul(0.35))
+  const forwardScatter = phase.sub(1).max(0).mul(sun.y.max(0), 0.06).min(0.45)
+
   const airColor = mix(
     horizon,
     uniform(upperSky),

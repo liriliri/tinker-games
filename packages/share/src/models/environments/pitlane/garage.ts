@@ -489,11 +489,11 @@ function garageFillMaterial(
   lampBoost = false,
 ): THREE.Material {
   const m = new MeshStandardNodeMaterial(parameters)
-  const fill = diffuseColor.rgb.mul(vec3(0.142, 0.135, 0.118))
+  const fill = diffuseColor.rgb.mul(vec3(0.06, 0.058, 0.054))
   const boost = lampBoost
     ? varying(attribute<'float'>('aMask', 'float')).mul(3).add(1)
     : float(1)
-  m.emissiveNode = fill.mul(boost).add(vec3(0.014, 0.0128, 0.0106))
+  m.emissiveNode = fill.mul(boost).add(vec3(0.004, 0.0038, 0.0035))
   return m
 }
 

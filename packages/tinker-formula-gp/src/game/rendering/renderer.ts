@@ -99,14 +99,91 @@ export function useNodeTrackMaterials(
     }
     return replacement
   }
+  const tonedMaterials = new Set<THREE.Material>()
+  const toneDownColor = (color: THREE.Color, desat: number, gain: number) => {
+    const l = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722
+    color.setRGB(
+      (color.r + (l - color.r) * desat) * gain,
+      (color.g + (l - color.g) * desat) * gain,
+      (color.b + (l - color.b) * desat) * gain,
+    )
+  }
+  const tonedGeometries = new Set<THREE.BufferGeometry>()
+  const toneDownAttr = (
+    attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined,
+    desat: number,
+    gain: number,
+  ) => {
+    if (!attr) return
+    for (let i = 0; i < attr.count; i++) {
+      const r = attr.getX(i)
+      const g = attr.getY(i)
+      const b = attr.getZ(i)
+      const l = r * 0.2126 + g * 0.7152 + b * 0.0722
+      attr.setXYZ(
+        i,
+        (r + (l - r) * desat) * gain,
+        (g + (l - g) * desat) * gain,
+        (b + (l - b) * desat) * gain,
+      )
+    }
+    attr.needsUpdate = true
+  }
+  const toneDownPeople = (mesh: THREE.InstancedMesh) => {
+    if (!tonedGeometries.has(mesh.geometry)) {
+      tonedGeometries.add(mesh.geometry)
+      // figureMaterial() multiplies vertex `color` by `aKit` / `aSkin` and adds `emissive * aFill`.
+      // Desaturate clothing/skin and pull back `aFill` so people stop glowing like flat stickers.
+      toneDownAttr(mesh.geometry.getAttribute('aKit'), 0.55, 0.72)
+      toneDownAttr(mesh.geometry.getAttribute('aSkin'), 0.3, 0.84)
+      toneDownAttr(mesh.geometry.getAttribute('color'), 0.45, 0.8)
+      const fill = mesh.geometry.getAttribute('aFill')
+      if (fill) {
+        for (let i = 0; i < fill.count; i++) fill.setX(i, fill.getX(i) * 0.25)
+        fill.needsUpdate = true
+      }
+    }
+    const mat = mesh.material
+    if (mat instanceof THREE.MeshStandardMaterial && !tonedMaterials.has(mat)) {
+      tonedMaterials.add(mat)
+      mat.roughness = 0.92
+      mat.metalness = 0
+      mat.envMapIntensity = 0.55
+    }
+  }
+  const toneDownTrackMaterial = (material: THREE.Material) => {
+    if (tonedMaterials.has(material)) return
+    if (material.userData.rainUniforms || material.userData.matteFoliage) return
+    if (
+      !(
+        material instanceof THREE.MeshStandardMaterial ||
+        material instanceof THREE.MeshLambertMaterial
+      )
+    )
+      return
+    tonedMaterials.add(material)
+    // Pull overly crisp/saturated pit walls, grandstands, and billboards toward natural outdoor reflectance.
+    if (material.map) {
+      toneDownColor(material.color, 0.2, 0.86)
+    } else {
+      toneDownColor(material.color, 0.34, 0.88)
+    }
+  }
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return
+    if (object instanceof THREE.InstancedMesh && object.name.startsWith('People-')) {
+      toneDownPeople(object)
+    }
     const material = object.material
     if (Array.isArray(material)) {
-      object.material = material.map(convertSurface)
+      const converted = material.map(convertSurface)
+      for (const m of converted) toneDownTrackMaterial(m)
+      object.material = converted
       return
     }
-    object.material = convertSurface(material)
+    const converted = convertSurface(material)
+    toneDownTrackMaterial(converted)
+    object.material = converted
   })
   signal.addEventListener(
     'abort',

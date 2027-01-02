@@ -1,7 +1,5 @@
-import { excludeFromMirror, RoadMirror } from './rendering/roadMirror'
 import {
   createRenderer,
-  useNodeRoadMaterial,
   useNodeTrackMaterials,
   type FormulaRenderer,
 } from './rendering/renderer'
@@ -149,12 +147,16 @@ export interface RenderFlags {
   fog: boolean
   particles: boolean
   weatherRain: boolean
+  antialias: boolean
   bloom: boolean
   grade: boolean
   vignette: boolean
   flare: boolean
   tonemap: boolean
   grain: boolean
+  lens: boolean
+  sharpen: boolean
+  drops: boolean
 }
 
 const RESOLUTION_STEP = 0.05
@@ -177,12 +179,16 @@ export class Engine {
     fog: true,
     particles: true,
     weatherRain: true,
+    antialias: true,
     bloom: true,
     grade: true,
     vignette: true,
     flare: true,
     tonemap: true,
     grain: true,
+    lens: true,
+    sharpen: true,
+    drops: true,
   }
 
   renderer!: FormulaRenderer
@@ -232,14 +238,6 @@ export class Engine {
   private frameTimeSum = 0
   private frameCount = 0
   private selectedLivery = 0
-  private nodeRoadMirror?: {
-    mirror: RoadMirror
-    ready: { value: number }
-    exclusions: THREE.Object3D[]
-    hidden: THREE.Object3D[]
-    exclusionsDirty: boolean
-  }
-  private readonly reflectionSize = new THREE.Vector2()
 
   private mirrorTarget?: THREE.RenderTarget
   private readonly mirrorCamera = new THREE.PerspectiveCamera(18, 6, 0.4, 1500)
@@ -425,30 +423,6 @@ export class Engine {
       showShortGrass: false,
     })
     this.scene.add(this.circuit.build())
-    {
-      const mirror = new RoadMirror(this.circuit, (camera, scale) =>
-        this.lighting.reuseShadowsDuring(() =>
-          this.renderReflection(camera, scale, this.reflectionTrees),
-        ),
-      )
-      mirror.scale = this.quality === 'low' ? 0.35 : 0.5
-      this.nodeRoadMirror = {
-        mirror,
-        ready: useNodeRoadMaterial(
-          this.circuit.group,
-          this.lifetime.signal,
-          mirror,
-        ),
-        exclusions: [],
-        hidden: [],
-        exclusionsDirty: true,
-      }
-      this.lifetime.signal.addEventListener(
-        'abort',
-        () => mirror.target.dispose(),
-        { once: true },
-      )
-    }
     const envGroup = await this.environment.build(
       (step) => this.ui.loadingStep(step),
       {
@@ -477,7 +451,8 @@ export class Engine {
       const occlusion = new TrackSkyOcclusion(
         this.circuit.group,
         envGroup,
-        0.65,
+        0.85,
+        this.sky.sunDirection,
       )
       this.trackSkyOcclusion = occlusion
       this.lifetime.signal.addEventListener(
@@ -871,7 +846,6 @@ export class Engine {
     }
     if (this.environment)
       this.environment.dryWeatherSpectators.visible = !this.weather.isWet
-    if (this.nodeRoadMirror) this.nodeRoadMirror.exclusionsDirty = true
     this.lighting._rescueKey()
     this.sky.time = Math.random() * 18000
     this.sky.update(0)
@@ -900,12 +874,17 @@ export class Engine {
       case 'weatherRain':
         this.weather?.setEffectsEnabled(value)
         break
+      case 'roadMirror':
+      case 'antialias':
       case 'bloom':
       case 'grade':
       case 'vignette':
       case 'flare':
       case 'tonemap':
       case 'grain':
+      case 'lens':
+      case 'sharpen':
+      case 'drops':
         this.postfx?.setFlag(key, value)
         break
     }
@@ -1337,46 +1316,6 @@ export class Engine {
     }
   }
 
-  private updateRoadMirror(): void {
-    if (!this.nodeRoadMirror) return
-    const mirrorState = this.nodeRoadMirror
-    const { mirror, ready, exclusions, hidden } = mirrorState
-    ready.value = 0
-    if (
-      !this.renderFlags.roadMirror ||
-      !this.weather.isWet ||
-      !this.lighting.shadowsReady
-    )
-      return
-    mirror.scale = this.quality === 'low' ? 0.35 : 0.5
-    const resolution = this.renderer.getDrawingBufferSize(this.reflectionSize)
-    if (mirrorState.exclusionsDirty) {
-      exclusions.length = 0
-      this.scene.traverse((object) => {
-        if (excludeFromMirror(object)) exclusions.push(object)
-      })
-      mirrorState.exclusionsDirty = false
-    }
-    for (let i = 0; i < exclusions.length; i++) {
-      const object = exclusions[i]
-      if (object.visible) hidden.push(object)
-    }
-    try {
-      ready.value = Number(
-        mirror.render(
-          this.renderer,
-          this.camera,
-          this.camera.projectionMatrix,
-          resolution.x,
-          resolution.y,
-          hidden,
-        ),
-      )
-    } finally {
-      hidden.length = 0
-    }
-  }
-
   private updateMirrors(): void {
     const model = this.player.model
     const glass = model.materials.glass
@@ -1454,6 +1393,9 @@ export class Engine {
     this.gpuProfile?.beginFrame()
     this.renderer.info.reset()
     const cockpit = this.rig.mode === 'cockpit' && !this.rig.lookBack
+    this.lighting.setCockpitShadows(
+      cockpit || (this.rig.mode === 'helmet' && !this.rig.lookBack),
+    )
     for (const car of this.field.activeCars) {
       // All three arrays share one material per LOD. The spray halo reads
       // this same visibility flag before rendering.
@@ -1468,9 +1410,8 @@ export class Engine {
       if (this.weather.isWet) flow.x += dt * (0.75 + flow.y * 0.95)
     }
     this.updateMirrors()
-    this.updateRoadMirror()
     this.weather.beforeRender(this.renderer, dt)
-    this.postfx.render()
+    this.postfx.render(dt)
     this.stats.drawCalls = this.renderer.info.render.drawCalls
     this.stats.triangles = this.renderer.info.render.triangles
     this.stats.renderMs = performance.now() - t0
@@ -1578,14 +1519,6 @@ export class Engine {
       await step?.('loadingShaders')
       this.lifetime.signal.throwIfAborted()
       await this.postfx.compileScene()
-      if (this.weather.isWet && this.nodeRoadMirror) {
-        this.lifetime.signal.throwIfAborted()
-        await this.nodeRoadMirror.mirror.compile(
-          this.renderer,
-          this.scene,
-          this.camera,
-        )
-      }
     }
 
     await step?.('loadingWarmup')
