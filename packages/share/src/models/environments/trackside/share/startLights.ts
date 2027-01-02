@@ -30,7 +30,7 @@ function housingGeometry() {
   const visor = new THREE.ExtrudeGeometry(arc, {
     depth: 0.32,
     bevelEnabled: false,
-    curveSegments: 9,
+    curveSegments: 6,
   })
   // Cut back the sides so drivers offset from the centre still see a full disc.
   const lip = visor.attributes.position
@@ -42,40 +42,16 @@ function housingGeometry() {
     const x = columnX(i)
     k.box(0.32, 0.25, 0.44, { x, y: 1.17, colour: frame })
     k.box(0.48, 0.11, 1.18, { x, y: 1.32, colour: edge })
-    k.cyl(0.055, 0.04, 6, {
-      x,
-      y: 1.16,
-      z: 0.226,
-      rx: Math.PI / 2,
-      colour: bolt,
-    })
     k.box(1.66, 1.77, 0.09, { x, z: 0.16, colour: 0x20262d })
     k.box(1.57, 1.69, 0.04, { x, z: 0.22, colour: dark })
     k.box(1.18, 1.48, 0.3, { x, z: -0.31, colour: frame })
     for (const side of [-1, 1]) {
       const sx = x + side * 0.69
       k.box(0.105, 1.84, 0.16, { x: sx, z: -0.35, colour: edge })
-      for (const y of [-0.73, 0.73]) {
-        k.cyl(0.039, 0.03, 6, {
-          x: sx,
-          y,
-          z: 0.251,
-          rx: Math.PI / 2,
-          colour: bolt,
-        })
-      }
-      for (let j = 0; j < 5; j++) {
-        k.box(0.16, 0.034, 0.032, {
-          x: x + side * 0.584,
-          y: (j - 2) * 0.092,
-          z: 0.25,
-          colour: frame,
-        })
-      }
     }
     for (const y of lampY) {
-      k.cyl(0.406, 0.11, 32, { x, y, z: 0.288, rx: Math.PI / 2, colour: frame })
-      k.cyl(0.372, 0.08, 32, {
+      k.cyl(0.406, 0.11, 18, { x, y, z: 0.288, rx: Math.PI / 2, colour: frame })
+      k.cyl(0.372, 0.08, 18, {
         x,
         y,
         z: 0.365,
@@ -139,7 +115,7 @@ export function addStartLights(
   const lights = new THREE.InstancedMesh(
     assets.geometry(
       'env/startlight',
-      () => new THREE.CircleGeometry(0.337, 32),
+      () => new THREE.CircleGeometry(0.337, 18),
     ),
     assets.material('env/startlight', lensMaterial),
     columns * lampY.length,

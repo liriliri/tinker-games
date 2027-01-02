@@ -45,12 +45,6 @@ function startGantryGeometry(
           rz: sign * Math.atan2(rise, pitch),
           colour: steel,
         })
-      k.box(0.29, 0.28, 0.036, {
-        x,
-        y: trussY - sign * railOffset,
-        z: z * 1.23,
-        colour: joint,
-      })
     }
     k.box(0.13, 0.13, 1.12, { x, y: trussY - sign * railOffset })
     const baysFromEnd = Math.min(i, bays - i)
@@ -73,13 +67,6 @@ function startGantryGeometry(
           z,
           colour: joint,
         })
-        for (const dx of [-0.17, 0.17])
-          for (const dz of [-0.17, 0.17])
-            k.cyl(0.039, 0.056, 6, {
-              x: post + dx,
-              y: bottom + 0.515,
-              z: z + dz,
-            })
       }
     const sections = 7
     const step = (height - 0.9) / sections
@@ -116,7 +103,7 @@ function startGantryGeometry(
           z,
         })
     }
-    for (let y = bottom + 0.68; y < legH; y += 0.33)
+    for (let y = bottom + 0.68; y < legH; y += 0.6)
       k.box(0.045, 0.045, 0.5, { x: ladderX, y, colour: steel })
     k.box(1.63, 0.19, 1.43, { x, y: legH - 0.09, colour: joint })
     k.box(gantryFooting.width, 0.4, gantryFooting.depth, {
