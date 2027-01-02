@@ -7,7 +7,6 @@ import {
 } from 'tinker-share/models/environments/vegetation/broadleafTree'
 import { pineTreeGeometry } from 'tinker-share/models/environments/vegetation/pineTree'
 import { ashShrubGeometry } from 'tinker-share/models/environments/vegetation/shrubs'
-import { aerialPerspective } from './foliage'
 import { treeFoliage } from './trees'
 
 const TILE_SIZE = 144
@@ -58,27 +57,30 @@ export function woodlandCanopy(
         cards.push({ corners, centre, shade: color.getX(i) })
       }
 
-      const top = Math.max(
-        ...cards.flatMap(({ corners }) => corners.map(({ y }) => y)),
-      )
-      const bottom = Math.min(
-        ...cards.flatMap(({ corners }) => corners.map(({ y }) => y)),
-      )
-      const radius = Math.max(
-        ...cards.flatMap(({ corners }) =>
-          corners.map(({ x, z }) => Math.hypot(x, z)),
-        ),
-      )
+      let top = -Infinity
+      let bottom = Infinity
+      let radius = 0
+      for (let ci = 0; ci < cards.length; ci++) {
+        const { corners } = cards[ci]
+        for (let k = 0; k < corners.length; k++) {
+          const p = corners[k]
+          if (p.y > top) top = p.y
+          if (p.y < bottom) bottom = p.y
+          const r = Math.hypot(p.x, p.z)
+          if (r > radius) radius = r
+        }
+      }
       const scale = (TILE_SIZE - 12) / Math.max(2 * radius, top - bottom)
+      const right = new THREE.Vector3()
+      const view = new THREE.Vector3()
+      const sorted = cards.slice()
       for (let tile = 0; tile < VIEW_COUNT; tile++) {
         const angle = (tile * Math.PI * 2) / VIEW_COUNT
-        const right = new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle))
-        const view = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle))
+        right.set(Math.cos(angle), 0, -Math.sin(angle))
+        view.set(Math.sin(angle), 0, Math.cos(angle))
         const tileX = (tile % VIEW_COLUMNS) * TILE_SIZE
         const tileY = Math.floor(tile / VIEW_COLUMNS) * TILE_SIZE
-        const sorted = [...cards].sort(
-          (a, b) => a.centre.dot(view) - b.centre.dot(view),
-        )
+        sorted.sort((a, b) => a.centre.dot(view) - b.centre.dot(view))
         for (const {
           corners: [a, b, c],
           centre,

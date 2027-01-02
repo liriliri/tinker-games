@@ -64,7 +64,7 @@ function findSite(
           continue
         const point = (x: number, z: number) =>
           probe.set(x, 0, z).applyQuaternion(yaw).add(origin)
-        const entrance = setback - env.corr.barrier[ix] - 6
+        const entrance = setback - env.corr.barrier[ix] - 7.9
         if (entrance < halfDepth + 24) continue
         let clear = true
         for (let z = roadStart; z < entrance; z += 4) {
@@ -206,20 +206,22 @@ function buildBlock(
     for (let j = first; j < asphalt.pos.length; j += 3) {
       const fromJunction = asphalt.pos[j + 2] - startZ
       if (mainRoad) {
-        const flare = 1 - THREE.MathUtils.smoothstep(fromJunction, 3, 12)
-        asphalt.pos[j] *= 1 + flare * 0.42
+        const flare = 1 - THREE.MathUtils.smoothstep(fromJunction, 0, 14)
+        asphalt.pos[j] *= 1 + flare * 0.18
       }
       asphalt.pos[j + 1] += gradient * (asphalt.pos[j + 2] - z)
-      if (mainRoad && fromJunction < 12) {
+      if (mainRoad && fromJunction < 14) {
         point
           .set(asphalt.pos[j], 0, asphalt.pos[j + 2])
           .applyQuaternion(yaw)
           .add(origin)
         const joinedHeight = roadHeightAt(mainRoad, point.x, point.z)
+        const groundY = env.terrainHeightAt(point.x, point.z) + 0.06
         if (joinedHeight !== undefined) {
           // The box top and bottom share the same correction.
           const localTop = (next + y) / 2 + gradient * (asphalt.pos[j + 2] - z)
-          asphalt.pos[j + 1] += joinedHeight - origin.y - localTop + 0.012
+          const targetTop = Math.max(groundY, joinedHeight + 0.014)
+          asphalt.pos[j + 1] += targetTop - origin.y - localTop
         }
       }
       if (asphalt.nrm[j + 1] === 1) {
@@ -388,14 +390,19 @@ export function addAccessRoads(
   env: Environment,
   prepared?: { plan: ExteriorAccessPlan | undefined },
 ): void {
+  buildInfieldAccess(env)
   const exterior = prepared ? prepared.plan : planExteriorAccess(env)
-  if (exterior) {
+  // Keep general roads/service facilities inside the infield, while still
+  // placing the exterior district when it hosts the hotel (or as fallback).
+  if (
+    exterior &&
+    (!env.infieldDevelopment.length || exterior.site.plots.hotelSide !== 0)
+  ) {
     const { site, main, join } = exterior
     // Reserve the surveyed access before assigning lots along the main road.
     buildBlock(env, site, join, main)
     buildExteriorRoad(env, main, join)
     env.exteriorDevelopment.push({ origin: site.origin, yaw: site.yaw })
   }
-  buildInfieldAccess(env)
   addStreetBuildings(env)
 }

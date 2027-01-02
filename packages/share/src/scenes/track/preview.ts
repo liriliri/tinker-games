@@ -11,7 +11,6 @@ export async function createTrackPreview(track: TrackDefinition) {
     detail: 'low',
     showPeople: false,
     showFarShrubs: false,
-    vegetationFraction: 0.5,
   })
   const root = new THREE.Group()
   root.add(circuit.group, environment.group)
@@ -50,19 +49,13 @@ export async function createTrackPreview(track: TrackDefinition) {
     await environment.build(nextFrame)
     // Keep placement and foundations shared with the race map.
     environment.group.traverse((object) => {
-      if (
-        object.name === 'MarshalPosts' ||
-        object.name === 'TracksideFurniture' ||
-        object.name === 'Towers-camera' ||
-        /^City\d+-6$/.test(object.name)
-      )
-        object.visible = false
+      if (/^City\d+-6$/.test(object.name)) object.visible = false
     })
     useLowDetailScenery(environment.group)
     const { minX, maxX, minZ, maxZ } = environment.bounds
-    const roadBounds = new THREE.Box3().setFromPoints(
-      circuit.samples.map(({ position }) => position),
-    )
+    const roadBounds = new THREE.Box3()
+    for (let i = 0; i < circuit.samples.length; i++)
+      roadBounds.expandByPoint(circuit.samples[i].position)
     // Frame the playable area while leaving the full surround in the scene.
     const bounds = new THREE.Box3(
       new THREE.Vector3(minX, roadBounds.min.y, minZ),

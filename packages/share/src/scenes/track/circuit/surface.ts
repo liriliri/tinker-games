@@ -4,10 +4,8 @@
 import * as THREE from 'three'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
-import { surfaceOptions, trackAsphalt } from '../textures/surfaceOptions'
-import { paintedLine } from 'tinker-share/textures/road/paintedLine'
+import { trackAsphalt } from '../textures/surfaceOptions'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
-import isFn from 'licia/isFn'
 import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
 
 import { UP, VERGE, vergeDroop } from './layout'
@@ -31,7 +29,7 @@ import {
   GRID_ROWS,
   gridBox,
 } from 'tinker-share/textures/decals/gridBox'
-import type { RibbonBuffer, Sample } from './types'
+import type { Sample } from './types'
 import type { Circuit } from '.'
 function asphaltNoiseLattice(): THREE.DataTexture {
   const size = 512
@@ -188,7 +186,7 @@ export const circuitSurfacePart = {
       wi = 0
     const tmp = new THREE.Vector3()
     for (let row = 0; row < rows; row++) {
-      const r = rowIndices?.[row] ?? row
+      const r = rowIndices[row]
       const sm = this.samples[r % n]
       const s = r * this.step
       const w = sm.width
@@ -248,109 +246,6 @@ export const circuitSurfacePart = {
     mesh.name = 'TrackSurface'
     mesh.receiveShadow = true
     mesh.castShadow = false
-    mesh.matrixAutoUpdate = false
-    return mesh
-  },
-  /**
-   * Track edge lines. The pit lane owns its taper markings.
-   */
-
-  _buildLines(this: Circuit): THREE.Mesh {
-    const n = this.samples.length
-    const buf: RibbonBuffer = { pos: [], uv: [], col: [], idx: [], base: 0 }
-    const tmp = new THREE.Vector3()
-
-    /**
-     * A painted stripe of `width` metres centred on `latAt(s)`; `rgb` may be a
-     * function of (t, sm, lat) to modulate brightness along the lap.
-     */
-    const stripe = (
-      sA: number,
-      sB: number,
-      latAt: (t: number, sm: Sample) => number,
-      width: number,
-      rgb:
-        | readonly number[]
-        | ((t: number, sm: Sample, lat: number) => readonly number[]),
-      everySample = 1,
-    ): void => {
-      const iA = Math.round(this.wrapS(sA) / this.step)
-      const span = Math.max(
-        2,
-        Math.round(
-          ((this.wrapS(sB) - this.wrapS(sA) + this.length) % this.length) /
-            this.step,
-        ),
-      )
-      const rowsUsed: number[] = []
-      for (let r = 0; r <= span; r += everySample) rowsUsed.push(r)
-      if (rowsUsed[rowsUsed.length - 1] !== span) rowsUsed.push(span)
-
-      for (const r of rowsUsed) {
-        const sm = this.samples[(iA + r) % n]
-        const s = (iA + r) * this.step
-        const centre = latAt(r / span, sm)
-        const ink = isFn(rgb) ? rgb(r / span, sm, centre) : rgb
-        for (const side of [-0.5, 0.5]) {
-          const lat = centre + side * width
-          tmp.copy(sm.position).addScaledVector(sm.right, lat)
-          tmp.y += this._crossSlope(sm, lat) + 0.006
-          buf.pos.push(tmp.x, tmp.y, tmp.z)
-          buf.uv.push(side + 0.5, s / 2)
-          buf.col.push(ink[0], ink[1], ink[2])
-        }
-      }
-      // Faces up whichever way the stripe runs.
-      appendGridIndices(buf.idx, rowsUsed.length, 2, buf.base)
-      buf.base += rowsUsed.length * 2
-    }
-
-    // Continuous edge lines with the outer edge exactly on the track limit;
-    // ink fades where the racing line runs near it, as cars scrub paint back to tarmac.
-    for (const side of [-1, 1]) {
-      const ink = (_: number, sm: Sample): number[] => {
-        const edge = side * (sm.width - 0.16)
-        const crossed = smoothstep(2.8, 0.4, Math.abs(edge - sm.racing))
-        const k = lerp(1, 0.66, crossed)
-        return [k, k, k * 0.985]
-      }
-      // 16 cm inside the track limit, not 7: the kerb's inner lip lands at
-      // `width - 0.04` and would cover the edge line.
-      stripe(
-        0,
-        this.length - 0.001,
-        (_, sm) => side * (sm.width - 0.16),
-        0.14,
-        ink,
-        2,
-      )
-    }
-
-    const g = ribbonGeometry(buf.pos, buf.uv, buf.col, buf.idx, {
-      boundingSphere: true,
-    })
-
-    const mat = assets.material('track/line', () => {
-      const maps = tiledMaps('track/lineMaps', () =>
-        paintedLine.create(surfaceOptions.lines),
-      )
-      const mm = new THREE.MeshStandardMaterial({
-        ...mapsToMaterial(maps),
-        vertexColors: true,
-        roughness: 1,
-        metalness: 0,
-        envMapIntensity: 0.7,
-        polygonOffset: true,
-        polygonOffsetFactor: -3,
-        polygonOffsetUnits: -3,
-      })
-      mm.normalScale.set(0.4, 0.4)
-      return mm
-    })
-
-    const mesh = new THREE.Mesh(g, mat)
-    mesh.name = 'TrackLines'
-    mesh.receiveShadow = true
     mesh.matrixAutoUpdate = false
     return mesh
   },

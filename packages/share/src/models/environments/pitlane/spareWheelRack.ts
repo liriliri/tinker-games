@@ -31,7 +31,7 @@ export function spareWheelRackGeometry(
     const tyre = buildTyreGeometry(halfWidth, detail)
     const band = buildBandGeometry(halfWidth, detail)
     const barrel = high
-      ? buildRimBarrelGeometry(halfWidth, true, false)
+      ? buildRimBarrelGeometry(halfWidth, true)
       : buildLowRimGeometry(halfWidth)
     const cover = high ? buildWheelCoverGeometry(halfWidth) : null
     const flange = high ? buildRimFlangeGeometry(halfWidth) : null

@@ -593,61 +593,71 @@ export function boardTextures(
       }
 
       const dom: string[] = []
-      for (let i = 0; i < bounds.length; i++) {
-        const [x0, x1] = bounds[i]
-        const sx = Math.max(0, Math.round(x0) + 2)
-        const sw = Math.max(1, Math.round(x1 - x0) - 4)
-        const d = ctx.getImageData(sx, 2, sw, height - 4).data
-        const rgb555 = (p: number): number =>
-          ((d[p] >> 3) << 10) | ((d[p + 1] >> 3) << 5) | (d[p + 2] >> 3)
-        const hist = new Map<number, number>()
-        for (let p = 0; p < d.length; p += 4) {
-          const q = rgb555(p)
-          hist.set(q, (hist.get(q) || 0) + 1)
-        }
-        let best = 0,
-          bestN = -1,
-          second = 0,
-          secondN = -1
-        for (const [q, v] of hist) {
-          if (v > bestN) {
-            second = best
-            secondN = bestN
-            bestN = v
-            best = q
-          } else if (v > secondN) {
-            secondN = v
-            second = q
+      if (bounds.length) {
+        const stripH = Math.max(1, height - 4)
+        const strip = ctx.getImageData(0, 2, W, stripH).data
+        const rowStride = W * 4
+        for (let i = 0; i < bounds.length; i++) {
+          const [x0, x1] = bounds[i]
+          const sx = Math.max(0, Math.round(x0) + 2)
+          const ex = Math.min(W, Math.max(sx + 1, Math.round(x1) - 2))
+          const hist = new Map<number, [number, number, number, number]>()
+          for (let y = 0; y < stripH; y++) {
+            const row = y * rowStride
+            for (let x = sx; x < ex; x++) {
+              const p = row + x * 4
+              const r = strip[p],
+                g = strip[p + 1],
+                b = strip[p + 2]
+              const q = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
+              let bucket = hist.get(q)
+              if (!bucket) {
+                bucket = [0, 0, 0, 0]
+                hist.set(q, bucket)
+              }
+              bucket[0] += r
+              bucket[1] += g
+              bucket[2] += b
+              bucket[3]++
+            }
           }
-        }
-        const meanOf = (bucket: number): [number, number, number] => {
-          let r = 0,
-            g = 0,
-            b = 0,
-            nn = 0
-          for (let p = 0; p < d.length; p += 4) {
-            if (rgb555(p) !== bucket) continue
-            r += d[p]
-            g += d[p + 1]
-            b += d[p + 2]
-            nn++
+          let best: [number, number, number, number] | undefined
+          let second: [number, number, number, number] | undefined
+          let bestN = -1,
+            secondN = -1
+          for (const bucket of hist.values()) {
+            const count = bucket[3]
+            if (count > bestN) {
+              second = best
+              secondN = bestN
+              bestN = count
+              best = bucket
+            } else if (count > secondN) {
+              secondN = count
+              second = bucket
+            }
           }
-          return nn ? [r / nn, g / nn, b / nn] : [128, 128, 128]
+          let c0: [number, number, number] = best
+            ? [best[0] / best[3], best[1] / best[3], best[2] / best[3]]
+            : [128, 128, 128]
+          const lum = (0.2126 * c0[0] + 0.7152 * c0[1] + 0.0722 * c0[2]) / 255
+          if (lum > 0.74 && second) {
+            const c1: [number, number, number] = [
+              second[0] / second[3],
+              second[1] / second[3],
+              second[2] / second[3],
+            ]
+            const t = clamp((lum - 0.74) / 0.2, 0, 1) * 0.55
+            c0 = [
+              lerp(c0[0], c1[0], t),
+              lerp(c0[1], c1[1], t),
+              lerp(c0[2], c1[2], t),
+            ]
+          }
+          dom.push(
+            `rgb(${Math.round(c0[0])},${Math.round(c0[1])},${Math.round(c0[2])})`,
+          )
         }
-        let c0: [number, number, number] = meanOf(best)
-        const lum = (0.2126 * c0[0] + 0.7152 * c0[1] + 0.0722 * c0[2]) / 255
-        if (lum > 0.74) {
-          const c1 = meanOf(second)
-          const t = clamp((lum - 0.74) / 0.2, 0, 1) * 0.55
-          c0 = [
-            lerp(c0[0], c1[0], t),
-            lerp(c0[1], c1[1], t),
-            lerp(c0[2], c1[2], t),
-          ]
-        }
-        dom.push(
-          `rgb(${Math.round(c0[0])},${Math.round(c0[1])},${Math.round(c0[2])})`,
-        )
       }
 
       const map = new THREE.CanvasTexture(cv)

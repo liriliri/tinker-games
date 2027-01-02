@@ -103,7 +103,9 @@ export class VergeGrass {
     const position = surface.getAttribute('position')
     const color = surface.getAttribute('color')
     const shoulder = surface.getAttribute('aShoulder')
-    const cells = new Map<string, GrassRoot[]>()
+    const cells = new Map<number, GrassRoot[]>()
+    const cellKey = (cx: number, cz: number) =>
+      (cx + 32768) * 65536 + (cz + 32768)
     const a = new THREE.Vector3()
     const b = new THREE.Vector3()
     const c = new THREE.Vector3()
@@ -159,7 +161,10 @@ export class VergeGrass {
           const y = u * a.y + v * b.y + w * c.y - 0.008
           const shade =
             u * color.getY(ia) + v * color.getY(ib) + w * color.getY(ic)
-          const key = `${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`
+          const key = cellKey(
+            Math.floor(x / CHUNK_SIZE),
+            Math.floor(z / CHUNK_SIZE),
+          )
           let roots = cells.get(key)
           if (!roots) cells.set(key, (roots = []))
           roots.push({ x, y, z, shade, rough })

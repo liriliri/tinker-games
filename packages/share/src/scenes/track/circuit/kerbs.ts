@@ -57,7 +57,7 @@ export const circuitKerbsPart = {
         // long fillets and reverses the pair.
         const gA = this.wrapS(corner.sIn - 10),
           gB = this.wrapS(corner.sOut + 16)
-        const first = Math.round(this.wrapS(gA) / this.step)
+        const first = Math.round(gA / this.step)
         const rows = Math.min(
           Math.round(span(gA, gB) / this.step),
           this.samples.length - 2,

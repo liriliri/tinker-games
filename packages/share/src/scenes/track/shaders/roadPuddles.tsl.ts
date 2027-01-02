@@ -12,7 +12,7 @@ import {
   vec3,
 } from 'three/tsl'
 
-const roadPuddleHash = Fn(([cell]: [Node<'vec2'>]) => {
+export const roadPuddleHash = Fn(([cell]: [Node<'vec2'>]) => {
   const p = fract(vec3(cell.x, cell.y, cell.x).mul(0.1031)).toVar()
   p.addAssign(dot(p, vec3(p.y, p.z, p.x).add(33.33)))
   return fract(p.x.add(p.y).mul(p.z))

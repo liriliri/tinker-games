@@ -76,16 +76,15 @@ export function createTerrainLod(
       // Keep every vertex on the tile perimeter so any adjoining tile
       // can switch detail without opening a seam.
       const center = corner + (size / 2) * (columns + 1)
-      const edges = [
-        [corner, columns],
-        [corner + size * columns, 1],
-        [corner + size * (columns + 1), -columns],
-        [corner + size, -1],
-      ]
-      for (const [start, stride] of edges) {
-        for (let i = 0; i < size; i++) {
-          indices.push(center, start + i * stride, start + (i + 1) * stride)
-        }
+      const edge0 = corner
+      const edge1 = corner + size * columns
+      const edge2 = corner + size * (columns + 1)
+      const edge3 = corner + size
+      for (let i = 0; i < size; i++) {
+        indices.push(center, edge0 + i * columns, edge0 + (i + 1) * columns)
+        indices.push(center, edge1 + i, edge1 + (i + 1))
+        indices.push(center, edge2 - i * columns, edge2 - (i + 1) * columns)
+        indices.push(center, edge3 - i, edge3 - (i + 1))
       }
     }
   }

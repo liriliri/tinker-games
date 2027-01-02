@@ -74,14 +74,7 @@ export function createRunOffNodeMaterial(
   const mapUv = uv()
   const dx = dFdx(mapUv)
   const dy = dFdy(mapUv)
-
-  const stoneDepth = Fn(([p]: [Node<'vec2'>]) =>
-    clamp(
-      float(1.0).sub(texture(baseORM, p).grad(dx, dy).r).div(0.34),
-      0.0,
-      1.0,
-    ),
-  )
+  const baseORMsample = texture(baseORM, mapUv).grad(dx, dy)
 
   const gravelUv = mapUv.mul(data.gravelScale)
   const runoffTurfUv = mapUv.mul(4.0 / 3.0)
@@ -123,7 +116,7 @@ export function createRunOffNodeMaterial(
     .mul(shoulderFade)
     .mul(smoothstep(0.18, 0.45, vBlend.x))
 
-  const depth = stoneDepth(mapUv)
+  const depth = clamp(float(1.0).sub(baseORMsample.r).div(0.34), 0.0, 1.0)
   const sandFill = deposit.add(
     deposit
       .mul(float(1.0).sub(deposit))
@@ -142,7 +135,6 @@ export function createRunOffNodeMaterial(
 
   // Base paved apron texture (explicit gradients are WGSL-safe everywhere).
   const baseCol = texture(baseMap, mapUv).grad(dx, dy).rgb
-  const baseORMsample = texture(baseORM, mapUv).grad(dx, dy)
   const baseNrm = texture(baseNormal, mapUv).grad(dx, dy).xyz
   const gravelNrm = texture(
     data.gravelNormal,

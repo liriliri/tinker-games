@@ -51,7 +51,6 @@ export class Circuit extends CircuitLayout {
 interface CircuitParts {
   _trackMaterial(): THREE.MeshStandardMaterial
   _buildRoad(): THREE.Mesh
-  _buildLines(): THREE.Mesh
   _buildStartLine(): THREE.Group
   _buildKerbs(): THREE.Group
   sampleIndex(s: number): number

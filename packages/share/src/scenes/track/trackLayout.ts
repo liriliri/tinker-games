@@ -58,11 +58,11 @@ export class TrackLayout {
     const raw = []
     let total = 0
     let prev = curve.getPoint(0)
-    raw.push({ s: 0, p: prev.clone() })
+    raw.push({ s: 0, p: prev })
     for (let i = 1; i <= probe; i++) {
       const p = curve.getPoint(i / probe)
       total += p.distanceTo(prev)
-      raw.push({ s: total, p: p.clone() })
+      raw.push({ s: total, p })
       prev = p
     }
     this.length = total
@@ -157,16 +157,20 @@ export class TrackLayout {
     const n = samples.length
     const layout = this.track.vertices
     // Each corner key sits at the arc midpoint of the samples it owns.
+    const firstIdx = new Int32Array(layout.length).fill(-1)
+    const lastIdx = new Int32Array(layout.length).fill(-1)
+    for (let i = 0; i < n; i++) {
+      const c = samples[i].corner
+      if (c >= 0 && c < layout.length) {
+        if (firstIdx[c] < 0) firstIdx[c] = i
+        lastIdx[c] = i
+      }
+    }
     const keyS: number[] = new Array<number>(layout.length).fill(0)
     const keyY: number[] = new Array<number>(layout.length).fill(0)
     for (let c = 0; c < layout.length; c++) {
-      let first = -1,
-        last = -1
-      for (let i = 0; i < n; i++)
-        if (samples[i].corner === c) {
-          if (first < 0) first = i
-          last = i
-        }
+      const first = firstIdx[c]
+      const last = lastIdx[c]
       // A corner too short to own a sample falls back to a proportional guess.
       keyS[c] =
         first < 0
@@ -297,15 +301,15 @@ export class TrackLayout {
     const n = s.length
     const layout = this.track.vertices
     this.corners = []
+    const runStart = new Int32Array(layout.length).fill(-1)
+    for (let i = 0; i < n; i++) {
+      const c = s[i].corner
+      const prev = s[(i - 1 + n) % n].corner
+      if (c >= 0 && c < layout.length && prev !== c && runStart[c] < 0)
+        runStart[c] = i
+    }
     for (let c = 0; c < layout.length; c++) {
-      let start = -1
-      for (let i = 0; i < n; i++) {
-        const prev = s[(i - 1 + n) % n].corner
-        if (s[i].corner === c && prev !== c) {
-          start = i
-          break
-        }
-      }
+      const start = runStart[c]
       if (start < 0) continue
       let len = 0
       while (len < n && s[(start + len) % n].corner === c) len++
@@ -318,10 +322,10 @@ export class TrackLayout {
       const spec = layout[c]
       const geom = corners[c]
       this.corners.push({
-        index: this.corners.length,
+        index: 0,
         layoutIndex: c,
         name: spec.name,
-        number: this.corners.length + 1,
+        number: 0,
         sIn: this.wrapS(start * this.step),
         sOut: this.wrapS((start + len) * this.step),
         sApex: this.wrapS((start + len * 0.58) * this.step),

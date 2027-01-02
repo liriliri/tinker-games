@@ -71,11 +71,11 @@ export class Foundations {
   ) {
     const { width, depth } = footprint
     const maxRise = Math.max(
-      0.15,
-      Math.min(0.5, Math.max(width, depth) * 0.045),
+      0.5,
+      Math.min(2.2, Math.max(width, depth) * 0.12),
     )
     const site = surveyPlot(env, origin, yaw, footprint, clearance, maxRise)
-    if (!site || site.top - site.bottom > 1) return false
+    if (!site || site.top - site.bottom > 2.8) return false
     origin.y = site.top
     this.add(origin, yaw, footprint, site.bottom)
     return true

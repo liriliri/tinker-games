@@ -154,10 +154,12 @@ export const terrainMeshPart = {
     }
     const capRadius = c.halfWidth + 1.15 + 22
     const capCell = 30
-    const capGrid = new Map<string, number[]>()
+    const cellKey = (gx: number, gz: number) =>
+      (gx + 32768) * 65536 + (gz + 32768)
+    const capGrid = new Map<number, number[]>()
     for (let k = 0; k < n; k++) {
       const p = c.samples[k].position
-      const key = `${Math.floor(p.x / capCell)},${Math.floor(p.z / capCell)}`
+      const key = cellKey(Math.floor(p.x / capCell), Math.floor(p.z / capCell))
       let bucket = capGrid.get(key)
       if (!bucket) capGrid.set(key, (bucket = []))
       bucket.push(k)
@@ -179,7 +181,7 @@ export const terrainMeshPart = {
       let out = h
       for (let gx = cx - capReach; gx <= cx + capReach; gx++) {
         for (let gz = cz - capReach; gz <= cz + capReach; gz++) {
-          const bucket = capGrid.get(`${gx},${gz}`)
+          const bucket = capGrid.get(cellKey(gx, gz))
           if (!bucket) continue
           for (let b = 0; b < bucket.length; b++) {
             const j = bucket[b]

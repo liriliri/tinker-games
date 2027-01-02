@@ -197,7 +197,8 @@ export const tecProBlock = defineProp<{ detail?: 'high' | 'medium' | 'low' }>(
     geometryKey: ({ detail = 'high' } = {}) =>
       detail === 'high' ? 'env/tecpro' : `env/tecpro/${detail}`,
     materialKey: 'env/tecproMat',
-    build: ({ detail = 'high' } = {}) => tecProBlockGeometry(detail),
+    build: ({ detail = 'high' }: { detail?: 'high' | 'medium' | 'low' } = {}) =>
+      tecProBlockGeometry(detail),
     surface: tecProMaterial,
     tint: { attribute: 'aTec', colour: 0xb8b9b8 },
   },

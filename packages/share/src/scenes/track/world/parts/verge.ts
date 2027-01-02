@@ -33,7 +33,6 @@ import {
   TURF_ALBEDO_TRIM,
   cornerRows,
   createTrackTurf,
-  previewServiceRoadRun,
   rowSample,
 } from './terrainShared'
 
@@ -119,9 +118,10 @@ export const vergePart = {
         const ix1 = this._ci(i1, side)
         const runoff = lerp(this.corr.runoff[ix0], this.corr.runoff[ix1], f)
         const tail = lerp(this.corr.tail[ix0], this.corr.tail[ix1], f)
-        const depth = side < 0 ? pitDepth(c, sm.s) : -pitLayout(c).taper
-        const pit = depth > -pitLayout(c).taper
-        const pavement = pit ? hw + pitWidth(depth, pitLayout(c).taper) : 0
+        const pitTaper = pitLayout(c).taper
+        const depth = side < 0 ? pitDepth(c, sm.s) : -pitTaper
+        const pit = depth > -pitTaper
+        const pavement = pit ? hw + pitWidth(depth, pitTaper) : 0
         const inner = Math.max(hw + 1.15 + runoff, pavement)
         const shelf = lerp(
           this._outerBarrierWidth(i0, side),
@@ -321,7 +321,7 @@ export const vergePart = {
   _buildServiceRoad(this: Environment): THREE.Mesh {
     const c = this.circuit
     const n = c.samples.length
-    const COLS = 2
+    const COLS = 3
     const pos = [],
       uv = [],
       idx: number[] = []
@@ -344,9 +344,8 @@ export const vergePart = {
         if (!cur) runs.push((cur = []))
         cur.push(r)
       }
-      for (const fullRun of runs) {
-        if (fullRun.length < 3) continue
-        const run = previewServiceRoadRun(this, side, fullRun)
+      for (const run of runs) {
+        if (run.length < 3) continue
         const b0 = base
         for (const row of run) {
           const i = row % n
@@ -358,13 +357,54 @@ export const vergePart = {
               side *
               (this.corr.barrier[ix] + lerp(SERVICE_INNER, SERVICE_OUTER, t))
             _v.copy(sm.position).addScaledVector(sm.right, lat)
-            _v.y = this._vergeY(i, side, lat) + 0.035
+            const vergeY = this._vergeY(i, side, lat)
+            const groundY = this.terrain ? this.terrainHeightAt(_v.x, _v.z) : vergeY
+            _v.y = Math.max(vergeY + 0.045, groundY + 0.06)
             pos.push(_v.x, _v.y, _v.z)
             uv.push(lat / 4, (row * c.step) / 4)
           }
         }
         appendGridIndices(idx, run.length, COLS, b0)
         base += run.length * COLS
+      }
+    }
+
+    // Keep underlying terrain mesh vertices strictly below the ServiceRoad
+    // band so coarse terrain ridges can never poke up through the surface.
+    if (this.terrain) {
+      const tPos = this.terrain.mesh.geometry.getAttribute('position')
+      let changed = false
+      const tx = this.terrain.x
+      const tz = this.terrain.z
+      const stride = tx.length
+      const v = new THREE.Vector3()
+      for (let i = 0; i < pos.length; i += 3) {
+        const rx = pos[i]
+        const ry = pos[i + 1]
+        const rz = pos[i + 2]
+        const ci = terrainCell(tx, rx)
+        const cj = terrainCell(tz, rz)
+        for (let dj = 0; dj <= 1; dj++) {
+          for (let di = 0; di <= 1; di++) {
+            const k = (cj + dj) * stride + (ci + di)
+            const vy = tPos.getY(k)
+            if (vy <= ry - 0.12) continue
+            const vx = tPos.getX(k)
+            const vz = tPos.getZ(k)
+            const near = c.nearest(v.set(vx, 0, vz))
+            const side = Math.sign(near.lateral) || 1
+            const barrier = this._outerBarrierWidth(c.sampleIndex(near.s), side)
+            const d = Math.abs(near.lateral) - barrier
+            if (d >= 0 && d <= SERVICE_OUTER + 14) {
+              tPos.setY(k, ry - 0.12)
+              changed = true
+            }
+          }
+        }
+      }
+      if (changed) {
+        tPos.needsUpdate = true
+        this.terrain.mesh.geometry.computeVertexNormals()
       }
     }
 
@@ -381,8 +421,8 @@ export const vergePart = {
         envMapIntensity: 0.45,
         dithering: true,
         polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
       })
       surface.color.setScalar(0.96)
       surface.envMapIntensity = 0.08

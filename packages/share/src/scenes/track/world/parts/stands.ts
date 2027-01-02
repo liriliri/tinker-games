@@ -450,8 +450,9 @@ export const standsPart = {
     // Spatial hash for personal-space checks so clustered spectators stand
     // shoulder-to-shoulder without overlapping.
     const cellSize = 1.6
-    const placed = new Map<string, number[]>()
-    const cellKey = (cx: number, cz: number) => `${cx},${cz}`
+    const placed = new Map<number, number[]>()
+    const cellKey = (cx: number, cz: number) =>
+      (cx + 32768) * 65536 + (cz + 32768)
     const canOccupy = (x: number, z: number, minDist: number): boolean => {
       const cx = Math.floor(x / cellSize)
       const cz = Math.floor(z / cellSize)

@@ -123,7 +123,6 @@ export const runOffPart = {
         polygonOffsetUnits: 2,
         dithering: true,
       })
-      const K = (4 / 1.5).toFixed(4) // asphalt worldSize / gravel worldSize
       const runoffTurfMap = turfMaps().map
       const runoffTurfTrim = new THREE.Color(TURF_ALBEDO_TRIM)
       // Run-off paint: dust, tyre rubber and two winters of UV, so the green is

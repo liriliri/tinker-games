@@ -79,8 +79,10 @@ function closestSampleInTrack(samples: Sample[], p: THREE.Vector3): number {
 // All points in a cell search the same first occupied ring. Keep its traversal
 // order so that equidistant samples still resolve to the same road segment.
 function nearbySamples(c: Circuit, cx: number, cz: number) {
+  const direct = c._grid.get(cz)?.get(cx)
+  if (direct) return direct
   const key = `${cx},${cz}`
-  const cached = c._grid.get(cz)?.get(cx) ?? c._nearby.get(key)
+  const cached = c._nearby.get(key)
   if (cached) return cached
   const indices: number[] = []
   for (let r = 1; r <= 4 && !indices.length; r++) {
@@ -100,8 +102,6 @@ function nearbySamples(c: Circuit, cx: number, cz: number) {
 }
 
 export const circuitQueryPart = {
-  /** Wrap arc length into [0, length). */
-
   /** Nearest stored sample, without interpolation. */
 
   sampleIndex(this: Circuit, s: number): number {
@@ -139,7 +139,7 @@ export const circuitQueryPart = {
     lift = 0,
     out = new THREE.Vector3(),
   ): THREE.Vector3 {
-    const sm = this.sampleAt(s)
+    const sm = this.sampleAt(s, _frame)
     out
       .copy(sm.position)
       .addScaledVector(sm.right, lateral)
@@ -148,10 +148,24 @@ export const circuitQueryPart = {
     return out
   },
   curvatureAt(this: Circuit, s: number): number {
-    return this.sampleAt(s).curvature
+    const n = this.samples.length
+    const f = this.wrapS(s) / this.step
+    const i = Math.floor(f) % n
+    return lerp(
+      this.samples[i].curvature,
+      this.samples[(i + 1) % n].curvature,
+      f - Math.floor(f),
+    )
   },
   racingLineOffset(this: Circuit, s: number): number {
-    return this.sampleAt(s).racing
+    const n = this.samples.length
+    const f = this.wrapS(s) / this.step
+    const i = Math.floor(f) % n
+    return lerp(
+      this.samples[i].racing,
+      this.samples[(i + 1) % n].racing,
+      f - Math.floor(f),
+    )
   },
   /**
    * Project a world position onto the track; `hintS` restricts the search to
@@ -230,11 +244,15 @@ export const circuitQueryPart = {
     const side = i % 2 === 0 ? -1 : 1
     const s = this.wrapS(-18 - i * 8.4)
     const lateral = side * 3.0
-    const sm = this.sampleAt(s)
+    const sm = this.sampleAt(s, _frame)
+    const position = new THREE.Vector3()
+      .copy(sm.position)
+      .addScaledVector(sm.right, lateral)
+    position.y += this._crossSlope(sm, lateral)
     return {
       s,
       lateral,
-      position: this.pointAt(s, lateral, 0),
+      position,
       heading: Math.atan2(-sm.tangent.x, -sm.tangent.z),
       tangent: sm.tangent.clone(),
     }

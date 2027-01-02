@@ -18,7 +18,6 @@ import {
   instancedMesh,
   _col,
   _m,
-  _one,
   _q,
   _v,
   _v2,
@@ -46,15 +45,15 @@ function woodlandChance(env: Environment, x: number, z: number) {
     return lerp(0.18, 1, THREE.MathUtils.smoothstep(distance, 55, 235))
   }
   const zone = env.infieldZoneAt?.(x, z)
-  if (zone === 'woodland') return 0.87
-  if (zone === 'meadow') return 0.08
-  if (zone) return 0.025
-  const developed = env.infieldDevelopment.some(
+  if (zone && zone !== 'meadow') return 0
+  return env.infieldDevelopment.some(
     (site) => (site.x - x) ** 2 + (site.z - z) ** 2 < 245 ** 2,
   )
-  return developed ? 0.08 : 0.35
+    ? 0
+    : 0.04
 }
 const MAX_PLOT_EARTHWORK = 2.5 // metres, skip sites that would cut deeply into a hillside
+const TREE_KEEP_RATIO = 0.28
 
 export const sceneryPart = {
   _buildTrees(this: Environment): THREE.Group {
@@ -67,6 +66,7 @@ export const sceneryPart = {
 
     const trees: Parameters<typeof addTrees>[1] = []
     const treeRng = this.rngFor('trackside-groves')
+    const thinningRng = this.rngFor('tree-thinning')
     // Keep trees off the service road, building pads and spectator terraces.
     const footprints: THREE.Box3[] = []
     this.group.traverse((obj) => {
@@ -103,6 +103,7 @@ export const sceneryPart = {
       back = false,
       roadside = false,
     ) => {
+      if (!roadside && thinningRng() >= TREE_KEEP_RATIO) return
       const width = height * lerp(0.72, 1.32, treeRng())
       if (
         roadside
@@ -138,13 +139,14 @@ export const sceneryPart = {
 
     if (treeKind !== 'none') {
       const streetRng = this.rngFor('access/streetTrees')
-      const planted = new DiscGrid(8)
+      const planted = new DiscGrid(12)
       for (const {
         position: { x, z },
       } of this.streetFrontages) {
-        if (streetRng() < vegetationDensity && planted.fits(x, z, 8)) {
-          plant(x, z, false, 3.5 + streetRng() * 2, false, true)
-          planted.add(x, z, 8)
+        const keep = this.infield(x, z) ? 0.65 : TREE_KEEP_RATIO
+        if (streetRng() < vegetationDensity * keep && planted.fits(x, z, 12)) {
+          plant(x, z, false, 3.2 + streetRng() * 2.2, false, true)
+          planted.add(x, z, 12)
         }
       }
     }
@@ -168,9 +170,9 @@ export const sceneryPart = {
     // back-row trees and letting Woodland close off the far backdrop.
     const R_MIN = 8.5
     const R_MAX = 24
-    const NEAR = 10
-    const FAR = 85
-    const FRONT_END = 34
+    const NEAR = 7
+    const FAR = 46
+    const FRONT_END = 26
     const grid = new DiscGrid(R_MAX)
     const treeDensity = treeKind === 'none' ? 0 : vegetationDensity
     const attempts = Math.round((c.length * (FAR - NEAR) * treeDensity) / 18)
@@ -181,16 +183,19 @@ export const sceneryPart = {
         if (this.corr.skip[this._ci(i, side)]) continue
         const sm = c.samples[i]
         // Bias placement toward the front edge right behind the barrier.
-        const out = NEAR + Math.pow(treeRng(), 1.35) * (FAR - NEAR)
+        const out = NEAR + Math.pow(treeRng(), 1.85) * (FAR - NEAR)
         const lat = side * (this._outerBarrierWidth(i, side) + out)
         const x = sm.position.x + sm.right.x * lat
         const z = sm.position.z + sm.right.z * lat
         // Dense blocks gather on the outside of corners and thin out with
         // distance from the circuit, where the woodland backdrop takes over.
+        // Keep the infield sparse with only occasional trees right beside the road.
+        const infield = this.infield(x, z)
+        if (infield && out > 26) continue
         const dens =
           lerp(0.32, 1, this.densityFields.forestDensity(x, z)) *
           lerp(0.45, 1, outer(i, side)) *
-          woodlandChance(this, x, z) *
+          (infield ? 0.3 : woodlandChance(this, x, z)) *
           (1 - 0.35 * clamp((out - 28) / (FAR - 28), 0, 1))
         if (treeRng() > dens) continue
         const r = R_MIN + (1 - dens) ** 1.5 * (R_MAX - R_MIN)
@@ -209,7 +214,7 @@ export const sceneryPart = {
         if (trees.length === before) continue
         grid.add(x, z, r)
         // Understory: dense front woods get shrubs and thickets under the crowns.
-        if (!isBack && treeRng() < 0.15 + 0.55 * dens) {
+        if (!isBack && !infield && treeRng() < 0.15 + 0.55 * dens) {
           const a = treeRng() * Math.PI * 2
           const d = 3 + treeRng() * 4
           plant(
@@ -224,16 +229,11 @@ export const sceneryPart = {
         treeRng()
       }
     }
-    const previewRng = this.rngFor('preview-vegetation')
-    const visibleTrees =
-      this.vegetationFraction < 1
-        ? trees.filter(() => previewRng() < this.vegetationFraction)
-        : trees
-    addTrees(group, visibleTrees, this.detail === 'low')
-    if (this.terrain && visibleTrees.length)
+    addTrees(group, trees, this.detail === 'low')
+    if (this.terrain && trees.length)
       shadeWoodlandFloor(
         this.terrain,
-        visibleTrees.map(({ matrix }) => matrix),
+        trees.map(({ matrix }) => matrix),
         season === 'autumn',
       )
     return group
@@ -245,7 +245,7 @@ export const sceneryPart = {
     if (vegetationDensity === 0) return group
     const pine = treeKind === 'pine'
     const rng = this.rngFor('farland')
-    const previewRng = this.rngFor('preview-woodland')
+    const thinningRng = this.rngFor('woodland-thinning')
 
     // Small overlapping groves close off the rear view behind the trackside trees.
     const c = this.circuit
@@ -258,20 +258,21 @@ export const sceneryPart = {
     const cardGrid = new DiscGrid(24)
     const planted = new DiscGrid(8)
     const perSide =
-      treeKind === 'none' ? 0 : Math.round(260 * vegetationDensity)
+      treeKind === 'none' ? 0 : Math.round(130 * vegetationDensity)
     const count = perSide * 2
     const preview = this.detail === 'low'
-    const cardMinDistance = 250
+    const cardMinDistance = 130
     for (let i = 0; i < count; i++) {
       const si = c.sampleIndex(
         ((Math.floor(i / 2) + rng()) / perSide) * c.length,
       )
       const sm = c.samples[si]
       const side = i % 2 === 0 ? -1 : 1
-      const depth = i % 4 < 2 ? lerp(65, 215, rng()) : lerp(265, 485, rng())
+      const depth = i % 4 < 2 ? lerp(42, 130, rng()) : lerp(130, 240, rng())
       const out = this.corr.barrier[this._ci(si, side)] + depth
       const cx = sm.position.x + sm.right.x * side * out
       const cz = sm.position.z + sm.right.z * side * out
+      if (this.infield(cx, cz)) continue
       if (rng() > 0.68 + 0.32 * this.densityFields.forestDensity(cx, cz))
         continue
       if (rng() > woodlandChance(this, cx, cz)) continue
@@ -279,7 +280,7 @@ export const sceneryPart = {
       // walls across a straight. Race views use terrain-following trees.
       if (
         preview &&
-        depth >= 265 &&
+        depth >= 130 &&
         this._sampleField(cx, cz).d >= cardMinDistance
       ) {
         if (!cardGrid.fits(cx, cz, 24)) continue
@@ -308,11 +309,7 @@ export const sceneryPart = {
         }
         if (high > valleyY + 68 || high - low > 7) continue
         cardGrid.add(cx, cz, 24)
-        if (
-          this.vegetationFraction < 1 &&
-          previewRng() >= this.vegetationFraction
-        )
-          continue
+        if (thinningRng() >= TREE_KEEP_RATIO) continue
         _q.setFromAxisAngle(UP, yaw)
         _m.compose(
           _v.set(cx, low - 0.35, cz),
@@ -359,11 +356,7 @@ export const sceneryPart = {
           tint.b *= 0.55
         }
         planted.add(x, z, 8)
-        if (
-          this.vegetationFraction < 1 &&
-          previewRng() >= this.vegetationFraction
-        )
-          continue
+        if (thinningRng() >= TREE_KEEP_RATIO) continue
         trees.push(_m.clone())
         colours.push(tint.r, tint.g, tint.b)
       }

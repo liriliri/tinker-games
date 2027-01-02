@@ -18,6 +18,7 @@ import {
   roadHeightAt,
   surveyRoadSection,
 } from './exteriorRoad'
+import { buildInfieldRoadGraphMesh } from './roadGraph'
 import {
   Foundations,
   SERVICE_BUILDING_FOOTPRINTS as serviceFootprints,
@@ -126,7 +127,7 @@ export function planInfieldRoads(
     // Survey multiple potential junctions in order along the spine.
     for (let i = 10; i < spine.rows.length - 10; i += 6) {
       const center = spine.rows[i][1]
-      if (i < nextJunction || center.distanceTo(spine.junction) < 28) continue
+      if (i < nextJunction || center.distanceTo(spine.junction) < 72) continue
       const preferred = rng() < 0.5 ? 0.3 : -0.3
       const variants = [preferred, -preferred, 0].flatMap((lean) => {
         const road = surveyLine(env, center, across, 3.2, 280, {
@@ -145,31 +146,6 @@ export function planInfieldRoads(
         before + after + (lean === preferred ? 18 : 0)
       const cross = variants.sort((a, b) => score(b) - score(a))[0]
       if (!cross) continue
-      // Flare the approaches and match the slope of the spine across the
-      // entire crossing, including the corners of the side road.
-      const junctionRows = spine.rows.slice(i - 4, i + 5)
-      const grade =
-        (spine.rows[i + 1][1].y - spine.rows[i - 1][1].y) / (pitch * 2)
-      for (const row of cross.rows) {
-        const d = Math.hypot(row[1].x - center.x, row[1].z - center.z)
-        if (d >= 16) continue
-        const flare = 1 + 0.42 * (1 - THREE.MathUtils.smoothstep(d, 4, 12))
-        for (const point of row) {
-          point.x = THREE.MathUtils.lerp(row[1].x, point.x, flare)
-          point.z = THREE.MathUtils.lerp(row[1].z, point.z, flare)
-          const junctionY = roadHeightAt(junctionRows, point.x, point.z)
-          const along =
-            (point.x - center.x) * direction.x +
-            (point.z - center.z) * direction.z
-          point.y = THREE.MathUtils.lerp(
-            (junctionY ?? center.y + grade * along) + 0.014,
-            point.y,
-            junctionY === undefined
-              ? THREE.MathUtils.smoothstep(d, 4.2, 16)
-              : 0,
-          )
-        }
-      }
       crosses.push({ index: i, ...cross })
       if (crosses.length === targetCrosses) break
       nextJunction =
@@ -196,9 +172,6 @@ export function buildInfieldRoads(
   },
 ) {
   const { spine, crosses, direction, across } = plan
-  addServiceRoadMesh(env, spine.rows, 'InfieldServiceSpine', 0.91)
-  for (const cross of crosses)
-    addServiceRoadMesh(env, cross.rows, 'InfieldCrossRoad', 0.91)
 
   const terrain = env.terrain!.mesh.geometry
   const position = terrain.getAttribute('position')
@@ -215,7 +188,7 @@ export function buildInfieldRoads(
     for (const side of [-1, 1]) {
       const key = side < 0 ? 'before' : 'after'
       const depth = Math.max(rows[i - 1][key], rows[i][key])
-      if (end - begin < 32 || depth < 19) continue
+      if (end - begin < 16 || depth < 14) continue
       parcels.push({
         start: begin,
         end,
@@ -248,6 +221,7 @@ export function buildInfieldRoads(
   const priority = (parcel: Parcel) =>
     Math.abs((parcel.start + parcel.end) / 2 - drivePosition)
   const accessOrder = [...parcels].sort((a, b) => priority(a) - priority(b))
+  const buildingBoxes: THREE.Box3[] = []
   const buildings = new THREE.Group()
   buildings.name = 'InfieldBuildings'
   const foundations = new Foundations()
@@ -282,7 +256,7 @@ export function buildInfieldRoads(
       up,
       Math.atan2(facing.x, facing.z),
     )
-    if (!foundations.place(env, origin, yaw, footprint, setbackClearance))
+    if (!foundations.place(env, origin, yaw, footprint, Math.max(setbackClearance, 8.4)))
       return false
     const root = build()
     root.name = name
@@ -290,9 +264,9 @@ export function buildInfieldRoads(
     root.quaternion.copy(yaw)
     root.updateMatrixWorld(true)
     buildings.add(root)
-    env.accessBounds.push(
-      new THREE.Box3().setFromObject(root).expandByScalar(1),
-    )
+    const box = new THREE.Box3().setFromObject(root).expandByScalar(1)
+    buildingBoxes.push(box)
+    env.accessBounds.push(box)
     return true
   }
 
@@ -323,7 +297,7 @@ export function buildInfieldRoads(
       continue
     for (const point of samples) point.y = env.terrainHeightAt(point.x, point.z)
     const heights = samples.map(({ y }) => y)
-    if (Math.max(...heights) - Math.min(...heights) > 0.45) continue
+    if (Math.max(...heights) - Math.min(...heights) > 1.4) continue
     const group = parkingLot.create({ width, depth: 18 }).root
     center.y = Math.max(...heights) - 0.04
     group.position.copy(center)
@@ -333,7 +307,9 @@ export function buildInfieldRoads(
     )
     group.name = 'InfieldVisitorParking'
     env.group.add(group)
-    env.accessBounds.push(new THREE.Box3().setFromPoints(samples))
+    const pBox = new THREE.Box3().setFromPoints(samples)
+    buildingBoxes.push(pBox)
+    env.accessBounds.push(pBox)
     // Bridge the short verge between the parking aisle and the service spine.
     const drive = []
     for (const distance of [4, 5, 6.1]) {
@@ -386,8 +362,6 @@ export function buildInfieldRoads(
 
   // Place core paddock/service clusters across eligible parcels along the spine.
   const usedCursor = new Map<Parcel, number>()
-  const counts = new Map<string, number>()
-  const bump = (name: string) => counts.set(name, (counts.get(name) ?? 0) + 1)
   const rng = env.rngFor('access/infield/parcels')
 
   const tryPlaceOnParcel = (
@@ -425,16 +399,16 @@ export function buildInfieldRoads(
     return undefined
   }
 
-  // 1) Fill up to 3 service/paddock parcels with rows of garages, warehouses, and receptions.
-  const serviceParcelLimit = 3
+  // 1) Fill up to 6 service/paddock parcels with rows of garages, warehouses, and receptions.
+  const serviceParcelLimit = 6
   let serviceParcels = 0
   for (const parcel of accessOrder) {
     if (parcel.use !== 'meadow') continue
     const span = parcel.end - parcel.start
-    if (span < 30 || parcel.depth < 20) continue
+    if (span < 24 || parcel.depth < 20) continue
     if (serviceParcels >= serviceParcelLimit) break
 
-    let cursor = usedCursor.get(parcel) ?? parcel.start + 4
+    let cursor = usedCursor.get(parcel) ?? parcel.start + 3
     let placedHere = 0
     const order =
       serviceParcels === 0
@@ -455,9 +429,8 @@ export function buildInfieldRoads(
           () => teamGarage.create({ bayCount, detail: env.detail }).root,
         )
         if (right !== undefined) {
-          cursor = Math.max(cursor, right) + 5.5
+          cursor = Math.max(cursor, right) + 3.5
           placedHere++
-          bump('garage')
         }
       } else if (kind === 'warehouse' && parcel.depth >= 25) {
         const footprint = serviceFootprints.warehouse
@@ -470,9 +443,8 @@ export function buildInfieldRoads(
           () => logisticsWarehouse.create({ detail: env.detail }).root,
         )
         if (right !== undefined) {
-          cursor = Math.max(cursor, right) + 6
+          cursor = Math.max(cursor, right) + 4
           placedHere++
-          bump('warehouse')
         }
       } else if (kind === 'reception' && parcel.depth >= 26) {
         const footprint = serviceFootprints.reception
@@ -485,9 +457,8 @@ export function buildInfieldRoads(
           () => teamReception.create({ detail: env.detail }).root,
         )
         if (right !== undefined) {
-          cursor = Math.max(cursor, right) + 5.5
+          cursor = Math.max(cursor, right) + 3.5
           placedHere++
-          bump('reception')
         }
       } else if (kind === 'kiosk') {
         const footprint = serviceFootprints.kiosk
@@ -500,9 +471,8 @@ export function buildInfieldRoads(
           () => concessionKiosk.create().root,
         )
         if (right !== undefined) {
-          cursor = Math.max(cursor, right) + 4.5
+          cursor = Math.max(cursor, right) + 3
           placedHere++
-          bump('kiosk')
         }
       }
     }
@@ -519,7 +489,6 @@ export function buildInfieldRoads(
       )
       if (right !== undefined) {
         cursor = Math.max(cursor, right) + 4
-        bump('restroom')
       }
     }
 
@@ -562,11 +531,11 @@ export function buildInfieldRoads(
     }
   }
 
-  // 2) Add guard booths near the spine junction / cross-road entries (up to 2 total).
+  // 2) Add guard booths near the spine junction / cross-road entries (up to 4 total).
   let booths = buildings.getObjectByName('ParkingGuardBooth') ? 1 : 0
-  if (booths < 2) {
+  if (booths < 4) {
     for (const parcel of accessOrder) {
-      if (booths >= 2) break
+      if (booths >= 4) break
       if (parcel.use === 'woodland' || parcel.end - parcel.start < 16) continue
       const cursor = usedCursor.get(parcel)
       const along =
@@ -591,67 +560,36 @@ export function buildInfieldRoads(
     }
   }
 
-  // 3) Populate remaining meadow parcels with camp hubs & fan service kiosks,
-  //    while leaving at least 1-2 open meadow parcels for visual breathing room.
+  // 3) Populate remaining meadow parcels with camp hubs & fan service kiosks.
   const openMeadows = accessOrder.filter(
-    (p) => p.use === 'meadow' && p.end - p.start >= 28,
+    (p) => p.use === 'meadow' && p.end - p.start >= 16,
   )
-  const reserveMeadows =
-    openMeadows.length > 3 ? 2 : openMeadows.length > 1 ? 1 : 0
-  const activeMeadows = openMeadows.slice(
-    0,
-    openMeadows.length - reserveMeadows,
-  )
-  for (const [idx, parcel] of activeMeadows.entries()) {
-    let cursor = usedCursor.get(parcel) ?? parcel.start + 5
-    const placed: {
-      name: string
-      footprint: Footprint
-      setbacks: number[]
-      build: () => THREE.Object3D
-    }[] =
-      idx % 2 === 0
-        ? [
-            {
-              name: 'InfieldCampServiceStation',
-              footprint: serviceFootprints.camp,
-              setbacks: [10.6, 13],
-              build: () => campServiceStation.create().root,
-            },
-            {
-              name: 'CampPublicRestroom',
-              footprint: serviceFootprints.restroom,
-              setbacks: [10.2, 12.5],
-              build: () => publicRestroom.create().root,
-            },
-            {
-              name: 'InfieldConcessionKiosk',
-              footprint: serviceFootprints.kiosk,
-              setbacks: [10.6, 13],
-              build: () => concessionKiosk.create().root,
-            },
-          ]
-        : [
-            {
-              name: 'InfieldConcessionKiosk',
-              footprint: serviceFootprints.kiosk,
-              setbacks: [10.6, 13],
-              build: () => concessionKiosk.create().root,
-            },
-            {
-              name: 'InfieldPublicRestroom',
-              footprint: serviceFootprints.restroom,
-              setbacks: [10.2, 12.5],
-              build: () => publicRestroom.create().root,
-            },
-            {
-              name: 'InfieldCampServiceStation',
-              footprint: serviceFootprints.camp,
-              setbacks: [10.6, 13],
-              build: () => campServiceStation.create().root,
-            },
-          ]
-    for (const item of placed) {
+  const pool = [
+    {
+      name: 'InfieldCampServiceStation',
+      footprint: serviceFootprints.camp,
+      setbacks: [10.6, 13],
+      build: () => campServiceStation.create().root,
+    },
+    {
+      name: 'InfieldPublicRestroom',
+      footprint: serviceFootprints.restroom,
+      setbacks: [10.2, 12.5],
+      build: () => publicRestroom.create().root,
+    },
+    {
+      name: 'InfieldConcessionKiosk',
+      footprint: serviceFootprints.kiosk,
+      setbacks: [10.6, 13],
+      build: () => concessionKiosk.create().root,
+    },
+  ]
+  for (const [idx, parcel] of openMeadows.entries()) {
+    let cursor = usedCursor.get(parcel) ?? parcel.start + 3
+    let step = 0
+    while (cursor + 7 < parcel.end - 2 && step < 12) {
+      const item = pool[(idx + step) % pool.length]
+      step++
       const right = tryPlaceOnParcel(
         parcel,
         cursor + item.footprint.width / 2,
@@ -662,8 +600,9 @@ export function buildInfieldRoads(
         0.8,
       )
       if (right !== undefined) {
-        cursor = Math.max(cursor, right) + 4
-        bump(item.name)
+        cursor = Math.max(cursor, right) + 3.5
+      } else {
+        cursor += item.footprint.width + 2
       }
     }
     usedCursor.set(parcel, cursor)
@@ -671,6 +610,59 @@ export function buildInfieldRoads(
 
   foundations.attach(buildings)
   if (buildings.children.length) env.group.add(buildings)
+
+  // Trim dead-end road arms that don't reach ServiceRoad and have no buildings along them.
+  const c = env.circuit
+  const isNearServiceRoad = (p: THREE.Vector3) => {
+    const near = c.nearest(p)
+    const side = Math.sign(near.lateral) || 1
+    const barrier = env._outerBarrierWidth(c.sampleIndex(near.s), side)
+    return Math.abs(near.lateral) < barrier + 19.9
+  }
+  const hasBuildingNear = (p: THREE.Vector3, radius = 18) =>
+    buildingBoxes.some(
+      (b) =>
+        p.x >= b.min.x - radius &&
+        p.x <= b.max.x + radius &&
+        p.z >= b.min.z - radius &&
+        p.z <= b.max.z + radius,
+    )
+  const trimRows = (rows: THREE.Vector3[][], minKeepIdx: number, maxKeepIdx: number) => {
+    let start = 0
+    if (!isNearServiceRoad(rows[0][1])) {
+      while (start < minKeepIdx && !hasBuildingNear(rows[start][1])) start++
+      start = Math.max(0, start - 1)
+    }
+    let end = rows.length - 1
+    if (!isNearServiceRoad(rows[end][1])) {
+      while (end > maxKeepIdx && !hasBuildingNear(rows[end][1])) end--
+      end = Math.min(rows.length - 1, end + 1)
+    }
+    return { rows: rows.slice(start, end + 1), startOffset: start }
+  }
+  const prunedCrosses: { index: number; rows: THREE.Vector3[][] }[] = []
+  for (const cross of crosses) {
+    const jPt = spine.rows[cross.index][1]
+    let jIdx = 0
+    let bestD = Infinity
+    for (let i = 0; i < cross.rows.length; i++) {
+      const d = cross.rows[i][1].distanceToSquared(jPt)
+      if (d < bestD) {
+        bestD = d
+        jIdx = i
+      }
+    }
+    const { rows } = trimRows(cross.rows, jIdx, jIdx)
+    if (rows.length >= 2) prunedCrosses.push({ index: cross.index, rows })
+  }
+  const networkMesh = buildInfieldRoadGraphMesh(
+    env,
+    spine.rows,
+    prunedCrosses,
+    3.2,
+    0.91,
+  )
+  if (networkMesh) env.group.add(networkMesh)
 
   // Reserve distant untouched deep parcels as woodland.
   if (env.landscape.trees !== 'none') {

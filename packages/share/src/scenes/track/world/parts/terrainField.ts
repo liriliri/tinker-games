@@ -33,9 +33,9 @@ import { sampleTerrainHeight } from './terrainMesh'
 const valleyNoise = createFbm({ freq: 4, octaves: 4, seed: 555 })
 const ridgeNoise = createFbm({ freq: 5, octaves: 4, seed: 217 })
 // Leave the runoff, verge and service-road shelf tied to the circuit.
-const SITE_GRADE_START = 55
-const SITE_GRADE_RUN = 100
-const SITE_GRADE_TARGET = 0.065
+const SITE_GRADE_START = 72
+const SITE_GRADE_RUN = 135
+const SITE_GRADE_TARGET = 0.045
 const drivingSample = emptySample()
 const terrainSample = emptySample()
 const _surfaceRay = new THREE.Raycaster()
@@ -237,10 +237,11 @@ export const terrainFieldPart = {
     const minBarrier = hw + 1.8
     const maxCheck = 90
     const cell = 45
-    const grid = new Map<string, number[]>()
+    const grid = new Map<number, number[]>()
+    const cellKey = (gx: number, gz: number) => (gx + 32768) * 65536 + (gz + 32768)
     for (let i = 0; i < n; i++) {
       const p = c.samples[i].position
-      const key = `${Math.floor(p.x / cell)},${Math.floor(p.z / cell)}`
+      const key = cellKey(Math.floor(p.x / cell), Math.floor(p.z / cell))
       let bucket = grid.get(key)
       if (!bucket) grid.set(key, (bucket = []))
       bucket.push(i)
@@ -265,7 +266,7 @@ export const terrainFieldPart = {
         const nz = sm.right.z * side
         for (let gx = cx - reach; gx <= cx + reach; gx++) {
           for (let gz = cz - reach; gz <= cz + reach; gz++) {
-            const bucket = grid.get(`${gx},${gz}`)
+            const bucket = grid.get(cellKey(gx, gz))
             if (!bucket) continue
             for (let b = 0; b < bucket.length; b++) {
               const j = bucket[b]
@@ -288,18 +289,20 @@ export const terrainFieldPart = {
         cap[ix] = limit
       }
     }
-    const capSmooth = new Float32Array(cap)
+    let capSmooth: Float32Array = new Float32Array(cap)
+    let capTmp: Float32Array = new Float32Array(capSmooth.length)
     for (let p = 0; p < 12; p++) {
-      const tmp = new Float32Array(capSmooth.length)
       for (let i = 0; i < n; i++) {
         for (let s = 0; s < 2; s++) {
           const ix = i * 2 + s
           const a = capSmooth[((i - 1 + n) % n) * 2 + s]
           const b = capSmooth[((i + 1) % n) * 2 + s]
-          tmp[ix] = Math.min(cap[ix], capSmooth[ix] * 0.5 + (a + b) * 0.25)
+          capTmp[ix] = Math.min(cap[ix], capSmooth[ix] * 0.5 + (a + b) * 0.25)
         }
       }
-      capSmooth.set(tmp)
+      const swap = capSmooth
+      capSmooth = capTmp
+      capTmp = swap
     }
 
     for (let i = 0; i < n; i++) {
@@ -322,7 +325,9 @@ export const terrainFieldPart = {
         const tailMax = isStreet ? 3.5 : VERGE_TAIL
         const tailCap = Math.max(0.5, capSmooth[ix] + 1.5 - barrier[ix])
         tail[ix] = skip[ix] ? 0.5 : Math.min(tailMax, tailCap)
-        carve[ix] = skip[ix] ? hw + 34 : barrier[ix] + tail[ix]
+        carve[ix] = skip[ix]
+          ? hw + 34
+          : Math.max(barrier[ix] + tail[ix], barrier[ix] + 14)
       }
     }
 
@@ -505,7 +510,7 @@ export const terrainFieldPart = {
           siteLevel,
           smoothstep(SITE_GRADE_START, SITE_GRADE_START + run, distance),
         )
-        blend[k] = 0.7 * smoothstep(10, 60, distance)
+        blend[k] = 0.7 * smoothstep(42, 96, distance)
       }
     }
     // Diffuse the boundary between neighbouring stretches of road at different
@@ -681,8 +686,8 @@ export const terrainFieldPart = {
     trackMin: number,
     trackMax: number,
   ): number[] {
-    const roadGridStep = this.circuit.track?.street ? 10 : 14
-    const margin = 160
+    const roadGridStep = this.circuit.track?.street ? 6 : 7
+    const margin = 120
     // Sample the distant hills more sparsely than the track.
     const axis: number[] = []
     const step = FAR_TERRAIN_REACH / SURROUND_STEPS

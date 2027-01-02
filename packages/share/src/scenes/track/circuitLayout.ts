@@ -87,19 +87,35 @@ export class CircuitLayout extends TrackLayout {
       limit[i] = Math.max(1.0, this.samples[i].width - 1.15)
 
     let off: Float32Array = new Float32Array(n)
+    const curvature = new Float32Array(n)
     for (let i = 0; i < n; i++) {
       const k = this.samples[i].curvature
+      curvature[i] = k
       off[i] = clamp(k * 900, -limit[i], limit[i])
     }
-    const next = new Float32Array(n)
+    let next: Float32Array = new Float32Array(n)
+    const last = n - 1
     for (let pass = 0; pass < 2600; pass++) {
-      for (let i = 0; i < n; i++) {
-        const a = off[(i - 1 + n) % n],
-          b = off[(i + 1) % n]
-        const target = (a + b) * 0.5 + h2 * this.samples[i].curvature
+      if (n > 0) {
+        const target0 =
+          (off[last] + off[n > 1 ? 1 : 0]) * 0.5 + h2 * curvature[0]
+        next[0] = clamp(off[0] + 0.42 * (target0 - off[0]), -limit[0], limit[0])
+      }
+      for (let i = 1; i < last; i++) {
+        const target = (off[i - 1] + off[i + 1]) * 0.5 + h2 * curvature[i]
         next[i] = clamp(off[i] + 0.42 * (target - off[i]), -limit[i], limit[i])
       }
-      off.set(next)
+      if (last > 0) {
+        const targetLast = (off[last - 1] + off[0]) * 0.5 + h2 * curvature[last]
+        next[last] = clamp(
+          off[last] + 0.42 * (targetLast - off[last]),
+          -limit[last],
+          limit[last],
+        )
+      }
+      const swap = off
+      off = next
+      next = swap
     }
     // Bias the line marginally late: a driver sacrifices entry for exit.
     const shift = Math.round(6 / this.step)
@@ -123,21 +139,20 @@ export class CircuitLayout extends TrackLayout {
 
     // Curvature of the racing line, not of the centreline.
     const kLine = new Float32Array(n)
-    const p = (i: number): { x: number; z: number } => {
-      const sm = this.samples[((i % n) + n) % n]
-      return {
-        x: sm.position.x + sm.right.x * sm.racing,
-        z: sm.position.z + sm.right.z * sm.racing,
-      }
+    const rx = new Float32Array(n)
+    const rz = new Float32Array(n)
+    for (let i = 0; i < n; i++) {
+      const sm = this.samples[i]
+      rx[i] = sm.position.x + sm.right.x * sm.racing
+      rz[i] = sm.position.z + sm.right.z * sm.racing
     }
     for (let i = 0; i < n; i++) {
-      const a = p(i - 3),
-        b = p(i),
-        c = p(i + 3)
-      const d1x = b.x - a.x,
-        d1z = b.z - a.z,
-        d2x = c.x - b.x,
-        d2z = c.z - b.z
+      const ia = (i - 3 + n) % n
+      const ic = (i + 3) % n
+      const d1x = rx[i] - rx[ia],
+        d1z = rz[i] - rz[ia],
+        d2x = rx[ic] - rx[i],
+        d2z = rz[ic] - rz[i]
       const cross = d1x * d2z - d1z * d2x
       const l1 = Math.hypot(d1x, d1z),
         l2 = Math.hypot(d2x, d2z)

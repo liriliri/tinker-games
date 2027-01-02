@@ -67,7 +67,6 @@ export class Environment {
   readonly showPeople: boolean
   readonly showShortGrass: boolean
   shortGrass?: VergeGrass
-  readonly vegetationFraction: number
   group: THREE.Group
   readonly densityFields: ReturnType<typeof createDensityFields>
   grandstands: THREE.Object3D[]
@@ -119,7 +118,6 @@ export class Environment {
     this.showFarShrubs = o.showFarShrubs ?? true
     this.showPeople = o.showPeople ?? true
     this.showShortGrass = o.showShortGrass ?? false
-    this.vegetationFraction = o.vegetationFraction ?? 1
     this.group = new THREE.Group()
     this.group.name = 'Environment'
     this.dryWeatherSpectators.name = 'DryWeatherSpectators'

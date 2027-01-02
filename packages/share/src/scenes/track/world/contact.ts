@@ -31,10 +31,11 @@ interface Hit {
 }
 
 const CELL = 16
-const cellKey = (x: number, z: number): string => `${x},${z}`
+const cellKey = (x: number, z: number): number =>
+  (x + 32768) * 65536 + (z + 32768)
 
 export class BarrierContacts {
-  private readonly cells = new Map<string, Edge[]>()
+  private readonly cells = new Map<number, Edge[]>()
 
   /** Coincident endpoints with a positive half-width form a round obstacle. */
   add(ax: number, az: number, bx: number, bz: number, halfWidth = 0): void {

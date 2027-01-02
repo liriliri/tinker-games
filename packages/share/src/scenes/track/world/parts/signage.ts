@@ -204,7 +204,7 @@ export const signagePart = {
       const sm = c.samples[idx]
       const side = i % 2 ? 1 : -1
       if (this.corr.skip[this._ci(idx, side)]) continue
-      const lat = side * (this._outerBarrierWidth(idx, side) + 3.4)
+      const lat = side * (this._outerBarrierWidth(idx, side) + 9.0)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
       const q = levelFacing(sm.right, side)
       if (!foundations.place(this, _v, q, MARSHAL_POST_FOOTPRINT, 2)) continue
@@ -278,7 +278,7 @@ export const signagePart = {
       const sm = c.samples[idx]
       const side = i % 2 ? 1 : -1
       if (this.corr.skip[this._ci(idx, side)]) return
-      const lat = side * (this.corr.barrier[this._ci(idx, side)] + 5.5)
+      const lat = side * (this.corr.barrier[this._ci(idx, side)] + 9.5)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
       const q = levelFacing(sm.right, side)
       if (!foundations.place(this, _v, q, { width: 2.6, depth: 2.6 }, 2)) return
@@ -349,7 +349,7 @@ export const signagePart = {
       const sm = c.samples[idx]
       const side = i % 2 ? 1 : -1
       if (this.corr.skip[this._ci(idx, side)]) continue
-      const lat = side * (this.corr.barrier[this._ci(idx, side)] + 6.2)
+      const lat = side * (this.corr.barrier[this._ci(idx, side)] + 9.2)
       _v.copy(sm.position).addScaledVector(sm.right, lat)
       const q = levelFacing(sm.right, side)
       if (!foundations.place(this, _v, q, { width: 1.2, depth: 1.2 }, 2))

@@ -7,10 +7,7 @@ import {
   createCatchFenceNodeMaterial,
 } from '../../shaders/trackside.tsl'
 import { assets } from 'tinker-share/models/vehicles/formula1'
-import {
-  ARMCO_PROFILE,
-  CONCRETE_WALL_PROFILE,
-} from 'tinker-share/models/environments/barriers/share/barrierProfiles'
+import { CONCRETE_WALL_PROFILE } from 'tinker-share/models/environments/barriers/share/barrierProfiles'
 import { tracksidePostParts } from 'tinker-share/models/environments/barriers/share/tracksidePost'
 import {
   TECPRO_BLOCK_PITCH,
@@ -576,7 +573,8 @@ export const tracksidePart = {
           )
         }
 
-        for (const row of rows.slice(0, -1)) {
+        for (let ri = 0; ri < rows.length - 1; ri++) {
+          const row = rows[ri]
           const sArc = row.i * c.step
           if (sArc % FENCE_POST_SPACING < c.step) {
             const postPos = row.p.clone()

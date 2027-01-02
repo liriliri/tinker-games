@@ -103,7 +103,6 @@ export interface EnvironmentOptions {
   showFarShrubs?: boolean
   showPeople?: boolean
   showShortGrass?: boolean
-  vegetationFraction?: number
 }
 
 export interface Sponsor {

@@ -76,9 +76,11 @@ export function surveyRoadSection(
     const pz = z - dx * offset
     return new THREE.Vector3(px, env.terrainHeightAt(px, pz), pz)
   })
+  const clearance = infield ? 2.8 : 3
   if (
     row.some(
-      ({ x, z }) => env.infield(x, z) !== infield || !env.isSiteClear(x, z, 3),
+      ({ x, z }) =>
+        env.infield(x, z) !== infield || !env.isSiteClear(x, z, clearance),
     )
   )
     return
@@ -299,8 +301,8 @@ export function accessRoadMaterial(preview: boolean, shoulder = false) {
       normalScale: new THREE.Vector2(0.55, 0.55),
       vertexColors: true,
       roughness: 0.92,
-      transparent: true,
-      depthWrite: false,
+      transparent: false,
+      depthWrite: true,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,

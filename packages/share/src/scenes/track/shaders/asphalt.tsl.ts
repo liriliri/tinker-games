@@ -40,7 +40,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { roadPuddleCoverage } from './roadPuddles.tsl'
+import { roadPuddleCoverage, roadPuddleHash } from './roadPuddles.tsl'
 
 export interface AsphaltRainUniforms {
   uWetness: { value: number }
@@ -85,12 +85,6 @@ const apexHash2 = Fn(([p]: [Node<'vec2'>]) =>
     ),
   ),
 )
-
-const roadPuddleHash = Fn(([cell]: [Node<'vec2'>]) => {
-  const p = fract(vec3(cell.x, cell.y, cell.x).mul(0.1031)).toVar()
-  p.addAssign(dot(p, vec3(p.y, p.z, p.x).add(33.33)))
-  return fract(p.x.add(p.y).mul(p.z))
-})
 
 const roadDrop = Fn(([p, time]: [Node<'vec2'>, Node<'float'>]) => {
   const result = vec3(0.0).toVar()
@@ -684,8 +678,9 @@ export function createAsphaltNodeMaterial(
           .mul(clip.w.greaterThan(0.0).select(1.0, 0.0)),
       )
   } else {
-    material.emissiveNode = materialEmissive.add(splash)
-    material.userData.asphaltBaseEmissive = materialEmissive.add(splash)
+    const baseEmissive = materialEmissive.add(splash)
+    material.emissiveNode = baseEmissive
+    material.userData.asphaltBaseEmissive = baseEmissive
   }
 
   return material

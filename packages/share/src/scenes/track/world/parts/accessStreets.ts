@@ -384,10 +384,14 @@ export function addStreetBuildings(env: Environment) {
   group.name = 'StreetBuildings'
   const foundations = new Foundations()
   const forward = new THREE.Vector3()
+  const infieldOnly = env.streetFrontages.some(({ position }) =>
+    env.infield(position.x, position.z),
+  )
   for (const { position, facing, mainRoad } of env.streetFrontages) {
-    if (group.children.length && rng() > (mainRoad ? 0.55 : 0.34)) continue
     const { x, z } = position
-    if (env.terrainSlopeAt(x, z, 4) > 0.1) continue
+    if (infieldOnly && !env.infield(x, z)) continue
+    if (group.children.length && rng() > (mainRoad ? 0.92 : 0.78)) continue
+    if (env.terrainSlopeAt(x, z, 4) > 0.2) continue
     forward.copy(facing).setY(0).normalize()
     const pool = mainRoad ? mainPool : sidePool
     const start = Math.floor(rng() * pool.length)
@@ -404,7 +408,15 @@ export function addStreetBuildings(env: Environment) {
         up,
         Math.atan2(forward.x, forward.z),
       )
-      if (!foundations.place(env, origin, yaw, spec.footprint, spec.clearance))
+      if (
+        !foundations.place(
+          env,
+          origin,
+          yaw,
+          spec.footprint,
+          Math.max(spec.clearance, 8.4),
+        )
+      )
         continue
       const root = spec.build()
       root.name = spec.name

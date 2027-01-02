@@ -234,8 +234,11 @@ export function sceneryLevels(
       species === 'pine' ||
       species === 'shrub')
   ) {
-    const [, crown] = treeLevels(`Canopy-${species}`)
     const [close, near, far] = treeLevels(mesh.name)
+    const [, crown] =
+      part === 'Canopy' && !mesh.name.endsWith('-low')
+        ? [close, near]
+        : treeLevels(`Canopy-${species}`)
     if (part === 'TreeTrunks') {
       // The branch silhouette can stay on its middle mesh while the crown
       // needs the detailed leaf cards.

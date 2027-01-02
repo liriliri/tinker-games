@@ -54,17 +54,25 @@ function treeBark(species: TreeInstance['species']) {
   )
 }
 
+const SPECIES = ['oak', 'ash', 'pine', 'shrub'] as const
+
 export function addTrees(
   group: THREE.Group,
   trees: TreeInstance[],
   low: boolean,
 ) {
-  for (const species of ['oak', 'ash', 'pine', 'shrub'] as const) {
+  const buckets = new Map<string, TreeInstance[]>()
+  for (let i = 0; i < trees.length; i++) {
+    const tree = trees[i]
+    const key = `${tree.species}:${tree.back ? 1 : 0}`
+    let list = buckets.get(key)
+    if (!list) buckets.set(key, (list = []))
+    list.push(tree)
+  }
+  for (const species of SPECIES) {
     for (const back of [false, true]) {
-      const instances = trees.filter(
-        (tree) => tree.species === species && !!tree.back === back,
-      )
-      if (!instances.length) continue
+      const instances = buckets.get(`${species}:${back ? 1 : 0}`)
+      if (!instances?.length) continue
       const far = low || back
       const model = treeModel(species)
       const leafKind = species === 'shrub' ? 'ash' : species

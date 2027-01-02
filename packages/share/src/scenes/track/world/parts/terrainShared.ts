@@ -19,7 +19,7 @@ function previewCorridorRows(env: Environment, side: number): number[] {
   const c = env.circuit
   const { samples, step } = c
   const n = samples.length
-  const maxSpan = Math.max(1, Math.floor(32 / step))
+  const maxSpan = Math.max(1, Math.floor(12 / step))
   return decimateSpan(n, maxSpan, (start, i, end) => {
     const a = samples[start]
     const b = samples[end % n]
@@ -83,7 +83,7 @@ export function previewServiceRoadRun(
   run: number[],
 ): number[] {
   const { samples, step } = env.circuit
-  const maxSpan = Math.max(1, Math.floor(32 / step))
+  const maxSpan = Math.max(1, Math.floor(12 / step))
   return decimateSpan(run.length - 1, maxSpan, (start, k, end) => {
     const iA = run[start] % samples.length
     const iB = run[end] % samples.length
