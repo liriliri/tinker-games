@@ -11,6 +11,7 @@ import {
   float,
   floor,
   fract,
+  fwidth,
   length,
   materialColor,
   max,
@@ -266,8 +267,15 @@ export function applyTurfGrade<T extends MeshStandardNodeMaterial>(
         : (stripeAxis ? mapUv.x : mapUv.y).div(uvPerMetre)
       const sp = sin(sAxis.mul(Math.PI / stripeM))
       const lit = sign(sp).mul(pow(abs(sp), 0.42))
+      // hotlap-style fwidth anti-moiré fade so mowed stripes never shimmer far away.
+      const stripeAA = float(1.0).sub(smoothstep(0.4, 1.4, fwidth(sAxis)))
       out.mulAssign(
-        float(1.0).add(lit.mul(stripeAmt).mul(stripeWorld ? turfFar : 1.0)),
+        float(1.0).add(
+          lit
+            .mul(stripeAmt)
+            .mul(stripeAA)
+            .mul(stripeWorld ? turfFar : 1.0),
+        ),
       )
     }
 

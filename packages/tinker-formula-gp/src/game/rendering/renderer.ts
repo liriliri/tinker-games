@@ -4,18 +4,23 @@ import type { AsphaltRainUniforms } from 'tinker-share/scenes/track/shaders/asph
 import {
   cameraViewMatrix,
   diffuseColor,
+  dot,
   Fn,
   float,
+  fract,
+  frontFacing,
   mix,
   modelWorldMatrix,
   normalView,
   positionView,
   positionWorld,
   reference,
+  sin,
   texture,
   uniform,
   uv,
   varying,
+  vec2,
   vec3,
   vec4,
 } from 'three/tsl'
@@ -62,6 +67,37 @@ const canopyNormal = Fn((builder) => {
   return mix(normalView, crownView, blend).normalize()
 })
 
+const FOLIAGE_LUMA = vec3(0.2126, 0.7152, 0.0722)
+
+// hotlap-style leaf grading (split/16-foliage.js leafGrade):
+// cool olive-gray interior/undersides, warm sunlit crown tops, darker back faces.
+const applyLeafGrade = (base: Node<'vec3'>): Node<'vec3'> => {
+  const viewUp = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz.normalize()
+  const ny = dot(normalView.normalize(), viewUp)
+  const k = ny.smoothstep(-0.25, 0.55)
+  let graded = base.mul(mix(vec3(0.88, 0.97, 1.08), vec3(1), k))
+  const luma = vec3(dot(graded, FOLIAGE_LUMA))
+  graded = mix(luma, graded, mix(float(0.66), float(0.92), k))
+  graded = graded.mul(mix(vec3(1), vec3(1.07, 1.05, 0.96), ny.smoothstep(0.3, 0.9)))
+  return graded.mul(frontFacing.select(float(1), float(0.8)))
+}
+
+// Per-instance position hash variation matching hotlap's vAge/zD foliage tint:
+// breaks up repeated green patches with zero extra materials or draw calls.
+const treeTintVariation = Fn((builder) => {
+  const instance = instanceMatrixNode(builder.object)
+  if (!instance) return vec3(1)
+  const root = varying(modelWorldMatrix.mul(instance).mul(vec4(0, 0, 0, 1)).xyz)
+  const h0 = fract(sin(root.xz.dot(vec2(12.9898, 78.233))).mul(43758.5453))
+  const h1 = fract(h0.mul(157.31).add(0.27))
+  const hue = h1
+    .lessThan(0.5)
+    .select(vec3(1.07, 1.02, 0.85), vec3(0.9, 0.98, 1.1))
+  const tint = mix(vec3(1), hue, h1.sub(0.5).abs().smoothstep(0.2, 0.45))
+  const bright = mix(float(1.06), float(0.94), h0)
+  return tint.mul(bright)
+})
+
 export function useNodeTrackMaterials(
   root: THREE.Object3D,
   skyFill: THREE.HemisphereLight,
@@ -90,9 +126,30 @@ export function useNodeTrackMaterials(
       const foliage = new MeshLambertNodeMaterial().copy(material)
       // NodeMaterial.copy skips the inherited alphaTest accessor.
       foliage.alphaTest = material.alphaTest
+      const variation = treeTintVariation()
+      if (billboard && material.colorNode) {
+        foliage.colorNode = applyLeafGrade(
+          (material.colorNode as Node<'vec3'>).mul(variation),
+        )
+      }
       // Approximate light scattered through leaves and between layers of a crown.
-      Object.assign(foliage, { emissiveNode: diffuseColor.rgb.mul(scatter) })
-      if (!billboard) foliage.normalNode = canopyNormal()
+      Object.assign(foliage, {
+        emissiveNode: applyLeafGrade(diffuseColor.rgb.mul(variation)).mul(
+          scatter,
+        ),
+      })
+      if (!billboard) {
+        foliage.normalNode = canopyNormal()
+        // hotlap-style grazing-angle fade (qD) + distance-adaptive alpha coverage
+        // so edge-on cards don't flicker and mipmaps don't thin distant crowns.
+        const viewDist = positionView.length()
+        const ndv = normalView.normalize().dot(positionView.normalize()).abs()
+        const grazing = ndv.smoothstep(0.06, 0.22)
+        const mipBoost = mix(float(1), float(1.38), viewDist.smoothstep(24, 140))
+        const baseOpacity = (foliage.opacityNode ??
+          diffuseColor.a) as Node<'float'>
+        foliage.opacityNode = baseOpacity.mul(mipBoost).mul(grazing)
+      }
       replacement = foliage
       surfaces.set(material, replacement)
       nodeMaterials.push(replacement)
@@ -169,10 +226,38 @@ export function useNodeTrackMaterials(
       toneDownColor(material.color, 0.34, 0.88)
     }
   }
+  const barkMaterials = new Map<THREE.Material, THREE.Material>()
+  const convertBark = (material: THREE.Material): THREE.Material => {
+    if (
+      !(
+        material instanceof THREE.MeshStandardMaterial ||
+        material instanceof THREE.MeshLambertMaterial
+      )
+    )
+      return material
+    let replacement = barkMaterials.get(material)
+    if (!replacement) {
+      // hotlap barkGrade: matte Lambert bark pulled toward cool gray-brown.
+      const bark = new MeshLambertNodeMaterial().copy(material)
+      toneDownColor(bark.color, 0.45, 0.96)
+      bark.color.r *= 0.98
+      bark.color.b *= 1.04
+      replacement = bark
+      barkMaterials.set(material, replacement)
+      nodeMaterials.push(replacement)
+    }
+    return replacement
+  }
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return
     if (object instanceof THREE.InstancedMesh && object.name.startsWith('People-')) {
       toneDownPeople(object)
+    }
+    if (object.name.startsWith('TreeTrunks-')) {
+      object.material = Array.isArray(object.material)
+        ? object.material.map(convertBark)
+        : convertBark(object.material)
+      return
     }
     const material = object.material
     if (Array.isArray(material)) {

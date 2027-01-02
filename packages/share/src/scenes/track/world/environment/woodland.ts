@@ -9,10 +9,10 @@ import { pineTreeGeometry } from 'tinker-share/models/environments/vegetation/pi
 import { ashShrubGeometry } from 'tinker-share/models/environments/vegetation/shrubs'
 import { treeFoliage } from './trees'
 
-const TILE_SIZE = 144
-const VIEW_COLUMNS = 4
+const TILE_SIZE = 160
+const VIEW_COLUMNS = 8
 const VIEW_ROWS = 2
-const VIEW_COUNT = VIEW_COLUMNS * VIEW_ROWS
+const ELEVATION_ANGLES = [0, 0.55] as const // horizon (0°) + elevated (~31.5°) ring, matching hotlap 8x2 layout
 
 export function woodlandCanopy(
   kind: BroadleafSpecies | 'pine' | 'shrub',
@@ -70,45 +70,58 @@ export function woodlandCanopy(
           if (r > radius) radius = r
         }
       }
-      const scale = (TILE_SIZE - 12) / Math.max(2 * radius, top - bottom)
+      const midY = (top + bottom) / 2
+      const scale = (TILE_SIZE - 14) / Math.max(2 * radius, top - bottom)
       const right = new THREE.Vector3()
+      const up = new THREE.Vector3()
       const view = new THREE.Vector3()
       const sorted = cards.slice()
-      for (let tile = 0; tile < VIEW_COUNT; tile++) {
-        const angle = (tile * Math.PI * 2) / VIEW_COUNT
-        right.set(Math.cos(angle), 0, -Math.sin(angle))
-        view.set(Math.sin(angle), 0, Math.cos(angle))
-        const tileX = (tile % VIEW_COLUMNS) * TILE_SIZE
-        const tileY = Math.floor(tile / VIEW_COLUMNS) * TILE_SIZE
-        sorted.sort((a, b) => a.centre.dot(view) - b.centre.dot(view))
-        for (const {
-          corners: [a, b, c],
-          centre,
-          shade,
-        } of sorted) {
-          const x = (p: THREE.Vector3) => p.dot(right) * scale
-          const y = (p: THREE.Vector3) => -p.y * scale
-          point.copy(b).sub(a)
-          const dx = x(point) / source.width
-          const dy = y(point) / source.width
-          point.copy(c).sub(a)
-          ctx.setTransform(
-            dx,
-            dy,
-            x(point) / source.height,
-            y(point) / source.height,
-            tileX + TILE_SIZE / 2 + x(a),
-            tileY + TILE_SIZE / 2 + ((top + bottom) / 2 - a.y) * scale,
-          )
-          const height = THREE.MathUtils.clamp(
-            (centre.y - bottom) / (top - bottom),
-            0,
-            1,
-          )
-          const interior = Math.hypot(centre.x, centre.z) / radius
-          const light = 0.55 + height * 0.19 + interior * 0.15 + shade * 0.13
-          ctx.filter = `brightness(${light.toFixed(3)})`
-          ctx.drawImage(source, 0, 0)
+      for (let row = 0; row < VIEW_ROWS; row++) {
+        const elev = ELEVATION_ANGLES[row]
+        const cosE = Math.cos(elev)
+        const sinE = Math.sin(elev)
+        const tileY = row * TILE_SIZE
+        for (let col = 0; col < VIEW_COLUMNS; col++) {
+          const angle = (col * Math.PI * 2) / VIEW_COLUMNS
+          const sinA = Math.sin(angle)
+          const cosA = Math.cos(angle)
+          right.set(cosA, 0, -sinA)
+          view.set(sinA * cosE, sinE, cosA * cosE)
+          up.set(-sinA * sinE, cosE, -cosA * sinE)
+          const tileX = col * TILE_SIZE
+          sorted.sort((a, b) => a.centre.dot(view) - b.centre.dot(view))
+          for (const {
+            corners: [a, b, c],
+            centre,
+            shade,
+          } of sorted) {
+            const x = (p: THREE.Vector3) => p.dot(right) * scale
+            const y = (p: THREE.Vector3) => -p.dot(up) * scale
+            point.copy(b).sub(a)
+            const dx = x(point) / source.width
+            const dy = y(point) / source.width
+            point.copy(c).sub(a)
+            const ay = a.y - midY
+            ctx.setTransform(
+              dx,
+              dy,
+              x(point) / source.height,
+              y(point) / source.height,
+              tileX + TILE_SIZE / 2 + x(a),
+              tileY +
+                TILE_SIZE / 2 -
+                (a.x * up.x + ay * up.y + a.z * up.z) * scale,
+            )
+            const height = THREE.MathUtils.clamp(
+              (centre.y - bottom) / (top - bottom),
+              0,
+              1,
+            )
+            const interior = Math.hypot(centre.x, centre.z) / radius
+            const light = 0.55 + height * 0.19 + interior * 0.15 + shade * 0.13
+            ctx.filter = `brightness(${light.toFixed(3)})`
+            ctx.drawImage(source, 0, 0)
+          }
         }
       }
       const width = Math.ceil(radius * scale + 3) * 2

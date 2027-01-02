@@ -521,16 +521,16 @@ export class Engine {
           return { ...rule, cell: PEOPLE_CELL }
         // Match Woodland's coarser cells so distant canopy/trees don't fragment into hundreds of draws.
         const [part, kind] = mesh.name.split('-')
-        if (part === 'WoodlandCanopy') return { ...rule, cell: 480 }
+        if (part === 'WoodlandCanopy') return { ...rule, cell: 512 }
         if ((part === 'TreeTrunks' || part === 'Canopy') && kind !== 'shrub')
-          return { ...rule, cell: 288 }
+          return { ...rule, cell: 320 }
         return rule
       },
       levelsFor: (mesh: THREE.Mesh) => {
         const levels = sceneryLevels(mesh, sceneryRule(mesh))
         if (levels?.projected) {
           const [close, distant] = levels.projected.thresholds
-          levels.projected.thresholds = [close * 1.6, distant * 1.4]
+          levels.projected.thresholds = [close * 2.0, distant * 1.9]
         }
         if (levels?.materials)
           levels.materials = levels.materials.map(convertTrackMaterial)

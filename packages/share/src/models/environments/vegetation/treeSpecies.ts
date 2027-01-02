@@ -315,7 +315,7 @@ function bakeTree(
         baseRadius,
         tipRadius,
         branchSides,
-        far ? 2 : 4,
+        far ? 2 : 3,
       )
     const axis = end.clone().sub(start)
     const length = axis.length()
@@ -325,8 +325,8 @@ function bakeTree(
       tipRadius,
       baseRadius,
       length,
-      root ? 14 : far ? 3 : twig ? 5 : close ? 9 : 6,
-      root ? 8 : 1,
+      root ? 8 : far ? 3 : twig ? 5 : close ? 6 : 5,
+      root ? 4 : 1,
       true,
     )
     if (root) {
@@ -366,16 +366,18 @@ function bakeTree(
       const branchYaw = Math.atan2(direction.x, direction.z)
       // Fan flattened sprays off the branch instead of stacking regular
       // crosses at its end. Rows taper around the transparent texture corners.
-      for (let j = 0; j < 6; j++) {
-        const upper = j >= 3
-        const fan = (j % 3) - 1
+      const sprayCount = 4
+      const segY = pine ? 2 : 1
+      for (let j = 0; j < sprayCount; j++) {
+        const upper = j >= 2
+        const fan = (j % 2) * 2 - 1
         const phase = angle + j * GOLDEN_ANGLE
-        const yaw = branchYaw + fan * 0.91 + Math.sin(phase) * 0.29
+        const yaw = branchYaw + fan * 0.72 + Math.sin(phase) * 0.29
         const width =
-          ((upper ? 0.64 : 0.88) + 0.13 * Math.sin(phase * 1.7)) *
-          (conifer ? 0.84 : 1)
+          ((upper ? 0.78 : 1.02) + 0.13 * Math.sin(phase * 1.7)) *
+          (conifer ? 0.88 : 1)
         const reach = (upper ? 0.28 : 0.43) + 0.11 * Math.cos(phase)
-        const spray = new THREE.PlaneGeometry(1, 1, 2, 2)
+        const spray = new THREE.PlaneGeometry(1, 1, 2, segY)
         const position = spray.attributes.position
         for (let i = 0; i < position.count; i++) {
           const x = position.getX(i)

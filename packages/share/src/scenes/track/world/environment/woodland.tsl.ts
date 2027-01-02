@@ -39,19 +39,23 @@ export function createWoodlandMaterial(source: MeshStandardMaterial) {
     const world = instance ? modelWorldMatrix.mul(instance) : modelWorldMatrix
     const origin = world.mul(vec4(0, 0, 0, 1)).xyz
     const toCamera = cameraPosition.sub(origin)
-    const local = vec2(
-      toCamera.dot(world.mul(vec4(1, 0, 0, 0)).xyz.normalize()),
-      toCamera.dot(world.mul(vec4(0, 0, 1, 0)).xyz.normalize()),
-    )
+    const localX = toCamera.dot(world.mul(vec4(1, 0, 0, 0)).xyz.normalize())
+    const localZ = toCamera.dot(world.mul(vec4(0, 0, 1, 0)).xyz.normalize())
+    const local = vec2(localX, localZ)
+    const horizDist = local.length().max(0.0001)
     const heading = local.add(vec2(0, 0.0001)).normalize()
     const frame = atan(heading.x, heading.y)
       .mul(8 / (2 * Math.PI))
       .add(8)
     const tile = frame.floor().mod(8)
     const next = tile.add(1).mod(8)
-    const grid = vec2(4, 2)
-    const cell = vec2(tile.mod(4), tile.div(4).floor().oneMinus())
-    const nextCell = vec2(next.mod(4), next.div(4).floor().oneMinus())
+    // Pick horizon (row 0 -> v=1) vs elevated (~31.5°, row 1 -> v=0) ring in 8x2 atlas.
+    const elev = atan(toCamera.y, horizDist)
+    const row = elev.smoothstep(0.18, 0.45).round()
+    const grid = vec2(8, 2)
+    const rowV = row.oneMinus()
+    const cell = vec2(tile, rowV)
+    const nextCell = vec2(next, rowV)
     coords.assign(uv().add(cell).div(grid))
     nextOffset.assign(nextCell.sub(cell).div(grid))
     blend.assign(frame.fract())

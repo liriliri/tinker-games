@@ -41,7 +41,7 @@ function woodlandChance(env: Environment, x: number, z: number) {
     let distance = Infinity
     for (const { origin } of env.exteriorDevelopment)
       distance = Math.min(distance, Math.hypot(origin.x - x, origin.z - z))
-    return lerp(0.18, 1, THREE.MathUtils.smoothstep(distance, 55, 235))
+    return lerp(0.45, 1, THREE.MathUtils.smoothstep(distance, 45, 190))
   }
   const zone = env.infieldZoneAt?.(x, z)
   if (zone && zone !== 'meadow') return 0
@@ -52,7 +52,8 @@ function woodlandChance(env: Environment, x: number, z: number) {
     : 0.04
 }
 const MAX_PLOT_EARTHWORK = 2.5 // metres, skip sites that would cut deeply into a hillside
-const TREE_KEEP_RATIO = 0.28
+const NEAR_TREE_KEEP_RATIO = 0.42
+const FAR_TREE_KEEP_RATIO = 0.9
 
 export const sceneryPart = {
   _buildTrees(this: Environment): THREE.Group {
@@ -102,7 +103,7 @@ export const sceneryPart = {
       back = false,
       roadside = false,
     ) => {
-      if (!roadside && thinningRng() >= TREE_KEEP_RATIO) return
+      if (!roadside && thinningRng() >= NEAR_TREE_KEEP_RATIO) return
       const width = height * lerp(0.72, 1.32, treeRng())
       if (
         roadside
@@ -142,7 +143,7 @@ export const sceneryPart = {
       for (const {
         position: { x, z },
       } of this.streetFrontages) {
-        const keep = this.infield(x, z) ? 0.25 : TREE_KEEP_RATIO
+        const keep = this.infield(x, z) ? 0.25 : NEAR_TREE_KEEP_RATIO
         if (streetRng() < vegetationDensity * keep && planted.fits(x, z, 12)) {
           plant(x, z, false, 3.2 + streetRng() * 2.2, false, true)
           planted.add(x, z, 12)
@@ -168,9 +169,9 @@ export const sceneryPart = {
     // Set the treeline back behind runoff and spectator banks (especially for
     // open modern circuits), stepping down to simplified back-row trees and
     // letting Woodland close off the far backdrop.
-    const R_MIN = 9
-    const R_MAX = 24
-    const NEAR = 18
+    const R_MIN = 8
+    const R_MAX = 20
+    const NEAR = 16
     const FAR = 56
     const FRONT_END = 34
     const grid = new DiscGrid(R_MAX)
@@ -252,7 +253,7 @@ export const sceneryPart = {
     const colours: number[] = []
     const planted = new DiscGrid(8)
     const perSide =
-      treeKind === 'none' ? 0 : Math.round(130 * vegetationDensity)
+      treeKind === 'none' ? 0 : Math.round(180 * vegetationDensity)
     const count = perSide * 2
     const preview = this.detail === 'low'
     for (let i = 0; i < count; i++) {
@@ -270,7 +271,7 @@ export const sceneryPart = {
         continue
       if (rng() > woodlandChance(this, cx, cz)) continue
       const size = lerp(1.25, 2.15, rng())
-      const density = 14 + Math.floor(rng() * 14)
+      const density = 16 + Math.floor(rng() * 16)
       for (let j = 0; j < density; j++) {
         const angle = j * 2.39996 + rng() * 0.5
         const r = Math.sqrt(j) * size * 3.9
@@ -304,19 +305,16 @@ export const sceneryPart = {
           tint.b *= 0.55
         }
         planted.add(x, z, 8)
-        if (thinningRng() >= TREE_KEEP_RATIO) continue
+        if (thinningRng() >= FAR_TREE_KEEP_RATIO) continue
         trees.push(_m.clone())
         colours.push(tint.r, tint.g, tint.b)
       }
     }
     if (trees.length) {
       const species = pine ? 'pine' : 'oak'
-      const canopy = preview
-        ? woodlandCanopy(species)
-        : {
-            geometry: treeModel(species).near.leaves,
-            material: treeFoliage(species),
-          }
+      // Far backdrop groves always start on the baked 8x2 impostor atlas so
+      // high outer density doesn't explode 3D triangle counts.
+      const canopy = woodlandCanopy(species)
       const trunk = assets.geometry('env/woodland-trunk', () =>
         new THREE.CylinderGeometry(0.12, 0.32, 7, 4, 1, true).translate(
           0,
