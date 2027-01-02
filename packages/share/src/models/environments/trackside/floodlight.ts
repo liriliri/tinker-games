@@ -16,7 +16,9 @@ const HEAD_TILT = 0.29
  */
 export function floodlightTowerGeometry(
   height = DEFAULT_HEIGHT,
+  detail: 'high' | 'low' = 'high',
 ): THREE.BufferGeometry {
+  const high = detail === 'high'
   const k = new Kit(0.35)
   const concrete = 0x8d9297
   const steel = 0xa9b0b6
@@ -26,35 +28,42 @@ export function floodlightTowerGeometry(
 
   // Concrete base and anchor flange.
   k.box(0.92, 0.85, 0.92, { y: 0.425, colour: concrete })
-  k.box(0.56, 0.14, 0.56, { y: 0.92, colour: dark })
-  k.box(0.52, 1.3, 0.52, { y: 1.64, colour: steel })
+  if (high) {
+    k.box(0.56, 0.14, 0.56, { y: 0.92, colour: dark })
+    k.box(0.52, 1.3, 0.52, { y: 1.64, colour: steel })
+  }
 
   // Tapered main mast with stiffening flange collars.
-  k.cyl(0.18, poleTop - 0.9, 8, {
+  const sides = high ? 8 : 5
+  k.cyl(0.18, poleTop - 0.9, sides, {
     r2: 0.24,
     y: 0.9 + (poleTop - 0.9) / 2,
     colour: steel,
   })
-  for (const frac of [0.3, 0.54, 0.74]) {
-    k.cyl(0.32, 0.16, 8, { y: poleTop * frac, colour: dark })
+  if (high) {
+    for (const frac of [0.3, 0.54, 0.74]) {
+      k.cyl(0.32, 0.16, sides, { y: poleTop * frac, colour: dark })
+    }
   }
 
   // Crossbar and twin diagonal struts supporting the lamp bank.
   k.box(5.52, 0.2, 0.74, { y: poleTop, colour: steel })
-  for (const side of [-1, 1]) {
-    const start = new THREE.Vector3(0, height - 3.5, 0)
-    const end = new THREE.Vector3(side * 1.9, poleTop - 0.04, 0)
-    const span = end.clone().sub(start)
-    const len = span.length()
-    const g = new THREE.CylinderGeometry(0.06, 0.065, len, 6)
-    g.applyQuaternion(
-      new THREE.Quaternion().setFromUnitVectors(
-        new THREE.Vector3(0, 1, 0),
-        span.normalize(),
-      ),
-    )
-    const mid = start.add(end).multiplyScalar(0.5)
-    k.add(g, { x: mid.x, y: mid.y, z: mid.z, colour: steel, dispose: true })
+  if (high) {
+    for (const side of [-1, 1]) {
+      const start = new THREE.Vector3(0, height - 3.5, 0)
+      const end = new THREE.Vector3(side * 1.9, poleTop - 0.04, 0)
+      const span = end.clone().sub(start)
+      const len = span.length()
+      const g = new THREE.CylinderGeometry(0.06, 0.065, len, 6)
+      g.applyQuaternion(
+        new THREE.Quaternion().setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0),
+          span.normalize(),
+        ),
+      )
+      const mid = start.add(end).multiplyScalar(0.5)
+      k.add(g, { x: mid.x, y: mid.y, z: mid.z, colour: steel, dispose: true })
+    }
   }
 
   // Tilted louvered housing backing, top visor, and side fins.
@@ -66,25 +75,27 @@ export function floodlightTowerGeometry(
     rx: HEAD_TILT,
     colour: dark,
   })
-  k.box(5.84, 0.14, 0.34, {
-    y: housingY + 1.24,
-    z: 0.18,
-    rx: HEAD_TILT,
-    colour: steel,
-  })
-  for (const side of [-1, 1]) {
-    k.box(0.14, 2.44, 0.36, {
-      x: side * 2.86,
-      y: housingY + 0.02,
-      z: 0.12,
+  if (high) {
+    k.box(5.84, 0.14, 0.34, {
+      y: housingY + 1.24,
+      z: 0.18,
       rx: HEAD_TILT,
       colour: steel,
     })
+    for (const side of [-1, 1]) {
+      k.box(0.14, 2.44, 0.36, {
+        x: side * 2.86,
+        y: housingY + 0.02,
+        z: 0.12,
+        rx: HEAD_TILT,
+        colour: steel,
+      })
+    }
   }
 
   // Aviation obstruction beacon above the housing.
-  k.box(0.16, 0.24, 0.16, { y: height + 1.38, z: 0.12, colour: steel })
-  k.cyl(0.085, 0.18, 8, { y: height + 1.56, z: 0.12, colour: beaconRed })
+  if (high) k.box(0.16, 0.24, 0.16, { y: height + 1.38, z: 0.12, colour: steel })
+  k.cyl(0.085, 0.18, sides, { y: height + 1.56, z: 0.12, colour: beaconRed })
 
   return k.build()
 }

@@ -5,6 +5,8 @@ import { spareWheelRackGeometry } from 'tinker-share/models/environments/pitlane
 import { tecProBlockGeometry } from 'tinker-share/models/environments/barriers/tecProBlock'
 import { assets } from 'tinker-share/models/vehicles/formula1'
 import { grandstandModuleGeometry } from 'tinker-share/models/environments/trackside/grandstandModule'
+import { armcoPostGeometry } from 'tinker-share/models/environments/barriers/armcoPost'
+import { armcoGateGeometry } from 'tinker-share/models/environments/barriers/armcoGate'
 import { debrisFencePostGeometry } from 'tinker-share/models/environments/barriers/debrisFencePost'
 import { marqueeGeometry } from 'tinker-share/models/environments/trackside/marquee'
 import { marshalCabinGeometry } from 'tinker-share/models/environments/trackside/marshalCabin'
@@ -63,8 +65,20 @@ const rules: Record<string, SceneryRule> = {
     detail: 90,
     low: () => debrisFencePostGeometry('low'),
   },
-  BarrierPosts: { cell: 300, shadow: 75, range: 380 },
-  BarrierGates: { cell: 320, shadow: 90, range: 450 },
+  BarrierPosts: {
+    cell: 300,
+    shadow: 75,
+    range: 380,
+    detail: 90,
+    low: () => armcoPostGeometry('low'),
+  },
+  BarrierGates: {
+    cell: 320,
+    shadow: 90,
+    range: 450,
+    detail: 90,
+    low: () => armcoGateGeometry('low'),
+  },
   TreeTrunks: { cell: 144, shadow: 110, range: 640 },
   Canopy: { cell: 144, shadow: 145, range: 640 },
   Understory: { cell: 80, shadow: 65, range: 210 },

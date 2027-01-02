@@ -16,7 +16,11 @@ const aluminum = 0xa7afb6
 const frame = 0x4b535b
 const red = 0xaa272e
 
-function addGlazing(kit: Kit) {
+interface GuardBoothOptions {
+  detail?: 'high' | 'low'
+}
+
+function addGlazing(kit: Kit, high: boolean) {
   const height = head - sill
   const y = (sill + head) / 2
   const frontSpan = width - 0.2
@@ -29,20 +33,34 @@ function addGlazing(kit: Kit) {
     z: sideCenter,
     colour: frame,
   })
-  for (let i = 0; i < 3; i++) {
-    const pitch = frontSpan / 3
-    kit.box(pitch - 0.045, height - 0.085, 0.035, {
-      x: (i - 1) * pitch,
+  if (high) {
+    for (let i = 0; i < 3; i++) {
+      const pitch = frontSpan / 3
+      kit.box(pitch - 0.045, height - 0.085, 0.035, {
+        x: (i - 1) * pitch,
+        y,
+        z: front + 0.013,
+        colour: [0x56636e, 0x48545f, 0x3d4954][i],
+      })
+    }
+    for (const offset of [-0.25, 0.25]) {
+      kit.box(0.035, height - 0.085, sideSpan / 2 - 0.045, {
+        x: right + 0.013,
+        y,
+        z: sideCenter + offset * sideSpan,
+        colour: 0x46535d,
+      })
+    }
+  } else {
+    kit.box(frontSpan - 0.08, height - 0.085, 0.035, {
       y,
       z: front + 0.013,
-      colour: [0x56636e, 0x48545f, 0x3d4954][i],
+      colour: 0x48545f,
     })
-  }
-  for (const offset of [-0.25, 0.25]) {
-    kit.box(0.035, height - 0.085, sideSpan / 2 - 0.045, {
+    kit.box(0.035, height - 0.085, sideSpan - 0.08, {
       x: right + 0.013,
       y,
-      z: sideCenter + offset * sideSpan,
+      z: sideCenter,
       colour: 0x46535d,
     })
   }
@@ -62,7 +80,8 @@ function addGlazing(kit: Kit) {
   })
 }
 
-function buildBooth() {
+function buildBooth({ detail = 'high' }: GuardBoothOptions = {}) {
+  const high = detail === 'high'
   const kit = new Kit()
   const doorZ = -0.6
   const rearSideSpan = depth - 1.52
@@ -90,7 +109,7 @@ function buildBooth() {
     colour: cladding,
   })
 
-  addGlazing(kit)
+  addGlazing(kit, high)
   kit.box(0.095, 2.3, 0.99, {
     x: right + 0.015,
     y: 1.15,
@@ -103,12 +122,14 @@ function buildBooth() {
     z: doorZ,
     colour: 0xa4a9ae,
   })
-  kit.box(0.06, 0.035, 0.135, {
-    x: right + 0.118,
-    y: 1.04,
-    z: doorZ + 0.28,
-    colour: 0xdde0e2,
-  })
+  if (high) {
+    kit.box(0.06, 0.035, 0.135, {
+      x: right + 0.118,
+      y: 1.04,
+      z: doorZ + 0.28,
+      colour: 0xdde0e2,
+    })
+  }
 
   kit.box(width + 0.84, 0.16, depth + 0.78, {
     y: eaves + 0.044,
@@ -123,34 +144,43 @@ function buildBooth() {
     [-0.94, frame],
     [-1.57, red],
   ] as const) {
-    kit.cyl(0.073, 1.03, 16, {
+    kit.cyl(0.073, 1.03, high ? 16 : 6, {
       x: right + 0.63,
       y: 0.515,
       z,
       colour,
     })
   }
-  for (let i = -14; i <= 14; i++) {
-    kit.box(0.014, 0.34, 0.018, {
-      x: i * 0.12,
-      y: head + 0.21,
-      z: front + 0.003,
-      colour: 0xbdc3c8,
-    })
-  }
-  for (let i = -12; i <= 12; i++) {
-    kit.box(0.018, 0.34, 0.014, {
-      x: right + 0.003,
-      y: head + 0.21,
-      z: i * 0.12,
-      colour: 0xbdc3c8,
-    })
+  if (high) {
+    for (let i = -14; i <= 14; i++) {
+      kit.box(0.014, 0.34, 0.018, {
+        x: i * 0.12,
+        y: head + 0.21,
+        z: front + 0.003,
+        colour: 0xbdc3c8,
+      })
+    }
+    for (let i = -12; i <= 12; i++) {
+      kit.box(0.018, 0.34, 0.014, {
+        x: right + 0.003,
+        y: head + 0.21,
+        z: i * 0.12,
+        colour: 0xbdc3c8,
+      })
+    }
   }
   return kit.build()
 }
 
-export const guardBooth = defineProp(models.guardBooth, {
-  geometryKey: 'env/guardBooth',
+export const guardBooth = defineProp<GuardBoothOptions>(models.guardBooth, {
+  parameters: {
+    detail: {
+      label: 'Detail',
+      initial: 'High',
+      choices: { High: 'high', Low: 'low' },
+    },
+  },
+  geometryKey: ({ detail = 'high' }) => 'env/guardBooth/' + detail,
   materialKey: 'env/guardBooth',
   build: buildBooth,
   surface: () =>

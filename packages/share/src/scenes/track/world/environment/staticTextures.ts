@@ -8,41 +8,139 @@ export const BOX_ROWS = 10
 
 export function screenFeedTexture() {
   return canvasTexture('env/screenFeed', 512, 320, (ctx, w, h) => {
-    ctx.fillStyle = '#0e1216'
+    const team = TEAMS[0]
+
+    // Broadcast dark studio backdrop.
+    const bg = ctx.createLinearGradient(0, 0, 0, h)
+    bg.addColorStop(0, '#0a121c')
+    bg.addColorStop(0.55, '#111e2d')
+    bg.addColorStop(1, '#090f17')
+    ctx.fillStyle = bg
     ctx.fillRect(0, 0, w, h)
-    const g = ctx.createLinearGradient(0, 0, 0, h * 0.52)
-    g.addColorStop(0, '#54687e')
-    g.addColorStop(1, '#8b9aa6')
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, w, h * 0.52)
-    ctx.fillStyle = '#3a3d42'
-    ctx.fillRect(0, h * 0.52, w, h * 0.48)
-    ctx.fillStyle = '#4b4e53'
+
+    // Subtle diagonal graphic accent.
+    ctx.fillStyle = 'rgba(255,255,255,0.03)'
     ctx.beginPath()
-    ctx.moveTo(w * 0.18, h)
-    ctx.lineTo(w * 0.42, h * 0.52)
-    ctx.lineTo(w * 0.58, h * 0.52)
-    ctx.lineTo(w * 0.86, h)
+    ctx.moveTo(w * 0.56, 0)
+    ctx.lineTo(w * 0.84, 0)
+    ctx.lineTo(w * 0.62, h)
+    ctx.lineTo(w * 0.34, h)
     ctx.closePath()
     ctx.fill()
-    ctx.fillStyle = '#a8302f'
+
+    // Top live broadcast header bar.
+    ctx.fillStyle = '#070d14'
+    ctx.fillRect(0, 0, w, 40)
+    ctx.fillStyle = team.primary
+    ctx.fillRect(0, 40, w, 3)
+
+    // LIVE badge.
+    ctx.fillStyle = '#d42c28'
+    ctx.fillRect(16, 9, 72, 22)
+    ctx.fillStyle = '#ffffff'
     ctx.beginPath()
-    ctx.moveTo(w * 0.3, h * 0.86)
-    ctx.lineTo(w * 0.44, h * 0.7)
-    ctx.lineTo(w * 0.62, h * 0.7)
-    ctx.lineTo(w * 0.7, h * 0.86)
-    ctx.closePath()
+    ctx.arc(29, 20, 4, 0, Math.PI * 2)
     ctx.fill()
-    ctx.fillStyle = '#15181c'
-    ctx.fillRect(w * 0.3, h * 0.855, w * 0.4, h * 0.045)
-    ctx.fillStyle = 'rgba(12,16,20,0.85)'
-    ctx.fillRect(0, h * 0.9, w, h * 0.1)
-    ctx.fillStyle = '#d8dde2'
-    ctx.font = `700 ${Math.round(h * 0.062)}px ${DISPLAY}`
+    ctx.font = `800 13px ${DISPLAY}`
     ctx.textBaseline = 'middle'
-    ctx.fillText('P1  REN   1:22.418', w * 0.03, h * 0.951)
+    ctx.fillText('LIVE', 40, 20.5)
+
+    ctx.fillStyle = '#9bb2c7'
+    ctx.font = `700 14px ${DISPLAY}`
+    ctx.fillText('TRACK FEED  ·  FASTEST LAP', 102, 20.5)
+
     ctx.fillStyle = '#e8c21c'
-    ctx.fillRect(0, h * 0.895, w * 0.012, h * 0.105)
+    ctx.font = `700 14px monospace`
+    ctx.textAlign = 'right'
+    ctx.fillText('LAP 14/52', w - 16, 20.5)
+    ctx.textAlign = 'left'
+
+    // Driver card & hero lap time.
+    ctx.fillStyle = '#e8c21c'
+    ctx.fillRect(22, 62, 7, 74)
+    ctx.fillStyle = '#dce4ec'
+    ctx.font = `900 54px ${DISPLAY}`
+    ctx.fillText('P1', 40, 96)
+
+    ctx.fillStyle = '#ffffff'
+    ctx.font = `800 32px ${DISPLAY}`
+    ctx.fillText('REN', 124, 84)
+    ctx.fillStyle = '#8fa4b8'
+    ctx.font = `600 15px ${DISPLAY}`
+    ctx.fillText(`${team.name.toUpperCase()}  ·  #16`, 124, 114)
+
+    ctx.fillStyle = '#e8f0f7'
+    ctx.font = `800 44px monospace`
+    ctx.textAlign = 'right'
+    ctx.fillText('1:22.418', w - 24, 98)
+    ctx.textAlign = 'left'
+
+    // Sector split boxes.
+    const sectors = [
+      { label: 'S1', time: '18.412', color: '#9b59d0' },
+      { label: 'S2', time: '41.208', color: '#2ecc71' },
+      { label: 'S3', time: '22.798', color: '#2ecc71' },
+    ]
+    const gap = 12
+    const boxW = (w - 44 - gap * 2) / 3
+    const boxY = 158
+    const boxH = 56
+    for (let i = 0; i < sectors.length; i++) {
+      const x = 22 + i * (boxW + gap)
+      const sec = sectors[i]
+      ctx.fillStyle = 'rgba(255,255,255,0.05)'
+      ctx.fillRect(x, boxY, boxW, boxH)
+      ctx.fillStyle = sec.color
+      ctx.fillRect(x, boxY, boxW, 5)
+      ctx.fillStyle = '#8fa4b8'
+      ctx.font = `700 13px ${DISPLAY}`
+      ctx.fillText(sec.label, x + 12, boxY + 22)
+      ctx.fillStyle = '#edf3f8'
+      ctx.font = `700 22px monospace`
+      ctx.fillText(sec.time, x + 12, boxY + 42)
+    }
+
+    // Mini telemetry bar (speed / gear / throttle).
+    ctx.fillStyle = 'rgba(255,255,255,0.045)'
+    ctx.fillRect(22, 228, w - 44, 42)
+    ctx.fillStyle = '#8fa4b8'
+    ctx.font = `700 12px ${DISPLAY}`
+    ctx.fillText('SPD', 34, 249)
+    ctx.fillStyle = '#ffffff'
+    ctx.font = `800 20px monospace`
+    ctx.fillText('312', 66, 249)
+    ctx.fillStyle = '#8fa4b8'
+    ctx.font = `600 11px ${DISPLAY}`
+    ctx.fillText('KM/H', 108, 250)
+
+    ctx.fillStyle = '#8fa4b8'
+    ctx.font = `700 12px ${DISPLAY}`
+    ctx.fillText('GEAR', 166, 249)
+    ctx.fillStyle = '#e8c21c'
+    ctx.font = `900 22px monospace`
+    ctx.fillText('8', 208, 249)
+
+    // Throttle bar.
+    ctx.fillStyle = '#8fa4b8'
+    ctx.font = `700 12px ${DISPLAY}`
+    ctx.fillText('THR', 246, 249)
+    const barX = 282
+    const barW = w - 22 - 14 - barX
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'
+    ctx.fillRect(barX, 241, barW, 16)
+    ctx.fillStyle = '#2ecc71'
+    ctx.fillRect(barX, 241, barW * 0.92, 16)
+
+    // Bottom ticker strip.
+    ctx.fillStyle = 'rgba(6,10,16,0.92)'
+    ctx.fillRect(0, h * 0.89, w, h * 0.11)
+    ctx.fillStyle = '#e8c21c'
+    ctx.fillRect(0, h * 0.89, w * 0.012, h * 0.11)
+    ctx.fillStyle = '#d8dde2'
+    ctx.font = `700 ${Math.round(h * 0.056)}px ${DISPLAY}`
+    ctx.fillText('P1  REN  1:22.418    ·    P2  VEL  +0.214    ·    P3  KRO  +0.487', w * 0.03, h * 0.946)
+
+    // Subtle LED pixel matrix overlay.
     ctx.fillStyle = 'rgba(0,0,0,0.16)'
     for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1)
     for (let x = 0; x < w; x += 4) ctx.fillRect(x, 0, 1, h)

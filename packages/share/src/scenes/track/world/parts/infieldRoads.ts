@@ -317,7 +317,9 @@ export function buildInfieldRoads(
       'InfieldConcessionKiosk',
       footprint,
       [10.6, 12.5],
-      () => concessionKiosk.create().root,
+      () =>
+        concessionKiosk.create({ detail: env.detail === 'low' ? 'low' : 'high' })
+          .root,
     )
     if (right !== undefined) {
       cursor = Math.max(cursor, right) + 3
@@ -332,7 +334,9 @@ export function buildInfieldRoads(
         'InfieldPublicRestroom',
         serviceFootprints.restroom,
         [10.2, 12.5],
-        () => publicRestroom.create().root,
+        () =>
+          publicRestroom.create({ detail: env.detail === 'low' ? 'low' : 'high' })
+            .root,
       )
       if (right !== undefined) {
         cursor = Math.max(cursor, right) + 4
@@ -398,7 +402,9 @@ export function buildInfieldRoads(
         'InfieldGuardBooth',
         serviceFootprints.booth,
         [8.5, 10.5],
-        () => guardBooth.create().root,
+        () =>
+          guardBooth.create({ detail: env.detail === 'low' ? 'low' : 'high' })
+            .root,
       )
       if (right !== undefined) {
         usedCursor.set(parcel, right + 4)
@@ -416,19 +422,26 @@ export function buildInfieldRoads(
       name: 'InfieldCampServiceStation',
       footprint: serviceFootprints.camp,
       setbacks: [10.6, 13],
-      build: () => campServiceStation.create().root,
+      build: () =>
+        campServiceStation.create({
+          detail: env.detail === 'low' ? 'low' : 'high',
+        }).root,
     },
     {
       name: 'InfieldPublicRestroom',
       footprint: serviceFootprints.restroom,
       setbacks: [10.2, 12.5],
-      build: () => publicRestroom.create().root,
+      build: () =>
+        publicRestroom.create({ detail: env.detail === 'low' ? 'low' : 'high' })
+          .root,
     },
     {
       name: 'InfieldConcessionKiosk',
       footprint: serviceFootprints.kiosk,
       setbacks: [10.6, 13],
-      build: () => concessionKiosk.create().root,
+      build: () =>
+        concessionKiosk.create({ detail: env.detail === 'low' ? 'low' : 'high' })
+          .root,
     },
   ]
   for (const [idx, parcel] of openMeadows.entries()) {

@@ -18,7 +18,7 @@ const trim = 0xaeb8bf
 const frame = 0x424b52
 const roof = 0x535960
 
-function addRoof(kit: Kit) {
+function addRoof(kit: Kit, high: boolean) {
   const edge = front + 0.2
   const span = width + 0.4
   const profile = new THREE.Shape()
@@ -33,6 +33,7 @@ function addRoof(kit: Kit) {
     { x: -span / 2, ry: Math.PI / 2, colour: roof, dispose: true },
   )
 
+  if (!high) return
   const pitch = Math.atan2(rise, edge)
   for (const side of [-1, 1]) {
     kit.box(span - 0.06, 0.24, 0.12, {
@@ -52,7 +53,7 @@ function addRoof(kit: Kit) {
   }
 }
 
-function addServingFront(kit: Kit) {
+function addServingFront(kit: Kit, high: boolean) {
   const postWidth = 0.17
   const opening = (width - postWidth * 3) / 2
   const halfPitch = (opening + postWidth) / 2
@@ -96,12 +97,14 @@ function addServingFront(kit: Kit) {
       z: front - 0.54,
       colour: 0x30383e,
     })
-    kit.box(opening - 0.06, 0.14, 0.38, {
-      x,
-      y: sill + 0.31,
-      z: front - 0.38,
-      colour: 0x596169,
-    })
+    if (high) {
+      kit.box(opening - 0.06, 0.14, 0.38, {
+        x,
+        y: sill + 0.31,
+        z: front - 0.38,
+        colour: 0x596169,
+      })
+    }
     const hatchWidth = opening - 0.09
     const reach = 1.03
     const tilt = 0.13
@@ -123,6 +126,7 @@ function addServingFront(kit: Kit) {
         colour,
       })
     hatch(hatchWidth - 0.11, 0.025, reach - 0.11, 0, reach / 2, 0x515f69)
+    if (!high) continue
     for (const edge of [-1, 1]) {
       hatch(
         0.055,
@@ -139,7 +143,7 @@ function addServingFront(kit: Kit) {
   }
 }
 
-function addSides(kit: Kit) {
+function addSides(kit: Kit, high: boolean) {
   for (const side of [-1, 1]) {
     const x = side * sideWall
     const wallDepth = depth - 0.25
@@ -149,23 +153,27 @@ function addSides(kit: Kit) {
       z: -0.125,
       colour: cladding,
     })
-    for (let i = 0; i < 9; i++) {
-      const pitch = wallDepth / 9
-      kit.box(0.027, 1.16, pitch - 0.018, {
-        x,
-        y: 0.74,
-        z: (i - 4) * pitch - 0.125,
-        colour: 0xaba7a1,
-      })
-    }
-    kit.box(0.059, 0.51, 2.09, { x, y: 1.7, z: -1.34, colour: frame })
-    for (let i = -1; i <= 1; i++) {
-      kit.box(0.028, 0.42, 0.63, {
-        x: x + side * 0.03,
-        y: 1.7,
-        z: -1.34 + i * 0.68,
-        colour: 0x53616b,
-      })
+    if (high) {
+      for (let i = 0; i < 9; i++) {
+        const pitch = wallDepth / 9
+        kit.box(0.027, 1.16, pitch - 0.018, {
+          x,
+          y: 0.74,
+          z: (i - 4) * pitch - 0.125,
+          colour: 0xaba7a1,
+        })
+      }
+      kit.box(0.059, 0.51, 2.09, { x, y: 1.7, z: -1.34, colour: frame })
+      for (let i = -1; i <= 1; i++) {
+        kit.box(0.028, 0.42, 0.63, {
+          x: x + side * 0.03,
+          y: 1.7,
+          z: -1.34 + i * 0.68,
+          colour: 0x53616b,
+        })
+      }
+    } else {
+      kit.box(0.059, 0.51, 2.09, { x, y: 1.7, z: -1.34, colour: 0x53616b })
     }
   }
 
@@ -181,18 +189,32 @@ function addSides(kit: Kit) {
     z: 1.26,
     colour: 0xc1c4c7,
   })
-  kit.box(0.043, 0.035, 0.12, {
-    x: sideWall + 0.105,
-    y: 1.23,
-    z: 1.6,
-    colour: frame,
-  })
+  if (high) {
+    kit.box(0.043, 0.035, 0.12, {
+      x: sideWall + 0.105,
+      y: 1.23,
+      z: 1.6,
+      colour: frame,
+    })
+  }
 }
 
-export const concessionKiosk = defineProp(models.concessionKiosk, {
-  geometryKey: 'env/concessionKiosk',
+interface KioskOptions {
+  detail?: 'high' | 'low'
+}
+
+export const concessionKiosk = defineProp<KioskOptions>(models.concessionKiosk, {
+  parameters: {
+    detail: {
+      label: 'Detail',
+      initial: 'High',
+      choices: { High: 'high', Low: 'low' },
+    },
+  },
+  geometryKey: ({ detail = 'high' }) => 'env/concessionKiosk/' + detail,
   materialKey: 'env/concessionKiosk',
-  build() {
+  build({ detail = 'high' }: KioskOptions = {}) {
+    const high = detail === 'high'
     const kit = new Kit()
     kit.box(width + 0.05, 0.15, depth + 0.05, { y: 0.075, colour: concrete })
     kit.box(width - 0.46, eaves - 0.15, 0.23, {
@@ -205,9 +227,9 @@ export const concessionKiosk = defineProp(models.concessionKiosk, {
       z: -0.01,
       colour: 0x666a6e,
     })
-    addServingFront(kit)
-    addSides(kit)
-    addRoof(kit)
+    addServingFront(kit, high)
+    addSides(kit, high)
+    addRoof(kit, high)
     return kit.build()
   },
   surface: () =>

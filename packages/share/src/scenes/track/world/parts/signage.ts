@@ -337,8 +337,9 @@ export const signagePart = {
     group.add(pylons)
 
     // Trackside louvered floodlight towers inspired by f1-rain-race.
-    const lightTowerGeo = assets.geometry('env/floodlight', () =>
-      floodlightTowerGeometry(),
+    const lightDetail = this.detail === 'low' ? 'low' : 'high'
+    const lightTowerGeo = assets.geometry(`env/floodlight/${lightDetail}`, () =>
+      floodlightTowerGeometry(undefined, lightDetail),
     )
     const lightPanelGeo = assets.geometry('env/floodlightPanel', () =>
       floodlightPanelGeometry(),
@@ -532,7 +533,11 @@ export const signagePart = {
       } else {
         const width = facility.width ?? 48
         const depth = facility.depth ?? 26
-        model = parkingLot.create({ width, depth }).root
+        model = parkingLot.create({
+          width,
+          depth,
+          detail: this.detail === 'low' ? 'low' : 'high',
+        }).root
         model.name = facility.name ?? 'SpectatorParking'
         footprint = { width, depth }
       }

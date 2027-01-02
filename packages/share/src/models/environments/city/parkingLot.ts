@@ -13,6 +13,7 @@ export interface ParkingLotOptions {
   width?: number
   /** Depth along Z in metres, at least 17. Defaults to 18. */
   depth?: number
+  detail?: 'high' | 'low'
 }
 
 export const parkingFootprint = { width: 30, depth: 18 }
@@ -163,51 +164,52 @@ function parkedCars(
   })
 }
 
-// Keep the asphalt texture shared. Bake contact shadows into each lot's
-// vertex colours so empty bays stay clear without an extra draw call.
-function parkingSurface(cars: ParkedCar[], { width, depth }: ParkingLayout) {
-  const columns = Math.floor(width * 3)
-  const rows = Math.floor(depth * 3)
-  const geometry = new THREE.PlaneGeometry(width, depth, columns, rows)
-  const position = geometry.getAttribute('position')
-  const shade = new Float32Array(position.count * 3).fill(1)
-  for (const { matrix } of cars) {
-    const x = matrix.elements[12]
-    const z = matrix.elements[14]
-    const firstColumn = Math.max(
-      0,
-      Math.floor(((x + width / 2 - 1.45) / width) * columns),
-    )
-    const lastColumn = Math.min(
-      columns,
-      Math.ceil(((x + width / 2 + 1.45) / width) * columns),
-    )
-    const firstRow = Math.max(
-      0,
-      Math.floor(((z + depth / 2 - 3) / depth) * rows),
-    )
-    const lastRow = Math.min(
-      rows,
-      Math.ceil(((z + depth / 2 + 3) / depth) * rows),
-    )
-    for (let row = firstRow; row <= lastRow; row++) {
-      for (let column = firstColumn; column <= lastColumn; column++) {
-        const i = row * (columns + 1) + column
-        const dx = (position.getX(i) - x) / 1.45
-        const dz = (position.getY(i) + z) / 3
-        const d = dx * dx + dz * dz
-        if (d >= 1) continue
-        const value = THREE.MathUtils.smoothstep(d, 0, 1)
-        shade.fill(
-          Math.min(shade[i * 3], 0.06 + 0.94 * value),
-          i * 3,
-          i * 3 + 3,
-        )
-      }
-    }
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(shade, 3))
-  return geometry
+// Keep the asphalt texture shared. The flat slab only needs two triangles;
+// contact shadows under parked cars are drawn by a single instanced decal mesh.
+function parkingSurface({ width, depth }: ParkingLayout) {
+  return new THREE.PlaneGeometry(width, depth)
+}
+
+let carShadowTexture: ReturnType<typeof drawCanvasTexture> | undefined
+
+function getCarShadowTexture(): ReturnType<typeof drawCanvasTexture> {
+  if (carShadowTexture) return carShadowTexture
+  carShadowTexture = drawCanvasTexture('trackside/parking/carShadow', 64, 128, (ctx, w, h) => {
+    const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2)
+    g.addColorStop(0, 'rgba(0, 0, 0, 0.72)')
+    g.addColorStop(0.55, 'rgba(0, 0, 0, 0.42)')
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)')
+    ctx.save()
+    ctx.translate(w / 2, h / 2)
+    ctx.scale(1, h / w)
+    ctx.translate(-w / 2, -h / 2)
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, w, h)
+    ctx.restore()
+  })
+  return carShadowTexture
+}
+
+function carShadows(cars: ParkedCar[]): THREE.InstancedMesh {
+  const geo = new THREE.PlaneGeometry(2.9, 6.0)
+  geo.rotateX(-Math.PI / 2)
+  const mat = new THREE.MeshBasicMaterial({
+    map: getCarShadowTexture(),
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  })
+  const mesh = new THREE.InstancedMesh(geo, mat, cars.length)
+  const m = new THREE.Matrix4()
+  cars.forEach(({ matrix }, i) => {
+    m.copy(matrix)
+    m.elements[13] = 0.125
+    mesh.setMatrixAt(i, m)
+  })
+  mesh.instanceMatrix.needsUpdate = true
+  return mesh
 }
 
 // Paint in metres, with +Z down the canvas. Keep markings flush at grazing angles.
@@ -306,14 +308,18 @@ function asphaltMap({
   )
 }
 
-function fittings({
-  width,
-  depth,
-  bays,
-  bayX,
-  aisleCenters,
-  rowOffset,
-}: ParkingLayout) {
+function fittings(
+  {
+    width,
+    depth,
+    bays,
+    bayX,
+    aisleCenters,
+    rowOffset,
+  }: ParkingLayout,
+  detail: 'high' | 'low' = 'high',
+) {
+  const high = detail === 'high'
   const k = new Kit()
   const steel = 0x89939b,
     dark = 0x283039,
@@ -335,31 +341,41 @@ function fittings({
       x: (side * width) / 2,
       ry: (side * Math.PI) / 2,
     })
-    const curbBlocks = Math.ceil(width / 1.2)
-    const curbPitch = width / curbBlocks
-    for (let i = 0; i < curbBlocks; i++) {
-      k.box(curbPitch - 0.015, 0.175, 0.29, {
-        x: (i - (curbBlocks - 1) / 2) * curbPitch,
-        y: 0.2,
-        z: side * (depth / 2 - 0.145),
-        colour: i % 3 ? 0xb9b9b0 : 0xacada6,
-      })
-    }
-    for (const center of aisleCenters) {
-      for (let j = 0; j < bays; j++) {
-        const x = bayX(j),
-          z = center + side * (7.79 + rowOffset)
-        k.box(1.66, 0.13, 0.21, { x, y: 0.185, z, colour: dark })
-        for (const dx of [-0.62, 0, 0.62]) {
-          k.box(0.31, 0.135, 0.216, { x: x + dx, y: 0.187, z, colour: yellow })
+    if (high) {
+      const curbBlocks = Math.ceil(width / 1.2)
+      const curbPitch = width / curbBlocks
+      for (let i = 0; i < curbBlocks; i++) {
+        k.box(curbPitch - 0.015, 0.175, 0.29, {
+          x: (i - (curbBlocks - 1) / 2) * curbPitch,
+          y: 0.2,
+          z: side * (depth / 2 - 0.145),
+          colour: i % 3 ? 0xb9b9b0 : 0xacada6,
+        })
+      }
+      for (const center of aisleCenters) {
+        for (let j = 0; j < bays; j++) {
+          const x = bayX(j),
+            z = center + side * (7.79 + rowOffset)
+          k.box(1.66, 0.13, 0.21, { x, y: 0.185, z, colour: dark })
+          for (const dx of [-0.62, 0, 0.62]) {
+            k.box(0.31, 0.135, 0.216, { x: x + dx, y: 0.187, z, colour: yellow })
+          }
         }
       }
+    } else {
+      // Single continuous curb strip replaces dozens of individual blocks.
+      k.box(width, 0.175, 0.29, {
+        y: 0.2,
+        z: side * (depth / 2 - 0.145),
+        colour: 0xb9b9b0,
+      })
     }
     // Twin-head luminaires, anchored in the raised edge strip.
     const z = side * (depth / 2 - 0.16),
       x = side * Math.min(4.28, width / 2 - 1.03)
-    k.cyl(0.14, 0.48, 12, { x, y: 0.52, z, colour: dark })
-    k.cyl(0.055, 4.48, 12, { x, y: 2.98, z, r2: 0.092, colour: steel })
+    const poleSides = high ? 12 : 6
+    if (high) k.cyl(0.14, 0.48, poleSides, { x, y: 0.52, z, colour: dark })
+    k.cyl(0.055, 4.48, poleSides, { x, y: 2.98, z, r2: 0.092, colour: steel })
     k.box(1.76, 0.08, 0.09, { x, y: 5.14, z, colour: steel })
     for (const dx of [-0.83, 0.83]) {
       k.box(0.39, 0.13, 0.86, {
@@ -368,16 +384,23 @@ function fittings({
         z: z - side * 0.34,
         colour: dark,
       })
-      k.box(0.33, 0.04, 0.63, {
-        x: x + dx,
-        y: 5.06,
-        z: z - side * 0.41,
-        colour: white,
-      })
+      if (high) {
+        k.box(0.33, 0.04, 0.63, {
+          x: x + dx,
+          y: 5.06,
+          z: z - side * 0.41,
+          colour: white,
+        })
+      }
     }
     for (const center of aisleCenters) {
       const sx = side * (width / 2 - 0.39)
-      k.cyl(0.065, 2.5, 12, { x: sx, y: 1.37, z: center + 3.5, colour: steel })
+      k.cyl(0.065, 2.5, high ? 12 : 5, {
+        x: sx,
+        y: 1.37,
+        z: center + 3.5,
+        colour: steel,
+      })
       k.box(0.76, 1.03, 0.085, {
         x: sx,
         y: 2.55,
@@ -391,6 +414,7 @@ function fittings({
           z: center + 3.5 + face * 0.05,
           colour: 0x125dc2,
         })
+        if (!high) continue
         const front = center + 3.5 + face * 0.067
         k.box(0.11, 0.66, 0.018, {
           x: sx - face * 0.14,
@@ -414,10 +438,12 @@ function fittings({
       }
       for (const offset of [-3.12, 3.12]) {
         const z = center + offset
-        k.cyl(0.13, 0.09, 12, { x: sx, y: 0.165, z, colour: dark })
-        k.cyl(0.083, 0.88, 12, { x: sx, y: 0.65, z, colour: yellow })
-        for (const y of [0.71, 0.93])
-          k.cyl(0.085, 0.105, 12, { x: sx, y, z, colour: dark })
+        if (high) k.cyl(0.13, 0.09, 12, { x: sx, y: 0.165, z, colour: dark })
+        k.cyl(0.083, 0.88, high ? 12 : 5, { x: sx, y: 0.65, z, colour: yellow })
+        if (high) {
+          for (const y of [0.71, 0.93])
+            k.cyl(0.085, 0.105, 12, { x: sx, y, z, colour: dark })
+        }
       }
     }
   }
@@ -446,23 +472,29 @@ export const parkingLot = defineModel({
       max: 60,
       step: 0.5,
     },
+    detail: {
+      label: 'Detail',
+      initial: 'High',
+      choices: { High: 'high', Low: 'low' },
+    },
   },
   create(options: ParkingLotOptions = {}) {
     const layout = parkingLayout(options)
+    const detail = options.detail ?? 'high'
     const group = new THREE.Group()
     const cars = fillLot(layout)
     const surface = new THREE.Mesh(
-      parkingSurface(cars, layout),
+      parkingSurface(layout),
       new THREE.MeshStandardMaterial({
         map: asphaltMap(layout),
-        vertexColors: true,
         roughness: 0.95,
       }),
     )
     surface.rotation.x = -Math.PI / 2
     surface.position.y = 0.12
     surface.receiveShadow = true
-    group.add(surface, fittings(layout))
+    group.add(surface, fittings(layout, detail))
+    if (cars.length) group.add(carShadows(cars))
     vehicles.forEach((model, i) =>
       parkedCars(
         model,

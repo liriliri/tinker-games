@@ -52,10 +52,11 @@ export function roadsidePlots(
 function addParkingLot(
   group: THREE.Group,
   side: number,
+  detail: 'high' | 'low',
   footprint = parkingFootprint,
   gap = 0,
 ) {
-  const lot = parkingLot.create(footprint).root
+  const lot = parkingLot.create({ ...footprint, detail }).root
   lot.name = 'SpectatorParking'
   lot.position.set(side * (halfRoad + gap + footprint.width / 2), -0.12, 0)
   group.add(lot)
@@ -68,9 +69,11 @@ export function addRoadsidePlots(
   paving: Kit,
   env: Environment,
 ) {
-  if (plots.paddock) addParkingLot(group, plots.paddock.side, plots.paddock)
+  const lotDetail = env.detail === 'low' ? 'low' : 'high'
+  if (plots.paddock)
+    addParkingLot(group, plots.paddock.side, lotDetail, plots.paddock)
   for (const side of plots.parkingSides) {
-    addParkingLot(group, side, parkingFootprint, parkingGap)
+    addParkingLot(group, side, lotDetail, parkingFootprint, parkingGap)
     asphalt.box(parkingGap, 0.24, 6, {
       x: side * (halfRoad + parkingGap / 2),
       colour: streetColour,

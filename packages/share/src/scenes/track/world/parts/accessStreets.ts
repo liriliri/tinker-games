@@ -176,6 +176,7 @@ export function addAccessStreets(
 export function addStreetBuildings(env: Environment) {
   const rng = env.rngFor('access/streetBuildings')
   const up = new THREE.Vector3(0, 1, 0)
+  const detail = env.detail === 'low' ? 'low' : 'high'
   const mainPool: {
     name: string
     footprint: Footprint
@@ -186,13 +187,13 @@ export function addStreetBuildings(env: Environment) {
       name: 'StreetConcessionKiosk',
       footprint: SERVICE_BUILDING_FOOTPRINTS.kiosk,
       clearance: 1.5,
-      build: () => concessionKiosk.create().root,
+      build: () => concessionKiosk.create({ detail }).root,
     },
     {
       name: 'StreetPublicRestroom',
       footprint: SERVICE_BUILDING_FOOTPRINTS.restroom,
       clearance: 1.5,
-      build: () => publicRestroom.create().root,
+      build: () => publicRestroom.create({ detail }).root,
     },
   ]
   const sidePool: typeof mainPool = [
@@ -200,25 +201,25 @@ export function addStreetBuildings(env: Environment) {
       name: 'StreetConcessionKiosk',
       footprint: SERVICE_BUILDING_FOOTPRINTS.kiosk,
       clearance: 1.5,
-      build: () => concessionKiosk.create().root,
+      build: () => concessionKiosk.create({ detail }).root,
     },
     {
       name: 'StreetPublicRestroom',
       footprint: SERVICE_BUILDING_FOOTPRINTS.restroom,
       clearance: 1.5,
-      build: () => publicRestroom.create().root,
+      build: () => publicRestroom.create({ detail }).root,
     },
     {
       name: 'StreetCampServiceStation',
       footprint: SERVICE_BUILDING_FOOTPRINTS.camp,
       clearance: 1.5,
-      build: () => campServiceStation.create().root,
+      build: () => campServiceStation.create({ detail }).root,
     },
     {
       name: 'StreetGuardBooth',
       footprint: SERVICE_BUILDING_FOOTPRINTS.booth,
       clearance: 1.2,
-      build: () => guardBooth.create().root,
+      build: () => guardBooth.create({ detail }).root,
     },
   ]
   const group = new THREE.Group()

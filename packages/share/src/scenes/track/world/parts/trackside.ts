@@ -231,7 +231,9 @@ export const tracksidePart = {
       return nodeMat
     })
     const backing = hoardBackTexture()
-    backing.repeat.set(HOARD_REPEAT / 1.2, 1)
+    const hoardPanels = boardOptions[trackBoardKeys[0]].panels ?? 1
+    const hoardCycle = HOARD_REPEAT * hoardPanels
+    backing.repeat.set(hoardCycle / 1.2, 1)
     const hoardMaterial = hoardingMaterial(
       trackBoardKeys.map((key) => ({ key, options: boardOptions[key] })),
       backing,
@@ -323,9 +325,8 @@ export const tracksidePart = {
           mustKeep?: Set<TrackRibbonRow>,
         ): TrackRibbonRow[] => {
           if (list.length <= 2) return list
-          // In game only simplify steel spans that are straight to within
-          // millimetres. Keep the original rows for posts and collisions.
-          const preview = this.circuit.detail === 'low'
+          // Only simplify steel spans that are straight to within millimetres.
+          // Keep the original rows for posts and collisions.
           const maxSpan = Math.max(1, Math.floor(24 / c.step))
           return decimateSpan(list.length - 1, maxSpan, (start, k, end) => {
             const a = list[start]
@@ -344,9 +345,9 @@ export const tracksidePart = {
               row.r.z - lerp(a.r.z, b.r.z, t),
             )
             return Math.max(
-              posError / (preview ? 0.15 : 0.025),
-              heightError / (preview ? 0.05 : 0.015),
-              dirError / (preview ? 0.04 : 0.015),
+              posError / 0.025,
+              heightError / 0.015,
+              dirError / 0.015,
             )
           }).map((k) => list[k])
         }
@@ -403,37 +404,25 @@ export const tracksidePart = {
         const wall = CONCRETE_WALL_PROFILE
         const [back, top] = wall[wall.length - 1]
         const [lip, lipHeight] = wall[wall.length - 2]
-        const steel: EmitColumn[] =
-          this.circuit.detail === 'low'
-            ? [
-                [0.11, -0.12, 1.6, 0, true],
-                [0.11, 1.19, 1.6, 1.19 * 3.2, true],
-              ]
-            : [
-                [0.27, -0.12, 1.6, 0, true],
-                [0.13, 0.22, 1.6, 0.22 * 3.2, true],
-                ...Array.from({ length: 3 }, (_, tier) => {
-                  const base = 0.3 + tier * 0.29
-                  return [
-                    [0.11, base - 0.01, 1.6, (base - 0.01) * 3.2, true],
-                    [0.02, base + 0.12, 1.6, (base + 0.12) * 3.2, true],
-                    [0.11, base + 0.25, 1.6, (base + 0.25) * 3.2, true],
-                  ] as EmitColumn[]
-                }).flat(),
-                [0.11, 1.19, 1.6, 1.19 * 3.2, true],
-              ]
-        const face: EmitColumn[] =
-          this.circuit.detail === 'low'
-            ? [
-                [0.0, -0.12, 0.5, 0, true],
-                [lip, lipHeight, 0.5, lipHeight * 0.5, true],
-              ]
-            : [
-                [wall[0][0], -0.12, 0.5, 0, true],
-                [wall[2][0], wall[2][1], 0.5, wall[2][1] * 0.5, true],
-                [wall[4][0], wall[4][1], 0.5, wall[4][1] * 0.5, true],
-                [lip, lipHeight, 0.5, lipHeight * 0.5, true],
-              ]
+        const steel: EmitColumn[] = [
+          [0.27, -0.12, 1.6, 0, true],
+          [0.13, 0.22, 1.6, 0.22 * 3.2, true],
+          ...Array.from({ length: 3 }, (_, tier) => {
+            const base = 0.3 + tier * 0.29
+            return [
+              [0.11, base - 0.01, 1.6, (base - 0.01) * 3.2, true],
+              [0.02, base + 0.12, 1.6, (base + 0.12) * 3.2, true],
+              [0.11, base + 0.25, 1.6, (base + 0.25) * 3.2, true],
+            ] as EmitColumn[]
+          }).flat(),
+          [0.11, 1.19, 1.6, 1.19 * 3.2, true],
+        ]
+        const face: EmitColumn[] = [
+          [wall[0][0], -0.12, 0.5, 0, true],
+          [wall[2][0], wall[2][1], 0.5, wall[2][1] * 0.5, true],
+          [wall[4][0], wall[4][1], 0.5, wall[4][1] * 0.5, true],
+          [lip, lipHeight, 0.5, lipHeight * 0.5, true],
+        ]
         const terminal: EmitColumn[] = face.map(([, h, u, v, abs]) => [
           0,
           h,
@@ -513,7 +502,7 @@ export const tracksidePart = {
         }
         flush()
         // Keep the boards in front of the rail profile, with readable UVs on both sides.
-        const uAd = (side > 0 ? -1 : 1) / HOARD_REPEAT
+        const uAd = (side > 0 ? -1 : 1) / hoardCycle
         const boardBottom = 0.16
         const boardOffset = -0.035
         for (let start = 0; start < rows.length - 1;) {
@@ -525,9 +514,15 @@ export const tracksidePart = {
           ) {
             end++
           }
-          // Leave roughly half the barrier runs as bare Armco/wall instead of wall-to-wall hoardings.
-          if (this.seedFor(`hoarding-${side}-${section}`) % 100 < 45) {
+          const runLength = rows[end].sa - rows[start].sa
+          // Skip short fragments so cropped board slivers never appear along
+          // the barrier base, and leave roughly half the runs bare.
+          if (
+            runLength >= HOARD_REPEAT * 2 &&
+            this.seedFor(`hoarding-${side}-${section}`) % 100 < 45
+          ) {
             const first = ads.base
+            const startSa = rows[start].sa
             emit(
               ads,
               rows.slice(start, end + 1),
@@ -537,8 +532,11 @@ export const tracksidePart = {
               ],
               false,
             )
-            for (let vertex = first; vertex < ads.base; vertex++)
+            // Shift U to start cleanly at 0 for each hoarding section.
+            for (let vertex = first; vertex < ads.base; vertex++) {
+              ads.uv[vertex * 2] -= startSa * uAd
               sponsors.push(section % trackBoardKeys.length)
+            }
           }
           start = end
         }
@@ -554,8 +552,7 @@ export const tracksidePart = {
           ],
           false,
         )
-        const railRows =
-          this.circuit.detail === 'low' ? rows : simplifyRows(rows)
+        const railRows = simplifyRows(rows)
         // Each is a 45 mm flat cable ribbon standing 30 mm proud of the mesh.
         for (const [ho, hy] of [
           [0.62, y0 + 0.05],
@@ -582,9 +579,9 @@ export const tracksidePart = {
             postPos.addScaledVector(row.r, side * 0.65)
             posts.push({ p: postPos, sm: c.samples[row.i], side })
           }
-          // Armco line posts on a 2 m pitch in one InstancedMesh; `gate` marks the
+          // Armco line posts on a 4 m pitch in one InstancedMesh; `gate` marks the
           // marshal opening every ~34 m, since a real run is broken by gates.
-          if (row.type !== WALL && sArc % 2.0 < c.step) {
+          if (row.type !== WALL && sArc % 4.0 < c.step) {
             rails.push({
               p: row.p,
               sm: c.samples[row.i],
@@ -647,7 +644,7 @@ export const tracksidePart = {
     return group
   },
   /**
-   * Armco line posts: 150 mm channel section on a 2 m pitch, behind the beam
+   * Armco line posts: 150 mm channel section on a 4 m pitch, behind the beam
    * with a blockout spacer and bolt boss; dark, so they read as a shadow rhythm
    * along the run.
    */

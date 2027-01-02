@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Environment } from '../environment'
 import { ribbonGeometry } from '../geometry'
+import { decimateSpan } from '../../layout'
 import { accessRoadMaterial } from './exteriorRoad'
 
 export interface RoadSegmentInput {
@@ -29,9 +30,8 @@ interface GraphArm {
   halfWidth: number
   /** Distance from node along (ux, uz) where the edge starts. */
   setback: number
-  /** Exact left/center/right cut vertices shared with the junction polygon. */
+  /** Exact left/right cut vertices shared with the junction polygon. */
   left: THREE.Vector3
-  center: THREE.Vector3
   right: THREE.Vector3
 }
 
@@ -322,7 +322,6 @@ export function buildInfieldRoadGraphMesh(
       halfWidth: edge.halfWidth,
       setback: 0,
       left: new THREE.Vector3(),
-      center: new THREE.Vector3(),
       right: new THREE.Vector3(),
     }
     const endArm: GraphArm = {
@@ -334,7 +333,6 @@ export function buildInfieldRoadGraphMesh(
       halfWidth: edge.halfWidth,
       setback: 0,
       left: new THREE.Vector3(),
-      center: new THREE.Vector3(),
       right: new THREE.Vector3(),
     }
     edge.startArm = startArm
@@ -406,9 +404,7 @@ export function buildInfieldRoadGraphMesh(
     const samples = slicePolyline(edge.points, edge.trimStart, total - edge.trimEnd)
     if (samples.length < 2) continue
 
-    const leftIdx: number[] = []
-    const centerIdx: number[] = []
-    const rightIdx: number[] = []
+    const rows: { left: THREE.Vector3; right: THREE.Vector3 }[] = []
 
     const n = samples.length
     for (let i = 0; i < n; i++) {
@@ -486,33 +482,49 @@ export function buildInfieldRoadGraphMesh(
         ) + 0.12
       const safeY = Math.max(centerP.y, groundLift)
       leftP.y = safeY
-      centerP.y = safeY
       rightP.y = safeY
 
       // Record exact shared cut vertices for adjacent junction polygons.
       if (i === 0 && edge.startArm) {
         edge.startArm.left.copy(leftP)
-        edge.startArm.center.copy(centerP)
         edge.startArm.right.copy(rightP)
       }
       if (i === n - 1 && edge.endArm) {
         // Flip left/right because endArm points BACK into the edge.
         edge.endArm.left.copy(rightP)
-        edge.endArm.center.copy(centerP)
         edge.endArm.right.copy(leftP)
       }
 
-      leftIdx.push(pushVertex(positions, uvs, colours, leftP, shade * 0.96))
-      centerIdx.push(pushVertex(positions, uvs, colours, centerP, shade))
-      rightIdx.push(pushVertex(positions, uvs, colours, rightP, shade * 0.96))
+      rows.push({ left: leftP, right: rightP })
     }
 
-    for (let i = 0; i < n - 1; i++) {
+    // Decimate straight, flat spans after terrain clamping so the road stays
+    // clear of the ground while dropping redundant intermediate rows.
+    const kept = decimateSpan(rows.length - 1, 8, (start, k, end) => {
+      const a = rows[start]
+      const b = rows[end]
+      const r = rows[k]
+      const t = (k - start) / (end - start)
+      const lx = r.left.x - (a.left.x + (b.left.x - a.left.x) * t)
+      const lz = r.left.z - (a.left.z + (b.left.z - a.left.z) * t)
+      const rx = r.right.x - (a.right.x + (b.right.x - a.right.x) * t)
+      const rz = r.right.z - (a.right.z + (b.right.z - a.right.z) * t)
+      const posErr = Math.max(Math.hypot(lx, lz), Math.hypot(rx, rz))
+      const yErr = Math.abs(r.left.y - (a.left.y + (b.left.y - a.left.y) * t))
+      return Math.max(posErr / 0.08, yErr / 0.03)
+    })
+
+    const leftIdx: number[] = []
+    const rightIdx: number[] = []
+    for (const k of kept) {
+      leftIdx.push(pushVertex(positions, uvs, colours, rows[k].left, shade))
+      rightIdx.push(pushVertex(positions, uvs, colours, rows[k].right, shade))
+    }
+
+    for (let i = 0; i < kept.length - 1; i++) {
       // CCW winding viewed from +Y (left-to-right along forward).
-      indices.push(leftIdx[i], centerIdx[i], centerIdx[i + 1])
-      indices.push(leftIdx[i], centerIdx[i + 1], leftIdx[i + 1])
-      indices.push(centerIdx[i], rightIdx[i], rightIdx[i + 1])
-      indices.push(centerIdx[i], rightIdx[i + 1], centerIdx[i + 1])
+      indices.push(leftIdx[i], rightIdx[i], rightIdx[i + 1])
+      indices.push(leftIdx[i], rightIdx[i + 1], leftIdx[i + 1])
     }
 
     // Track accessBounds along each edge for tree/building clearance.
@@ -535,9 +547,9 @@ export function buildInfieldRoadGraphMesh(
     for (let k = 0; k < m; k++) {
       const a = node.arms[k]
       const b = node.arms[(k + 1) % m]
-      // Note: going CCW around node: right edge of arm k -> center -> left edge of arm k
-      ring.push(a.right, a.center, a.left)
-      sumY += a.right.y + a.center.y + a.left.y
+      // Note: going CCW around node: right edge of arm k -> left edge of arm k
+      ring.push(a.right, a.left)
+      sumY += a.right.y + a.left.y
 
       const corner = corners[k]
       if (corner) {
@@ -558,7 +570,7 @@ export function buildInfieldRoadGraphMesh(
     }
 
     const centerY = Math.max(
-      sumY / (m * 3),
+      sumY / (m * 2),
       env.terrainHeightAt(node.x, node.z) + 0.12,
     )
     const centerV = new THREE.Vector3(node.x, centerY, node.z)

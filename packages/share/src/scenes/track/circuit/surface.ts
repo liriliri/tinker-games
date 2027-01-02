@@ -6,7 +6,7 @@ import { assets } from 'tinker-share/models/vehicles/formula1'
 import { asphalt } from 'tinker-share/textures/road/asphalt'
 import { trackAsphalt } from '../textures/surfaceOptions'
 import { mapsToMaterial } from 'tinker-share/lib/textures/surface'
-import { clamp, lerp, smoothstep } from 'tinker-share/lib/math'
+import { lerp, smoothstep } from 'tinker-share/lib/math'
 
 import { UP, VERGE, vergeDroop } from './layout'
 import { decimateSpan } from '../layout'
@@ -48,14 +48,11 @@ function asphaltNoiseLattice(): THREE.DataTexture {
 }
 
 // Share one longitudinal subdivision across the crown and both road edges.
-function previewRoadRows(circuit: Circuit, tight = false): number[] {
+function roadRows(circuit: Circuit): number[] {
   const { samples, step, halfWidth } = circuit
   const count = samples.length
   const pavedEdge = halfWidth + VERGE + 0.5
-  const maxSpan = Math.max(1, Math.floor((tight ? 24 : 32) / step))
-  const edgeTol = tight ? 0.03 : 0.08
-  const heightTol = tight ? 0.008 : 0.018
-  const widthTol = tight ? 0.05 : 0.12
+  const maxSpan = Math.max(1, Math.floor(24 / step))
   return decimateSpan(count, maxSpan, (start, i, end) => {
     const a = samples[start]
     const b = samples[end % count]
@@ -76,9 +73,9 @@ function previewRoadRows(circuit: Circuit, tight = false): number[] {
       pavedEdge * 0.5 * Math.abs(sample.banking - lerp(a.banking, b.banking, t))
     const widthError = Math.abs(sample.width - lerp(a.width, b.width, t))
     return Math.max(
-      (centerError + edgeError) / edgeTol,
-      heightError / heightTol,
-      widthError / widthTol,
+      (centerError + edgeError) / 0.03,
+      heightError / 0.008,
+      widthError / 0.05,
     )
   })
 }
@@ -107,7 +104,7 @@ export const circuitSurfacePart = {
       const mat = new THREE.MeshStandardMaterial({
         ...mapsToMaterial(maps),
         metalnessMap: null,
-        vertexColors: true,
+        vertexColors: false,
         roughness: 1,
         metalness: 0,
         envMapIntensity: 0.8,
@@ -158,11 +155,10 @@ export const circuitSurfacePart = {
     this._repaveA = L * 0.4
     this._repaveB = L * 0.55
 
-    // An odd number of columns preserves the road crown. Keep the verge and
-    // overhang columns at both detail levels. The run-off apron
-    // picks up at exactly hw + VERGE, so tucking our asphalt under it turns
-    // sub-pixel seams that would show green into asphalt-on-asphalt.
-    const INNER = this.detail === 'low' ? 3 : 7
+    // The cross-section is strictly piecewise-linear: crown at 0, road edges
+    // at ±hw, paved verge at ±(hw + VERGE), and an overhang tucked below the
+    // run-off apron to prevent sub-pixel green seams.
+    const INNER = 3
     const cols = new Float32Array(INNER + 4)
     cols[0] = -(hw + VERGE + 0.5)
     cols[1] = -(hw + VERGE)
@@ -171,18 +167,16 @@ export const circuitSurfacePart = {
     cols[INNER + 2] = hw + VERGE
     cols[INNER + 3] = hw + VERGE + 0.5
     const cc = cols.length
-    const rowIndices = previewRoadRows(this, this.detail !== 'low')
+    const rowIndices = roadRows(this)
     const rows = rowIndices.length
 
     const pos = new Float32Array(rows * cc * 3)
     const uv = new Float32Array(rows * cc * 2)
-    const col = new Float32Array(rows * cc * 3)
     const wear = new Float32Array(rows * cc * 4)
     const idx: number[] = []
 
     let pi = 0,
       ui = 0,
-      ci = 0,
       wi = 0
     const tmp = new THREE.Vector3()
     for (let row = 0; row < rows; row++) {
@@ -210,27 +204,12 @@ export const circuitSurfacePart = {
         uv[ui++] = lat / 4
         uv[ui++] = s / 4
 
-        const dRacing = Math.abs(lat - sm.racing)
-        // Rubber: a tight glossy core on the line widening into a fan under
-        // braking; 2.4 m half-width, not 3.3, because a 6.6 m band washed the whole road.
-        const core = smoothstep(2.4, 0.5, dRacing)
-        const fan = smoothstep(5.2, 1.2, dRacing) * bk
-        const onSurface = smoothstep(w + 0.7, w - 0.6, al)
-        const rub =
-          clamp(core * 0.82 + fan * 0.85 + launch * 0.55, 0, 1) * onSurface
-
-        // Only the 2.4-5.2 m rubber band (six to twelve columns) belongs in
-        // vertex colour; narrower dust/shoulder ramps aliased at the 0.42 m column pitch.
-        // This is a gentle gate for where the paved surface and launch box are;
-        // shape and contrast come per pixel from `aWear.z`.
-        const shade = lerp(1, 0.88, rub)
-        col[ci++] = shade
-        col[ci++] = shade
-        col[ci++] = shade * (1 + rub * 0.04)
-        // aWear: x = rubber, y = braking intensity, z = racing line offset / 8,
-        // w = signed metres outboard of the track limit (edge line and marble band).
-        wear[wi++] = rub
-        wear[wi++] = bk * onSurface
+        // aWear: x = launch rubber, y = braking intensity, z = racing line
+        // offset / 8, w = signed metres outboard of the track limit.
+        // The rubber band and shade are computed per pixel in asphalt.tsl.ts
+        // so the road mesh only needs the 7 piecewise-linear profile columns.
+        wear[wi++] = launch
+        wear[wi++] = bk
         wear[wi++] = sm.racing / 8
         wear[wi++] = al - w
       }
@@ -239,7 +218,7 @@ export const circuitSurfacePart = {
     // so this winding makes the road face the sky.
     appendGridIndices(idx, rows, cc)
 
-    const g = ribbonGeometry(pos, uv, col, idx, { boundingSphere: true })
+    const g = ribbonGeometry(pos, uv, null, idx, { boundingSphere: true })
     g.setAttribute('aWear', new THREE.Float32BufferAttribute(wear, 4))
 
     const mesh = new THREE.Mesh(g, this._trackMaterial())

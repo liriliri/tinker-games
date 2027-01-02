@@ -451,7 +451,22 @@ export function createAsphaltNodeMaterial(
     nrm = vec3(mix(nrm.xy, vec2(0.5), tar.mul(0.7)), nrm.z)
 
     // Racing line rubber (three lobes, scalloped edges, mottled, track-limited).
+    // Broad rubber band and vertex shade are evaluated per pixel so the road
+    // mesh only needs the 7 piecewise-linear profile columns.
     const dLine = latM.sub(vWear.z.mul(8.0))
+    const dRacing = abs(dLine)
+    const onSurface = smoothstepDown(0.7, -0.6, vWear.w)
+    const bk = vWear.y.mul(onSurface)
+    const rubCore = smoothstepDown(2.4, 0.5, dRacing)
+    const rubFan = smoothstepDown(5.2, 1.2, dRacing).mul(vWear.y)
+    const rub = clamp(
+      rubCore.mul(0.82).add(rubFan.mul(0.85)).add(vWear.x.mul(0.55)),
+      0.0,
+      1.0,
+    ).mul(onSurface)
+    const shade = mix(1.0, 0.88, rub)
+    col = col.mul(vec3(shade, shade, shade.mul(float(1.0).add(rub.mul(0.04)))))
+
     const lineWob = apexNoise(vec2(sM.mul(0.028), 11.0))
       .sub(0.5)
       .mul(1.7)
@@ -461,7 +476,7 @@ export function createAsphaltNodeMaterial(
     const lBand = smoothstepDown(3.2, 1.0, aLine)
     const lHalo = smoothstepDown(5.6, 2.6, aLine)
     const traffic = clamp(
-      float(0.5).add(vWear.y.mul(1.6)).add(vWear.x.mul(0.55)),
+      float(0.5).add(bk.mul(1.6)).add(rub.mul(0.55)),
       0.0,
       1.45,
     )
@@ -497,7 +512,7 @@ export function createAsphaltNodeMaterial(
     // Lock-up skid streaks in braking zones (3 candidates per 9 m cell).
     const skidFn = Fn(() => {
       const skid = float(0.0).toVar()
-      const brake = vWear.y
+      const brake = bk
       If(brake.greaterThan(0.02), () => {
         const lineLat = vWear.z.mul(8.0)
         for (let k = 0; k < 3; k++) {

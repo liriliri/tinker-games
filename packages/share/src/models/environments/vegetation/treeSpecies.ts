@@ -28,6 +28,7 @@ interface Limb {
   baseRadius: number
   tipRadius: number
   bend?: THREE.Vector3
+  twig?: boolean
 }
 
 interface CrownCluster {
@@ -58,8 +59,9 @@ function growTree(profile: TreeProfile) {
     end: THREE.Vector3,
     baseRadius: number,
     tipRadius: number,
+    twig = false,
   ) {
-    limbs.push({ start, end, baseRadius, tipRadius })
+    limbs.push({ start, end, baseRadius, tipRadius, twig })
   }
 
   function cluster(center: THREE.Vector3, from: THREE.Vector3, size: number) {
@@ -105,7 +107,7 @@ function growTree(profile: TreeProfile) {
               Math.sin(yaw) * reach * 0.45,
             ),
           )
-        limb(bend, twig, radius * 0.3, radius * 0.05)
+        limb(bend, twig, radius * 0.3, radius * 0.05, true)
         cluster(twig, bend, profile.clusterSize * 0.87)
       }
     }
@@ -171,7 +173,7 @@ function growTree(profile: TreeProfile) {
             Math.sin(yaw),
           ).multiplyScalar(reach * 0.4),
         )
-      limb(bend, twig, radius * 0.31, radius * 0.07)
+      limb(bend, twig, radius * 0.31, radius * 0.07, true)
       cluster(twig, bend, clusterSize * 0.9)
     }
   }
@@ -305,9 +307,10 @@ function bakeTree(
   const far = detail === 'far'
   const close = detail === 'close'
   const branchSides = far ? 3 : !close ? 4 : pine ? 6 : 8
-  const branches = limbs.map((limb, index) => {
+  const visibleLimbs = far ? limbs.filter((limb) => !limb.twig) : limbs
+  const branches = visibleLimbs.map((limb, index) => {
     const { start, end, bend, baseRadius, tipRadius } = limb
-    if (bend)
+    if (bend && !far)
       return curvedLimbGeometry(
         start,
         bend,
@@ -315,7 +318,7 @@ function bakeTree(
         baseRadius,
         tipRadius,
         branchSides,
-        far ? 2 : 3,
+        3,
       )
     const axis = end.clone().sub(start)
     const length = axis.length()

@@ -6,7 +6,7 @@ export const trackBoardKeys = [
   'env/boardTrackB',
   'env/boardTrackC',
 ] as const
-const trackBoard = { panels: 1, aspect: 4, height: 192, preserveArtwork: true }
+const trackBoard = { panels: 4, aspect: 4, height: 192, preserveArtwork: true }
 const standBoard = { panels: 3, preserveArtwork: true, wordmarkOnly: true }
 
 export const boardOptions = {
@@ -30,7 +30,7 @@ export const boardOptions = {
     height: 176,
     preserveArtwork: true,
   },
-  [trackBoardKeys[0]]: { ...trackBoard, sponsor: 0 },
-  [trackBoardKeys[1]]: { ...trackBoard, sponsor: 1 },
-  [trackBoardKeys[2]]: { ...trackBoard, sponsor: 2 },
+  [trackBoardKeys[0]]: { ...trackBoard, seed: 101 },
+  [trackBoardKeys[1]]: { ...trackBoard, seed: 202 },
+  [trackBoardKeys[2]]: { ...trackBoard, seed: 303 },
 } satisfies Record<string, BoardTexturesOptions>
