@@ -476,6 +476,19 @@ export function buildInfieldRoadGraphMesh(
         )
       }
 
+      // Clamp the full cross-section above the current (post-graded) terrain
+      // so sloped ground or grading never swallows the road ribbon.
+      const groundLift =
+        Math.max(
+          env.terrainHeightAt(leftP.x, leftP.z),
+          env.terrainHeightAt(centerP.x, centerP.z),
+          env.terrainHeightAt(rightP.x, rightP.z),
+        ) + 0.12
+      const safeY = Math.max(centerP.y, groundLift)
+      leftP.y = safeY
+      centerP.y = safeY
+      rightP.y = safeY
+
       // Record exact shared cut vertices for adjacent junction polygons.
       if (i === 0 && edge.startArm) {
         edge.startArm.left.copy(leftP)
@@ -535,13 +548,20 @@ export function buildInfieldRoadGraphMesh(
           const inv = 1 - t
           const fx = inv * inv * a.left.x + 2 * inv * t * corner.x + t * t * b.right.x
           const fz = inv * inv * a.left.z + 2 * inv * t * corner.z + t * t * b.right.z
-          const fy = y0 + (y1 - y0) * t
+          const fy = Math.max(
+            y0 + (y1 - y0) * t,
+            env.terrainHeightAt(fx, fz) + 0.12,
+          )
           ring.push(new THREE.Vector3(fx, fy, fz))
         }
       }
     }
 
-    const centerV = new THREE.Vector3(node.x, sumY / (m * 3), node.z)
+    const centerY = Math.max(
+      sumY / (m * 3),
+      env.terrainHeightAt(node.x, node.z) + 0.12,
+    )
+    const centerV = new THREE.Vector3(node.x, centerY, node.z)
     const centerIdx = pushVertex(positions, uvs, colours, centerV, shade)
     const ringIdx = ring.map((p) =>
       pushVertex(positions, uvs, colours, p, shade),

@@ -17,6 +17,49 @@
   },
   "startCorner": 0,
   "startBefore": 497,
+  "pitLane": { "start": -350, "length": 600, "taper": 115 },
+  "grandstands": [
+    { "name": "Frontstretch / Pit Terrace", "s": -30, "mods": 12, "side": 1, "out": 16 },
+    { "name": "Ninety (T1)", "s": 360, "mods": 5, "side": 1, "out": 16 },
+    { "name": "Sahlen's Esses", "s": 820, "mods": 5, "side": -1, "out": 4 },
+    { "name": "Jackie Stewart", "s": 1320, "mods": 4, "side": -1, "out": 4 },
+    { "name": "Argetsinger", "s": 1960, "mods": 4, "side": -1, "out": 4 },
+    { "name": "Bodine / Boot", "s": 3520, "mods": 4, "side": -1, "out": 4 },
+    { "name": "Seneca", "s": 4720, "mods": 4, "side": -1, "out": 4 }
+  ],
+  "bridges": [
+    { "kind": "pedestrian", "s": 1900, "name": "Backstretch Crossover Bridge" },
+    { "kind": "pedestrian", "s": 3900, "name": "Boot Crossover Bridge" },
+    { "kind": "sponsor", "s": 860, "name": "Esses Sponsor Arch" },
+    { "kind": "sponsor", "s": 2820, "name": "Toe Sponsor Arch" }
+  ],
+  "accessSites": [
+    {
+      "role": "infield",
+      "s": 1950,
+      "side": 1,
+      "setback": 105,
+      "paddock": { "width": 72, "depth": 44 },
+      "plotSide": 1,
+      "name": "Infield Paddock"
+    },
+    {
+      "role": "exterior",
+      "s": 120,
+      "side": -1,
+      "setback": 145,
+      "extra": "none",
+      "plotSide": -1,
+      "name": "Main Gate Access"
+    }
+  ],
+  "facilities": [
+    { "kind": "reception", "s": -50, "lateral": -68, "name": "Media Center" },
+    { "kind": "team-garage", "s": 1920, "lateral": 68, "bays": 5, "name": "North/South Garages" },
+    { "kind": "warehouse", "s": 2010, "lateral": 72, "name": "Paddock Logistics" },
+    { "kind": "parking", "s": 1350, "lateral": -95, "width": 56, "depth": 30, "name": "Parking Lot 2" },
+    { "kind": "parking", "s": 4680, "lateral": -95, "width": 60, "depth": 30, "name": "Parking Lot 5" }
+  ],
   "vertices": [
     {
       "name": "T1",

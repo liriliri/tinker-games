@@ -8,42 +8,22 @@ import {
 import { UP } from '../../circuit/layout'
 import type { Environment } from '../environment'
 import { Foundations, surveyPlot } from './foundations'
-import { pitDepth, pitLayout } from './pitlane'
 
 export function buildPedestrianCrossing(env: Environment): THREE.Group {
   const group = new THREE.Group()
   group.name = 'PedestrianCrossing'
   const c = env.circuit
-  const rng = env.rngFor('pedestrian-crossing')
-  const pit = pitLayout(c)
-  const afterPit = pit.start + pit.length + pit.taper
-  const candidates = [
-    ...Array.from({ length: 10 }, (_, i) =>
-      c.wrapS(afterPit + 28 + i * 22 + rng() * 16),
-    ),
-    ...Array.from({ length: 56 }, (_, i) => ((i + rng()) / 56) * c.length),
-  ]
+  const candidates = (c.track?.bridges ?? [])
+    .filter((bridge) => bridge.kind === 'pedestrian')
+    .map((bridge) => c.wrapS(bridge.s))
   const basis = new THREE.Matrix4()
   const rotation = new THREE.Quaternion()
   const direction = new THREE.Vector3()
   const ground = { height: 0, grass: 0, gravel: 0 }
-  const targetCount = Math.max(1, Math.min(4, Math.floor(c.length / 1300)))
-  const minSpacing = Math.max(550, c.length / (targetCount + 1.2))
   const foundations = new Foundations()
 
   for (const s of candidates) {
-    if (env.pedestrianBridgeS.length >= targetCount) break
-    if (Math.min(s, c.length - s) < 95 || pitDepth(c, s) > -pit.taper - 15)
-      continue
-    if (
-      env.pedestrianBridgeS.some((otherS) => {
-        const d = c.wrapS(s - otherS)
-        return Math.min(d, c.length - d) < minSpacing
-      })
-    )
-      continue
     const sample = c.sampleAt(s)
-    if (Math.abs(sample.curvature) > 0.004) continue
     // Keep the stair exits beyond the service road beside the outer barrier.
     let halfSpan = DEFAULT_PEDESTRIAN_BRIDGE_SPAN / 2
     let roadTop = sample.position.y

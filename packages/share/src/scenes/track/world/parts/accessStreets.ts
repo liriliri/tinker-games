@@ -3,10 +3,8 @@ import {
   campServiceStation,
   concessionKiosk,
   guardBooth,
-  logisticsWarehouse,
   publicRestroom,
 } from 'tinker-share/models/environments/buildings'
-import { teamReception } from 'tinker-share/models/environments/pitlane'
 import type { Environment } from '../environment'
 import { appendGridIndices, ribbonGeometry } from '../geometry'
 import {
@@ -174,151 +172,6 @@ export function addAccessStreets(
   return []
 }
 
-/** Connect the closest districts first, trying different street ends at each. */
-export function connectAccessStreets(
-  env: Environment,
-  districts: StreetEnd[][],
-  infield: boolean,
-) {
-  if (districts.length < 2) return
-  const edges = districts
-    .flatMap((ends, from) =>
-      ends.flatMap((a) =>
-        districts.slice(from + 1).flatMap((other, index) =>
-          other.map((b) => ({
-            from,
-            to: from + 1 + index,
-            a,
-            b,
-            length: a.position.distanceTo(b.position),
-          })),
-        ),
-      ),
-    )
-    .sort((a, b) => a.length - b.length)
-  const groups = districts.map((_, i) => i)
-  let material: THREE.Material | undefined
-  for (const { from, to, a, b, length } of edges) {
-    if (groups[from] === groups[to] || length < 32 || length > 780) continue
-    const direction = b.position.clone().sub(a.position).setY(0).normalize()
-    if (a.outward.dot(direction) < -0.25 || b.outward.dot(direction) > 0.25)
-      continue
-    const handle = Math.min(length * 0.34, 90)
-    const normal = new THREE.Vector3(-direction.z, 0, direction.x)
-    for (const offset of [0, 45, -45, 90, -90]) {
-      const start = a.position.clone().addScaledVector(a.outward, handle * 0.55)
-      const finish = b.position
-        .clone()
-        .addScaledVector(b.outward, handle * 0.55)
-      const curve =
-        offset === 0
-          ? new THREE.CubicBezierCurve3(
-              a.position,
-              a.position.clone().addScaledVector(a.outward, handle),
-              b.position.clone().addScaledVector(b.outward, handle),
-              b.position,
-            )
-          : new THREE.CatmullRomCurve3([
-              a.position,
-              start,
-              a.position
-                .clone()
-                .lerp(b.position, 0.5)
-                .addScaledVector(normal, offset),
-              finish,
-              b.position,
-            ])
-      const steps = Math.ceil(curve.getLength() / 3)
-      const positions: number[] = [],
-        uv: number[] = [],
-        colours: number[] = [],
-        indices: number[] = []
-      const bounds: THREE.Box3[] = []
-      const finishTangent = b.outward.clone().negate()
-      let previous: THREE.Vector3[] | undefined
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps
-        const center = curve.getPointAt(t)
-        const tangent = curve.getTangentAt(t).setY(0).normalize()
-        const endBlend =
-          1 - THREE.MathUtils.smoothstep(Math.min(i, steps - i), 0, 4)
-        if (i < steps / 2) tangent.lerp(a.outward, endBlend).normalize()
-        else tangent.lerp(finishTangent, endBlend).normalize()
-        const row = edgeOffsets.map(
-          (offset) =>
-            new THREE.Vector3(
-              center.x + tangent.z * offset,
-              0,
-              center.z - tangent.x * offset,
-            ),
-        )
-        if (
-          row.some(
-            ({ x, z }) =>
-              env.infield(x, z) !== infield ||
-              (i > 2 && i < steps - 2 && !env.isSiteClear(x, z, 3)),
-          )
-        )
-          break
-        const ground = row.map(({ x, z }) => env.terrainHeightAt(x, z))
-        const grade = Math.max(...ground) + 0.08
-        const join = THREE.MathUtils.smoothstep(Math.min(i, steps - i), 0, 3)
-        const y = THREE.MathUtils.lerp(center.y, grade, join)
-        row.forEach((vertex) => {
-          vertex.y = y
-        })
-        if (
-          grade - Math.min(...ground) > 1.15 ||
-          (previous && exceedsGrade(row[1], previous[1], 0.15))
-        )
-          break
-        for (const vertex of row) {
-          positions.push(vertex.x, vertex.y, vertex.z)
-          uv.push(vertex.x / 4, vertex.z / 4)
-          colours.push(laneColour.r, laneColour.g, laneColour.b)
-        }
-        if (previous)
-          bounds.push(new THREE.Box3().setFromPoints([...previous, ...row]))
-        previous = row
-      }
-      if (bounds.length !== steps) continue
-      appendGridIndices(indices, steps + 1, edgeOffsets.length)
-      material ??= accessRoadMaterial(env.detail === 'low')
-      const mesh = new THREE.Mesh(
-        ribbonGeometry(positions, uv, colours, indices),
-        material,
-      )
-      mesh.name = infield ? 'InfieldStreetConnector' : 'ExteriorStreetConnector'
-      mesh.receiveShadow = true
-      env.group.add(mesh)
-      env.accessBounds.push(...bounds)
-      const removed = groups[to]
-      groups.forEach((group, index) => {
-        if (group === removed) groups[index] = groups[from]
-      })
-      for (let i = 12; i < steps - 12; i += 15) {
-        const point = curve.getPointAt(i / steps)
-        const tangent = curve
-          .getTangentAt(i / steps)
-          .setY(0)
-          .normalize()
-        for (const side of [-1, 1]) {
-          const facing = new THREE.Vector3(
-            tangent.z * side,
-            0,
-            -tangent.x * side,
-          )
-          const position = point
-            .clone()
-            .addScaledVector(facing, -(halfLane + 8))
-          env.streetFrontages.push({ position, facing })
-        }
-      }
-      break
-    }
-  }
-}
-
 /** Pitlane/service buildings occupy selected street-facing sites. */
 export function addStreetBuildings(env: Environment) {
   const rng = env.rngFor('access/streetBuildings')
@@ -329,18 +182,6 @@ export function addStreetBuildings(env: Environment) {
     clearance: number
     build: () => THREE.Object3D
   }[] = [
-    {
-      name: 'StreetLogisticsWarehouse',
-      footprint: SERVICE_BUILDING_FOOTPRINTS.warehouse,
-      clearance: 2.5,
-      build: () => logisticsWarehouse.create({ detail: env.detail }).root,
-    },
-    {
-      name: 'StreetTeamReception',
-      footprint: SERVICE_BUILDING_FOOTPRINTS.reception,
-      clearance: 2.5,
-      build: () => teamReception.create({ detail: env.detail }).root,
-    },
     {
       name: 'StreetConcessionKiosk',
       footprint: SERVICE_BUILDING_FOOTPRINTS.kiosk,

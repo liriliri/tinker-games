@@ -107,7 +107,7 @@ export const sceneryPart = {
       const width = height * lerp(0.72, 1.32, treeRng())
       if (
         roadside
-          ? !this.isSiteClear(x, z, width * 0.7)
+          ? !clear(x, z, width * 1.2)
           : !clear(x, z, width * (shrub ? 1.25 : 4.5))
       )
         return
@@ -143,7 +143,7 @@ export const sceneryPart = {
       for (const {
         position: { x, z },
       } of this.streetFrontages) {
-        const keep = this.infield(x, z) ? 0.65 : TREE_KEEP_RATIO
+        const keep = this.infield(x, z) ? 0.25 : TREE_KEEP_RATIO
         if (streetRng() < vegetationDensity * keep && planted.fits(x, z, 12)) {
           plant(x, z, false, 3.2 + streetRng() * 2.2, false, true)
           planted.add(x, z, 12)
@@ -151,28 +151,29 @@ export const sceneryPart = {
       }
     }
 
-    // Favour the outside of corners: the side facing away from the turn.
+    // Keep the outside of corners more open for runoff, marshal posts and
+    // spectator sightlines; let woodland build up further behind the barrier.
     const nSamples = c.samples.length
     const window = Math.max(2, Math.round(nSamples * 0.012))
-    const outer = (i: number, side: number) => {
+    const cornerClear = (i: number, side: number) => {
       const a = c.samples[(i - window + nSamples) % nSamples]
       const b = c.samples[(i + window) % nSamples]
       const r = c.samples[i].right
       // Positive when the track bends toward +right.
       const bend =
         r.x * (b.tangent.x - a.tangent.x) + r.z * (b.tangent.z - a.tangent.z)
-      const k = Math.min(1, Math.max(-1, -bend * side * 6))
-      return 0.18 + 0.82 * (0.5 + 0.5 * k)
+      const isOuter = Math.min(1, Math.max(-1, -bend * side * 6))
+      return 0.45 + 0.55 * (0.5 - 0.5 * isOuter)
     }
 
-    // Concentrate fewer, higher-quality trees tightly beside the track
-    // (especially on the outside of corners), stepping down to simplified
-    // back-row trees and letting Woodland close off the far backdrop.
-    const R_MIN = 8.5
+    // Set the treeline back behind runoff and spectator banks (especially for
+    // open modern circuits), stepping down to simplified back-row trees and
+    // letting Woodland close off the far backdrop.
+    const R_MIN = 9
     const R_MAX = 24
-    const NEAR = 7
-    const FAR = 46
-    const FRONT_END = 26
+    const NEAR = 18
+    const FAR = 56
+    const FRONT_END = 34
     const grid = new DiscGrid(R_MAX)
     const treeDensity = treeKind === 'none' ? 0 : vegetationDensity
     const attempts = Math.round((c.length * (FAR - NEAR) * treeDensity) / 18)
@@ -182,21 +183,18 @@ export const sceneryPart = {
         const i = c.sampleIndex(s)
         if (this.corr.skip[this._ci(i, side)]) continue
         const sm = c.samples[i]
-        // Bias placement toward the front edge right behind the barrier.
-        const out = NEAR + Math.pow(treeRng(), 1.85) * (FAR - NEAR)
+        const out = NEAR + Math.pow(treeRng(), 1.15) * (FAR - NEAR)
         const lat = side * (this._outerBarrierWidth(i, side) + out)
         const x = sm.position.x + sm.right.x * lat
         const z = sm.position.z + sm.right.z * lat
-        // Dense blocks gather on the outside of corners and thin out with
-        // distance from the circuit, where the woodland backdrop takes over.
-        // Keep the infield sparse with only occasional trees right beside the road.
+        // Keep the infield sparse with only occasional trees behind the verge.
         const infield = this.infield(x, z)
-        if (infield && out > 26) continue
+        if (infield && out > 30) continue
         const dens =
           lerp(0.32, 1, this.densityFields.forestDensity(x, z)) *
-          lerp(0.45, 1, outer(i, side)) *
-          (infield ? 0.3 : woodlandChance(this, x, z)) *
-          (1 - 0.35 * clamp((out - 28) / (FAR - 28), 0, 1))
+          lerp(0.55, 1, cornerClear(i, side)) *
+          (infield ? 0.25 : woodlandChance(this, x, z)) *
+          (1 - 0.3 * clamp((out - 36) / (FAR - 36), 0, 1))
         if (treeRng() > dens) continue
         const r = R_MIN + (1 - dens) ** 1.5 * (R_MAX - R_MIN)
         if (!grid.fits(x, z, r)) continue
@@ -277,7 +275,7 @@ export const sceneryPart = {
         continue
       if (rng() > woodlandChance(this, cx, cz)) continue
       // Wide forest cards are cheap for the map preview, but read as flat
-      // walls across a straight. Race views use terrain-following trees.
+      // walls during race views. Race views use terrain-following trees.
       if (
         preview &&
         depth >= 130 &&
@@ -425,6 +423,107 @@ export const sceneryPart = {
         }),
       )
     }
+    // Two-layer terrain-following distant forest horizon rings (Forza/AC style):
+    // baked vertical AO/canopy gradient + subtle 360° hue variation + lit shading
+    // + aerialPerspective so the treeline melts into the terrain and mountain rim.
+    if (treeKind !== 'none') {
+      const cx = (this.bounds.minX + this.bounds.maxX) / 2
+      const cz = (this.bounds.minZ + this.bounds.maxZ) / 2
+      const rx = (this.bounds.maxX - this.bounds.minX) / 2 + 120
+      const rz = (this.bounds.maxZ - this.bounds.minZ) / 2 + 120
+      const baseRadius = Math.hypot(rx, rz) * 0.78
+      const palette = pine ? 'pine' : season === 'autumn' ? 'autumn' : 'green'
+      const texKey = `env/forest-horizon-ring/${palette}`
+      const ringMap = assets.texture(texKey, () => {
+        const tex = treeMass.create({
+          key: palette,
+          solid: 0.88,
+          dark: pine ? [24, 39, 28] : undefined,
+          lit:
+            palette === 'autumn'
+              ? [138, 90, 42]
+              : pine
+                ? [66, 88, 58]
+                : undefined,
+        })
+        tex.wrapS = THREE.RepeatWrapping
+        tex.wrapT = THREE.ClampToEdgeWrapping
+        return tex
+      })
+      const ringMat = assets.material(texKey, () =>
+        aerialPerspective(
+          new THREE.MeshStandardMaterial({
+            map: ringMap,
+            vertexColors: true,
+            alphaTest: 0.32,
+            side: THREE.BackSide,
+            roughness: 0.96,
+            metalness: 0,
+            envMapIntensity: 0.35,
+          }),
+          { key: 'forest-horizon-ring' },
+        ),
+      )
+
+      const layers = [
+        { name: 'ForestHorizonRingInner', rScale: 0.92, h: 42, repeatW: 85, seed: 1.7, ao: 0.56, top: 1.02 },
+        { name: 'ForestHorizonRingOuter', rScale: 1.08, h: 68, repeatW: 118, seed: 4.3, ao: 0.68, top: 0.92 },
+      ]
+      const segments = 128
+      for (const layer of layers) {
+        const radius = baseRadius * layer.rScale
+        const pos: number[] = []
+        const uvs: number[] = []
+        const cols: number[] = []
+        const idx: number[] = []
+        const circumference = 2 * Math.PI * radius
+        const uRepeat = Math.max(8, Math.round(circumference / layer.repeatW))
+        for (let i = 0; i <= segments; i++) {
+          const t = i / segments
+          const ang = t * Math.PI * 2
+          const px = cx + Math.cos(ang) * radius
+          const pz = cz + Math.sin(ang) * radius
+          const groundY = this.terrainHeightAt(px, pz) - 3.5
+          // Undulating 360° height variation breaks up the ribbon silhouette.
+          const wave =
+            0.78 +
+            0.22 * Math.sin(ang * 5 + layer.seed) +
+            0.14 * Math.cos(ang * 11 - layer.seed * 1.4) +
+            0.09 * Math.sin(ang * 19 + layer.seed * 0.7)
+          const h = layer.h * wave
+          // Subtle macro hue/value drift around the ring avoids visible tiling.
+          const patch =
+            0.88 +
+            0.12 * Math.sin(ang * 7 + layer.seed) * Math.cos(ang * 3 - layer.seed)
+          const warm = 1 + 0.06 * Math.sin(ang * 9 + layer.seed)
+          // Bottom vertex: darkened AO blending into the valley floor.
+          pos.push(px, groundY, pz)
+          uvs.push(t * uRepeat, 0)
+          cols.push(layer.ao * patch, layer.ao * patch * 1.04, layer.ao * patch * 0.94)
+          // Top vertex: sunlit canopy tone.
+          pos.push(px, groundY + h, pz)
+          uvs.push(t * uRepeat, 1)
+          cols.push(layer.top * patch * warm, layer.top * patch, layer.top * patch * (2 - warm))
+          if (i < segments) {
+            const a = i * 2
+            const b = a + 1
+            const c = a + 2
+            const d = a + 3
+            idx.push(a, b, c, b, d, c)
+          }
+        }
+        const geo = new THREE.BufferGeometry()
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3))
+        geo.setIndex(idx)
+        geo.computeVertexNormals()
+        const mesh = new THREE.Mesh(geo, ringMat)
+        mesh.name = layer.name
+        mesh.frustumCulled = false
+        group.add(mesh)
+      }
+    }
     setShadows(group, false, false)
     return group
   },
@@ -492,21 +591,21 @@ export const sceneryPart = {
           {
             mode: 'track',
             kinds: [2, 2, 6, 6, 8, 3, 7],
-            n: 130,
-            r0: 140,
-            r1: 520,
-            s0: 0.85,
-            s1: 1.45,
+            n: 55,
+            r0: 260,
+            r1: 650,
+            s0: 0.72,
+            s1: 1.15,
             tone: [0.16, 0.34],
           },
           {
             mode: 'ring',
             kinds: [2, 2, 6, 6, 8, 3, 7, 4],
-            n: 140,
-            r0: 260,
-            r1: 720,
-            s0: 0.9,
-            s1: 1.65,
+            n: 65,
+            r0: 420,
+            r1: 920,
+            s0: 0.76,
+            s1: 1.25,
             tone: [0.22, 0.38],
           },
         ]

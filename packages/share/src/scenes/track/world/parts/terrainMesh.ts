@@ -365,9 +365,9 @@ export const terrainMeshPart = {
         const k = j * nx + i
         const blend = terrainBlend[k]
         if (blend === 0) {
-          col[ci++] = 1
-          col[ci++] = 1
-          col[ci++] = 1
+          col[ci++] = 0.56
+          col[ci++] = 0.68
+          col[ci++] = 0.54
           continue
         }
         const y = yCur[k]
@@ -396,23 +396,36 @@ export const terrainMeshPart = {
           (((x * 0.0135) % 1) + 1) % 1,
           (((z * 0.0135) % 1) + 1) % 1,
         )
-        // Blend dry meadow patches, lush hollows, elevated scrub and exposed slopes into vertex colour.
+        // Blend dry meadow patches, lush hollows, macro field tone, elevated scrub
+        // and exposed slopes into vertex colour so distant bare ground reads naturally.
+        const macroField =
+          0.5 +
+          0.5 *
+            Math.sin(x * 0.0085 + z * 0.0042) *
+            Math.cos(z * 0.0071 - x * 0.0033)
+        const macroBand = lerp(0.84, 1.18, macroField)
         const shade =
-          (0.58 + patch * 0.52) * (0.76 + patch2 * 0.46) * (0.88 + patch3 * 0.2)
+          (0.58 + patch * 0.52) *
+          (0.76 + patch2 * 0.46) *
+          (0.88 + patch3 * 0.2) *
+          lerp(1, macroBand, wild)
         const pasture = (infield ? 0.22 : 1) * smoothstep(48, 135, distance)
         const dry = smoothstep(
-          0.36,
-          0.68,
-          patch2 + (patch - 0.5) * 0.23 + highMix * 0.15,
+          0.32,
+          0.66,
+          patch2 +
+            (patch - 0.5) * 0.26 +
+            (macroField - 0.5) * 0.28 +
+            highMix * 0.15,
         )
         const base =
           lerp(shade, 0.95, infield ? 0.62 : 0) * lerp(0.95, 1.08, wild)
         const cr =
-          base * lerp(lerp(0.96, lerp(0.72, 1.82, dry), pasture), 1.36, rockMix)
+          base * lerp(lerp(0.96, lerp(0.78, 1.12, dry), pasture), 1.36, rockMix)
         const cg =
-          base * lerp(lerp(1.02, lerp(0.79, 0.94, dry), pasture), 0.72, rockMix)
+          base * lerp(lerp(1.02, lerp(0.86, 1.04, dry), pasture), 0.72, rockMix)
         const cb =
-          base * lerp(lerp(0.93, lerp(0.86, 0.74, dry), pasture), 1.05, rockMix)
+          base * lerp(lerp(0.93, lerp(0.82, 0.78, dry), pasture), 1.05, rockMix)
         // Soften contrast slightly in the far field; aerial perspective takes the rest.
         col[ci++] = lerp(1, lerp(cr, cr * 0.84 + 0.14, far), blend)
         col[ci++] = lerp(1, lerp(cg, cg * 0.84 + 0.14, far), blend)

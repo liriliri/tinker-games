@@ -67,8 +67,8 @@ export function createAerialPerspective(
     .add(0.5)
   const mistMod = float(0.6).add(macroPatch.mul(0.8))
 
-  const baseDepth = averageDensity.mul(1.75)
-  const lowMistDepth = avgMist.mul(mistMod).mul(0.35)
+  const baseDepth = averageDensity.mul(2.35)
+  const lowMistDepth = avgMist.mul(mistMod).mul(0.5)
   const opticalDepth = distance.mul(
     distance.smoothstep(0, 18),
     density,

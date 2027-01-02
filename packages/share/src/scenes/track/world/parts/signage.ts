@@ -40,6 +40,19 @@ import {
   ferrisWheelGeometryKey,
   FERRIS_WHEEL_FOOTPRINT,
 } from 'tinker-share/models/environments/trackside/ferrisWheel'
+import { logisticsWarehouse } from 'tinker-share/models/environments/buildings'
+import {
+  hotel,
+  hotelFootprint,
+  hotelKindCount,
+  hotelPaletteCount,
+} from 'tinker-share/models/environments/buildings/hotel'
+import { parkingLot } from 'tinker-share/models/environments/city/parkingLot'
+import { teamReception } from 'tinker-share/models/environments/pitlane'
+import {
+  teamGarage,
+  teamGarageFootprint,
+} from 'tinker-share/models/environments/pitlane/teamGarage'
 import { tyreStackPart } from 'tinker-share/models/environments/barriers/tyreStack'
 import { towerMaterial } from 'tinker-share/models/environments/trackside/share/materials'
 
@@ -64,7 +77,11 @@ import {
   distanceSign,
 } from '../environment/signTextures'
 import type { Environment } from '../environment'
-import { Foundations, surveyPlot } from './foundations'
+import {
+  Foundations,
+  SERVICE_BUILDING_FOOTPRINTS,
+  surveyPlot,
+} from './foundations'
 import { setSceneryLevels } from '../sceneryLod'
 
 // Keep fixed structures upright even where the road climbs or descends.
@@ -467,6 +484,85 @@ export const signagePart = {
           level: 0,
         })
       }
+      model.position.copy(origin)
+      model.quaternion.copy(rotation)
+      model.updateMatrixWorld(true)
+      const reserved = new THREE.Box3().setFromObject(model).expandByScalar(2)
+      this.accessBounds.push(reserved)
+      group.add(model)
+    }
+    for (const facility of this.circuit.track?.facilities ?? []) {
+      const sample = this.circuit.sampleAt(facility.s)
+      const side = Math.sign(facility.lateral) || 1
+      const origin = sample.position
+        .clone()
+        .addScaledVector(sample.right, facility.lateral)
+      const rotation = levelFacing(sample.right, side)
+      if (facility.yaw !== undefined)
+        rotation.multiply(
+          new THREE.Quaternion().setFromAxisAngle(
+            UP,
+            THREE.MathUtils.degToRad(facility.yaw),
+          ),
+        )
+      let model: THREE.Object3D
+      let footprint = SERVICE_BUILDING_FOOTPRINTS.warehouse
+      if (facility.kind === 'hotel') {
+        const hotelSeed = this.seedFor('hotel')
+        model = hotel.create({
+          kind: hotelSeed % hotelKindCount,
+          palette: (hotelSeed >>> 16) % hotelPaletteCount,
+          detail: this.detail,
+        }).root
+        model.name = facility.name ?? 'Hotel'
+        footprint = hotelFootprint
+      } else if (facility.kind === 'team-garage') {
+        const bayCount = facility.bays ?? 4
+        model = teamGarage.create({ bayCount, detail: this.detail }).root
+        model.name = facility.name ?? 'TeamGarage'
+        footprint = teamGarageFootprint(bayCount)
+      } else if (facility.kind === 'warehouse') {
+        model = logisticsWarehouse.create({ detail: this.detail }).root
+        model.name = facility.name ?? 'LogisticsWarehouse'
+        footprint = SERVICE_BUILDING_FOOTPRINTS.warehouse
+      } else if (facility.kind === 'reception') {
+        model = teamReception.create({ detail: this.detail }).root
+        model.name = facility.name ?? 'TeamReception'
+        footprint = SERVICE_BUILDING_FOOTPRINTS.reception
+      } else {
+        const width = facility.width ?? 48
+        const depth = facility.depth ?? 26
+        model = parkingLot.create({ width, depth }).root
+        model.name = facility.name ?? 'SpectatorParking'
+        footprint = { width, depth }
+      }
+      const site = surveyPlot(this, origin, rotation, footprint, 2, 3.5)
+      let top = site?.top ?? -Infinity
+      let bottom = site?.bottom ?? Infinity
+      if (!site) {
+        const cols = Math.max(4, Math.ceil(footprint.width / 4))
+        const rows = Math.max(4, Math.ceil(footprint.depth / 4))
+        const probe = new THREE.Vector3()
+        for (let j = 0; j <= rows; j++) {
+          for (let i = 0; i <= cols; i++) {
+            probe
+              .set(
+                footprint.width * (i / cols - 0.5),
+                0,
+                footprint.depth * (j / rows - 0.5),
+              )
+              .applyQuaternion(rotation)
+              .add(origin)
+            const y = this.terrainHeightAt(probe.x, probe.z)
+            top = Math.max(top, y)
+            bottom = Math.min(bottom, y)
+          }
+        }
+        top += 0.12
+        bottom -= 0.3
+      }
+      origin.y = top
+      foundations.add(origin, rotation, footprint, bottom)
       model.position.copy(origin)
       model.quaternion.copy(rotation)
       model.updateMatrixWorld(true)

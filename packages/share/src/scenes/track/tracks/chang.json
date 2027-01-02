@@ -5,7 +5,7 @@
   "category": "classic",
   "environment": {
     "terrain": "plain",
-    "vegetationDensity": 0.35
+    "vegetationDensity": 0.25
   },
   "reference": {
     "layout": "Grand Prix layout",
@@ -17,6 +17,47 @@
   },
   "startCorner": 0,
   "startBefore": 563,
+  "pitLane": { "start": -350, "length": 600, "taper": 115 },
+  "grandstands": [
+    { "name": "Main Grandstand", "s": -40, "mods": 14, "side": 1, "out": 16 },
+    { "name": "Turn 1-2", "s": 360, "mods": 6, "side": 1, "out": 16 },
+    { "name": "Back Straight (T3)", "s": 1120, "mods": 6, "side": -1, "out": 4 },
+    { "name": "Yamaha Side Stand", "s": 2360, "mods": 5, "side": -1, "out": 4 },
+    { "name": "Final Corner Stand", "s": 3320, "mods": 5, "side": -1, "out": 4 }
+  ],
+  "bridges": [
+    { "kind": "pedestrian", "s": 1160, "name": "Back Straight Pedestrian Bridge" },
+    { "kind": "pedestrian", "s": 3890, "name": "Final Straight Pedestrian Bridge" },
+    { "kind": "sponsor", "s": 1320, "name": "Back Straight Sponsor Arch" },
+    { "kind": "sponsor", "s": 2380, "name": "Mid-Sector Sponsor Arch" }
+  ],
+  "accessSites": [
+    {
+      "role": "infield",
+      "s": 1150,
+      "side": 1,
+      "setback": 105,
+      "paddock": { "width": 72, "depth": 44 },
+      "plotSide": 1,
+      "name": "Paddock A/B"
+    },
+    {
+      "role": "exterior",
+      "s": 120,
+      "side": -1,
+      "setback": 145,
+      "extra": "none",
+      "plotSide": -1,
+      "name": "Main Entrance Access"
+    }
+  ],
+  "facilities": [
+    { "kind": "reception", "s": -50, "lateral": -68, "name": "Paddock A Reception" },
+    { "kind": "team-garage", "s": 1120, "lateral": 68, "bays": 5, "name": "Paddock B Garages" },
+    { "kind": "warehouse", "s": 1210, "lateral": 72, "name": "Paddock C Warehouse" },
+    { "kind": "parking", "s": 900, "lateral": -95, "width": 64, "depth": 32, "name": "Parking P1" },
+    { "kind": "parking", "s": 3920, "lateral": -95, "width": 64, "depth": 32, "name": "Parking P2" }
+  ],
   "vertices": [
     {
       "name": "T1",

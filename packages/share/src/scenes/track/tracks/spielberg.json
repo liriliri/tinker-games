@@ -17,6 +17,47 @@
   },
   "startCorner": 0,
   "startBefore": 335,
+  "pitLane": { "start": -320, "length": 540, "taper": 110 },
+  "grandstands": [
+    { "name": "Start-Ziel", "s": -40, "mods": 12, "side": 1, "out": 16 },
+    { "name": "Steiermark", "s": 220, "mods": 5, "side": 1, "out": 16 },
+    { "name": "Red Bull", "s": 650, "mods": 8, "side": -1, "out": 4 },
+    { "name": "Turn 3", "s": 1050, "mods": 5, "side": 1, "out": 4 },
+    { "name": "T8", "s": 1660, "mods": 5, "side": -1, "out": 4 },
+    { "name": "T9 (Jochen Rindt)", "s": 2350, "mods": 4, "side": -1, "out": 4 },
+    { "name": "T10 (Red Bull Mobile)", "s": 3400, "mods": 4, "side": -1, "out": 4 }
+  ],
+  "bridges": [
+    { "kind": "sponsor", "s": 680, "name": "Approach to Turn 3/4 sponsor arch" }
+  ],
+  "accessSites": [
+    {
+      "role": "infield",
+      "s": 1650,
+      "side": 1,
+      "setback": 110,
+      "paddock": { "width": 72, "depth": 44 },
+      "plotSide": 1,
+      "name": "Infield Paddock"
+    },
+    {
+      "role": "exterior",
+      "s": 120,
+      "side": -1,
+      "setback": 145,
+      "extra": "none",
+      "plotSide": -1,
+      "name": "Red Bull Ring Strasse Access"
+    }
+  ],
+  "facilities": [
+    { "kind": "hotel", "s": 280, "lateral": -135, "name": "Hotel Schönberghof" },
+    { "kind": "reception", "s": -60, "lateral": -68, "name": "voestalpine Wing" },
+    { "kind": "team-garage", "s": 1620, "lateral": 68, "bays": 5, "name": "Infield Support Garages" },
+    { "kind": "warehouse", "s": 1700, "lateral": 72, "name": "Paddock Logistics Warehouse" },
+    { "kind": "parking", "s": 700, "lateral": -95, "width": 56, "depth": 30, "name": "Parking Nord" },
+    { "kind": "parking", "s": 2420, "lateral": -90, "width": 60, "depth": 30, "name": "Parking Süd" }
+  ],
   "vertices": [
     {
       "name": "T1",

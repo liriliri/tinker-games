@@ -21,9 +21,50 @@
   "startCorner": 0,
   "startBefore": 320,
   "pitLane": { "start": -110, "length": 320, "taper": 95 },
-  "startGrandstands": [
-    { "s": 40, "mods": 12, "side": 1 },
-    { "s": 265, "mods": 2, "side": 1 }
+  "grandstands": [
+    { "name": "Tribunes Start-Finish", "s": 40, "mods": 12, "side": 1 },
+    { "name": "Dunlop Tribune", "s": 265, "mods": 2, "side": 1 },
+    { "name": "Esses Tribune", "s": 920, "mods": 5, "side": -1, "out": 4 },
+    { "name": "Mulsanne Tribune", "s": 6900, "mods": 4, "side": -1, "out": 4 },
+    { "name": "Arnage Tribune", "s": 9180, "mods": 4, "side": -1, "out": 4 },
+    { "name": "Porsche Curves Tribune", "s": 11000, "mods": 5, "side": -1, "out": 4 },
+    { "name": "Ford / Raccordement", "s": 12880, "mods": 5, "side": -1, "out": 4 }
+  ],
+  "bridges": [
+    { "kind": "pedestrian", "s": 430, "name": "Dunlop Bridge" },
+    { "kind": "pedestrian", "s": 1030, "name": "Esses Footbridge" },
+    { "kind": "pedestrian", "s": 12720, "name": "Maison Blanche Crossover" },
+    { "kind": "sponsor", "s": 2900, "name": "Hunaudières Arch 1" },
+    { "kind": "sponsor", "s": 4800, "name": "Hunaudières Arch 2" },
+    { "kind": "sponsor", "s": 8000, "name": "Mulsanne-Indianapolis Arch" },
+    { "kind": "sponsor", "s": 10400, "name": "Porsche Curves Arch" }
+  ],
+  "accessSites": [
+    {
+      "role": "infield",
+      "s": 2150,
+      "side": 1,
+      "setback": 115,
+      "paddock": { "width": 72, "depth": 44 },
+      "plotSide": 1,
+      "name": "Bugatti Infield Paddock"
+    },
+    {
+      "role": "exterior",
+      "s": 110,
+      "side": -1,
+      "setback": 145,
+      "extra": "none",
+      "plotSide": -1,
+      "name": "Main Gate Access"
+    }
+  ],
+  "facilities": [
+    { "kind": "reception", "s": -30, "lateral": -68, "name": "ACO Paddock & Village" },
+    { "kind": "team-garage", "s": 2120, "lateral": 72, "bays": 5, "name": "Bugatti Support Garages" },
+    { "kind": "warehouse", "s": 2210, "lateral": 74, "name": "Scrutineering Warehouse" },
+    { "kind": "parking", "s": 12840, "lateral": -95, "width": 64, "depth": 34, "name": "Maison Blanche Parking" },
+    { "kind": "parking", "s": 10320, "lateral": -95, "width": 60, "depth": 32, "name": "Beauséjour Parking" }
   ],
   "landmarks": [{ "kind": "ferris-wheel", "s": 565, "lateral": -55, "yaw": -50 }],
   "vertices": [

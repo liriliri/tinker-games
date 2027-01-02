@@ -746,20 +746,10 @@ export const pitlanePart = {
         place(zone.startS, true)
     }
 
-    // Over-track sponsor box-girder bridges inspired by f1-rain-race, placed clear of start/DRS gantries.
-    const bridgeCount = Math.max(3, Math.min(5, Math.floor(c.length / 950)))
-    const bridgeFractions: number[] = []
-    for (let i = 0; i < bridgeCount; i++) {
-      const s = c.wrapS(((i + 0.5) / bridgeCount) * c.length)
-      const nearStart = Math.min(s, c.length - s) < 220
-      const nearDrs = c.drsZones.some((z) => {
-        const d = Math.abs(c.wrapS(s - z.startS))
-        return Math.min(d, c.length - d) < 160
-      })
-      const nearPit = pitDepth(c, s) > -taper - bridgeFooting.depth
-      if (!nearStart && !nearDrs && !nearPit && !nearPedestrianBridge(s))
-        bridgeFractions.push(s)
-    }
+    // Over-track sponsor box-girder bridges placed solely from track data.
+    const bridgeFractions = (c.track?.bridges ?? [])
+      .filter((bridge) => bridge.kind === 'sponsor')
+      .map((bridge) => c.wrapS(bridge.s))
     // Own material: front faces only, nudged toward the camera so the banner
     // never z-fights with the girder fascia at long range.
     const bridgeBannerMat = boardMaterial(

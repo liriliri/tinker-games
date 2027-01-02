@@ -116,11 +116,20 @@ const biomeFbm = Fn(([p]: [Node<'vec2'>]) => {
 const terrainHeight = (octaves: number) =>
   Fn(([xz, seed, elevScale]: [Node<'vec2'>, Node<'float'>, Node<'float'>]) => {
     const r = length(xz)
-    // Rise smoothly from flat valley (r < 900) into sweeping mountain ring (1200..4200).
-    const ring = smoothstep(850.0, 2300.0, r)
+    // Rise smoothly from flat valley (r < 650) with a gentle forested berm
+    // into the sweeping mountain ring (1100..4200).
+    const ring = smoothstep(820.0, 2250.0, r)
       .mul(float(1.0).sub(smoothstep(4200.0, 6200.0, r).mul(0.25)))
       .toVar()
     const height = float(-2.0).toVar()
+    const berm = smoothstep(640.0, 1080.0, r)
+      .mul(
+        float(0.65).add(
+          noised(xz.mul(0.011).add(vec2(seed.mul(2.3), 1.9))).x.mul(0.35),
+        ),
+      )
+      .toVar()
+    height.addAssign(berm.mul(24.0).mul(elevScale))
     If(ring.greaterThan(0.001), () => {
       const p = xz
         .mul(0.00135)
@@ -374,7 +383,8 @@ const shade = Fn(
       stand.add(crowns.mul(0.28)).add(biome).sub(0.5),
     ).toVar()
 
-    // Forest & dry scrub palette with natural patches.
+    // Forest & dry scrub palette with natural patches; bias the low foothill
+    // rim toward dense conifer/forest canopy so the valley meets a treeline.
     const deepPine = vec3(0.04, 0.11, 0.045)
     const lushForest = vec3(0.1, 0.2, 0.07)
     const oliveScrub = vec3(0.15, 0.18, 0.08)
@@ -384,6 +394,10 @@ const shade = Fn(
       mix(oliveScrub, dryMoss, fineVar),
       smoothstep(0.32, 0.78, macroPatch),
     ).toVar()
+    const foothillBelt = float(1.0).sub(smoothstep(0.04, 0.26, elev)).toVar()
+    vegCol.assign(
+      mix(vegCol, mix(deepPine, lushForest, clamp(crowns.mul(0.5).add(0.5), 0.0, 1.0)), foothillBelt.mul(0.72)),
+    )
     // Subtle micro-contrast mimics dense tree canopies and gullies.
     vegCol.assign(mix(vegCol, deepPine, grove.mul(0.42)))
     vegCol.mulAssign(

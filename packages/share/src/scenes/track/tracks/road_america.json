@@ -4,7 +4,8 @@
   "country": "United States",
   "category": "classic",
   "environment": {
-    "terrain": "hills"
+    "terrain": "hills",
+    "vegetationDensity": 0.95
   },
   "reference": {
     "layout": "Full circuit",
@@ -16,6 +17,49 @@
   },
   "startCorner": 0,
   "startBefore": 483,
+  "pitLane": { "start": -360, "length": 600, "taper": 115 },
+  "grandstands": [
+    { "name": "Start-Finish", "s": -30, "mods": 10, "side": 1, "out": 16 },
+    { "name": "Turn 1", "s": 340, "mods": 4, "side": 1, "out": 16 },
+    { "name": "Turn 5", "s": 1220, "mods": 6, "side": -1, "out": 4 },
+    { "name": "Carousel", "s": 2630, "mods": 4, "side": -1, "out": 4 },
+    { "name": "Canada Corner", "s": 4280, "mods": 5, "side": -1, "out": 4 },
+    { "name": "Thunder Valley", "s": 4940, "mods": 4, "side": -1, "out": 4 }
+  ],
+  "bridges": [
+    { "kind": "pedestrian", "s": 1700, "name": "Corvette Bridge" },
+    { "kind": "pedestrian", "s": 3460, "name": "Hawk Bridge" },
+    { "kind": "pedestrian", "s": 4800, "name": "Johnsonville Bridge" },
+    { "kind": "sponsor", "s": 1250, "name": "Turn 5 Sponsor Arch" },
+    { "kind": "sponsor", "s": 2210, "name": "Hurry Downs Sponsor Arch" }
+  ],
+  "accessSites": [
+    {
+      "role": "infield",
+      "s": 2200,
+      "side": 1,
+      "setback": 105,
+      "paddock": { "width": 72, "depth": 44 },
+      "plotSide": 1,
+      "name": "Main Paddock"
+    },
+    {
+      "role": "exterior",
+      "s": 120,
+      "side": -1,
+      "setback": 145,
+      "extra": "none",
+      "plotSide": -1,
+      "name": "Hwy 67 Main Gate"
+    }
+  ],
+  "facilities": [
+    { "kind": "reception", "s": -40, "lateral": -68, "name": "VIP Tower / Pagoda" },
+    { "kind": "team-garage", "s": 2170, "lateral": 68, "bays": 5, "name": "Paddock Garages" },
+    { "kind": "warehouse", "s": 2260, "lateral": 72, "name": "Paddock Warehouse" },
+    { "kind": "parking", "s": 2660, "lateral": -95, "width": 60, "depth": 30, "name": "Corvette Corral Parking" },
+    { "kind": "parking", "s": 5500, "lateral": -95, "width": 60, "depth": 30, "name": "Main Gate Parking" }
+  ],
   "vertices": [
     {
       "name": "T1",

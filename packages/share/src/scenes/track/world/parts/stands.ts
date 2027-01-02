@@ -64,23 +64,7 @@ export const standsPart = {
   },
   _standPlacements(this: Environment): StandPlacement[] {
     const c = this.circuit
-    const L = c.length
-    const spots: (
-      | { s: number; f?: undefined; mods: number; side?: number; out?: number }
-      | { f: number; s?: undefined; mods: number; side?: number; out?: number }
-    )[] = [
-      ...(c.track?.startGrandstands ?? [
-        // The extra setback keeps the default start grid out of the roof shadow.
-        { s: -30, mods: 12, side: 1, out: 16 },
-        { s: 300, mods: 4, side: 1, out: 16 },
-        { s: 268, mods: 3, side: -1 },
-      ]),
-      { f: 0.155, mods: 4 },
-      { f: 0.335, mods: 3 },
-      { f: 0.505, mods: 4 },
-      { f: 0.665, mods: 3 },
-      { f: 0.845, mods: 4 },
-    ]
+    const spots = c.track?.grandstands ?? []
     const out: StandPlacement[] = []
     const point = new THREE.Vector3()
     const footprint = {
@@ -89,34 +73,15 @@ export const standsPart = {
       z: (STAND_FRONT - STAND_BACK) / 2,
     }
     for (const spot of spots) {
-      let s0 = c.wrapS(spot.s !== undefined ? spot.s : spot.f * L)
-      if (spot.f !== undefined) {
-        // Nudge lap-fraction stands toward the straightest spot nearby so long
-        // rows don't sit tangentially across tight hairpins facing away from the road.
-        let bestS = s0
-        let bestK = Math.abs(c.sampleAt(s0).curvature)
-        const searchSpan = Math.min(220, L * 0.045)
-        for (let ds = -searchSpan; ds <= searchSpan; ds += 16) {
-          const cand = c.wrapS(s0 + ds)
-          const k = Math.abs(c.sampleAt(cand).curvature)
-          if (k < bestK) {
-            bestK = k
-            bestS = cand
-          }
-        }
-        s0 = bestS
-      }
+      const s0 = c.wrapS(spot.s)
       const sm0 = c.sampleAt(s0)
-      if (spot.s !== undefined && spot.s > 0 && Math.abs(sm0.curvature) > 0.005)
-        continue
+      if (spot.s > 0 && Math.abs(sm0.curvature) > 0.005) continue
       const flatTan = sm0.tangent.clone().setY(0).normalize()
       const flatRight = new THREE.Vector3()
         .crossVectors(flatTan, UP)
         .normalize()
       const sm = { ...sm0, tangent: flatTan, right: flatRight }
-      const side =
-        spot.side ??
-        (Math.abs(sm0.curvature) > 0.001 ? -Math.sign(sm0.curvature) : 1)
+      const side = spot.side
       const outward = sm.right.clone().multiplyScalar(side)
       const halfSpan = (spot.mods * GRANDSTAND_WIDTH) / 2
       let edge = 0

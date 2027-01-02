@@ -3,21 +3,10 @@ import {
   campServiceStation,
   concessionKiosk,
   guardBooth,
-  logisticsWarehouse,
   publicRestroom,
 } from 'tinker-share/models/environments/buildings'
-import { teamReception } from 'tinker-share/models/environments/pitlane'
-import {
-  teamGarage,
-  teamGarageFootprint,
-} from 'tinker-share/models/environments/pitlane/teamGarage'
-import { parkingLot } from 'tinker-share/models/environments/city/parkingLot'
 import type { Environment } from '../environment'
-import {
-  addServiceRoadMesh,
-  roadHeightAt,
-  surveyRoadSection,
-} from './exteriorRoad'
+import { surveyRoadSection } from './exteriorRoad'
 import { buildInfieldRoadGraphMesh } from './roadGraph'
 import {
   Foundations,
@@ -270,97 +259,8 @@ export function buildInfieldRoads(
     return true
   }
 
-  // Reserve the first usable flat area beside the spine for an actual parking lot.
-  for (const parcel of accessOrder) {
-    const width = Math.min(34, parcel.depth - 9)
-    if (parcel.end - parcel.start < 38) continue
-    if (width < 20) continue
-    const along = (parcel.start + parcel.end) / 2
-    const offset = parcel.side * (6 + width / 2)
-    const center = at(along, offset)
-    const depths = [-9, -4.5, 0, 4.5, 9]
-    const columns = Math.ceil(width / 4)
-    const samples: THREE.Vector3[] = []
-    for (let i = 0; i <= columns; i++)
-      for (const z of depths)
-        samples.push(at(along + z, offset - width / 2 + (i * width) / columns))
-    if (
-      samples.some(({ x, z }) => {
-        const { along, offset } = parcelCoordinates(x, z)
-        return (
-          !withinParcel(parcel, along, offset) ||
-          !env.infield(x, z) ||
-          !env.isSiteClear(x, z, 1.2)
-        )
-      })
-    )
-      continue
-    for (const point of samples) point.y = env.terrainHeightAt(point.x, point.z)
-    const heights = samples.map(({ y }) => y)
-    if (Math.max(...heights) - Math.min(...heights) > 1.4) continue
-    const group = parkingLot.create({ width, depth: 18 }).root
-    center.y = Math.max(...heights) - 0.04
-    group.position.copy(center)
-    group.rotation.y = Math.atan2(
-      -across.z * parcel.side,
-      across.x * parcel.side,
-    )
-    group.name = 'InfieldVisitorParking'
-    env.group.add(group)
-    const pBox = new THREE.Box3().setFromPoints(samples)
-    buildingBoxes.push(pBox)
-    env.accessBounds.push(pBox)
-    // Bridge the short verge between the parking aisle and the service spine.
-    const drive = []
-    for (const distance of [4, 5, 6.1]) {
-      const row = [3.2, 0, -3.2].map((lane) => {
-        const point = at(along + lane * parcel.side, distance * parcel.side)
-        const spineY = roadHeightAt(spine.rows, point.x, point.z)
-        point.y =
-          spineY === undefined
-            ? Math.max(
-                center.y + 0.045,
-                env.terrainHeightAt(point.x, point.z) + 0.06,
-              )
-            : spineY + 0.012
-        return point
-      })
-      drive.push(row)
-    }
-    addServiceRoadMesh(env, drive, 'InfieldParkingDrive', 0.91)
-    // Add gatehouse and spectator amenities beside the visitor parking lot.
-    placeInParcel(
-      parcel,
-      along + 13.5,
-      parcel.side * 8.2,
-      'ParkingGuardBooth',
-      serviceFootprints.booth,
-      () => guardBooth.create().root,
-      0.8,
-    )
-    placeInParcel(
-      parcel,
-      along - 16.5,
-      parcel.side * 10.6,
-      'ParkingConcessionKiosk',
-      serviceFootprints.kiosk,
-      () => concessionKiosk.create().root,
-      0.8,
-    )
-    placeInParcel(
-      parcel,
-      along + 22,
-      parcel.side * 10.2,
-      'ParkingPublicRestroom',
-      serviceFootprints.restroom,
-      () => publicRestroom.create().root,
-      0.8,
-    )
-    parcel.use = 'parking'
-    break
-  }
-
-  // Place core paddock/service clusters across eligible parcels along the spine.
+  // Major structures (parking, garages, warehouses, receptions) are placed from
+  // track data in `facilities`; only small service buildings remain procedural here.
   const usedCursor = new Map<Parcel, number>()
   const rng = env.rngFor('access/infield/parcels')
 
@@ -410,71 +310,18 @@ export function buildInfieldRoads(
 
     let cursor = usedCursor.get(parcel) ?? parcel.start + 3
     let placedHere = 0
-    const order =
-      serviceParcels === 0
-        ? (['garage', 'reception', 'warehouse', 'garage'] as const)
-        : (['warehouse', 'garage', 'reception', 'kiosk'] as const)
-
-    for (const kind of order) {
-      if (kind === 'garage') {
-        const remaining = parcel.end - cursor - 3
-        const bayCount = remaining >= 31 ? 5 : remaining >= 25 ? 4 : 3
-        const footprint = teamGarageFootprint(bayCount)
-        const right = tryPlaceOnParcel(
-          parcel,
-          cursor + footprint.width / 2,
-          'InfieldTeamGarage',
-          footprint,
-          [14, 16.5, 19],
-          () => teamGarage.create({ bayCount, detail: env.detail }).root,
-        )
-        if (right !== undefined) {
-          cursor = Math.max(cursor, right) + 3.5
-          placedHere++
-        }
-      } else if (kind === 'warehouse' && parcel.depth >= 25) {
-        const footprint = serviceFootprints.warehouse
-        const right = tryPlaceOnParcel(
-          parcel,
-          cursor + footprint.width / 2,
-          'InfieldLogisticsWarehouse',
-          footprint,
-          [17.5, 20, 22.5],
-          () => logisticsWarehouse.create({ detail: env.detail }).root,
-        )
-        if (right !== undefined) {
-          cursor = Math.max(cursor, right) + 4
-          placedHere++
-        }
-      } else if (kind === 'reception' && parcel.depth >= 26) {
-        const footprint = serviceFootprints.reception
-        const right = tryPlaceOnParcel(
-          parcel,
-          cursor + footprint.width / 2,
-          'InfieldTeamReception',
-          footprint,
-          [18.5, 21, 23.5],
-          () => teamReception.create({ detail: env.detail }).root,
-        )
-        if (right !== undefined) {
-          cursor = Math.max(cursor, right) + 3.5
-          placedHere++
-        }
-      } else if (kind === 'kiosk') {
-        const footprint = serviceFootprints.kiosk
-        const right = tryPlaceOnParcel(
-          parcel,
-          cursor + footprint.width / 2,
-          'InfieldConcessionKiosk',
-          footprint,
-          [10.6, 12.5],
-          () => concessionKiosk.create().root,
-        )
-        if (right !== undefined) {
-          cursor = Math.max(cursor, right) + 3
-          placedHere++
-        }
-      }
+    const footprint = serviceFootprints.kiosk
+    const right = tryPlaceOnParcel(
+      parcel,
+      cursor + footprint.width / 2,
+      'InfieldConcessionKiosk',
+      footprint,
+      [10.6, 12.5],
+      () => concessionKiosk.create().root,
+    )
+    if (right !== undefined) {
+      cursor = Math.max(cursor, right) + 3
+      placedHere++
     }
 
     // If the parcel still has room at the far end, add a small support building.

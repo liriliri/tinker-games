@@ -1,11 +1,10 @@
 import * as THREE from 'three'
 import { Kit } from 'tinker-share/lib/models/kit'
 import type { Environment } from '../environment'
+import type { AccessSitePlacement } from '../../types'
 import {
   addAccessStreets,
   addStreetBuildings,
-  connectAccessStreets,
-  type StreetEnd,
   streetColour,
 } from './accessStreets'
 import {
@@ -15,112 +14,67 @@ import {
   roadHeightAt,
 } from './exteriorRoad'
 import { buildInfieldRoads, planInfieldRoads } from './infieldRoads'
-import { pitDepth, pitLayout } from './pitlane'
 import { addRoadsidePlots, halfRoad, roadsidePlots } from './parking'
 
 const roadWidth = halfRoad * 2
 const roadStart = -halfRoad
 const up = new THREE.Vector3(0, 1, 0)
 
-function findSite(
-  env: Environment,
-  exterior: boolean,
-  plots: ReturnType<typeof roadsidePlots>,
-  sector = 0,
-  occupied: THREE.Vector3[] = [],
-) {
-  const c = env.circuit
-  const { left, right, hotelSide, halfDepth } = plots
-  const rng = env.rngFor(
-    exterior ? 'access/exterior/site' : 'access/infield/site',
-  )
-  const start = 320 + rng() * 440 + sector * c.length
-  const sideOrder = rng() < 0.5 ? [-1, 1] : [1, -1]
-  const probe = new THREE.Vector3()
-  for (const setback of exterior ? [138, 156, 168] : [75, 96, 114, 135, 158]) {
-    for (let distance = 0; distance < c.length; distance += 32) {
-      const s = c.wrapS(start + distance)
-      if (pitDepth(c, s) > -pitLayout(c).taper) continue
-      const i = c.sampleIndex(s)
-      const sample = c.samples[i]
-      if (Math.abs(sample.curvature) > 0.009) continue
-      for (const side of sideOrder) {
-        const ix = env._ci(i, side)
-        if (env.corr.skip[ix] || env.corr.tail[ix] < 9.4) continue
-        const outward = sample.right
-          .clone()
-          .setY(0)
-          .normalize()
-          .multiplyScalar(side)
-        const yaw = new THREE.Quaternion().setFromAxisAngle(
-          up,
-          Math.atan2(-outward.x, -outward.z),
-        )
-        const origin = sample.position.clone().addScaledVector(outward, setback)
-        if (
-          env.infield(origin.x, origin.z) === exterior ||
-          occupied.some((placed) => placed.distanceToSquared(origin) < 230 ** 2)
-        )
-          continue
-        const point = (x: number, z: number) =>
-          probe.set(x, 0, z).applyQuaternion(yaw).add(origin)
-        const entrance = setback - env.corr.barrier[ix] - 7.9
-        if (entrance < halfDepth + 24) continue
-        let clear = true
-        for (let z = roadStart; z < entrance; z += 4) {
-          const p = point(0, z)
-          if (!env.isSiteClear(p.x, p.z, 5)) {
-            clear = false
-            break
-          }
-        }
-        if (!clear) continue
-        if (hotelSide) {
-          const h = point((hotelSide < 0 ? left : right) / 2, 0)
-          if (
-            c.samples.some(
-              ({ position }) =>
-                (position.x - h.x) ** 2 + (position.z - h.z) ** 2 < 131 ** 2,
-            )
-          )
-            continue
-        }
-        const columns = Math.ceil((right - left + 10) / 5)
-        const rows = Math.ceil((2 * halfDepth + 10) / 5)
-        let low = Infinity,
-          high = -Infinity
-        for (let column = 0; column <= columns && clear; column++) {
-          const x = THREE.MathUtils.lerp(left - 5, right + 5, column / columns)
-          for (let row = 0; row <= rows; row++) {
-            const z = THREE.MathUtils.lerp(
-              -halfDepth - 5,
-              halfDepth + 5,
-              row / rows,
-            )
-            const p = point(x, z)
-            const y = env.terrainHeightAt(p.x, p.z)
-            low = Math.min(low, y)
-            high = Math.max(high, y)
-            if (high - low > 5 || !env.isSiteClear(p.x, p.z, 18)) {
-              clear = false
-              break
-            }
-          }
-        }
-        const grade = (high + low) / 2
-        if (
-          !clear ||
-          Math.abs(grade - sample.position.y) > (entrance - halfDepth) * 0.08
-        )
-          continue
-        origin.y = grade + 0.085
-        return { origin, yaw, plots, entrance }
-      }
-    }
-  }
+interface Site {
+  origin: THREE.Vector3
+  yaw: THREE.Quaternion
+  plots: ReturnType<typeof roadsidePlots>
+  entrance: number
 }
 
-type Site = NonNullable<ReturnType<typeof findSite>>
+function resolveSite(
+  env: Environment,
+  spec: AccessSitePlacement,
+): Site | undefined {
+  const c = env.circuit
+  const s = c.wrapS(spec.s)
+  const i = c.sampleIndex(s)
+  const sample = c.samples[i]
+  const side = spec.side
+  const plots = roadsidePlots(
+    spec.plotSide ?? side,
+    spec.extra ?? 'none',
+    spec.paddock,
+  )
+  const { left, right, halfDepth } = plots
+  const outward = sample.right
+    .clone()
+    .setY(0)
+    .normalize()
+    .multiplyScalar(side)
+  const yaw = new THREE.Quaternion().setFromAxisAngle(
+    up,
+    Math.atan2(-outward.x, -outward.z),
+  )
+  const origin = sample.position.clone().addScaledVector(outward, spec.setback)
+  const ix = env._ci(i, side)
+  const entrance = spec.setback - env.corr.barrier[ix] - 7.9
+  if (entrance < halfDepth + 8) return
+  const probe = new THREE.Vector3()
+  const point = (x: number, z: number) =>
+    probe.set(x, 0, z).applyQuaternion(yaw).add(origin)
+  const columns = Math.ceil((right - left + 10) / 8)
+  const rows = Math.ceil((2 * halfDepth + 10) / 8)
+  let low = Infinity,
+    high = -Infinity
+  for (let column = 0; column <= columns; column++) {
+    const x = THREE.MathUtils.lerp(left - 5, right + 5, column / columns)
+    for (let row = 0; row <= rows; row++) {
+      const z = THREE.MathUtils.lerp(-halfDepth - 5, halfDepth + 5, row / rows)
+      const p = point(x, z)
+      const y = env.terrainHeightAt(p.x, p.z)
+      low = Math.min(low, y)
+      high = Math.max(high, y)
+    }
+  }
+  origin.y = (high + low) / 2 + 0.085
+  return { origin, yaw, plots, entrance }
+}
 
 // Blend the surveyed block into the existing grid. Height queries read this same buffer.
 function gradeBlock(env: Environment, site: Site) {
@@ -292,98 +246,46 @@ export interface ExteriorAccessPlan {
 export function planExteriorAccess(
   env: Environment,
 ): ExteriorAccessPlan | undefined {
-  const rng = env.rngFor('access/exterior/plots')
-  const side = rng() < 0.5 ? -1 : 1
-  const roll = rng()
-  const extra = roll < 0.2 ? 'hotel' : roll < 0.5 ? 'parking' : 'none'
-  for (const sector of [0, 0.5, 0.25]) {
-    const site =
-      findSite(env, true, roadsidePlots(side, extra), sector) ??
-      findSite(env, true, roadsidePlots(side, 'none'), sector)
-    if (!site) continue
-    const junction = new THREE.Vector3(0, 0, -site.plots.halfDepth - 42)
-      .applyQuaternion(site.yaw)
-      .add(site.origin)
-    const tangent = new THREE.Vector3(1, 0, 0).applyQuaternion(site.yaw)
-    const main = planExteriorRoad(env, junction, tangent)
-    if (!main) continue
-    const join = main.reduce((a, b) =>
-      Math.hypot(a[1].x - junction.x, a[1].z - junction.z) <
-      Math.hypot(b[1].x - junction.x, b[1].z - junction.z)
-        ? a
-        : b,
-    )[1]
-    if (Math.hypot(join.x - junction.x, join.z - junction.z) > 2) continue
-    return { site, main, join }
-  }
+  const spec = env.circuit.track?.accessSites?.find(
+    (item) => item.role === 'exterior',
+  )
+  if (!spec) return
+  const site = resolveSite(env, spec)
+  if (!site) return
+  const junction = new THREE.Vector3(0, 0, -site.plots.halfDepth - 42)
+    .applyQuaternion(site.yaw)
+    .add(site.origin)
+  const tangent = new THREE.Vector3(1, 0, 0).applyQuaternion(site.yaw)
+  const main = planExteriorRoad(env, junction, tangent)
+  if (!main) return
+  const join = main.reduce((a, b) =>
+    Math.hypot(a[1].x - junction.x, a[1].z - junction.z) <
+    Math.hypot(b[1].x - junction.x, b[1].z - junction.z)
+      ? a
+      : b,
+  )[1]
+  return { site, main, join }
 }
 
 function buildInfieldAccess(env: Environment): void {
-  const rng = env.rngFor('access/infield/plots')
-  const side = rng() < 0.5 ? -1 : 1
-  rng() // Preserve the plot sequence used for infield districts.
-  const primaryPlots = roadsidePlots(side, 'none', { width: 72, depth: 44 })
-  for (const sector of [0, 0.33, 0.67]) {
-    const site =
-      findSite(env, false, primaryPlots, sector) ??
-      findSite(
-        env,
-        false,
-        roadsidePlots(side, 'none', { width: 42, depth: 28 }),
-        sector,
-      )
-    if (!site) continue
-    const junction = new THREE.Vector3(0, 0, -site.plots.halfDepth - 38)
-      .applyQuaternion(site.yaw)
-      .add(site.origin)
-    const tangent = new THREE.Vector3(1, 0, 0).applyQuaternion(site.yaw)
-    const plan = planInfieldRoads(env, junction, tangent)
-    if (!plan) continue
-    env.infieldDevelopment.push(site.origin)
-    buildBlock(env, site, plan.spine.junction, plan.spine.rows)
-    buildInfieldRoads(env, plan, site)
+  const spec = env.circuit.track?.accessSites?.find(
+    (item) => item.role === 'infield',
+  )
+  if (!spec) return
+  const site = resolveSite(env, spec)
+  if (!site) return
+  const junction = new THREE.Vector3(0, 0, -site.plots.halfDepth - 38)
+    .applyQuaternion(site.yaw)
+    .add(site.origin)
+  const tangent = new THREE.Vector3(1, 0, 0).applyQuaternion(site.yaw)
+  const plan = planInfieldRoads(env, junction, tangent)
+  env.infieldDevelopment.push(site.origin)
+  if (!plan) {
+    buildBlock(env, site)
     return
   }
-  const occupied = env.infieldDevelopment
-  const streetEnds: StreetEnd[][] = []
-  const districts = THREE.MathUtils.clamp(
-    Math.floor(env.circuit.length / 1600),
-    1,
-    3,
-  )
-  for (let i = 0; i < districts; i++) {
-    const primary = i === 0
-    const large = {
-      width: (primary ? 85 : 60) + Math.floor(rng() * 4) * 6,
-      depth: (primary ? 54 : 36) + Math.floor(rng() * 3) * 6,
-    }
-    const site =
-      findSite(
-        env,
-        false,
-        roadsidePlots(side, 'none', large),
-        i / districts,
-        occupied,
-      ) ??
-      findSite(
-        env,
-        false,
-        roadsidePlots(side, 'none', { width: 55, depth: 38 }),
-        i / districts,
-        occupied,
-      ) ??
-      findSite(
-        env,
-        false,
-        roadsidePlots(side, 'none', { width: 34, depth: 28 }),
-        i / districts,
-        occupied,
-      )
-    if (!site) continue
-    occupied.push(site.origin)
-    streetEnds.push(buildBlock(env, site))
-  }
-  connectAccessStreets(env, streetEnds, true)
+  buildBlock(env, site, plan.spine.junction, plan.spine.rows)
+  buildInfieldRoads(env, plan, site)
 }
 
 export function addAccessRoads(
@@ -392,14 +294,8 @@ export function addAccessRoads(
 ): void {
   buildInfieldAccess(env)
   const exterior = prepared ? prepared.plan : planExteriorAccess(env)
-  // Keep general roads/service facilities inside the infield, while still
-  // placing the exterior district when it hosts the hotel (or as fallback).
-  if (
-    exterior &&
-    (!env.infieldDevelopment.length || exterior.site.plots.hotelSide !== 0)
-  ) {
+  if (exterior) {
     const { site, main, join } = exterior
-    // Reserve the surveyed access before assigning lots along the main road.
     buildBlock(env, site, join, main)
     buildExteriorRoad(env, main, join)
     env.exteriorDevelopment.push({ origin: site.origin, yaw: site.yaw })

@@ -73,6 +73,63 @@ export interface TrackReference {
   pitLimitKmh?: number
 }
 
+export interface GrandstandPlacement {
+  /** Signed metres from start/finish line. */
+  s: number
+  /** Number of grandstand modules. */
+  mods: number
+  /** Side of the track relative to driving direction: -1 = left, 1 = right. */
+  side: -1 | 1
+  /** Extra outward setback in metres from the barrier edge. */
+  out?: number
+  /** Optional real-world grandstand name. */
+  name?: string
+}
+
+export interface BridgePlacement {
+  kind: 'pedestrian' | 'sponsor'
+  /** Signed metres from start/finish line. */
+  s: number
+  /** Optional label/name of the real-world bridge. */
+  name?: string
+}
+
+export interface AccessSitePlacement {
+  /** 'infield' = paddock & infield road entry; 'exterior' = main external access road. */
+  role: 'infield' | 'exterior'
+  /** Signed metres from start/finish line. */
+  s: number
+  /** Side of the track relative to driving direction: -1 = left, 1 = right. */
+  side: -1 | 1
+  /** Distance from centreline to the block origin in metres. */
+  setback: number
+  /** Optional paddock footprint (infield only). */
+  paddock?: { width: number; depth: number }
+  /** Optional roadside extra plot (exterior only). */
+  extra?: 'hotel' | 'parking' | 'none'
+  /** Side of the block for the primary plot: -1 or 1. */
+  plotSide?: -1 | 1
+  /** Optional label for the real-world access zone. */
+  name?: string
+}
+
+export interface FacilityPlacement {
+  kind: 'hotel' | 'team-garage' | 'warehouse' | 'reception' | 'parking'
+  /** Signed metres from start/finish line. */
+  s: number
+  /** Signed lateral offset from centreline in metres (- = left, + = right). */
+  lateral: number
+  /** Degrees of rotation from facing the nearby track. */
+  yaw?: number
+  /** Optional width / depth override (used by parking). */
+  width?: number
+  depth?: number
+  /** Garage bay count (3, 4 or 5; defaults to 4). */
+  bays?: number
+  /** Optional real-world facility name. */
+  name?: string
+}
+
 export interface TrackDefinition {
   id: string
   nameKey: string
@@ -85,13 +142,14 @@ export interface TrackDefinition {
   startBefore: number
   /** Pit wall span in metres relative to start/finish, with a taper at each end. */
   pitLane?: { start: number; length: number; taper: number }
-  /** Grandstand rows around the start straight, at signed metres from start/finish. */
-  startGrandstands?: readonly {
-    s: number
-    mods: number
-    side: -1 | 1
-    out?: number
-  }[]
+  /** Grandstands around the circuit, at signed metres from start/finish. */
+  grandstands?: readonly GrandstandPlacement[]
+  /** Over-track pedestrian and sponsor bridges at signed metres from start/finish. */
+  bridges?: readonly BridgePlacement[]
+  /** Infield paddock and exterior access road sites. */
+  accessSites?: readonly AccessSitePlacement[]
+  /** Major fixed facilities (hotels, garages, warehouses, receptions, parking lots). */
+  facilities?: readonly FacilityPlacement[]
   /** Landmarks at signed metres from the start line and the circuit centreline. */
   landmarks?: readonly {
     kind: 'ferris-wheel'

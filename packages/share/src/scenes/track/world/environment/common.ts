@@ -81,7 +81,10 @@ export interface EnvironmentCircuit {
     | 'category'
     | 'environment'
     | 'pitLane'
-    | 'startGrandstands'
+    | 'grandstands'
+    | 'bridges'
+    | 'accessSites'
+    | 'facilities'
     | 'landmarks'
   >
   samples: EnvironmentCircuitSample[]
